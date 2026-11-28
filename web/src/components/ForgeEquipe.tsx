@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
-import { tr } from '../i18n/t'
+import { tr, txAction } from '../i18n/t'
 import StudioScene, { activiteHumaine, activiteIA, iaActive, nomAgent } from './StudioScene'
 import { AiLogo } from './AiLogo'
 
@@ -65,7 +65,7 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
             <span className="small muted"> · {a.name}</span>
           </div>
           <div className="small muted">
-            {passee ? (a.last_action ?? tr("Aucune action UEFN")) : LIBELLE[act] + (a.last_action ? ` · ${a.last_action}` : '')} · {tr("dernier appel {0}", [ago(a.last_used)])}
+            {passee ? (a.last_action ? txAction(a.last_action) : tr("Aucune action UEFN")) : LIBELLE[act] + (a.last_action ? ` · ${txAction(a.last_action)}` : '')} · {tr("dernier appel {0}", [ago(a.last_used)])}
           </div>
           <div className="equipe-taches">
             {reservee(a) ? lienTache(reservee(a)!)

@@ -203,4 +203,46 @@ mod traductions {
             .unwrap();
         assert_eq!(modele(&c[1]), "Message tout neuf {0} sans traduction.");
     }
+
+    /// Libellés des actions UEFN (`Ok((« libellé », …))` dans uefn.rs) : dernière action d'un agent et journal des
+    /// actions, traduits par `txAction()` (#673). Un modèle sans texte fixe (« {0} {1} ») n'est pas contrôlé.
+    fn libelles_sans_anglais(code: &str, cles: &std::collections::HashSet<String>) -> Vec<String> {
+        let libelle = Regex::new(r#"Ok\(\(\s*(?:format!\(\s*)?"((?:[^"\\]|\\.)*)""#).unwrap();
+        let mut out = vec![];
+        for c in libelle.captures_iter(code) {
+            let m = modele(&c[1]);
+            let fixe = Regex::new(r"\{\d+\}").unwrap().replace_all(&m, "");
+            if fixe.trim().chars().any(char::is_alphabetic) && !cles.contains(&m) {
+                out.push(m);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn chaque_libelle_d_action_uefn_a_son_anglais() {
+        let racine = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let en = std::fs::read_to_string(racine.join("../web/src/i18n/app-en.ts")).unwrap();
+        let cles: std::collections::HashSet<String> = Regex::new(r#"(?m)^\s*"((?:[^"\\]|\\.)*)":"#)
+            .unwrap()
+            .captures_iter(&en)
+            .map(|c| c[1].replace("\\\"", "\"").replace("\\n", "\n"))
+            .collect();
+        let t = std::fs::read_to_string(racine.join("src/uefn.rs")).unwrap();
+        let code = t.split("#[cfg(test)]").next().unwrap_or("");
+        let manquants = libelles_sans_anglais(code, &cles);
+        assert!(
+            manquants.is_empty(),
+            "{} libellé(s) d'action UEFN (src/uefn.rs) sans anglais dans web/src/i18n/app-en.ts : {manquants:?}",
+            manquants.len()
+        );
+        // Critère 3 de #673 : un nouveau libellé français sans anglais serait signalé.
+        assert_eq!(
+            libelles_sans_anglais(
+                r#"Ok((format!("Peinture du sol : {quoi}"), Value::Null, None))"#,
+                &cles
+            ),
+            vec!["Peinture du sol : {0}".to_string()]
+        );
+    }
 }

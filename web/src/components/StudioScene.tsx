@@ -7,7 +7,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from '../icons'
 import { api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
-import { tr } from '../i18n/t'
+import { tr, txAction } from '../i18n/t'
 import { useNav } from '../routes'
 import { AiLogo, logoSvg } from './AiLogo'
 
@@ -367,7 +367,7 @@ export function ScenePiece({ tous, resume, nav, signe }: { tous: Perso[]; resume
           {choisi.ia.task ? <button className="linkbtn small" onClick={() => nav(`/taches?q=%23${choisi.ia!.task.number}`)}>#{choisi.ia.task.number} {choisi.ia.task.title}</button>
             : choisi.ia.attribuees?.length ? <div className="small"><span className="muted">{tr("Attribuée :")}</span> {choisi.ia.attribuees.map(t => <button key={t.number} className="linkbtn small" onClick={() => nav(`/taches?q=%23${t.number}`)}>#{t.number} {t.title}</button>)}</div>
             : <div className="small muted">{tr("Aucune tâche réservée")}</div>}
-          {choisi.ia.last_action && <div className="small muted">{tr("Dernière action UEFN : {0}", [choisi.ia.last_action])}</div>}
+          {choisi.ia.last_action && <div className="small muted">{tr("Dernière action UEFN : {0}", [txAction(choisi.ia.last_action)])}</div>}
           {choisi.ia.last_used && <div className="small muted">{tr("Dernier appel : {0}", [new Date(choisi.ia.last_used.replace(' ', 'T') + 'Z').toLocaleTimeString()])}</div>}
         </> : !choisi.moi && choisi.uid && <button className="btn" style={{ marginTop: 6 }} onClick={() => signe(choisi.uid!)}>{tr("Faire signe")}</button>}
       </div>}

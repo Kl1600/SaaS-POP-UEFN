@@ -6,7 +6,7 @@ import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { CardHead, PageHead, Tabs } from '../components/ui'
 import { STATUS_LABEL, chezQui, type Appareil, type Relais } from '../uefnState'
-import { tr, tx } from '../i18n/t'
+import { tr, tx, txAction } from '../i18n/t'
 import { RangementModal } from '../components/Rangement'
 import { Appareils } from '../components/Appareils'
 import { cssRect, uiScale } from '../zoom'
@@ -83,7 +83,7 @@ export default function Organizer() {
       const j: any[] = await api.get(`/api/maps/${map!.id}/uefn/journal`)
       const last = j.find(x => x.undoable && x.who === me?.user.name)
       if (!last) return toast(tr("Rien à annuler."))
-      try { await api.post(`/api/uefn-actions/${last.id}/undo`); toast(tr("Annulé : {0}", [last.summary.slice(0, 60)])); refresh() } catch (er: any) { toast(er.message, true) }
+      try { await api.post(`/api/uefn-actions/${last.id}/undo`); toast(tr("Annulé : {0}", [txAction(last.summary).slice(0, 60)])); refresh() } catch (er: any) { toast(er.message, true) }
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
@@ -154,7 +154,7 @@ export default function Organizer() {
       {!st.stale && st.legacy && <LegacyBanner />}
       {!['connected', 'unlinked'].includes(st.status) && <div className="warn"><AlertTriangle size={18} /><span>{tr("{0} : lecture seule sur le dernier état connu{1}. Vos modifications seront mises en attente et envoyées à l’ouverture.", [st.status === 'offline' ? tr("Relais hors ligne") : tr("UEFN fermé"), st.updated_at ? ` (${ago(st.updated_at)})` : ''])}</span></div>}
       {st.approvals.length > 0 && <div className="warn" style={{ flexWrap: 'wrap' }}><AlertTriangle size={18} /><div style={{ flex: 1 }}>{st.approvals.map((p: any) => (
-        <div key={p.id} className="row" style={{ flexWrap: 'wrap', padding: '4px 0' }}><span style={{ flex: 1 }}>{p.summary}</span>
+        <div key={p.id} className="row" style={{ flexWrap: 'wrap', padding: '4px 0' }}><span style={{ flex: 1 }}>{txAction(p.summary)}</span>
           {canDelete && <><button className="btn" onClick={async () => { await api.post(`/api/approvals/${p.id}/approve`); reload() }}><Check size={15} />{tr("Valider")}</button><button className="btn" onClick={async () => { await api.post(`/api/approvals/${p.id}/refuse`); reload() }}><Ban size={15} />{tr("Refuser")}</button></>}</div>
       ))}</div></div>}
       {(actors.length === 0 || showLink) && <Pairing status={st.status} tools={st.tools} elsewhere={!!st.relay_elsewhere} />}
@@ -370,7 +370,7 @@ function Journal({ st, task, setTask, tasks, act, reload }: { st: any; task: num
     <div style={{ overflowX: 'auto' }}><table className="tbl"><thead><tr><th>{tr("Quand")}</th><th>{tr("Qui")}</th><th>{tr("Changement (avant → après)")}</th><th>{tr("Tâche")}</th><th>{tr("État")}</th><th /></tr></thead><tbody>
       {data?.map(r => <tr key={r.id}>
         <td className="small muted" style={{ whiteSpace: 'nowrap' }}>{ago(r.at)}</td><td className="small">{r.who}{r.source === 'mcp' ? ' (IA)' : r.source === 'undo' ? ' (annulation)' : ''}</td>
-        <td className="small">{r.summary}{r.error && <div className="err small">{r.error}</div>}</td><td className="mono small">{r.task ? `#${r.task}` : ''}</td>
+        <td className="small">{txAction(r.summary)}{r.error && <div className="err small">{r.error}</div>}</td><td className="mono small">{r.task ? `#${r.task}` : ''}</td>
         <td><span className={'badge ' + (S[r.status]?.[1] ?? '')}>{S[r.status]?.[0] ?? r.status}</span></td>
         <td>{r.undoable && canEdit && <button className="iconbtn" aria-label={tr("Annuler")} title={tr("Annuler")} onClick={async () => { try { await api.post(`/api/uefn-actions/${r.id}/undo`); reload(); reloadJ() } catch (e: any) { toast(e.message, true) } }}><RotateCcw size={15} /></button>}</td>
       </tr>)}
@@ -437,7 +437,7 @@ export function UefnLinkSettings() {
     {!st.stale && st.legacy && <LegacyBanner />}
     {st.approvals.length > 0 && <section className="card">
       <CardHead title={tr("Suppressions à valider")} sub={tr("Demandées par une IA : rien n’est supprimé sans votre accord.")} />
-      {st.approvals.map((p: any) => <div key={p.id} className="li" style={{ flexWrap: 'wrap' }}><span style={{ flex: 1 }}>{p.summary}</span>
+      {st.approvals.map((p: any) => <div key={p.id} className="li" style={{ flexWrap: 'wrap' }}><span style={{ flex: 1 }}>{txAction(p.summary)}</span>
         {canDelete && <><button className="btn" onClick={async () => { try { await api.post(`/api/approvals/${p.id}/approve`); reload() } catch (e: any) { toast(e.message, true) } }}><Check size={15} />{tr("Valider")}</button>
         <button className="btn" onClick={async () => { try { await api.post(`/api/approvals/${p.id}/refuse`); reload() } catch (e: any) { toast(e.message, true) } }}><X size={15} />{tr("Refuser")}</button></>}
       </div>)}
