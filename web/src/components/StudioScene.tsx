@@ -234,7 +234,7 @@ function Piece() {
   </g>
 }
 
-type Perso = { key: string; nom: string; activite: Activite; ia?: { id: number; type: string; jeton: string; owner: string; task?: any; last_action?: string; last_used?: string }; uid?: number; place?: string; moi?: boolean }
+type Perso = { key: string; nom: string; activite: Activite; ia?: { id: number; type: string; jeton: string; owner: string; task?: any; attribuees?: any[]; last_action?: string; last_used?: string }; uid?: number; place?: string; moi?: boolean }
 type Pose = Perso & { sx: number; sy: number; p: number; assis?: boolean }
 type Plus = { poste: Poste; sx: number; sy: number; p: number; autres: Perso[] }
 
@@ -294,7 +294,7 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
   // Seulement les IA actives (#645) : une session d'il y a une heure n'est pas « connectée ».
   const ias: Perso[] = (agents ?? [])
     .filter(a => iaActive(a.last_used, a.fini))
-    .map(a => ({ key: 'a' + a.id, nom: nomAgent(a.owner, a.id), activite: activiteIA(a.last_tool, a.last_used), ia: { id: a.id, type: a.kind, jeton: a.name, owner: a.owner, task: a.task, last_action: a.last_action, last_used: a.last_used } }))
+    .map(a => ({ key: 'a' + a.id, nom: nomAgent(a.owner, a.id), activite: activiteIA(a.last_tool, a.last_used), ia: { id: a.id, type: a.kind, jeton: a.name, owner: a.owner, task: a.task && a.task.status !== 'done' ? a.task : null, attribuees: a.attribuees, last_action: a.last_action, last_used: a.last_used } }))
   const tous = [...humains, ...ias]
   const nH = humains.length, nIA = ias.length
   const resume = tr("{0} {1} et {2} {3} connectées", [nH, nH > 1 ? tr("personnes") : tr("personne"), nIA, nIA > 1 ? tr("IA") : tr("IA")])
@@ -364,7 +364,9 @@ export function ScenePiece({ tous, resume, nav, signe }: { tous: Perso[]; resume
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{choisi.ia && <AiLogo kind={choisi.ia.type} size={16} />}<b style={{ fontWeight: 500 }}>{choisi.nom}</b>{choisi.ia && <span className="small muted">· {choisi.ia.jeton}</span>}</div>
         <div className="small">{LIBELLE[choisi.activite]}{!choisi.ia && choisi.place ? ` · ${choisi.place}` : ''}</div>
         {choisi.ia ? <>
-          {choisi.ia.task ? <button className="linkbtn small" onClick={() => nav(`/taches?q=%23${choisi.ia!.task.number}`)}>#{choisi.ia.task.number} {choisi.ia.task.title}</button> : <div className="small muted">{tr("Aucune tâche réservée")}</div>}
+          {choisi.ia.task ? <button className="linkbtn small" onClick={() => nav(`/taches?q=%23${choisi.ia!.task.number}`)}>#{choisi.ia.task.number} {choisi.ia.task.title}</button>
+            : choisi.ia.attribuees?.length ? <div className="small"><span className="muted">{tr("Attribuée :")}</span> {choisi.ia.attribuees.map(t => <button key={t.number} className="linkbtn small" onClick={() => nav(`/taches?q=%23${t.number}`)}>#{t.number} {t.title}</button>)}</div>
+            : <div className="small muted">{tr("Aucune tâche réservée")}</div>}
           {choisi.ia.last_action && <div className="small muted">{tr("Dernière action UEFN : {0}", [choisi.ia.last_action])}</div>}
           {choisi.ia.last_used && <div className="small muted">{tr("Dernier appel : {0}", [new Date(choisi.ia.last_used.replace(' ', 'T') + 'Z').toLocaleTimeString()])}</div>}
         </> : !choisi.moi && choisi.uid && <button className="btn" style={{ marginTop: 6 }} onClick={() => signe(choisi.uid!)}>{tr("Faire signe")}</button>}
