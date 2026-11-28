@@ -8,6 +8,7 @@
 //! 3. **Mémoire de l'IA** (#70) : chaque version entraînée est gardée avec sa précision, mesurée sur les maps les plus
 //!    récentes (jamais vues à l'entraînement, comme l'avenir) ; chaque prédiction du jour est gardée, puis notée une
 //!    fois le test d'Epic fini. On voit ainsi, jour après jour, si l'IA progresse.
+use crate::arbres;
 use crate::{ideas, AppState};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -533,14 +534,52 @@ async fn train(st: &AppState) -> Result<(), sqlx::Error> {
     let noms: Vec<&str> = cols.iter().map(|k| SIGNAUX[*k]).collect();
     let mean_c: Vec<f64> = cols.iter().map(|k| mean[*k]).collect();
     let std_c: Vec<f64> = cols.iter().map(|k| std[*k]).collect();
+    // Modèle à arbres (#72), sur les mêmes maps et la même vérification sur l'avenir ; il choisit lui-même ses signaux
+    // parmi ceux qui varient. Il n'est utilisé que s'il fait strictement mieux.
+    let utiles: Vec<usize> = (0..d).filter(|k| std[*k] > 1e-6).collect();
+    let (tr_i, te_i) = temporal_split(n);
+    let essai = arbres::entrainer(&x, &y, &tr_i, &utiles);
+    let probs: Vec<f64> = te_i.iter().map(|&i| essai.proba(&x[i]).0).collect();
+    let ys: Vec<f64> = te_i.iter().map(|&i| y[i]).collect();
+    let (auc_a, brier_a, hit_a) = (
+        self::auc(&probs, &ys),
+        self::brier(&probs, &ys),
+        hit_rate(&probs, &ys),
+    );
+    let arbres_gagnent = auc_a > auc;
     let params = json!({ "mean": mean_c, "std": std_c, "w": w, "b": b, "features": noms, "signaux": choix, "auc_base": auc_base });
-    let model_id: i64 = sqlx::query_scalar("INSERT INTO ia_models (n, positives, test_n, auc, brier, hit_rate, params) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id")
-        .bind(n as i64).bind(pos as i64).bind(test_n as i64).bind(auc).bind(brier).bind(hit).bind(params.to_string())
+    let model_id: i64 = sqlx::query_scalar("INSERT INTO ia_models (n, positives, test_n, auc, brier, hit_rate, params, kind, used) VALUES (?, ?, ?, ?, ?, ?, ?, 'logistique', ?) RETURNING id")
+        .bind(n as i64).bind(pos as i64).bind(test_n as i64).bind(auc).bind(brier).bind(hit).bind(params.to_string()).bind(!arbres_gagnent)
         .fetch_one(&st.db).await?;
+    let mut launch = json!({ "ready": true, "kind": "logistique", "n": n, "positives": pos, "mean": mean_c, "std": std_c, "w": w, "b": b, "features": noms,
+        "signaux": choix, "auc": auc, "auc_base": auc_base, "brier": brier, "threshold": BREAKOUT, "model_id": model_id });
+    // Le modèle à arbres utilisé est réentraîné sur toutes les maps, comme la régression logistique.
+    let foret = if arbres_gagnent {
+        arbres::entrainer(&x, &y, &all, &utiles)
+    } else {
+        essai
+    };
+    let total: f64 = foret.importance.iter().sum::<f64>().max(1e-9);
+    let importance: Vec<Value> = utiles
+        .iter()
+        .filter(|k| foret.importance[**k] > 0.0)
+        .map(|k| json!({ "key": SIGNAUX[*k], "weight": foret.importance[*k] / total }))
+        .collect();
+    let id_arbres: i64 = sqlx::query_scalar("INSERT INTO ia_models (n, positives, test_n, auc, brier, hit_rate, params, kind, used) VALUES (?, ?, ?, ?, ?, ?, ?, 'arbres', ?) RETURNING id")
+        .bind(n as i64).bind(pos as i64).bind(test_n as i64).bind(auc_a).bind(brier_a).bind(hit_a)
+        .bind(json!({ "foret": foret, "importance": importance }).to_string()).bind(arbres_gagnent)
+        .fetch_one(&st.db).await?;
+    if arbres_gagnent {
+        launch = json!({ "ready": true, "kind": "arbres", "n": n, "positives": pos, "foret": foret, "importance": importance, "signaux": choix,
+            "auc": auc_a, "auc_base": auc_base, "brier": brier_a, "threshold": BREAKOUT, "model_id": id_arbres, "auc_logistique": auc });
+    } else {
+        launch["auc_arbres"] = json!(auc_a);
+    }
     sqlx::query("UPDATE idea_model SET launch = ? WHERE id = 1")
-        .bind(json!({ "ready": true, "n": n, "positives": pos, "mean": mean_c, "std": std_c, "w": w, "b": b, "features": noms, "signaux": choix,
-            "auc": auc, "auc_base": auc_base, "brier": brier, "threshold": BREAKOUT, "model_id": model_id }).to_string()).execute(&st.db).await?;
-    tracing::info!("modèle de lancement : {n} maps, {pos} ont percé, AUC {auc:.2} (base {auc_base:.2}), signaux {noms:?}");
+        .bind(launch.to_string())
+        .execute(&st.db)
+        .await?;
+    tracing::info!("modèle de lancement : {n} maps, {pos} ont percé, AUC logistique {auc:.2} (base {auc_base:.2}), arbres {auc_a:.2} : {} utilisé", if arbres_gagnent { "arbres" } else { "logistique" });
     Ok(())
 }
 
@@ -608,6 +647,20 @@ pub fn hit_rate(probs: &[f64], ys: &[f64]) -> Option<f64> {
 /// Probabilité donnée par les paramètres d'un modèle (`launch`), et la part de chaque signal utilisé, par nom.
 /// `f` suit l'ordre de SIGNAUX ; un ancien modèle sans liste de signaux utilise la base.
 fn score(m: &Value, f: &[f64]) -> Option<(f64, Vec<(&'static str, f64)>)> {
+    // Modèle à arbres (#72) : la part de chaque signal vient des séparations sur le chemin de la map.
+    if m["kind"] == "arbres" {
+        let foret: arbres::Foret = serde_json::from_value(m["foret"].clone()).ok()?;
+        let (p, c) = foret.proba(f);
+        return Some((
+            p,
+            SIGNAUX
+                .iter()
+                .zip(c)
+                .filter(|(_, v)| *v != 0.0)
+                .map(|(k, v)| (*k, v))
+                .collect(),
+        ));
+    }
     let g = |k: &str| {
         m[k].as_array()
             .map(|a| a.iter().filter_map(|v| v.as_f64()).collect::<Vec<f64>>())
@@ -694,8 +747,9 @@ pub async fn admin_learning(
     u: crate::auth::AuthUser,
 ) -> crate::error::ApiResult<Value> {
     crate::security::require_admin(&st, &u).await?;
-    let models: Vec<(i64, String, i64, i64, Option<i64>, Option<f64>, Option<f64>, Option<f64>)> = sqlx::query_as(
-        "SELECT id, trained_at, n, positives, test_n, auc, brier, hit_rate FROM ia_models ORDER BY id DESC LIMIT 90",
+    #[allow(clippy::type_complexity)]
+    let models: Vec<(i64, String, i64, i64, Option<i64>, Option<f64>, Option<f64>, Option<f64>, String, bool)> = sqlx::query_as(
+        "SELECT id, trained_at, n, positives, test_n, auc, brier, hit_rate, kind, used FROM ia_models ORDER BY id DESC LIMIT 180",
     ).fetch_all(&st.db).await?;
     // Précision réelle : prédictions faites au 3e jour (âge 2, premiers jours complets), notées, par semaine.
     let graded: Vec<(String, f64, i64)> = sqlx::query_as(
@@ -720,21 +774,25 @@ pub async fn admin_learning(
     .fetch_one(&st.db)
     .await?;
     let l = launch_model(&st).await;
-    let poids: Vec<Value> = l["features"]
-        .as_array()
-        .zip(l["w"].as_array())
-        .map(|(f, w)| {
-            f.iter()
-                .zip(w)
-                .map(|(k, v)| json!({ "key": k, "weight": v }))
-                .collect()
-        })
-        .unwrap_or_default();
+    let poids: Vec<Value> = if l["kind"] == "arbres" {
+        l["importance"].as_array().cloned().unwrap_or_default()
+    } else {
+        l["features"]
+            .as_array()
+            .zip(l["w"].as_array())
+            .map(|(f, w)| {
+                f.iter()
+                    .zip(w)
+                    .map(|(k, v)| json!({ "key": k, "weight": v }))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
     Ok(axum::Json(json!({
-        "threshold": BREAKOUT,
+        "threshold": BREAKOUT, "kind": l["kind"],
         "signaux": l["signaux"], "poids": poids, "auc_base": l["auc_base"],
         "predictions": counts.0, "graded": counts.1,
-        "models": models.into_iter().map(|r| json!({ "id": r.0, "at": r.1, "n": r.2, "positives": r.3, "test_n": r.4, "auc": r.5, "brier": r.6, "hit_rate": r.7 })).collect::<Vec<_>>(),
+        "models": models.into_iter().map(|r| json!({ "id": r.0, "at": r.1, "n": r.2, "positives": r.3, "test_n": r.4, "auc": r.5, "brier": r.6, "hit_rate": r.7, "kind": r.8, "used": r.9 })).collect::<Vec<_>>(),
         "weeks": weeks.iter().map(|(w, p, y)| json!({ "week": w, "n": p.len(),
             // L'AUC n'a de sens que si la semaine a des maps qui ont percé et d'autres non.
             "auc": (y.iter().any(|v| *v > 0.5) && y.iter().any(|v| *v < 0.5)).then(|| auc(p, y)), "brier": brier(p, y),
@@ -901,11 +959,18 @@ mod tests {
             "les signaux sans donnée sont notés"
         );
         assert!(l["auc"].as_f64().unwrap() >= l["auc_base"].as_f64().unwrap());
-        assert!(l["features"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|f| f == "creator"));
+        // Le modèle utilisé (#72) s'appuie sur le créateur : poids de la régression ou importance dans les arbres.
+        let utilises: Vec<&Value> = if l["kind"] == "arbres" {
+            l["importance"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|i| &i["key"])
+                .collect()
+        } else {
+            l["features"].as_array().unwrap().iter().collect()
+        };
+        assert!(utilises.iter().any(|f| *f == "creator"), "{l}");
         // La chance de percer d'une nouvelle map du créateur « Star » cite ce signal.
         sqlx::query("INSERT INTO fn_islands (code, title, creator, first_seen, seen_new) VALUES ('4000-0000-0001', 'N', 'Star', datetime('now', '-2 days'), 1)").execute(&st.db).await.unwrap();
         for age in 0..2 {
@@ -921,6 +986,61 @@ mod tests {
                 .any(|f| f["key"] == "creator" && f["effect"] == "plus"),
             "{p}"
         );
+    }
+
+    /// Effet combiné (#72) : une map perce si son temps de jeu est long OU si son retour à J+1 est fort, mais pas les
+    /// deux (ou exclusif). La régression logistique additionne les signaux et ne le voit pas ; les arbres le voient et
+    /// sont utilisés. Chaque entraînement garde les deux modèles, dont un seul est utilisé.
+    #[tokio::test]
+    async fn les_arbres_remplacent_la_regression_seulement_s_ils_font_mieux() {
+        let st = crate::test_state().await;
+        for k in 0..160i64 {
+            let (long, retour) = (k % 2 == 0, (k / 2) % 2 == 0);
+            let code = format!("5000-0000-{k:04}");
+            let days_ago = 20 + k;
+            sqlx::query("INSERT INTO fn_islands (code, title, creator, first_seen, seen_new) VALUES (?, 'M', ?, datetime('now', ?), 1)")
+                .bind(&code).bind(format!("c{k}")).bind(format!("-{days_ago} days")).execute(&st.db).await.unwrap();
+            for age in 0..=14i64 {
+                // Le bruit des joueurs dépend de k / 4 : il ne dit rien du ou exclusif (qui dépend de k % 4).
+                let players = if long != retour && age >= 6 {
+                    1500
+                } else {
+                    100 + ((k / 4) * 7 + age * 3) % 40
+                };
+                sqlx::query("INSERT INTO fn_metrics (code, day, unique_players, avg_minutes, d1) VALUES (?, date('now', ?), ?, ?, ?)")
+                    .bind(&code).bind(format!("-{} days", days_ago - age)).bind(players)
+                    .bind(if long { 40.0 } else { 6.0 }).bind(if retour { 0.4 } else { 0.05 })
+                    .execute(&st.db).await.unwrap();
+            }
+        }
+        train(&st).await.unwrap();
+        let lignes: Vec<(String, f64, bool)> =
+            sqlx::query_as("SELECT kind, auc, used FROM ia_models ORDER BY id")
+                .fetch_all(&st.db)
+                .await
+                .unwrap();
+        assert_eq!(lignes.len(), 2, "{lignes:?}");
+        let (logistique, arbres) = (&lignes[0], &lignes[1]);
+        assert_eq!(
+            (logistique.0.as_str(), arbres.0.as_str()),
+            ("logistique", "arbres")
+        );
+        assert!(arbres.1 > logistique.1 + 0.1, "{lignes:?}");
+        assert!(
+            arbres.2 && !logistique.2,
+            "seul le plus précis est utilisé : {lignes:?}"
+        );
+        let l = launch_model(&st).await;
+        assert_eq!(l["kind"], "arbres", "{l}");
+        // La chance d'une nouvelle map passe par les arbres et dit quels signaux la font monter.
+        sqlx::query("INSERT INTO fn_islands (code, title, creator, first_seen, seen_new) VALUES ('6000-0000-0001', 'N', 'x', datetime('now', '-3 days'), 1)").execute(&st.db).await.unwrap();
+        for age in 0..3 {
+            sqlx::query("INSERT INTO fn_metrics (code, day, unique_players, avg_minutes, d1) VALUES ('6000-0000-0001', date('now', ?), ?, 40, 0.05)")
+                .bind(format!("-{} days", 3 - age)).bind(120 + 3 * age).execute(&st.db).await.unwrap();
+        }
+        let p = predict(&st, "6000-0000-0001").await;
+        assert!(p["prob"].as_f64().unwrap() > 50.0, "{p}");
+        assert!(!p["factors"].as_array().unwrap().is_empty(), "{p}");
     }
 
     #[tokio::test]
@@ -939,7 +1059,7 @@ mod tests {
         }
         train(&st).await.unwrap();
         let (n, test_n, a): (i64, i64, f64) =
-            sqlx::query_as("SELECT n, test_n, auc FROM ia_models ORDER BY id DESC LIMIT 1")
+            sqlx::query_as("SELECT n, test_n, auc FROM ia_models WHERE kind = 'logistique' ORDER BY id DESC LIMIT 1")
                 .fetch_one(&st.db)
                 .await
                 .unwrap();
@@ -949,6 +1069,15 @@ mod tests {
             a > 0.9,
             "sur des données nettes, l'IA sépare bien les maps : AUC {a}"
         );
+        // Le modèle utilisé est celui qui a la meilleure précision sur l'avenir (#72) ; à égalité, la régression.
+        let deux: Vec<(String, f64, bool)> =
+            sqlx::query_as("SELECT kind, auc, used FROM ia_models ORDER BY id DESC LIMIT 2")
+                .fetch_all(&st.db)
+                .await
+                .unwrap();
+        let utilise = deux.iter().find(|m| m.2).unwrap();
+        assert!(deux.iter().all(|m| m.1 <= utilise.1), "{deux:?}");
+        assert_eq!(deux.iter().filter(|m| m.2).count(), 1);
 
         // Deux nouvelles maps encore en test : leur prédiction du jour est gardée.
         island(&st, "2000-0000-0001", 3, true, 0).await;
