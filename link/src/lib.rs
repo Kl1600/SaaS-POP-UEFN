@@ -337,64 +337,14 @@ impl Link {
                 out["settings"] = list;
             }
             "blender_run" => {
-                // Script Blender isolé sur le PC (#351) : rend le modèle glTF, l'aperçu PNG et le nombre de triangles.
-                use base64::Engine;
-                let b64 = base64::engine::general_purpose::STANDARD;
-                let script = a["script"].as_str().unwrap_or("");
-                if script.trim().is_empty() {
-                    bail!("Script Blender vide.");
+                for (k, v) in blender_run(a)
+                    .await?
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default()
+                {
+                    out[k] = v;
                 }
-                let mut entrees = vec![];
-                for f in a["files"].as_array().cloned().unwrap_or_default() {
-                    let data = b64
-                        .decode(f["data"].as_str().unwrap_or(""))
-                        .context("Fichier d'entrée illisible (base64).")?;
-                    entrees.push((f["name"].as_str().unwrap_or("").to_string(), data));
-                }
-                let delai = a["timeout_s"]
-                    .as_u64()
-                    .map(|s| Duration::from_secs(s.clamp(5, 600)))
-                    .unwrap_or(blender::DELAI);
-                let r = blender::lancer(script, entrees, delai).await?;
-                if a["keep"].as_bool() == Some(true) {
-                    // 3D Studio (#327) : le FBX reste sur le PC (« POP Forge\creations ») pour l'import après
-                    // « Accepter » ; il ne repart pas vers POP.
-                    let (nom, data) = r
-                        .autres
-                        .iter()
-                        .find(|(n, _)| n == "sortie.fbx")
-                        .ok_or_else(|| anyhow!("Le script n'a produit aucun modèle FBX."))?;
-                    let base: String = a["name"]
-                        .as_str()
-                        .unwrap_or("Modele")
-                        .chars()
-                        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-                        .take(40)
-                        .collect();
-                    let quand = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_secs())
-                        .unwrap_or(0);
-                    let fichier = format!(
-                        "{}_{quand}.{}",
-                        base.trim_matches('_'),
-                        nom.rsplit('.').next().unwrap_or("fbx")
-                    );
-                    let dossier = blender::dossier()
-                        .parent()
-                        .map(|p| p.join("creations"))
-                        .ok_or_else(|| anyhow!("Dossier de Forge introuvable."))?;
-                    std::fs::create_dir_all(&dossier)?;
-                    let chemin = dossier.join(&fichier);
-                    std::fs::write(&chemin, data)?;
-                    out["local_path"] = json!(chemin.to_string_lossy());
-                    out["filename"] = json!(fichier);
-                } else {
-                    out["glb"] = json!(b64.encode(&r.glb));
-                }
-                out["preview"] = json!(b64.encode(&r.apercu));
-                out["triangles"] = json!(r.triangles);
-                out["objects"] = json!(r.objets);
             }
             "asset_import" => {
                 self.need_uefn()?;
@@ -923,7 +873,10 @@ async fn session(link: &mut Link) -> Result<()> {
                 let Some(msg) = msg else { break };
                 let Message::Text(t) = msg? else { continue };
                 let v: Value = serde_json::from_str(&t)?;
-                if v["t"] == "cmd" {
+                if v["t"] == "cmd" && a_part(v["action"].as_str().unwrap_or("")) {
+                    let args = v["args"].clone();
+                    repondre_plus_tard(tx.clone(), link.ui.clone(), v["id"].clone(), v["action"].as_str().unwrap_or("").to_string(), async move { blender_run(&args).await });
+                } else if v["t"] == "cmd" {
                     let action = v["action"].as_str().unwrap_or("").to_string();
                     let r = link.exec(&action, &v["args"]).await;
                     let reply = match &r {
@@ -970,6 +923,105 @@ async fn session(link: &mut Link) -> Result<()> {
 }
 
 /// Envoie à POP les fichiers .verse modifiés, les digests et l'état des verrous.
+/// Script Blender isolé sur le PC (#351, #327) : rend le modèle glTF (ou garde le FBX avec `keep`), l'aperçu PNG
+/// et le nombre de triangles. Sans `&mut Link` : il tourne à part, sans bloquer les autres commandes (#562).
+async fn blender_run(a: &Value) -> Result<Value> {
+    let mut out = json!({});
+    // Script Blender isolé sur le PC (#351) : rend le modèle glTF, l'aperçu PNG et le nombre de triangles.
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let script = a["script"].as_str().unwrap_or("");
+    if script.trim().is_empty() {
+        bail!("Script Blender vide.");
+    }
+    let mut entrees = vec![];
+    for f in a["files"].as_array().cloned().unwrap_or_default() {
+        let data = b64
+            .decode(f["data"].as_str().unwrap_or(""))
+            .context("Fichier d'entrée illisible (base64).")?;
+        entrees.push((f["name"].as_str().unwrap_or("").to_string(), data));
+    }
+    let delai = a["timeout_s"]
+        .as_u64()
+        .map(|s| Duration::from_secs(s.clamp(5, 600)))
+        .unwrap_or(blender::DELAI);
+    let r = blender::lancer(script, entrees, delai).await?;
+    if a["keep"].as_bool() == Some(true) {
+        // 3D Studio (#327) : le FBX reste sur le PC (« POP Forge\creations ») pour l'import après
+        // « Accepter » ; il ne repart pas vers POP.
+        let (nom, data) = r
+            .autres
+            .iter()
+            .find(|(n, _)| n == "sortie.fbx")
+            .ok_or_else(|| anyhow!("Le script n'a produit aucun modèle FBX."))?;
+        let base: String = a["name"]
+            .as_str()
+            .unwrap_or("Modele")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .take(40)
+            .collect();
+        let quand = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let fichier = format!(
+            "{}_{quand}.{}",
+            base.trim_matches('_'),
+            nom.rsplit('.').next().unwrap_or("fbx")
+        );
+        let dossier = blender::dossier()
+            .parent()
+            .map(|p| p.join("creations"))
+            .ok_or_else(|| anyhow!("Dossier de Forge introuvable."))?;
+        std::fs::create_dir_all(&dossier)?;
+        let chemin = dossier.join(&fichier);
+        std::fs::write(&chemin, data)?;
+        out["local_path"] = json!(chemin.to_string_lossy());
+        out["filename"] = json!(fichier);
+    } else {
+        out["glb"] = json!(b64.encode(&r.glb));
+    }
+    out["preview"] = json!(b64.encode(&r.apercu));
+    out["triangles"] = json!(r.triangles);
+    out["objects"] = json!(r.objets);
+    Ok(out)
+}
+
+/// Commandes lentes qui tournent à part (#562) : leur réponse part quand elles ont fini, et le relais traite les
+/// autres commandes pendant ce temps.
+fn a_part(action: &str) -> bool {
+    action == "blender_run"
+}
+
+/// Lance `fut` à part et envoie sa réponse (même forme que les autres commandes) quand elle a fini.
+fn repondre_plus_tard<F>(
+    tx: mpsc::UnboundedSender<Value>,
+    ui: Shared,
+    id: Value,
+    action: String,
+    fut: F,
+) where
+    F: std::future::Future<Output = Result<Value>> + Send + 'static,
+{
+    tokio::spawn(async move {
+        let r = fut.await;
+        log(
+            &ui,
+            &action,
+            &match &r {
+                Ok(_) => "ok".to_string(),
+                Err(e) => format!("erreur : {e:#}"),
+            },
+        );
+        let reply = match r {
+            Ok(d) => json!({ "t": "result", "id": id, "ok": true, "data": d }),
+            Err(e) => json!({ "t": "result", "id": id, "ok": false, "error": format!("{e:#}") }),
+        };
+        let _ = tx.send(reply);
+    });
+}
+
 async fn sync(link: &mut Link, tx: &mpsc::UnboundedSender<Value>, full: bool) {
     let changed = link.scan.changed(full);
     if full || !changed.is_empty() {
@@ -1545,5 +1597,54 @@ mod tests {
         );
         h.stop();
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod tests_a_part {
+    use super::*;
+
+    /// #562 : une commande rapide reçoit sa réponse pendant qu'un script Blender tourne encore ; le script rend
+    /// ensuite son résultat ou son erreur, avec le bon identifiant.
+    #[tokio::test]
+    async fn blender_ne_bloque_pas() {
+        assert!(a_part("blender_run"));
+        assert!(!a_part("list_actors"));
+        let (tx, mut rx) = mpsc::unbounded_channel::<Value>();
+        let ui: Shared = Default::default();
+        repondre_plus_tard(
+            tx.clone(),
+            ui.clone(),
+            json!("lent"),
+            "blender_run".into(),
+            async {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                Ok(json!({ "triangles": 12 }))
+            },
+        );
+        repondre_plus_tard(
+            tx.clone(),
+            ui.clone(),
+            json!("erreur"),
+            "blender_run".into(),
+            async {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                Err(anyhow!("Script Blender vide."))
+            },
+        );
+        // Commande rapide traitée pendant ce temps.
+        tx.send(json!({ "t": "result", "id": "rapide", "ok": true }))
+            .unwrap();
+        let ordre: Vec<Value> = vec![
+            rx.recv().await.unwrap(),
+            rx.recv().await.unwrap(),
+            rx.recv().await.unwrap(),
+        ];
+        assert_eq!(ordre[0]["id"], "rapide");
+        assert_eq!(ordre[1]["id"], "erreur");
+        assert_eq!(ordre[1]["ok"], false);
+        assert!(ordre[1]["error"].as_str().unwrap().contains("vide"));
+        assert_eq!(ordre[2]["id"], "lent");
+        assert_eq!(ordre[2]["data"]["triangles"], 12);
     }
 }

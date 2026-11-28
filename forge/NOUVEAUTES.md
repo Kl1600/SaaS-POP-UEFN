@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.28 · 28/11/2026
+- Pendant qu'un script Blender tourne, Forge continue de piloter UEFN (les autres commandes ne l'attendent plus).
+
 ## 0.3.27 · 28/11/2026
 - Texte 2D sans Blender : l'image est dessinée dans Forge, avec un aperçu en direct (police, couleur, contour, taille), puis importée dans UEFN.
 
