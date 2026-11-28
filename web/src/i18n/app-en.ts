@@ -2031,6 +2031,7 @@ const EN: Record<string, string> = {
  "Ctrl/Cmd+clic : ajouter · Maj+clic : plage · Ctrl+Z : annuler": "Ctrl/Cmd+click: add · Shift+click: range · Ctrl+Z: undo",
  "Détails": "Details",
  "Vue du dessus": "Top view",
+ "Rester connecté": "Stay signed in",
  "Actif (réglage par défaut d'UEFN).": "On (UEFN default setting).",
  "Actif.": "On.",
  "Didacticiels": "Tutorials",

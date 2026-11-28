@@ -36,6 +36,8 @@
     "allow-blender-tester",
     "allow-texte-creer",
     "allow-lowmesh-reduire",
+    "allow-jeton-lire",
+    "allow-jeton-ecrire",
     "allow-projet-ouvert",
     "allow-liaison",
     "allow-fenetre",

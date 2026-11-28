@@ -1,3 +1,4 @@
+import { deconnecter } from '../session'
 import { SecuritySettings } from '../components/Security'
 import { Brand } from '../components/Brand'
 import { Fragment, useState } from 'react'
@@ -187,7 +188,7 @@ export function Account() {
           <button className="btn" style={{ alignSelf: 'flex-end' }}>{tr("Enregistrer")}</button>
         </form>
         <div className="row" style={{ marginTop: 20, flexWrap: 'wrap' }}>
-          <button className="btn" onClick={async () => { await api.post('/api/auth/logout'); location.href = '/' }}>{tr("Se déconnecter")}</button>
+          <button className="btn" onClick={async () => { await deconnecter(); location.href = '/' }}>{tr("Se déconnecter")}</button>
           <a className="btn" href="/api/me/export" download>{tr("Télécharger mes données")}</a>
           <button className="btn" style={{ color: 'var(--tr)' }} onClick={async () => { const p = prompt(tr("Supprimer définitivement votre compte ? Vos studios sans autre membre seront supprimés aussi.\nTapez votre mot de passe pour confirmer :")); if (!p) return; try { await api.del('/api/me', { password: p }); location.href = '/' } catch (er: any) { toast(er.message, true) } }}>{tr("Supprimer mon compte")}</button>
         </div>

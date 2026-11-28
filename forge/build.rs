@@ -32,6 +32,8 @@ fn main() {
             "blender_tester",
             "texte_creer",
             "lowmesh_reduire",
+            "jeton_lire",
+            "jeton_ecrire",
             "projet_ouvert",
             "liaison",
             "fenetre",

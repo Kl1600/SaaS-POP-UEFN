@@ -1,1 +1,1 @@
-{"version": "0.3.25", "date": "2026-11-28", "notes": "· Le sélecteur de map et le menu du compte s'ouvrent à droite de la barre latérale, comme sur le site ; glissez une map vers un autre groupe pour la déplacer."}
+{"version": "0.3.26", "date": "2026-11-28", "notes": "· Rester connecté : Forge rouvre votre session au lancement, même après une fermeture ou une mise à jour, sans redemander vos identifiants (jeton chiffré pour votre compte Windows)."}
