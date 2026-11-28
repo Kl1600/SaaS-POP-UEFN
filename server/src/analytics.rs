@@ -165,7 +165,7 @@ pub(crate) async fn fetch_metrics(st: &AppState, code: &str) -> Result<bool, Str
 }
 
 /// Joueurs du dernier jour mesuré pour une île (None = jamais mesurée ou moins de 5 joueurs).
-async fn ensure_island(st: &AppState, code: &str) -> Result<bool, String> {
+pub(crate) async fn ensure_island(st: &AppState, code: &str) -> Result<bool, String> {
     let known: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM fn_islands WHERE code = ?")
         .bind(code)
         .fetch_one(&st.db)

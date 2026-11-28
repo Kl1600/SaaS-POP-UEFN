@@ -695,6 +695,7 @@ fn api() -> Router<AppState> {
             get(money::revenues).put(money::set_revenue),
         )
         .route("/api/maps/{mid}/revenues/csv", post(money::import_csv))
+        .route("/api/maps/{mid}/money/estimate", get(money::estimate))
         .route(
             "/api/maps/{mid}/share-rules",
             get(money::rules).put(money::set_rules),
