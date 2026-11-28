@@ -34,6 +34,11 @@ pub async fn list(
     .fetch_all(&st.db)
     .await?;
     let orch = crate::orchestre::de_la_map(&st, mid).await?;
+    // Agents qui ont signalé leur fin (#649) : end_session, tâche faite ou libérée, sans appel depuis.
+    let finis: Vec<i64> = sqlx::query_scalar("SELECT id FROM api_tokens WHERE map_id = ? AND fini_at IS NOT NULL")
+        .bind(mid)
+        .fetch_all(&st.db)
+        .await?;
     let mut out = vec![];
     for r in rows {
         // Étape de la tâche (#298) : écrit, compilé, testé, relu.
@@ -53,7 +58,7 @@ pub async fn list(
         out.push(json!({
             "id": r.0, "name": r.1, "kind": r.2, "owner": r.3, "scope": r.4, "last_used": r.5, "calls": r.6,
             "task": r.7.map(|n| json!({ "number": n, "title": r.8, "status": r.9, "since": r.10, "step": step })),
-            "last_action": r.11, "role": r.13, "orchestrator": Some(r.0) == orch, "last_tool": r.14, "forge": r.15,
+            "last_action": r.11, "role": r.13, "orchestrator": Some(r.0) == orch, "last_tool": r.14, "forge": r.15, "fini": finis.contains(&r.0),
             "attribuees": attribuees.into_iter().map(|(n, ti)| json!({ "number": n, "title": ti })).collect::<Vec<_>>(),
         }));
     }
@@ -452,11 +457,63 @@ pub async fn release(st: &AppState, agent: i64) -> Result<Value, AppError> {
     if let Some(tid) = t {
         evenement(st, agent, tid, "Libérée").await?;
     }
-    sqlx::query("UPDATE api_tokens SET task_id = NULL, task_since = NULL WHERE id = ?")
+    // Libérer sa tâche, c'est s'arrêter (#649) : l'agent sort du studio jusqu'à son prochain appel.
+    sqlx::query("UPDATE api_tokens SET task_id = NULL, task_since = NULL, fini_at = datetime('now') WHERE id = ?")
         .bind(agent)
         .execute(&st.db)
         .await?;
+    notifier_fin(st, agent).await?;
     Ok(json!({ "message": "Tâche libérée." }))
+}
+
+/// `end_session` (#649) : l'agent a fini (son humain a validé) et s'arrête. Sa tâche réservée non faite est libérée ;
+/// POP et Forge le retirent du studio tout de suite. Tout appel MCP suivant efface la fin.
+pub async fn terminer(st: &AppState, agent: i64, _mid: Option<i64>) -> Result<Value, AppError> {
+    let ouverte: Option<i64> = sqlx::query_scalar(
+        "SELECT t.id FROM api_tokens a JOIN tasks t ON t.id = a.task_id WHERE a.id = ? AND t.status <> 'done'",
+    )
+    .bind(agent)
+    .fetch_optional(&st.db)
+    .await?;
+    if ouverte.is_some() {
+        release(st, agent).await?;
+    }
+    sqlx::query("UPDATE api_tokens SET fini_at = datetime('now') WHERE id = ?")
+        .bind(agent)
+        .execute(&st.db)
+        .await?;
+    notifier_fin(st, agent).await?;
+    Ok(json!({ "message": if ouverte.is_some() {
+        "Session terminée : votre tâche non faite a été libérée, vous êtes retiré du studio jusqu'à votre prochain appel."
+    } else {
+        "Session terminée : vous êtes retiré du studio jusqu'à votre prochain appel."
+    } }))
+}
+
+/// L'agent passe à « fait » la tâche qu'il avait réservée : il a fini (#649).
+pub async fn fin_si_sa_tache(st: &AppState, agent: i64, tid: i64) -> Result<(), AppError> {
+    let r = sqlx::query("UPDATE api_tokens SET fini_at = datetime('now') WHERE id = ? AND task_id = ?")
+        .bind(agent)
+        .bind(tid)
+        .execute(&st.db)
+        .await?;
+    if r.rows_affected() > 0 {
+        notifier_fin(st, agent).await?;
+    }
+    Ok(())
+}
+
+/// Forge et le site relisent les agents de la map en direct.
+async fn notifier_fin(st: &AppState, agent: i64) -> Result<(), AppError> {
+    let mid: Option<i64> = sqlx::query_scalar("SELECT map_id FROM api_tokens WHERE id = ?")
+        .bind(agent)
+        .fetch_optional(&st.db)
+        .await?
+        .flatten();
+    if let Some(mid) = mid {
+        crate::access::notify(st, mid, json!({ "t": "refresh", "what": "ai" }));
+    }
+    Ok(())
 }
 
 /// Refuse l'écriture d'un fichier Verse qu'un autre agent a écrit depuis qu'il a réservé sa tâche en cours.

@@ -3,6 +3,14 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #649 Agents : outil end_session, fin signalée → retirée du studio tout de suite | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0072 api_tokens.fini_at ; outil MCP end_session (COMMUNS de roles.rs et READ_TOOLS, sans map) → agents::terminer (libère la tâche réservée non faite, fini_at = now) ; release_task et set_task_status done sur sa propre tâche réservée notent aussi fini_at ; chaque appel MCP remet fini_at à NULL ; /agents renvoie `fini` ; consignes MCP : « quand votre humain valide…, appelez end_session ». Test mcp::tests_compte::fin_de_session_signalee
+Piège : sqlx ne lit pas plus de 16 colonnes dans un tuple (agents::list lit `fini` à part)
+Reste : détecter la fermeture d'un terminal Forge (relais) ; un agent qui ne suit pas la consigne reste visible jusqu'à 10 min
+```
+
+```
 EN COURS | #96 Forge F22 · Serveur : vérifications automatiques du niveau | 21/11 01:00
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : checks.rs (lien cassé, réglage vide, option sans effet, tags Verse), GET /api/maps/{mid}/checks, MCP check_level, tests

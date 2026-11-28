@@ -37,8 +37,8 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
   humains.sort((a, b) => (a.uid === moi ? -1 : b.uid === moi ? 1 : a.name.localeCompare(b.name)))
   // Actives : appel MCP depuis moins de 10 min ; « actives récemment » : de 10 min à 24 h, à part et grisées (#645).
   const recentes = (agents ?? []).filter(a => a.last_used && Date.now() - date(a.last_used).getTime() < JOUR)
-  const ias = recentes.filter(a => iaActive(a.last_used))
-  const passees = recentes.filter(a => !iaActive(a.last_used))
+  const ias = recentes.filter(a => iaActive(a.last_used, a.fini))
+  const passees = recentes.filter(a => !iaActive(a.last_used, a.fini))
 
   const signe = async (uid: number) => {
     try { await api.post(`/api/maps/${mapId}/ping`, { uid }); app.toast(tr("Signe envoyé")) } catch (e: any) { app.toast(e.message, true) }

@@ -263,6 +263,7 @@ fn tools() -> Value {
         tool("plan_tasks", "Réservé à l'Orchestrateur. Découpe une demande en tâches d'environ une heure, créées d'un coup. Chaque tâche : title, description, tag (code, carte, conception, test), lot, uefn, key (nom court pour s'y référer plus bas), depends_on (numéros de tâches existantes ou key d'une tâche plus haut dans le plan), agent (identifiant ou nom d'un agent de la map, voir list_agents : la tâche lui est attribuée). Tout est vérifié avant de créer quoi que ce soit.", json!({ "tasks": { "type": "array", "items": { "type": "object", "properties": { "key": { "type": "string" }, "title": { "type": "string" }, "description": { "type": "string" }, "tag": { "type": "string" }, "lot": { "type": "string" }, "uefn": { "type": "boolean" }, "depends_on": { "type": "array", "items": { "type": ["integer", "string"] } }, "agent": { "type": ["integer", "string"] } }, "required": ["title"] } } }), &["tasks"]),
         tool("assign_task", "Réservé à l'Orchestrateur. Attribue une tâche à un agent de la map (identifiant ou nom, voir list_agents) : lui seul pourra la réserver. agent vide ou null : la tâche redevient libre. Refusé si un autre agent travaille déjà dessus.", json!({ "number": { "type": "integer" }, "agent": { "type": ["integer", "string", "null"] } }), &["number"]),
         tool("release_task", "Libère la tâche que vous avez réservée (claim_task), quand vous arrêtez sans la finir.", json!({}), &[]),
+        tool("end_session", "À appeler quand votre humain a validé que le travail est fini et que vous vous arrêtez : POP et POP Forge vous retirent du studio tout de suite (vous y revenez dès votre prochain appel). Libère aussi votre tâche réservée si elle n'est pas faite.", json!({}), &[]),
         tool("comment_task", "Ajoute un commentaire à une tâche.", json!({ "number": { "type": "integer" }, "text": { "type": "string" } }), &["number", "text"]),
         tool("search_library", "Cherche dans la bibliothèque Verse du studio (modules prêts : économie, équipes, minuteur, HUD, sauvegarde…). À faire AVANT d'écrire du Verse neuf : réutilisez un module existant quand il convient. Filtres facultatifs : query (texte du nom ou de la description), category (economie, equipes, minuteur, hud, sauvegarde, interface, jeu, outils, autre).", json!({ "query": { "type": "string" }, "category": { "type": "string" } }), &[]),
         tool("get_library_module", "Lit un module de la bibliothèque Verse du studio : code complet, appareils requis, version.", json!({ "id": { "type": "integer" } }), &["id"]),
@@ -286,6 +287,7 @@ pub(crate) fn tool_names() -> Vec<String> {
 
 const READ_TOOLS: &[&str] = &[
     "list_maps",
+    "end_session",
     "get_thumbnail_kit",
     "read_other_map",
     "use_map",
@@ -412,7 +414,7 @@ pub async fn mcp(
             .into_response();
     };
     let _ = sqlx::query(
-        "UPDATE api_tokens SET last_used = datetime('now'), calls = calls + 1 WHERE token_hash = ?",
+        "UPDATE api_tokens SET last_used = datetime('now'), calls = calls + 1, fini_at = NULL WHERE token_hash = ?",
     )
     .bind(sha256_hex(token))
     .execute(&st.db)
@@ -439,7 +441,7 @@ pub async fn mcp(
                 "protocolVersion": req["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "pop", "version": "0.1.0" },
-                "instructions": consignes(role.as_deref(), orch, "Commencez par list_maps puis use_map pour choisir la map de travail (gardée par POP). Outils POP : gérer les tâches de la map (list_tasks, next_task, create_task, set_task_status, comment_task) et piloter UEFN via le relais du créateur. Avant de travailler, lisez les compétences utiles (list_skills, get_skill : la méthode de POP et les règles du studio), prenez une tâche avec next_task et passez-la en cours ; notez votre progression avec save_progress à chaque étape et avant de vous arrêter (un autre agent pourra reprendre) ; quand elle est finie, passez-la en done avec une note. Votre humain peut vous écrire depuis POP Forge : lisez vos messages (read_messages) entre deux actions et répondez avec send_message. Toute action UEFN est journalisée et annulable ; les suppressions attendent une validation humaine.")
+                "instructions": consignes(role.as_deref(), orch, "Commencez par list_maps puis use_map pour choisir la map de travail (gardée par POP). Outils POP : gérer les tâches de la map (list_tasks, next_task, create_task, set_task_status, comment_task) et piloter UEFN via le relais du créateur. Avant de travailler, lisez les compétences utiles (list_skills, get_skill : la méthode de POP et les règles du studio), prenez une tâche avec next_task et passez-la en cours ; notez votre progression avec save_progress à chaque étape et avant de vous arrêter (un autre agent pourra reprendre) ; quand elle est finie, passez-la en done avec une note ; quand votre humain valide que le travail est fini et que vous vous arrêtez, appelez end_session. Votre humain peut vous écrire depuis POP Forge : lisez vos messages (read_messages) entre deux actions et répondez avec send_message. Toute action UEFN est journalisée et annulable ; les suppressions attendent une validation humaine.")
             }),
         ),
         m if m.starts_with("notifications/") => StatusCode::ACCEPTED.into_response(),
@@ -638,6 +640,8 @@ async fn token_call(
                 a["query"].as_str().unwrap_or(""),
             ))
         }
+        // Fin de session signalée par l'agent (#649) : sans map de travail.
+        "end_session" => return crate::agents::terminer(st, agent, work_map).await,
         "list_maps" => {
             let rows: Vec<(i64, String, String, String, i64, String)> = sqlx::query_as(
                 "SELECT m.id, m.name, s.name, ms.role, s.personal, m.status FROM maps m JOIN studios s ON s.id = m.studio_id
@@ -1240,6 +1244,12 @@ async fn call_as(
                 .bind(format!("[IA] {}", note.trim()))
                 .execute(&st.db)
                 .await?;
+            }
+            // Sa propre tâche réservée passée à « fait » : l'agent a fini (#649).
+            if status == "done" {
+                if let Some(ag) = agent {
+                    crate::agents::fin_si_sa_tache(st, ag, tid).await?;
+                }
             }
             crate::access::notify(st, mid, json!({ "t": "refresh", "what": "tasks" }));
             Ok(
@@ -3689,6 +3699,63 @@ mod tests_compte {
             let (err, _) = mcp_call(&m.st, &t, "list_tasks", json!({})).await;
             assert!(!err);
         }
+    }
+
+    /// #649 : end_session (ou sa tâche passée à « fait », ou libérée) retire l'agent du studio ; tout appel suivant
+    /// l'y remet. end_session est permis à tous les rôles, même en lecture seule.
+    #[tokio::test]
+    async fn fin_de_session_signalee() {
+        let m = monde().await;
+        let t = jeton(&m, Some(m.equipe), "write").await;
+        let fini = |m: &Monde, t: &str| {
+            let (st, h) = (m.st.clone(), sha256_hex(t));
+            async move {
+                sqlx::query_scalar::<_, bool>("SELECT fini_at IS NOT NULL FROM api_tokens WHERE token_hash = ?")
+                    .bind(h)
+                    .fetch_one(&st.db)
+                    .await
+                    .unwrap()
+            }
+        };
+        let (err, txt) = mcp_call(&m.st, &t, "claim_task", json!({ "number": 1 })).await;
+        assert!(!err, "{txt}");
+        assert!(!fini(&m, &t).await);
+        // end_session : tâche non faite libérée, agent fini, et l'écran des agents le dit.
+        let (err, txt) = mcp_call(&m.st, &t, "end_session", json!({})).await;
+        assert!(!err, "{txt}");
+        assert!(txt.contains("libérée"), "{txt}");
+        assert!(fini(&m, &t).await);
+        let tache: Option<i64> = sqlx::query_scalar("SELECT task_id FROM api_tokens WHERE token_hash = ?")
+            .bind(sha256_hex(&t))
+            .fetch_one(&m.st.db)
+            .await
+            .unwrap();
+        assert_eq!(tache, None);
+        let u = AuthUser { id: m.uid, email: "ia@a.fr".into(), name: "Yanis".into(), sid: String::new() };
+        let Json(liste) = crate::agents::list(State(m.st.clone()), u.clone(), Path(m.equipe)).await.unwrap();
+        assert_eq!(liste[0]["fini"], true);
+        // Il reprend : n'importe quel appel efface la fin.
+        mcp_call(&m.st, &t, "list_tasks", json!({})).await;
+        assert!(!fini(&m, &t).await);
+        let Json(liste) = crate::agents::list(State(m.st.clone()), u, Path(m.equipe)).await.unwrap();
+        assert_eq!(liste[0]["fini"], false);
+        // Sa tâche réservée passée à « fait » : fini aussi.
+        mcp_call(&m.st, &t, "claim_task", json!({ "number": 1 })).await;
+        let (err, txt) = mcp_call(&m.st, &t, "set_task_status", json!({ "number": 1, "status": "done" })).await;
+        assert!(!err, "{txt}");
+        assert!(fini(&m, &t).await);
+        // release_task : fini aussi.
+        sqlx::query("INSERT INTO tasks (map_id, number, title) VALUES (?, 2, 'Deux')").bind(m.equipe).execute(&m.st.db).await.unwrap();
+        mcp_call(&m.st, &t, "claim_task", json!({ "number": 2 })).await;
+        assert!(!fini(&m, &t).await);
+        mcp_call(&m.st, &t, "release_task", json!({})).await;
+        assert!(fini(&m, &t).await);
+        // Tous les rôles, et la lecture seule, ont end_session.
+        let (lecteur, _) = agent(&m, m.equipe, "Lecteur", "codex", Some("level_designer"), "-1 minutes").await;
+        assert!(outils_visibles(&m.st, &lecteur).await.contains("end_session"));
+        sqlx::query("UPDATE api_tokens SET scope = 'read' WHERE token_hash = ?").bind(sha256_hex(&lecteur)).execute(&m.st.db).await.unwrap();
+        let (err, txt) = mcp_call(&m.st, &lecteur, "end_session", json!({})).await;
+        assert!(!err, "{txt}");
     }
 
     #[tokio::test]
