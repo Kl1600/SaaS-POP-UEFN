@@ -41,8 +41,7 @@ export const consigneTache = (map: string, t: { number: number; title: string })
 /** IA qu'on fait parler en direct sur le PC (#607, #621) : outil de Forge, commandes d'installation et de connexion. */
 const IA_DIRECTES: Record<string, { outil: string; installer: string; connecter: string; compte: string }> = {
   Claude: { outil: 'claude_code', installer: 'claude_installer', connecter: 'connexion_claude', compte: 'Claude' },
-  // Installation et connexion de Codex depuis Forge : issue suivante ; d'ici là, Codex installé et connecté à la main.
-  Codex: { outil: 'codex', installer: '', connecter: '', compte: 'ChatGPT' },
+  Codex: { outil: 'codex', installer: 'codex_installer', connecter: 'connexion_codex', compte: 'ChatGPT' },
 }
 /** Ouvre une IA en direct sur le PC (#466, #501, #621) avec sa clé d'agent de Forge ; renvoie l'agent. */
 async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke, nom = 'Claude', outil = 'claude_code'): Promise<number> {
@@ -351,10 +350,10 @@ function TerminalDirect({ a, invoke, onEnvoi }: { a: any; invoke: Invoke; onEnvo
       {attend && <div className="term-l term-doux"><span className="term-etoile term-pouls">✻</span> {tr("réfléchit…")}</div>}
       {pasConnecte && <div className="term-l" role="alert" style={{ marginTop: 8 }}>
         <div>{nom === 'Codex'
-          ? tr("Codex n’est pas connecté à votre compte ChatGPT : lancez « codex login » une fois sur ce PC, puis écrivez de nouveau.")
+          ? tr("Connectez Codex à Forge, une seule fois : cliquez « Connecter », choisissez votre compte ChatGPT dans le navigateur, puis revenez ici et écrivez de nouveau.")
           : tr("Connectez Claude à Forge, une seule fois : cliquez « Connecter ». Dans la fenêtre qui s’ouvre, choisissez votre compte Claude (ou tapez /login), autorisez dans le navigateur, puis revenez ici et cliquez « Relancer ».")}</div>
         <div className="row" style={{ gap: 8, marginTop: 6, fontFamily: 'Plus Jakarta Sans, Inter, system-ui, sans-serif' }}>
-          {nom !== 'Codex' && <button className="btn pri" onClick={() => invoke('connexion_claude').catch((er: any) => app.toast(/not allowed|not found|unknown/i.test(String(er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge).") : String(er), true))}>{tr("Connecter")}</button>}
+          <button className="btn pri" onClick={() => invoke(IA_DIRECTES[nom]?.connecter ?? 'connexion_claude').catch((er: any) => app.toast(/not allowed|not found|unknown/i.test(String(er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge).") : String(er), true))}>{tr("Connecter")}</button>
           {nom !== 'Codex' && <button className="btn" onClick={relancer}>{tr("Relancer")}</button>}
         </div>
       </div>}
@@ -432,7 +431,7 @@ function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numer
     <button className="btn pri" aria-haspopup="dialog" aria-expanded={ouvert} disabled={!!occupe} onClick={() => setOuvert(o => !o)}><Plus size={15} strokeWidth={2} />{occupe === 'demarrage' ? tr("Démarrage…") : occupe ? tr("Installation de {0}…", [occupe]) : tr("Terminal")}</button>
     {ouvert && <div className="term-menu card" role="dialog" aria-label={tr("Créer un agent")}>
       <p className="small muted" style={{ margin: '0 0 6px' }}>{tr("Avec quelle IA créer l’agent ?")}</p>
-      {familles.length ? <div className="stack" style={{ gap: 4 }}>{familles.map(n => IA_DIRECTES[n] && (pret(n) || IA_DIRECTES[n].installer)
+      {familles.length ? <div className="stack" style={{ gap: 4 }}>{familles.map(n => IA_DIRECTES[n]
         ? <button key={n} className="term-choix" onClick={() => { setOuvert(false); pret(n) ? enDirect(n) : installer(n) }}>
           <span className="forge-point" style={{ background: pret(n) ? 'var(--tg)' : '#6b6b6b' }} aria-hidden="true" />
           <b style={{ fontWeight: 500 }}>{n}</b>
@@ -446,6 +445,7 @@ function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numer
       </div> : <div className="stack" style={{ gap: 8 }}>
         <p className="small muted" style={{ margin: 0 }}>{tr("Aucune IA connectée : connectez-en une pour créer un agent.")}</p>
         <button className="btn pri" onClick={() => installer('Claude')}>{tr("Connecter Claude")}</button>
+        <button className="btn" onClick={() => installer('Codex')}>{tr("Connecter Codex (ChatGPT)")}</button>
         <button className="btn" onClick={() => { setOuvert(false); demanderConnexion() }}>{tr("Connecter une autre IA")}</button>
       </div>}
     </div>}

@@ -141,6 +141,8 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .permission("allow-direct-relancer")
         .permission("allow-connexion-claude")
         .permission("allow-claude-installer")
+        .permission("allow-codex-installer")
+        .permission("allow-connexion-codex")
         .permission("allow-direct-actifs")
         .permission("allow-dictee-etat")
         .permission("allow-dictee-telecharger")
@@ -855,9 +857,11 @@ async fn claude_installer() -> Result<(), String> {
     {
         return Ok(());
     }
-    let sortie = tauri::async_runtime::spawn_blocking(installer_claude_code)
-        .await
-        .map_err(|e| e.to_string())??;
+    let sortie = tauri::async_runtime::spawn_blocking(|| {
+        installer_powershell("irm https://claude.ai/install.ps1 | iex")
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     if agents_locaux::outils()
         .iter()
         .any(|o| o.id == "claude_code" && o.lancable)
@@ -879,7 +883,7 @@ async fn claude_installer() -> Result<(), String> {
 }
 
 #[cfg(windows)]
-fn installer_claude_code() -> Result<String, String> {
+fn installer_powershell(script: &str) -> Result<String, String> {
     use std::os::windows::process::CommandExt;
     const SANS_FENETRE: u32 = 0x0800_0000;
     let o = std::process::Command::new("powershell")
@@ -888,7 +892,7 @@ fn installer_claude_code() -> Result<String, String> {
             "-ExecutionPolicy",
             "Bypass",
             "-Command",
-            "irm https://claude.ai/install.ps1 | iex",
+            script,
         ])
         .creation_flags(SANS_FENETRE)
         .output()
@@ -901,8 +905,54 @@ fn installer_claude_code() -> Result<String, String> {
 }
 
 #[cfg(not(windows))]
-fn installer_claude_code() -> Result<String, String> {
-    Err("L'installation automatique de Claude n'existe que sous Windows.".into())
+fn installer_powershell(_script: &str) -> Result<String, String> {
+    Err("L'installation automatique n'existe que sous Windows.".into())
+}
+
+/// Installe Codex avec l'installateur officiel d'OpenAI (#621), après le clic de l'utilisateur dans Forge : sans Node
+/// ni droits d'administrateur. Rien n'est téléchargé d'ailleurs.
+#[tauri::command]
+async fn codex_installer() -> Result<(), String> {
+    let pret = || {
+        agents_locaux::outils()
+            .iter()
+            .any(|o| o.id == "codex" && o.lancable)
+    };
+    if pret() {
+        return Ok(());
+    }
+    let sortie = tauri::async_runtime::spawn_blocking(|| {
+        installer_powershell("irm https://chatgpt.com/codex/install.ps1 | iex")
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if pret() {
+        Ok(())
+    } else {
+        Err(format!(
+            "L'installation de Codex n'a pas abouti. {}",
+            fin_texte(&sortie, 400)
+        ))
+    }
+}
+
+/// Connexion de Codex au compte ChatGPT de l'utilisateur (#621) : `codex login` s'ouvre dans une console Windows et
+/// ouvre le navigateur ; Forge ne voit jamais les identifiants.
+#[tauri::command]
+fn connexion_codex() -> Result<(), String> {
+    let o = agents_locaux::outils()
+        .into_iter()
+        .find(|o| o.id == "codex")
+        .ok_or("Codex introuvable.")?;
+    let exe = PathBuf::from(o.chemin.ok_or("Codex n'est pas installé sur ce PC.")?);
+    let dossier = dirs::home_dir().ok_or("Dossier de l'utilisateur introuvable.")?;
+    agents_locaux::lancer(&exe, &["login".into()], &dossier, "")
+}
+
+/// Les `n` derniers caractères d'un texte (sortie d'un installateur).
+fn fin_texte(t: &str, n: usize) -> String {
+    let c: Vec<char> = t.trim().chars().collect();
+    c[c.len().saturating_sub(n)..].iter().collect()
 }
 
 /// Blender (#351) : installé ? taille à télécharger, progression.
@@ -1366,6 +1416,8 @@ fn main() {
             direct_relancer,
             connexion_claude,
             claude_installer,
+            codex_installer,
+            connexion_codex,
             direct_actifs,
             dictee::dictee_etat,
             dictee::dictee_telecharger,
