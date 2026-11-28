@@ -4377,6 +4377,8 @@ const EN: Record<string, string> = {
  "Maquette du niveau": "Level model",
  "Café": "Coffee",
  "Aussi à ce poste": "Also at this spot",
+ "{0} Agent #{1}": "{0} Agent #{1}",
+ "Agent #{0}": "Agent #{0}",
  "Actives récemment": "Recently active",
  "Aucune IA ne travaille sur cette map en ce moment.": "No AI is working on this map right now.",
  "Aucune action UEFN": "No UEFN action",

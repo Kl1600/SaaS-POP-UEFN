@@ -9,6 +9,7 @@ import { api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { tr } from '../i18n/t'
 import { useNav } from '../routes'
+import { AiLogo, logoSvg } from './AiLogo'
 
 type Activite = 'code' | 'compile' | 'teste' | 'construit' | 'envoie' | 'planifie' | 'dessine' | 'pilote' | 'pause' | 'studio'
 
@@ -108,12 +109,12 @@ function TexteX({ y, z, children }: { y: number; z: number; children: ReactNode 
 // Places de chaque poste (au sol, en unités) ; `assis` : le personnage est sur une chaise ou le canapé.
 type Place = { x: number; y: number; assis?: boolean }
 const PLACES: Record<Poste, Place[]> = {
-  bureaux: [{ x: 3.5, y: 1.6, assis: true }, { x: 5.7, y: 1.6, assis: true }, { x: 7.9, y: 1.6, assis: true }, { x: 5.4, y: 2.7 }, { x: 5.4, y: 4.2 }],
-  pilotage: [{ x: 1.8, y: 3.6 }, { x: 2.3, y: 2.7 }, { x: 1.7, y: 5.0 }, { x: 1.4, y: 6.1 }],
-  tableau: [{ x: 11.8, y: 1.4 }, { x: 11.3, y: 2.3 }, { x: 12.9, y: 1.0 }, { x: 10.1, y: 2.1 }],
-  maquette: [{ x: 12.2, y: 6.0 }, { x: 9.4, y: 4.7 }, { x: 13.6, y: 5.2 }, { x: 14.1, y: 4.3 }],
-  console: [{ x: 16.2, y: 1.6 }, { x: 15.7, y: 2.5 }, { x: 17.3, y: 1.2 }, { x: 15.5, y: 3.8 }],
-  cafe: [{ x: 19.2, y: 0.95, assis: true }, { x: 20.2, y: 0.95, assis: true }, { x: 21.2, y: 0.95, assis: true }, { x: 20.0, y: 3.9 }, { x: 21.2, y: 4.1 }, { x: 19.0, y: 4.4 }],
+  bureaux: [{ x: 3.5, y: 1.6, assis: true }, { x: 5.7, y: 1.6, assis: true }, { x: 7.9, y: 1.6, assis: true }, { x: 5.4, y: 2.7 }, { x: 3.9, y: 3.7 }],
+  pilotage: [{ x: 1.8, y: 3.6 }, { x: 1.7, y: 5.0 }, { x: 1.5, y: 6.3 }],
+  tableau: [{ x: 11.8, y: 1.4 }, { x: 10.8, y: 1.9 }, { x: 12.8, y: 0.9 }, { x: 9.2, y: 1.2 }],
+  maquette: [{ x: 12.2, y: 6.0 }, { x: 13.6, y: 5.2 }, { x: 9.3, y: 5.5 }, { x: 14.6, y: 4.7 }],
+  console: [{ x: 16.2, y: 1.6 }, { x: 15.2, y: 2.1 }, { x: 17.3, y: 1.2 }],
+  cafe: [{ x: 19.2, y: 0.95, assis: true }, { x: 20.2, y: 0.95, assis: true }, { x: 21.2, y: 0.95, assis: true }, { x: 20.2, y: 4.4 }, { x: 19.1, y: 4.8 }, { x: 21.5, y: 4.3 }],
 }
 
 /** Le décor : chaque meuble avec sa profondeur (`prof` de son centre, ou forcée) pour le tri du peintre avec les personnages. */
@@ -233,12 +234,14 @@ function Piece() {
   </g>
 }
 
-type Perso = { key: string; nom: string; activite: Activite; ia?: { type: string; owner: string; task?: any; last_action?: string; last_used?: string }; uid?: number; place?: string; moi?: boolean }
+type Perso = { key: string; nom: string; activite: Activite; ia?: { id: number; type: string; jeton: string; owner: string; task?: any; last_action?: string; last_used?: string }; uid?: number; place?: string; moi?: boolean }
 type Pose = Perso & { sx: number; sy: number; p: number; assis?: boolean }
 type Plus = { poste: Poste; sx: number; sy: number; p: number; autres: Perso[] }
 
 const initiales = (n: string) => n.split(/\s+/).map(x => x[0] ?? '').join('').slice(0, 2).toUpperCase()
 const court = (n: string) => n.length > 8 ? n.slice(0, 7) + '…' : n
+/** Nom d'un agent (#656) : son humain et son numéro, pour distinguer plusieurs « Claude ». */
+export const nomAgent = (owner: string, id: number) => tr("{0} Agent #{1}", [owner, id])
 
 /** Range les personnages dans les places de leur poste ; au-delà, la dernière place devient « +N ». */
 export function placer(tous: Perso[]): { poses: Pose[]; plus: Plus[] } {
@@ -265,7 +268,9 @@ function Figure({ p, choisi }: { p: Pose; choisi: boolean }) {
       {p.activite === 'teste' && <rect x={-8} y={-13} width={16} height={7} rx={3.5} className="scene-manette" />}
       {p.activite === 'pause' && <g transform="translate(9 -12)"><rect x={0} y={0} width={6} height={7} rx={1.2} className="sc-tasse" /><path d="M2 -3 q2 -3 0 -6 M5 -3 q2 -3 0 -6" className="scene-vapeur" /></g>}
       <circle cy={-34} r={10.5} className={'sc-tete' + (p.moi ? ' moi' : '') + (choisi ? ' choisi' : '')} />
-      <text y={-30.5} className="sc-init">{initiales(p.nom)}</text>
+      {p.ia
+        ? <g transform="translate(-8 -42)" className="sc-logo" dangerouslySetInnerHTML={{ __html: logoSvg(p.ia.type, 16, 'sc' + p.key) }} />
+        : <text y={-30.5} className="sc-init">{initiales(p.nom)}</text>}
       {p.activite === 'compile' && <g transform="translate(-12 -53)"><rect width={24} height={3.5} rx={1.75} className="sc-piste" /><rect width={24} height={3.5} rx={1.75} className="scene-progres" /></g>}
       {p.ia && <g transform="translate(5 -48)"><rect width={17} height={10} rx={5} className="sc-pastille" /><text x={8.5} y={7.4} className="sc-pastille-t">{tr("IA")}</text></g>}
     </g>
@@ -289,7 +294,7 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
   // Seulement les IA actives (#645) : une session d'il y a une heure n'est pas « connectée ».
   const ias: Perso[] = (agents ?? [])
     .filter(a => iaActive(a.last_used, a.fini))
-    .map(a => ({ key: 'a' + a.id, nom: a.name, activite: activiteIA(a.last_tool, a.last_used), ia: { type: a.kind, owner: a.owner, task: a.task, last_action: a.last_action, last_used: a.last_used } }))
+    .map(a => ({ key: 'a' + a.id, nom: nomAgent(a.owner, a.id), activite: activiteIA(a.last_tool, a.last_used), ia: { id: a.id, type: a.kind, jeton: a.name, owner: a.owner, task: a.task, last_action: a.last_action, last_used: a.last_used } }))
   const tous = [...humains, ...ias]
   const nH = humains.length, nIA = ias.length
   const resume = tr("{0} {1} et {2} {3} connectées", [nH, nH > 1 ? tr("personnes") : tr("personne"), nIA, nIA > 1 ? tr("IA") : tr("IA")])
@@ -343,14 +348,20 @@ export function ScenePiece({ tous, resume, nav, signe }: { tous: Perso[]; resume
         <Piece />
         {scene.map((s, i) => <Fragment key={i}>{s.n}</Fragment>)}
         {/* Les noms par-dessus tout, pour rester lisibles */}
-        {poses.map(p => <text key={'n' + p.key} x={p.sx} y={p.sy + (p.assis ? 7 : 15)} className={'sc-nom' + (p.moi ? ' moi' : '')}>{court(p.nom)}</text>)}
+        {poses.map(p => {
+          const y = p.sy + (p.assis ? 7 : 15)
+          // Une IA : son humain, puis « Agent #id » en dessous (#656).
+          return p.ia
+            ? <text key={'n' + p.key} x={p.sx} y={y} className="sc-nom">{court(p.ia.owner)}<tspan x={p.sx} dy={11} className="sc-nom-agent">{tr("Agent #{0}", [p.ia.id])}</tspan></text>
+            : <text key={'n' + p.key} x={p.sx} y={y} className={'sc-nom' + (p.moi ? ' moi' : '')}>{court(p.nom)}</text>
+        })}
       </svg>
       {groupe && <div className="scene-bulle" role="dialog" aria-label={tr("{0} autres", [groupe.autres.length])}>
         <span className="small muted">{tr("Aussi à ce poste")}</span>
         {groupe.autres.map(p => <button key={p.key} className="linkbtn small" style={{ textAlign: 'left' }} onClick={() => setOuvert(p.key)}>{p.nom}{p.ia ? ` · ${tr("IA")}` : ''} · {LIBELLE[p.activite]}</button>)}
       </div>}
       {choisi && <div className="scene-bulle" role="dialog" aria-label={choisi.nom}>
-        <b style={{ fontWeight: 500 }}>{choisi.nom}</b>{choisi.ia && <span className="small muted"> · {tr("IA")} {choisi.ia.type} · {tr("de {0}", [choisi.ia.owner])}</span>}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{choisi.ia && <AiLogo kind={choisi.ia.type} size={16} />}<b style={{ fontWeight: 500 }}>{choisi.nom}</b>{choisi.ia && <span className="small muted">· {choisi.ia.jeton}</span>}</div>
         <div className="small">{LIBELLE[choisi.activite]}{!choisi.ia && choisi.place ? ` · ${choisi.place}` : ''}</div>
         {choisi.ia ? <>
           {choisi.ia.task ? <button className="linkbtn small" onClick={() => nav(`/taches?q=%23${choisi.ia!.task.number}`)}>#{choisi.ia.task.number} {choisi.ia.task.title}</button> : <div className="small muted">{tr("Aucune tâche réservée")}</div>}

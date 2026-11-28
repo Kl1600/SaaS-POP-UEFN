@@ -17,12 +17,18 @@ const SVG: Record<string, string> = {
   claude_code: claudeCode, claude_desktop: claude, cursor, codex, windsurf, vscode: copilot, gemini, gemini_cli: geminiCli, chatgpt: openai, lechat: mistral, autre: mcp,
 }
 
+/** SVG brut du logo d'une IA à la taille voulue, ses id suffixés par `uid`. Sert aussi dans la scène du studio (#656),
+ *  où le logo est posé dans un `<g>` du dessin. */
+export function logoSvg(kind: string, size: number, uid: string): string {
+  return (SVG[kind] ?? mcp).replace(/height="1em"/, `height="${size}"`).replace(/width="1em"/, `width="${size}"`)
+    .replace(/id="([^"]+)"/g, `id="$1-${uid}"`).replace(/url\(#([^)]+)\)/g, `url(#$1-${uid})`)
+}
+
 /** Logo d'une IA par son type de client ; un type inconnu prend le logo MCP. Les fichiers viennent du paquet, pas d'une saisie. */
 export function AiLogo({ kind, size = 22 }: { kind: string; size?: number }) {
   // Les dégradés des logos ont un id fixe : sans suffixe propre à chaque logo, un logo caché (pastille masquée sur
   // petit écran, #134) emporte le dégradé des autres copies, qui deviennent invisibles.
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '')
-  const svg = (SVG[kind] ?? mcp).replace(/height="1em"/, `height="${size}"`).replace(/width="1em"/, `width="${size}"`)
-    .replace(/id="([^"]+)"/g, `id="$1-${uid}"`).replace(/url\(#([^)]+)\)/g, `url(#$1-${uid})`)
+  const svg = logoSvg(kind, size, uid)
   return <span className="ailogo" role="img" aria-hidden="true" style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: svg }} />
 }
