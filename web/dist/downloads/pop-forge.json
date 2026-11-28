@@ -1,1 +1,1 @@
-{"version": "0.3.41", "date": "2026-11-28", "notes": "· Agents : « + Terminal » → Cursor crée un agent Cursor à qui vous parlez tout de suite, avec votre compte Cursor ; si Cursor Agent manque, Forge l'installe (installateur officiel) et ouvre la connexion."}
+{"version": "0.3.42", "date": "2026-11-28", "notes": "· Agents : « + Terminal » → Gemini crée un agent Gemini (Antigravity CLI) à qui vous parlez tout de suite, avec votre compte Google ; si l'outil manque, Forge l'installe (installateur officiel) et ouvre la connexion."}

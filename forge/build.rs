@@ -30,6 +30,8 @@ fn main() {
             "connexion_codex",
             "cursor_installer",
             "connexion_cursor",
+            "gemini_installer",
+            "connexion_gemini",
             "direct_actifs",
             "dictee_etat",
             "dictee_telecharger",

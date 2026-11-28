@@ -17,7 +17,7 @@ const ROLES: Record<string, string> = { orchestrateur: tr("Orchestrateur"), code
 /** Nom de l'IA, sans le nom technique de sa clé (#481) : Claude, Codex, ChatGPT, Cursor. */
 export function famille(a: { kind?: string; name?: string }): string {
   const t = `${a.kind ?? ''} ${a.name ?? ''}`.toLowerCase()
-  return t.includes('claude') ? 'Claude' : t.includes('codex') ? 'Codex' : t.includes('chatgpt') || t.includes('openai') ? 'ChatGPT' : t.includes('cursor') ? 'Cursor' : (a.name ?? 'IA')
+  return t.includes('claude') ? 'Claude' : t.includes('codex') ? 'Codex' : t.includes('chatgpt') || t.includes('openai') ? 'ChatGPT' : t.includes('cursor') ? 'Cursor' : t.includes('gemini') || t.includes('antigravity') ? 'Gemini' : (a.name ?? 'IA')
 }
 const actif = (d?: string | null) => !!d && Date.now() - new Date(d.replace(' ', 'T') + 'Z').getTime() < 5 * 60 * 1000
 
@@ -45,6 +45,8 @@ const IA_DIRECTES: Record<string, { outil: string; installer: string; connecter:
   Claude: { outil: 'claude_code', installer: 'claude_installer', connecter: 'connexion_claude', compte: 'Claude' },
   Codex: { outil: 'codex', installer: 'codex_installer', connecter: 'connexion_codex', compte: 'ChatGPT' },
   Cursor: { outil: 'cursor_agent', installer: 'cursor_installer', connecter: 'connexion_cursor', compte: 'Cursor', kind: 'cursor' },
+  // Gemini passe par Antigravity CLI, qui remplace Gemini CLI (#640).
+  Gemini: { outil: 'antigravity', installer: 'gemini_installer', connecter: 'connexion_gemini', compte: 'Google', kind: 'gemini' },
 }
 /** Ouvre une IA en direct sur le PC (#466, #501, #621) avec sa clé d'agent de Forge ; renvoie l'agent. */
 async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke, nom = 'Claude', outil = 'claude_code', kind = outil): Promise<number> {
@@ -664,6 +666,7 @@ function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numer
         <button className="btn pri" onClick={() => installer('Claude')}>{tr("Connecter Claude")}</button>
         <button className="btn" onClick={() => installer('Codex')}>{tr("Connecter Codex (ChatGPT)")}</button>
         <button className="btn" onClick={() => installer('Cursor')}>{tr("Connecter Cursor")}</button>
+        <button className="btn" onClick={() => installer('Gemini')}>{tr("Connecter Gemini")}</button>
         <button className="btn" onClick={() => { setOuvert(false); demanderConnexion() }}>{tr("Connecter une autre IA")}</button>
       </div>}
     </div>}

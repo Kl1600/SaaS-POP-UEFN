@@ -2168,6 +2168,7 @@ const EN: Record<string, string> = {
  "Ctrl/Cmd+clic : ajouter · Maj+clic : plage · Ctrl+Z : annuler": "Ctrl/Cmd+click: add · Shift+click: range · Ctrl+Z: undo",
  "Détails": "Details",
  "Vue du dessus": "Top view",
+ "Connecter Gemini": "Connect Gemini",
  "Connectez {0} à Forge, une seule fois : cliquez « Connecter », choisissez votre compte {1} dans le navigateur, puis revenez ici et écrivez de nouveau.": "Connect {0} to Forge, once: click “Connect”, choose your {1} account in the browser, then come back here and write again.",
  "Connecter Cursor": "Connect Cursor",
  "{0} s’est arrêté.": "{0} has stopped.",
