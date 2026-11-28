@@ -4304,5 +4304,12 @@ const EN: Record<string, string> = {
  "Ajouter à #{0}": "Add to #{0}",
  "Ou créer une nouvelle tâche": "Or create a new task",
  "Votre rôle ne permet pas de créer une tâche : ajoutez le retour à une tâche existante.": "Your role cannot create tasks: add the feedback to an existing task.",
+ "Tu travailles sur POP, map {0}. Prends la tâche #{1} ({2}) : lis-la avec get_task, passe-la en cours, avance en notant ta progression avec save_progress, puis termine-la. Réponds en français.": "You are working on POP, map {0}. Take task #{1} ({2}): read it with get_task, set it in progress, move forward while saving your progress with save_progress, then finish it. Reply in English.",
+ "Déjà prise par {0} : son terminal est ci-dessous.": "Already taken by {0}: its terminal is below.",
+ "Démarrage de l'IA…": "Starting the AI…",
+ "Claude a commencé la tâche #{0}. Vous pouvez lui écrire dans son terminal.": "Claude started task #{0}. You can write to it in its terminal.",
+ "Tâche confiée à {0} : il la commencera à sa prochaine action. Pour qu'une IA démarre tout de suite, installez Claude Code sur ce PC.": "Task handed to {0}: it will start on its next action. For an AI that starts right away, install Claude Code on this PC.",
+ "Aucune IA connectée à cette map : connectez-en une pour qu'elle prenne la tâche.": "No AI connected to this map: connect one so it can take the task.",
+ "Lancer l'IA sur cette tâche": "Start the AI on this task",
 }
 export default EN

@@ -401,3 +401,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : bouton « Faire un retour » (Accueil de la map dans Forge, Dashboard et Tâches du site, composant Retour.tsx) ; POST /api/maps/{id}/retours/analyse (server/src/retours.rs, TF-IDF + cosinus, local) ; ajouter = commentaire « Retour : … » (+ rouvrir), créer = tâche étiquette test, origin « retour »
 Reste : rien. Les tâches n'ont pas de jalon (table milestones sans lien) : le « jalon en cours » du périmètre n'est pas posé
 ```
+
+```
+FAIT | #570 Forge · « Prendre » une tâche : un clic ouvre le terminal de l'IA et lui donne la consigne | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : cause : Claude Code en direct (-p, stream-json) attend un premier message et Forge ne lui en envoyait aucun. « Prendre » (Forge.tsx, compteur `demande`) → ForgeAgents.demarrer : terminal direct ouvert → direct_ecrire ; sinon direct_ouvrir puis direct_ecrire ; sinon IA MCP la plus récente : attribuer + message ; sinon « Connecter une IA ». Web seulement, Forge inchangé
+Reste : chemin « IA connectée par MCP seulement » vérifié par lecture du code, pas dans le navigateur
+```

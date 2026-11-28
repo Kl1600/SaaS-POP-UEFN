@@ -101,6 +101,9 @@ export default function Forge() {
   const [section, setSection] = useState<Section>(lien.map ? 'agents' : 'accueil')
   // « Prendre la prochaine tâche » (#445) : l'écran Agents s'ouvre avec cette tâche choisie.
   const [tacheCible, setTacheCible] = useState<number | null>(null)
+  // Chaque clic sur « Prendre » (#570) : la page Agents fait démarrer l'IA sur la tâche.
+  const [demande, setDemande] = useState(0)
+  const prendre = (n: number) => { setTacheCible(n); setDemande(d => d + 1); setSection('agents') }
   useEffect(() => {
     if (!lien.map) return
     app.setMapId(lien.map)
@@ -205,10 +208,10 @@ export default function Forge() {
         {app.map && section !== 'reglages' && !reserve && <Bandeau mapId={app.map.id} etat={etat} aller={setSection} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
         {reserve ? <ForgePro />
           : section === 'accueil' ? (vue === 'map' && app.map
-            ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} pro={pro} aller={setSection} prendre={n => { setTacheCible(n); setSection('agents') }} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />
-            : <Accueil invoke={invoke} etat={etat} liaison={liaison} relie={relie} relire={lire} pro={pro} aller={setSection} prendre={n => { setTacheCible(n); setSection('agents') }} retour={app.map ? () => setVue('map') : undefined} />)
+            ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} pro={pro} aller={setSection} prendre={prendre} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />
+            : <Accueil invoke={invoke} etat={etat} liaison={liaison} relie={relie} relire={lire} pro={pro} aller={setSection} prendre={prendre} retour={app.map ? () => setVue('map') : undefined} />)
           : section === 'reglages' ? <Reglages invoke={invoke} />
-          : section === 'agents' ? (app.map ? <ForgeAgents mapId={app.map.id} tache={tacheCible ?? (app.map.id === lien.map ? lien.tache : null)} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
+          : section === 'agents' ? (app.map ? <ForgeAgents mapId={app.map.id} tache={tacheCible ?? (app.map.id === lien.map ? lien.tache : null)} demande={tacheCible ? demande : undefined} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'verifier' ? (app.map ? <div className="stack" style={{ gap: 18 }}><ForgeVerifications mapId={app.map.id} ouvrir={ouvrirPOP} /><ForgeScenarios mapId={app.map.id} capturer={() => captureJeu(invoke)} /></div> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'plan' ? (app.map ? <Plan2D /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'bibliotheque' ? <Bibliotheque mapId={app.map?.id ?? null} studioId={app.studio?.id ?? null} />
