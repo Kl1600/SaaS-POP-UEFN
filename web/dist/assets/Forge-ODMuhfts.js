@@ -1,7 +1,10 @@
-import{n as Y,r as d,s as Z,t as s,j as e,p as _e,an as ls,ao as os,ap as cs,aq as ds,ar as us,as as ms,ag as ps,q as G,$ as ve,at as hs,au as gs,av as xs,aw as Pe,ax as Ae,ay as me,w as he,a0 as be,az as fs,aA as js,aB as Te,aC as Ie,aD as vs,a3 as Se,Q as bs,X as Fe,aE as Ns,aF as ys,a1 as pe,aG as ws,aH as Cs,aI as Be,aJ as ks,aK as Ps,M as Ve,aL as Ss,aM as Fs,T as Es,aN as zs,C as ge,aO as Ge,u as He,aP as Ls,B as Os,aQ as Xe,aR as Ze,aS as As,aT as qs,aU as Ds,aV as Ms,aW as Ws,aX as Us,aY as $s,aZ as Rs,a_ as _s,a$ as Ts,b0 as ue,am as xe,b1 as Is,b2 as Qe,b3 as Ce,b4 as Bs,b5 as Ye,f as Vs,b6 as Gs,b7 as Hs,b8 as Xs,b9 as qe,ba as Zs,bb as Qs,bc as Ys,ac as Je,bd as De,c as Js,R as Ks,U as et,be as st,L as tt}from"./index-gBjmJzTh.js";import{S as fe,F as at}from"./ForgeAgents-CiLV1qu7.js";const nt=`# Nouveautés de POP Forge
+import{n as Y,r as d,s as Z,t as s,j as e,p as _e,an as ls,ao as os,ap as cs,aq as ds,ar as us,as as ms,ag as ps,q as G,$ as ve,at as hs,au as gs,av as xs,aw as Pe,ax as Ae,ay as me,w as he,a0 as be,az as fs,aA as js,aB as Te,aC as Ie,aD as vs,a3 as Se,Q as bs,X as Fe,aE as Ns,aF as ys,a1 as pe,aG as ws,aH as Cs,aI as Be,aJ as ks,aK as Ps,M as Ve,aL as Ss,aM as Fs,T as Es,aN as zs,C as ge,aO as Ge,u as He,aP as Ls,B as Os,aQ as Xe,aR as Ze,aS as As,aT as qs,aU as Ds,aV as Ms,aW as Ws,aX as Us,aY as $s,aZ as Rs,a_ as _s,a$ as Ts,b0 as ue,am as xe,b1 as Is,b2 as Qe,b3 as Ce,b4 as Bs,b5 as Ye,f as Vs,b6 as Gs,b7 as Hs,b8 as Xs,b9 as qe,ba as Zs,bb as Qs,bc as Ys,ac as Je,bd as De,c as Js,R as Ks,U as et,be as st,L as tt}from"./index-C8FwRKdT.js";import{S as fe,F as at}from"./ForgeAgents-KShmMhse.js";const nt=`# Nouveautés de POP Forge
 
 Une entrée par version de \`forge/tauri.conf.json\` (#437) : \`## version · date\`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
+
+## 0.3.31 · 28/11/2026
+- Léo, l'assistant, arrive dans Forge : bouton en bas à droite, récap du jour, tâches, pages et écrans de Forge (« ouvre les agents »), toujours avec votre accord avant d'agir.
 
 ## 0.3.30 · 28/11/2026
 - Barre du haut plus compacte, comme sur le site.
