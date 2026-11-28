@@ -1847,6 +1847,51 @@ pub async fn hourly_sweep(st: &AppState) {
     tracing::info!("analyse : relevé horaire de {ok} maps");
 }
 
+/// Une fois par jour (#677) : signal « mise en avant dans Discover » des nouvelles maps de 3 à 7 jours (fenêtre des
+/// 3 premiers jours complète, encore dans les 7 jours d'historique de l'API officielle). Au plus 300 maps, une
+/// requête chacune, avec une pause : seule l'API Fortnite Data officielle est lue.
+pub async fn discover_sweep(st: &AppState) {
+    let maps: Vec<(String, String)> = sqlx::query_as(
+        "SELECT i.code, i.first_seen FROM fn_islands i
+         WHERE i.seen_new = 1 AND i.code NOT LIKE 'playlist_%'
+           AND i.first_seen BETWEEN datetime('now', '-7 days') AND datetime('now', '-3 days')
+           AND i.code NOT IN (SELECT code FROM fn_discover)
+         ORDER BY i.first_seen LIMIT 300",
+    )
+    .fetch_all(&st.db)
+    .await
+    .unwrap_or_default();
+    let mut n = 0;
+    for (code, first) in &maps {
+        if fetch_hourly(st, code).await.is_err() {
+            break; // limite de l'API : on reprendra demain
+        }
+        let debut: String = first.chars().take(13).collect::<String>().replace(' ', "T");
+        let ccu: Vec<i64> = sqlx::query_scalar(
+            "SELECT COALESCE(ccu, 0) FROM fn_hourly WHERE code = ? AND ts >= ? AND ts < strftime('%Y-%m-%dT%H', ?, '+72 hours') ORDER BY ts",
+        )
+        .bind(code)
+        .bind(&debut)
+        .bind(first)
+        .fetch_all(&st.db)
+        .await
+        .unwrap_or_default();
+        let s = crate::model::signal_discover(&ccu);
+        let _ = sqlx::query(
+            "INSERT OR REPLACE INTO fn_discover (code, saut, pic, heures) VALUES (?, ?, ?, ?)",
+        )
+        .bind(code)
+        .bind(s.map(|x| x.0))
+        .bind(s.map(|x| x.1))
+        .bind(ccu.len() as i64)
+        .execute(&st.db)
+        .await;
+        n += 1;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    tracing::info!("analyse : signal Discover de {n} nouvelle(s) map(s)");
+}
+
 /// Maps qui montent : les 3 dernières heures face aux mêmes heures des jours d'avant.
 pub async fn rising(st: &AppState) -> Vec<(String, f64, f64, f64)> {
     let rows: Vec<(String, String, Option<i64>)> = sqlx::query_as("SELECT code, ts, ccu FROM fn_hourly WHERE ts > strftime('%Y-%m-%dT%H', 'now', '-8 days') ORDER BY code, ts")
