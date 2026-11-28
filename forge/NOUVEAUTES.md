@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.31 · 28/11/2026
+- Léo, l'assistant, arrive dans Forge : bouton en bas à droite, récap du jour, tâches, pages et écrans de Forge (« ouvre les agents »), toujours avec votre accord avant d'agir.
+
 ## 0.3.30 · 28/11/2026
 - Barre du haut plus compacte, comme sur le site.
 - Lien vers le Discord de POP en bas de la barre latérale (il s'ouvre dans votre navigateur).

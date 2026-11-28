@@ -78,6 +78,7 @@ const ETAPES = (): Record<string, Etape[]> => ({
     { sel: '@.forge .side nav[aria-label="Forge"]', titre: tr("Les écrans de Forge"), texte: tr("Agents, Plan 2D, Outils, Vérifications, Bibliothèque. Repliez une catégorie au clic sur son titre ; réordonnez en tenant les points ⋮⋮.") },
     { sel: '@.forge .side .mapsw-btn', titre: tr("Changer de map"), texte: tr("Choisissez la map sur laquelle Forge travaille.") },
     { sel: '@.forge .top .badge', titre: tr("L’état du relais"), texte: tr("Vert : UEFN est relié et POP peut agir. Rouge : ouvrez UEFN et son serveur MCP, puis reliez le projet.") },
+    { sel: '@.forge .popy-fab', titre: tr("Léo, l’assistant"), texte: tr("Demandez-lui « crée une tâche pour demain », « ouvre les agents », « liste moi les tâches »… Il vous montre ce qu’il va faire avant de le faire.") },
     { sel: '@.forge .side .discord-lien', titre: tr("Le Discord de POP"), texte: tr("Posez vos questions et partagez vos idées avec la communauté ; il s’ouvre dans votre navigateur.") },
   ],
   'forge-agents': [
