@@ -152,3 +152,10 @@ Fait : link/src/journal.rs (forge.log, rotation 5 Mo × 3, secrets masqués) ; F
 Reste : critères 1, 2, 5, 6 à tester avec l'installateur
 Piège : compiler forge/ en local demande libclang (whisper-rs-sys) ; sinon, le workflow relais Windows
 ```
+
+```
+FAIT | #602 Forge · relais « hors ligne (POP injoignable) » à cause d'une ancienne adresse de POP | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : link Cause (certificat / refusee / reseau) dans Ui.cause et le journal ; voyant selon la cause ; commande corriger_adresse_relais (server seul, liens gardés) ; bandeau Accueil/Réglages ; Forge 0.3.37
+Piège : le bandeau vit dans le site (web/) : il n'apparaît dans Forge qu'une fois le serveur déployé
+```

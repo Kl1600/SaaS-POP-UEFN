@@ -11,6 +11,7 @@
     "allow-connect",
     "allow-projets",
     "allow-etat-relais",
+    "allow-corriger-adresse-relais",
     "allow-relier",
     "allow-importer",
     "allow-maj-verifier",

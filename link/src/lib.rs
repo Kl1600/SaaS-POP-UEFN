@@ -153,6 +153,59 @@ pub struct Ui {
     /// Le plus récent d'abord, 100 au plus : (heure, action, résultat).
     pub journal: Vec<(String, String, String)>,
     pub tools: Vec<String>,
+    /// Pourquoi la dernière connexion à POP a échoué (#602) : « certificat », « refusee », « reseau », ou vide.
+    pub cause: String,
+}
+
+/// Cause d'un échec de connexion du relais à POP (#602), pour dire à l'utilisateur quoi faire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cause {
+    /// Le serveur coupe la connexion sécurisée : adresse que son certificat ne couvre pas (ancienne adresse, IP).
+    Certificat,
+    /// POP refuse la liaison (jeton révoqué ou inconnu).
+    Refusee,
+    /// Réseau : DNS, connexion refusée, délai dépassé.
+    Reseau,
+}
+
+impl Cause {
+    pub fn de(e: &tokio_tungstenite::tungstenite::Error) -> Cause {
+        use tokio_tungstenite::tungstenite::Error as E;
+        match e {
+            E::Http(r) if matches!(r.status().as_u16(), 401 | 403) => Cause::Refusee,
+            E::Tls(_) => Cause::Certificat,
+            E::Io(io) => {
+                // rustls remonte une alerte TLS ou un certificat refusé comme une erreur d'entrée-sortie.
+                let t = io.to_string().to_lowercase();
+                if io.kind() == std::io::ErrorKind::InvalidData
+                    || ["alert", "certificate", "tls", "handshake"]
+                        .iter()
+                        .any(|m| t.contains(m))
+                {
+                    Cause::Certificat
+                } else {
+                    Cause::Reseau
+                }
+            }
+            _ => Cause::Reseau,
+        }
+    }
+    pub fn code(self) -> &'static str {
+        match self {
+            Cause::Certificat => "certificat",
+            Cause::Refusee => "refusee",
+            Cause::Reseau => "reseau",
+        }
+    }
+    pub fn message(self) -> &'static str {
+        match self {
+            Cause::Certificat => {
+                "Adresse de POP refusée par le serveur (certificat) : vérifiez l'adresse du relais"
+            }
+            Cause::Refusee => "Liaison refusée par POP : reliez ce projet de nouveau",
+            Cause::Reseau => "POP injoignable (réseau)",
+        }
+    }
 }
 
 type Shared = Arc<Mutex<Ui>>;
@@ -855,9 +908,16 @@ async fn session(link: &mut Link) -> Result<()> {
         "authorization",
         format!("Bearer {}", link.cfg.token).parse()?,
     );
-    let (ws, _) = tokio_tungstenite::connect_async(req)
-        .await
-        .context("POP injoignable")?;
+    // La cause dit quoi faire (#602) : « POP injoignable » pour tout cachait une ancienne adresse de POP.
+    let (ws, _) = match tokio_tungstenite::connect_async(req).await {
+        Ok(r) => r,
+        Err(e) => {
+            let cause = Cause::de(&e);
+            link.ui.lock().unwrap().cause = cause.code().into();
+            bail!("{} ({e})", cause.message());
+        }
+    };
+    link.ui.lock().unwrap().cause.clear();
     let (mut sink, mut stream) = ws.split();
     let (tx, mut rx) = mpsc::unbounded_channel::<Value>();
     let writer = tokio::spawn(async move {
@@ -1525,7 +1585,13 @@ mod tests {
         let mut ok = false;
         for _ in 0..50 {
             let s = &h.status()[0];
-            if s.relay == "hors ligne" && s.journal.iter().any(|(_, a, _)| a == "connexion") {
+            // Port fermé : cause « réseau » (#602), dite dans le journal.
+            if s.relay == "hors ligne"
+                && s.cause == "reseau"
+                && s.journal
+                    .iter()
+                    .any(|(_, a, r)| a == "connexion" && r.starts_with("POP injoignable (réseau)"))
+            {
                 ok = true;
                 break;
             }
@@ -1571,6 +1637,54 @@ mod tests {
         assert_eq!(p, f);
         assert!(!temp);
         std::fs::remove_file(&f).ok();
+    }
+
+    /// #602 : chaque échec de connexion dit sa cause (alerte TLS d'une ancienne adresse, jeton refusé, réseau).
+    #[test]
+    fn causes_de_connexion() {
+        use std::io::{Error as Io, ErrorKind};
+        use tokio_tungstenite::tungstenite::{http, Error as E};
+        // Ce que rustls renvoie quand le serveur n'a pas de certificat pour l'adresse (cas réel du 28/11).
+        let alerte = E::Io(Io::new(
+            ErrorKind::InvalidData,
+            "received fatal alert: InternalError",
+        ));
+        assert_eq!(Cause::de(&alerte), Cause::Certificat);
+        let cert = E::Io(Io::other("invalid peer certificate: NotValidForName"));
+        assert_eq!(Cause::de(&cert), Cause::Certificat);
+        let refus = E::Http(http::Response::builder().status(401).body(None).unwrap());
+        assert_eq!(Cause::de(&refus), Cause::Refusee);
+        let ferme = E::Io(Io::new(ErrorKind::ConnectionRefused, "connexion refusée"));
+        assert_eq!(Cause::de(&ferme), Cause::Reseau);
+        let serveur = E::Http(http::Response::builder().status(502).body(None).unwrap());
+        assert_eq!(Cause::de(&serveur), Cause::Reseau);
+        assert!(Cause::Certificat.message().contains("certificat"));
+        assert!(Cause::Refusee
+            .message()
+            .contains("reliez ce projet de nouveau"));
+    }
+
+    /// #602, avec le vrai serveur (réseau requis, lancé à la main : `cargo test -- --ignored`) : par son adresse IP,
+    /// le POP de production coupe la connexion sécurisée, et la cause est « certificat ».
+    #[tokio::test]
+    #[ignore]
+    async fn vraie_ancienne_adresse() {
+        let ip = tokio::net::lookup_host("pop-uefn.com:443")
+            .await
+            .unwrap()
+            .find(|a| a.is_ipv4())
+            .unwrap()
+            .ip();
+        let req = format!("wss://{ip}/api/relay/ws")
+            .into_client_request()
+            .unwrap();
+        let e = tokio_tungstenite::connect_async(req).await.err().unwrap();
+        assert_eq!(Cause::de(&e), Cause::Certificat, "{e}");
+        let req = "wss://pop-uefn.com/api/relay/ws"
+            .into_client_request()
+            .unwrap();
+        let e = tokio_tungstenite::connect_async(req).await.err().unwrap();
+        assert_eq!(Cause::de(&e), Cause::Refusee, "sans jeton : {e}");
     }
 
     #[tokio::test]

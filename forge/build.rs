@@ -7,6 +7,7 @@ fn main() {
             "connect",
             "projets",
             "etat_relais",
+            "corriger_adresse_relais",
             "relier",
             "importer",
             "maj_verifier",
