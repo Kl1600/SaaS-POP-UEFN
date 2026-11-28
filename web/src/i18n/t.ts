@@ -33,7 +33,10 @@ export const tr = t
 let patterns: [RegExp, string][] | null = null
 const esc = (s: string) => s.replace(/[.*+?^$()|[\]\\]/g, '\\$&')
 function compile() {
-  patterns = Object.keys(EN).filter(k => /\{\d+\}/.test(k)).map(k => {
+  // Le modèle le plus précis d'abord (le plus de texte fixe) : sinon « {0} sur {1} » prendrait « UEFN est ouvert sur
+  // un autre projet ({0}) : … » (#586).
+  const fixe = (k: string) => k.replace(/\{\d+\}/g, '').length
+  patterns = Object.keys(EN).filter(k => /\{\d+\}/.test(k)).sort((a, b) => fixe(b) - fixe(a)).map(k => {
     const re = new RegExp('^' + esc(k).replace(/\{(\d+)\}/g, '(.*?)') + '$', 's')
     return [re, k] as [RegExp, string]
   })

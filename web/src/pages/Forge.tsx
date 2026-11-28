@@ -17,7 +17,8 @@ import { ForgeDictee, RACCOURCIS, raccourci, choisirRaccourci, type Raccourci } 
 import { Selecteur } from '../components/Selecteur'
 import { useApp, studioName, useLive, useLoad } from '../state'
 import { ago, api } from '../api'
-import { tr } from '../i18n/t'
+import { tr, tx } from '../i18n/t'
+import { codeEtat, libelleEtat } from '../forgeEtat'
 import { ForgeBibliotheque } from '../components/ForgeBibliotheque'
 import { ForgeVerse } from '../components/ForgeVerse'
 import { ForgeVerifications } from '../components/ForgeVerifications'
@@ -52,9 +53,16 @@ function nouveautes(): { version: string; date: string; lignes: string[] }[] {
   return res
 }
 
+// Commandes de Forge (#586) : leurs messages d'erreur sont en français (forge/src, link/src) ; ils passent ici par tx()
+// pour s'afficher dans la langue de l'interface, quel que soit le composant qui appelle.
+let invokeTraduit: Invoke | null = null
 const forgeInvoke = (): Invoke | null => {
   const w = window as any
-  return w.__TAURI__?.core?.invoke ?? w.__TAURI_INTERNALS__?.invoke ?? null
+  const brut = w.__TAURI__?.core?.invoke ?? w.__TAURI_INTERNALS__?.invoke
+  if (!brut) return null
+  invokeTraduit ??= ((cmd: string, args?: Record<string, unknown>) =>
+    brut(cmd, args).catch((e: unknown) => { throw typeof e === 'string' ? tx(e) : e })) as Invoke
+  return invokeTraduit
 }
 type Liaison = { projet: string; map: string; serveur: string; liens?: { projet: string; map: string }[]; ignores?: string[] } | null
 type Section = 'accueil' | 'agents' | 'equipe' | 'documentation' | 'verifier' | 'plan' | 'bibliotheque' | 'outils' | 'reglages'
@@ -188,11 +196,11 @@ export default function Forge() {
   const pro = app.me?.forge !== false
   const reserve = !pro && section !== 'accueil' && section !== 'reglages'
 
-  const relie = !!liaison && memeServeur(liaison.serveur, location.origin) && etat !== 'UEFN non relié'
+  const relie = !!liaison && memeServeur(liaison.serveur, location.origin) && codeEtat(etat) !== 'non_relie'
   const projetCourant = (liaison?.liens ?? []).find(l => app.map && l.map.toLowerCase() === app.map.name.toLowerCase())?.projet
   // UEFN ouvert sur le projet d'une autre map reliée que la map choisie (#538) : son nom et sa map.
   const lienOuvert = projetOuvert ? (liaison?.liens ?? []).find(l => l.projet.toLowerCase() === projetOuvert.toLowerCase()) : undefined
-  const ailleurs = etat === 'UEFN connecté' && projetCourant && lienOuvert && lienOuvert.projet.toLowerCase() !== projetCourant.toLowerCase()
+  const ailleurs = codeEtat(etat) === 'connecte' && projetCourant && lienOuvert && lienOuvert.projet.toLowerCase() !== projetCourant.toLowerCase()
     ? { nom: nomDossier(lienOuvert.projet), mapId: app.me?.studios.flatMap(s => s.maps).find(m => m.name.toLowerCase() === lienOuvert.map.toLowerCase())?.id ?? null }
     : null
   const titre = section === 'reglages' ? tr("Réglages") : SECTIONS.find(s => s[0] === section)?.[1]
@@ -202,8 +210,8 @@ export default function Forge() {
   const choisirMap = async (mapId: number, nom: string) => {
     app.setMapId(mapId); setVue('map'); setSection('accueil'); setOuverture(false)
     const projet = (liaison?.liens ?? []).find(l => l.map.toLowerCase() === nom.toLowerCase())?.projet
-    if (projet && etat !== 'UEFN connecté') {
-      try { app.toast(await invoke<string>('ouvrir_uefn', { projet })) } catch (e: any) { app.toast(String(e?.message ?? e), true) }
+    if (projet && codeEtat(etat) !== 'connecte') {
+      try { app.toast(tx(await invoke<string>('ouvrir_uefn', { projet }))) } catch (e: any) { app.toast(String(e?.message ?? e), true) }
     }
   }
   if (ouverture === null) return null
@@ -239,7 +247,7 @@ export default function Forge() {
     <div className="main">
       <div className="top" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
         <div className="forge-crumb" style={{ display: 'flex', gap: 8 }}><span className="muted">Forge</span><span className="muted">/</span><span>{titre}</span></div>
-        <span className="badge" title={tr("État du relais")}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: ailleurs ? 'var(--accent)' : relie ? 'var(--tg)' : 'var(--red)' }} />{ailleurs ? nomDossier(projetCourant!) + ' · ' + tr("UEFN ouvert sur {0}", [ailleurs.nom]) : relie && projetCourant ? nomDossier(projetCourant) + ' · ' + tr(etat) : tr(etat)}</span>
+        <span className="badge" title={tr("État du relais")}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: ailleurs ? 'var(--accent)' : relie ? 'var(--tg)' : 'var(--red)' }} />{ailleurs ? nomDossier(projetCourant!) + ' · ' + tr("UEFN ouvert sur {0}", [ailleurs.nom]) : relie && projetCourant ? nomDossier(projetCourant) + ' · ' + libelleEtat(etat) : libelleEtat(etat)}</span>
         <div style={{ flex: 1 }} />
         <Cloche />
         <button className="iconbtn" aria-label={app.dark ? tr("Thème clair") : tr("Thème sombre")} onClick={app.toggleDark}>{app.dark ? <Sun size={20} strokeWidth={1.5} /> : <Moon size={20} strokeWidth={1.5} />}</button>
@@ -569,7 +577,7 @@ function Accueil({ invoke, etat, liaison, relire, pro, aller, prendre, retour }:
     try {
       const { code } = await api.post<{ code: string }>(`/api/maps/${mapId}/relay/pair`)
       const e = await invoke<string>('relier', { code, projet })
-      setMsg({ ok: true, texte: tr("Relié") + ' : ' + nomDossier(projet) + ' · ' + tr(e) })
+      setMsg({ ok: true, texte: tr("Relié") + ' : ' + nomDossier(projet) + ' · ' + tx(e) })
       setOuverte(null); await relire()
     } catch (e: any) { setMsg({ ok: false, texte: e?.message ?? String(e) }) } finally { setOccupe(null) }
   }
@@ -577,7 +585,7 @@ function Accueil({ invoke, etat, liaison, relire, pro, aller, prendre, retour }:
   // le projet ouvert pour que le relais se relie tout seul.
   const ouvrirUefn = async (mapId: number, projet: string) => {
     setOccupe('uefn' + mapId); setMsg(null)
-    try { setMsg({ ok: true, texte: await invoke<string>('ouvrir_uefn', { projet }) }) }
+    try { setMsg({ ok: true, texte: tx(await invoke<string>('ouvrir_uefn', { projet })) }) }
     catch (e: any) { setMsg({ ok: false, texte: e?.message ?? String(e) }) }
     finally { setOccupe(null) }
     let n = 0
@@ -592,7 +600,7 @@ function Accueil({ invoke, etat, liaison, relire, pro, aller, prendre, retour }:
     try {
       const { code } = await api.post<{ code: string }>(`/api/studios/${studioCible.id}/relay/code`)
       const e = await invoke<string>('importer', { code, projets: liste })
-      setMsg({ ok: true, texte: tr(e) })
+      setMsg({ ok: true, texte: tx(e) })
       await app.reload(); await relire(); await chercher()
     } catch (e: any) { setMsg({ ok: false, texte: e?.message ?? String(e) }) } finally { setOccupe(null) }
   }
@@ -706,7 +714,7 @@ function ActionsContexte({ pro, etat, ouvert, projetsLus, maps, projetDe, ouvrir
   const reliees = maps.filter(m => projetDe(m.nom))
   const choisie = mapId ? reliees.find(m => m.id === mapId) : undefined
   // Map ouverte dans UEFN : celle dont le projet relié est le projet ouvert (dans l'Accueil d'une map, seulement elle).
-  const ouverteMap = etat === 'UEFN connecté' && ouvert
+  const ouverteMap = codeEtat(etat) === 'connecte' && ouvert
     ? (mapId ? (choisie && projetDe(choisie.nom)!.toLowerCase() === ouvert.toLowerCase() ? choisie : undefined)
       : reliees.find(m => projetDe(m.nom)!.toLowerCase() === ouvert.toLowerCase()))
     : undefined
@@ -721,7 +729,7 @@ function ActionsContexte({ pro, etat, ouvert, projetsLus, maps, projetDe, ouvrir
   const ctx = contexteForge({ pro, mapOuverte: !!ouverteMap, total, restantes })
   // Tant que le projet ouvert dans UEFN ou les tâches de sa map ne sont pas lus, on ne devine pas le contexte
   // (sinon « UEFN fermé » s'afficherait quelques secondes alors qu'UEFN est connecté).
-  if (etat === 'UEFN connecté' && !projetsLus) return null
+  if (codeEtat(etat) === 'connecte' && !projetsLus) return null
   if (ouverteMap && pro && !taches) return null
   const versMaps = versMapsVue ?? (() => document.getElementById('forge-vos-maps')?.scrollIntoView({ behavior: 'smooth' }))
   const suivante = guide?.suggestions?.[0]
@@ -852,7 +860,7 @@ function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prend
   const projetDe = (nom: string) => liens.find(l => l.map.toLowerCase() === nom.toLowerCase())?.projet
   const ouvrirUefn = async (_: number, projet: string) => {
     setOccupe('uefn')
-    try { app.toast(await invoke<string>('ouvrir_uefn', { projet })) } catch (e: any) { app.toast(String(e?.message ?? e), true) } finally { setOccupe(null) }
+    try { app.toast(tx(await invoke<string>('ouvrir_uefn', { projet }))) } catch (e: any) { app.toast(String(e?.message ?? e), true) } finally { setOccupe(null) }
   }
   const { data: vue, reload } = useLoad<any>(`/api/maps/${m.id}/overview`, [m.id])
   const { data: taches, reload: relireTaches } = useLoad<any[]>(`/api/maps/${m.id}/tasks`, [m.id])

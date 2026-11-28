@@ -1,3 +1,4 @@
+import { libelleEtat } from '../forgeEtat'
 import { useCallback, useEffect, useState } from 'react'
 import { CircleCheck, CircleX, CircleDashed, Copy, RefreshCw, X } from '../icons'
 import { useApp } from '../state'
@@ -56,7 +57,7 @@ export function ForgeAssistant({ invoke, liens, etat }: {
   ]
   const fini = etapes.every(e => e.ok !== false)
   const diagnostic = () => {
-    const txt = [`POP Forge · ${new Date().toLocaleString('fr-FR')}`, `${tr("Relais")} : ${etat}`,
+    const txt = [`POP Forge · ${new Date().toLocaleString('fr-FR')}`, `${tr("Relais")} : ${libelleEtat(etat)}`,
       ...etapes.map(e => `${e.ok === true ? '✓' : e.ok === false ? '✗' : '?'} ${e.titre}${e.ok === false ? ' : ' + e.aide : ''}`),
       `${tr("Projet")} : ${ouvert ?? '—'}`, `UEFN : ${b.uefn ?? '—'}`, `${tr("Réglages UEFN")} : ${b.reglages_uefn ?? '—'}`].join('\n')
     navigator.clipboard.writeText(txt).then(() => app.toast(tr("Diagnostic copié")), () => app.toast(tr("Copie impossible"), true))
