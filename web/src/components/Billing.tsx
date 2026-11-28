@@ -1,4 +1,5 @@
 // Abonnement (Starter / Pro) et écran de fin d'essai. Les paiements passent par Stripe.
+import { deconnecter } from '../session'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CreditCard, Check, LogOut, Download, ShieldCheck, RotateCcw } from '../icons'
@@ -82,7 +83,7 @@ export function Paywall() {
       {b && <Plans b={b} />}
       <div className="row" style={{ gap: 10, justifyContent: 'center', marginTop: 18, flexWrap: 'wrap' }}>
         <a className="btn" href="/api/me/export"><Download size={16} />{tr("Exporter mes données")}</a>
-        <button className="btn" onClick={async () => { await api.post('/api/auth/logout'); location.href = '/' }}><LogOut size={16} />{tr("Me déconnecter")}</button>
+        <button className="btn" onClick={async () => { await deconnecter(); location.href = '/' }}><LogOut size={16} />{tr("Me déconnecter")}</button>
       </div>
     </div>
   </div>

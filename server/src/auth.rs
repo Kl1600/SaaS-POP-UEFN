@@ -36,6 +36,8 @@ pub fn session_token(jar: &CookieJar) -> Option<String> {
         .map(|c| c.value().to_string())
 }
 const SESSION_DAYS: i64 = 30;
+/// « Rester connecté » (#536) : session de 90 jours, prolongée à chaque utilisation.
+pub const LONG_DAYS: i64 = 90;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AuthUser {
@@ -93,8 +95,10 @@ impl FromRequestParts<AppState> for AuthUser {
                 "Votre essai est terminé : choisissez Starter ou Pro pour continuer.".into(),
             ));
         }
-        // Dernière activité (au plus une écriture toutes les 5 minutes par session).
-        let _ = sqlx::query("UPDATE sessions SET last_seen = datetime('now') WHERE token_hash = ? AND (last_seen IS NULL OR last_seen < datetime('now', '-5 minutes'))").bind(&u.sid).execute(&state.db).await;
+        // Dernière activité (au plus une écriture toutes les 5 minutes par session) ; « Rester connecté » prolonge la
+        // session de 90 jours à chaque utilisation (#536).
+        let _ = sqlx::query("UPDATE sessions SET last_seen = datetime('now'), expires_at = CASE WHEN remember = 1 THEN datetime('now', ?) ELSE expires_at END WHERE token_hash = ? AND (last_seen IS NULL OR last_seen < datetime('now', '-5 minutes'))")
+            .bind(format!("+{LONG_DAYS} days")).bind(&u.sid).execute(&state.db).await;
         Ok(u)
     }
 }
@@ -103,7 +107,7 @@ pub async fn user_from_token(state: &AppState, token: &str) -> Result<Option<Aut
     let row: Option<(i64, String, String)> = sqlx::query_as(
         "SELECT u.id, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = ? AND s.expires_at > datetime('now') AND u.disabled = 0
-           AND COALESCE(s.last_seen, s.created_at, datetime('now')) > datetime('now', '-14 days')",
+           AND COALESCE(s.last_seen, s.created_at, datetime('now')) > datetime('now', CASE WHEN s.remember = 1 THEN '-90 days' ELSE '-14 days' END)",
     )
     .bind(sha256_hex(token))
     .fetch_optional(&state.db)
@@ -145,24 +149,109 @@ pub async fn open_session(
     ua: &str,
     mfa: bool,
 ) -> Result<CookieJar, AppError> {
-    let token = random_token();
-    sqlx::query("INSERT INTO sessions (token_hash, user_id, expires_at, ip, user_agent, created_at, last_seen, mfa) VALUES (?, ?, datetime('now', ?), ?, ?, datetime('now'), datetime('now'), ?)")
-        .bind(sha256_hex(&token))
-        .bind(user_id)
-        .bind(format!("+{SESSION_DAYS} days"))
-        .bind(ip)
-        .bind(ua.chars().take(300).collect::<String>())
-        .bind(mfa as i64)
-        .execute(&state.db)
-        .await?;
-    let cookie = Cookie::build((cookie_name(state.secure_cookies), token))
+    open_session_opt(state, jar, user_id, ip, ua, mfa, true).await
+}
+
+/// Cookie de session : 90 jours avec « Rester connecté », sinon cookie du navigateur (effacé à sa fermeture).
+fn cookie_session(state: &AppState, token: String, remember: bool) -> Cookie<'static> {
+    let mut c = Cookie::build((cookie_name(state.secure_cookies), token))
         .http_only(true)
         .same_site(SameSite::Lax)
         .secure(state.secure_cookies)
-        .path("/")
-        .max_age(time::Duration::days(SESSION_DAYS))
-        .build();
-    Ok(jar.add(cookie))
+        .path("/");
+    if remember {
+        c = c.max_age(time::Duration::days(LONG_DAYS));
+    }
+    c.build()
+}
+
+/// Ouvre une session (#536) : `remember` = « Rester connecté » (90 jours, prolongée à chaque utilisation) ; sinon
+/// session du navigateur, coupée au plus tard après un jour.
+pub async fn open_session_opt(
+    state: &AppState,
+    jar: CookieJar,
+    user_id: i64,
+    ip: &str,
+    ua: &str,
+    mfa: bool,
+    remember: bool,
+) -> Result<CookieJar, AppError> {
+    let token = random_token();
+    let duree = if remember {
+        format!("+{LONG_DAYS} days")
+    } else {
+        "+1 day".to_string()
+    };
+    sqlx::query("INSERT INTO sessions (token_hash, user_id, expires_at, ip, user_agent, created_at, last_seen, mfa, remember) VALUES (?, ?, datetime('now', ?), ?, ?, datetime('now'), datetime('now'), ?, ?)")
+        .bind(sha256_hex(&token))
+        .bind(user_id)
+        .bind(duree)
+        .bind(ip)
+        .bind(ua.chars().take(300).collect::<String>())
+        .bind(mfa as i64)
+        .bind(remember as i64)
+        .execute(&state.db)
+        .await?;
+    Ok(jar.add(cookie_session(state, token, remember)))
+}
+
+/// `POST /api/auth/forge-jeton` (#536) : jeton de reprise pour POP Forge, lié à la session « Rester connecté » en
+/// cours. Forge le garde chiffré sur le PC et le présente si sa WebView a perdu le cookie (fermeture, mise à jour).
+pub async fn forge_jeton(State(st): State<AppState>, u: AuthUser) -> ApiResult<Value> {
+    let jeton = random_token();
+    let n =
+        sqlx::query("UPDATE sessions SET resume_hash = ? WHERE token_hash = ? AND remember = 1")
+            .bind(sha256_hex(&jeton))
+            .bind(&u.sid)
+            .execute(&st.db)
+            .await?
+            .rows_affected();
+    if n == 0 {
+        return Ok(Json(json!({ "jeton": null })));
+    }
+    Ok(Json(json!({ "jeton": jeton })))
+}
+
+#[derive(Deserialize)]
+pub struct RepriseIn {
+    jeton: String,
+}
+
+/// `POST /api/auth/forge-reprise` (#536) : rouvre la session de Forge avec son jeton de reprise. Le cookie et le
+/// jeton sont renouvelés (l'ancien jeton ne sert plus). Une session effacée (déconnexion, « Déconnecter partout »)
+/// ne se reprend pas.
+pub async fn forge_reprise(
+    State(st): State<AppState>,
+    crate::security::ClientIp(ip): crate::security::ClientIp,
+    jar: CookieJar,
+    Json(b): Json<RepriseIn>,
+) -> Result<(CookieJar, Json<Value>), AppError> {
+    rate_limit(&st, &format!("reprise:{ip}"))?;
+    let ancien = sha256_hex(b.jeton.trim());
+    let row: Option<(i64,)> = sqlx::query_as(
+        "SELECT s.user_id FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE s.resume_hash = ? AND s.remember = 1 AND s.expires_at > datetime('now') AND u.disabled = 0
+           AND COALESCE(s.last_seen, s.created_at, datetime('now')) > datetime('now', '-90 days')",
+    )
+    .bind(&ancien)
+    .fetch_optional(&st.db)
+    .await?;
+    let Some((uid,)) = row else {
+        return Err(AppError::Unauthorized);
+    };
+    let (token, jeton) = (random_token(), random_token());
+    sqlx::query("UPDATE sessions SET token_hash = ?, resume_hash = ?, last_seen = datetime('now'), expires_at = datetime('now', ?) WHERE resume_hash = ?")
+        .bind(sha256_hex(&token))
+        .bind(sha256_hex(&jeton))
+        .bind(format!("+{LONG_DAYS} days"))
+        .bind(&ancien)
+        .execute(&st.db)
+        .await?;
+    crate::security::audit(&st, Some(uid), "reprise_forge", "", &ip).await;
+    Ok((
+        jar.add(cookie_session(&st, token, true)),
+        Json(json!({ "jeton": jeton })),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -246,6 +335,9 @@ pub struct LoginIn {
     #[serde(alias = "login")]
     email: String,
     password: String,
+    /// « Rester connecté » (#536), coché par défaut.
+    #[serde(default)]
+    remember: Option<bool>,
 }
 
 /// Connexion par identifiant (ou e-mail) et mot de passe. Verrouillage 15 minutes après 5 échecs,
@@ -304,7 +396,7 @@ pub async fn login(
         .unwrap_or("")
         .to_string();
     crate::security::audit(&st, Some(id), "connexion", "", &ip).await;
-    let jar = open_session(&st, jar, id, &ip, &ua, false).await?;
+    let jar = open_session_opt(&st, jar, id, &ip, &ua, false, b.remember.unwrap_or(true)).await?;
     Ok((jar, Json(json!({ "id": id, "name": name }))))
 }
 
@@ -324,7 +416,26 @@ pub async fn logout(
     Ok((jar, Json(json!({ "ok": true }))))
 }
 
-pub async fn me(State(st): State<AppState>, u: AuthUser) -> ApiResult<Value> {
+/// `GET /api/me` : le compte ; avec « Rester connecté », le cookie repart pour 90 jours (#536).
+pub async fn me(
+    State(st): State<AppState>,
+    u: AuthUser,
+    jar: CookieJar,
+) -> Result<(CookieJar, Json<Value>), AppError> {
+    let long: Option<i64> =
+        sqlx::query_scalar("SELECT remember FROM sessions WHERE token_hash = ?")
+            .bind(&u.sid)
+            .fetch_optional(&st.db)
+            .await?;
+    let jar = match (long, session_token(&jar)) {
+        (Some(1), Some(t)) => jar.add(cookie_session(&st, t, true)),
+        _ => jar,
+    };
+    Ok((jar, me_json(&st, u).await?))
+}
+
+async fn me_json(st: &AppState, u: AuthUser) -> ApiResult<Value> {
+    let st = st.clone();
     // Chaque compte a d'office son espace perso (maps faites seul) : pas de formulaire à l'arrivée.
     crate::studio::ensure_personal(&st, u.id).await?;
     let (credits, username, must_change): (i64, Option<String>, i64) =
@@ -397,4 +508,120 @@ pub async fn set_ui_prefs(
         .execute(&st.db)
         .await?;
     Ok(Json(json!({ "ok": true })))
+}
+
+#[cfg(test)]
+mod tests_rester_connecte {
+    use super::*;
+    use axum::http::HeaderMap;
+
+    async fn compte(st: &AppState) {
+        sqlx::query("INSERT INTO users (id, email, name, password_hash, email_verified_at) VALUES (1, 'a@a.fr', 'A', ?, datetime('now'))")
+            .bind(hash_password("mot-de-passe-solide").unwrap()).execute(&st.db).await.unwrap();
+    }
+    async fn connexion(st: &AppState, remember: Option<bool>) -> CookieJar {
+        let b: LoginIn = serde_json::from_value(
+            json!({ "email": "a@a.fr", "password": "mot-de-passe-solide", "remember": remember }),
+        )
+        .unwrap();
+        login(
+            State(st.clone()),
+            crate::security::ClientIp("203.0.113.9".into()),
+            HeaderMap::new(),
+            CookieJar::new(),
+            Json(b),
+        )
+        .await
+        .unwrap()
+        .0
+    }
+    async fn jours(st: &AppState) -> f64 {
+        sqlx::query_scalar("SELECT julianday(expires_at) - julianday('now') FROM sessions ORDER BY rowid DESC LIMIT 1")
+            .fetch_one(&st.db)
+            .await
+            .unwrap()
+    }
+
+    /// Critère 5 de #536 : durée de session selon « Rester connecté », et jeton de reprise de Forge.
+    #[tokio::test]
+    async fn duree_et_reprise() {
+        let st = crate::test_state().await;
+        compte(&st).await;
+        // Coché (par défaut) : 90 jours, cookie qui survit à la fermeture.
+        let jar = connexion(&st, None).await;
+        let c = jar.get(cookie_name(st.secure_cookies)).unwrap();
+        assert_eq!(c.max_age(), Some(time::Duration::days(LONG_DAYS)));
+        assert!((jours(&st).await - 90.0).abs() < 0.01);
+        // Décoché : cookie du navigateur, session d'un jour au plus.
+        let jar2 = connexion(&st, Some(false)).await;
+        assert_eq!(
+            jar2.get(cookie_name(st.secure_cookies)).unwrap().max_age(),
+            None
+        );
+        assert!((jours(&st).await - 1.0).abs() < 0.01);
+
+        // Jeton de reprise de Forge (session « Rester connecté » seulement).
+        let tok = c.value().to_string();
+        let u = user_from_token(&st, &tok).await.unwrap().unwrap();
+        let Json(j) = forge_jeton(State(st.clone()), u.clone()).await.unwrap();
+        let jeton = j["jeton"].as_str().unwrap().to_string();
+        let u2 = user_from_token(
+            &st,
+            jar2.get(cookie_name(st.secure_cookies)).unwrap().value(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let Json(j2) = forge_jeton(State(st.clone()), u2).await.unwrap();
+        assert!(
+            j2["jeton"].is_null(),
+            "pas de reprise sans « Rester connecté »"
+        );
+        // La WebView a perdu son cookie : le jeton rouvre la session, avec un nouveau cookie et un nouveau jeton.
+        let ip = || crate::security::ClientIp("203.0.113.9".into());
+        let (jar3, Json(r)) = forge_reprise(
+            State(st.clone()),
+            ip(),
+            CookieJar::new(),
+            Json(RepriseIn {
+                jeton: jeton.clone(),
+            }),
+        )
+        .await
+        .unwrap();
+        let neuf = jar3
+            .get(cookie_name(st.secure_cookies))
+            .unwrap()
+            .value()
+            .to_string();
+        assert_eq!(user_from_token(&st, &neuf).await.unwrap().unwrap().id, 1);
+        assert!(
+            user_from_token(&st, &tok).await.unwrap().is_none(),
+            "l'ancien cookie ne sert plus"
+        );
+        assert!(
+            forge_reprise(
+                State(st.clone()),
+                ip(),
+                CookieJar::new(),
+                Json(RepriseIn { jeton })
+            )
+            .await
+            .is_err(),
+            "l'ancien jeton ne sert plus"
+        );
+        // Se déconnecter efface la session : le jeton ne la rouvre plus.
+        let mut jar4 = CookieJar::new();
+        jar4 = jar4.add(Cookie::new(cookie_name(st.secure_cookies), neuf));
+        logout(State(st.clone()), jar4).await.unwrap();
+        let nouveau = r["jeton"].as_str().unwrap().to_string();
+        assert!(forge_reprise(
+            State(st.clone()),
+            ip(),
+            CookieJar::new(),
+            Json(RepriseIn { jeton: nouveau })
+        )
+        .await
+        .is_err());
+    }
 }

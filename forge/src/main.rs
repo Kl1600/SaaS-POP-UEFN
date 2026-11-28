@@ -15,6 +15,7 @@ mod dictee;
 mod direct;
 mod maj;
 mod relay;
+mod session;
 
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Mutex, time::Duration};
@@ -146,6 +147,8 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .permission("allow-blender-tester")
         .permission("allow-texte-creer")
         .permission("allow-lowmesh-reduire")
+        .permission("allow-jeton-lire")
+        .permission("allow-jeton-ecrire")
         .permission("allow-importer")
         .permission("allow-projet-ouvert")
         .permission("allow-liaison")
@@ -1172,7 +1175,9 @@ fn main() {
             blender_installer,
             blender_tester,
             texte_creer,
-            lowmesh_reduire
+            lowmesh_reduire,
+            session::jeton_lire,
+            session::jeton_ecrire
         ])
         .setup(|app| {
             let h = app.handle().clone();

@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.26 · 28/11/2026
+- Rester connecté : Forge rouvre votre session au lancement, même après une fermeture ou une mise à jour, sans redemander vos identifiants (jeton chiffré pour votre compte Windows).
+
 ## 0.3.25 · 28/11/2026
 - Le sélecteur de map et le menu du compte s'ouvrent à droite de la barre latérale, comme sur le site ; glissez une map vers un autre groupe pour la déplacer.
 

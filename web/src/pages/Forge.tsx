@@ -2,6 +2,7 @@
 // par Kl1600 le 24/11). Servie par POP sur /forge et affichée dans Forge ; elle parle au relais POP Forge de Forge par
 // ses commandes (projets, état, liaison). Forge ne reprend aucun écran de gestion du site (décision du 24/11) :
 // « Ouvrir POP » et « Voir dans POP » ouvrent le site dans le navigateur (Forge y renvoie toute page autre que /forge).
+import { deconnecter } from '../session'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import NOUVEAUTES from '../../../forge/NOUVEAUTES.md?raw'
 import { useNavigate } from 'react-router-dom'
@@ -335,7 +336,7 @@ function ProfileMenu({ invoke, onReglages, actif }: { invoke: Invoke; onReglages
       <button role="menuitem" onClick={choisir(() => location.reload())}>{tr("Recharger")}<span>F5</span></button>
       <hr />
       <button role="menuitem" onClick={choisir(() => ouvrirPOP('/parametres'))}>{tr("Mon compte dans POP")}<ExternalLink size={14} /></button>
-      <button role="menuitem" onClick={choisir(async () => { await api.post('/api/auth/logout'); location.reload() })}>{tr("Se déconnecter")}</button>
+      <button role="menuitem" onClick={choisir(async () => { await deconnecter(); location.reload() })}>{tr("Se déconnecter")}</button>
     </div>}
     <button ref={bouton} className={'forge-profil' + (ouvert || actif ? ' on' : '')} aria-haspopup="menu" aria-expanded={ouvert} onClick={() => setOuvert(o => !o)}>
       <span aria-hidden="true" className="forge-avatar">{(app.me?.user.name ?? '?').slice(0, 1).toUpperCase()}</span>

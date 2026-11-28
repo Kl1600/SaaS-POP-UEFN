@@ -1,3 +1,4 @@
+import { deconnecter, garderSessionForge } from '../session'
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useApp } from '../state'
@@ -15,6 +16,8 @@ export function Login({ invite, initial, access }: { invite?: string; initial?: 
   const [err, setErr] = useState('')
   const [terms, setTerms] = useState(false)
   const [busy, setBusy] = useState(false)
+  // « Rester connecté » (#536), coché par défaut.
+  const [rester, setRester] = useState(true)
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr('')
     try {
@@ -23,7 +26,7 @@ export function Login({ invite, initial, access }: { invite?: string; initial?: 
         setSent(r.mail ? tr("Si un compte existe avec cette adresse, un e-mail avec un lien vient de partir (valable 2 heures).") : tr("Pendant la bêta, écrivez à l’équipe POP : elle vous donnera un nouveau mot de passe provisoire."))
         return
       }
-      if (mode === 'login') await api.post('/api/auth/login', { login: f.email.trim(), password: f.password })
+      if (mode === 'login') { await api.post('/api/auth/login', { login: f.email.trim(), password: f.password, remember: rester }); if (rester) await garderSessionForge() }
       else await api.post('/api/auth/register', { ...f, invite, access: access?.token, accept_terms: terms })
       if (invite && mode === 'login') await api.post('/api/invitations/accept', { token: invite })
       await reload()
@@ -40,6 +43,7 @@ export function Login({ invite, initial, access }: { invite?: string; initial?: 
         <label className="label">{mode === 'login' ? tr("Identifiant") : 'E-mail'}<input className="field" type={mode === 'login' ? 'text' : 'email'} inputMode={mode === 'login' ? 'text' : 'email'} autoCapitalize="off" autoCorrect="off" spellCheck={false} value={f.email} onChange={e => setF({ ...f, email: e.target.value })} required autoComplete={mode === 'login' ? 'username' : 'email'} readOnly={!!access && mode === 'register'} />{mode === 'login' && <span className="small muted" style={{ fontWeight: 400 }}>{tr("Celui donné par l’équipe POP (ou votre e-mail).")}</span>}</label>
         {mode !== 'forgot' && <label className="label">{tr("Mot de passe")}{mode === 'register' && <span className="small muted">{' '}{tr("(10 caractères minimum, pas un mot courant)")}</span>}<input className="field" type="password" value={f.password} onChange={e => setF({ ...f, password: e.target.value })} required minLength={mode === 'register' ? 10 : 1} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>}
         {mode === 'register' && <Terms checked={terms} onChange={setTerms} />}
+        {mode === 'login' && <label className="row small" style={{ gap: 8, alignItems: 'center', cursor: 'pointer' }}><input type="checkbox" checked={rester} onChange={e => setRester(e.target.checked)} />{tr("Rester connecté")}</label>}
         {sent && <div className="b-callout small">{sent}</div>}
         {err && <div className="err" role="alert">{err}</div>}
         <button className="btn pri" disabled={busy}>{mode === 'login' ? tr("Se connecter") : mode === 'forgot' ? tr("Recevoir un lien") : tr("Créer mon compte")}</button>
@@ -93,7 +97,7 @@ export function FirstPassword() {
         <Terms checked={terms} onChange={setTerms} />
         {err && <div className="err" role="alert">{err}</div>}
         <button className="btn pri" disabled={busy}>{tr("Enregistrer et continuer")}</button>
-        <button type="button" className="link" onClick={async () => { await api.post('/api/auth/logout'); location.href = '/connexion' }}>{tr("Me déconnecter")}</button>
+        <button type="button" className="link" onClick={async () => { await deconnecter(); location.href = '/connexion' }}>{tr("Me déconnecter")}</button>
       </form>
       <LegalLinks className="auth-legal" />
     </div>
@@ -265,7 +269,7 @@ export function Welcome() {
           </form>
           {err && <div className="err">{err}</div>}
         </details>
-        <button className="link small" style={{ alignSelf: 'flex-start' }} onClick={async () => { await api.post('/api/auth/logout'); location.href = '/' }}>{tr("Se déconnecter")}</button>
+        <button className="link small" style={{ alignSelf: 'flex-start' }} onClick={async () => { await deconnecter(); location.href = '/' }}>{tr("Se déconnecter")}</button>
       </div>
     </div>
   )

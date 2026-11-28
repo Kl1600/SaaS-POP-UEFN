@@ -1,3 +1,4 @@
+import { deconnecter } from '../session'
 import { OuvrirForge } from './OuvrirForge'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -234,7 +235,7 @@ export default function Layout() {
               <button onClick={() => { setAcct(false); nav('/nouveautes') }}><Megaphone size={16} />{tr("Nouveautés")}</button>
               <button onClick={() => { setAcct(false); nav('/aide') }}><LifeBuoy size={16} />{tr("Aide et support")}</button>
               {(app.me?.admin || app.me?.moderator) && <button onClick={() => { setAcct(false); nav('/admin') }}><ShieldCheck size={16} />{tr("Administration")}{!!app.me.admin_pending && <span className="nav-count">{app.me.admin_pending}</span>}</button>}
-              <button onClick={async () => { await api.post('/api/auth/logout'); location.href = '/' }}><LogOut size={16} />{tr("Se déconnecter")}</button>
+              <button onClick={async () => { await deconnecter(); location.href = '/' }}><LogOut size={16} />{tr("Se déconnecter")}</button>
             </div>
           )}
         </div>
