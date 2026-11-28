@@ -3,6 +3,7 @@ import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { tr } from '../i18n/t'
 import { Selecteur } from './Selecteur'
+import { CarteQuestion, useQuestionsIA } from './QuestionsIA'
 import { ExternalLink, Plus, X } from '../icons'
 
 // Écran Agents de Forge (#94) : les IA connectées à la map, leur tâche et son étape, leur résumé en français (#321),
@@ -74,6 +75,7 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
   const cible = tache ? liste.find(t => t.number === tache) : null
   const porteur = cible ? data?.find(a => a.task?.number === tache) ?? data?.find(a => a.attribuees?.some((x: any) => x.number === tache)) : null
   const [depart, setDepart] = useState<Depart | null>(null)
+  const { enAttente: questions, peut: peutRepondre } = useQuestionsIA(mapId)
   const traitee = useRef<number | undefined>(undefined)
   useEffect(() => { setDepart(null) }, [tache])
   useEffect(() => {
@@ -134,6 +136,7 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
   const fermer = (id: number) => changer(affiches.map(a => a.id).filter(x => x !== id))
 
   const { cols, rows } = grille(affiches.length)
+  const sansTerminal = questions.filter(q => !affiches.some(a => a.id === q.agent_id))
   return <div className="term-page">
     <div className="term-haut">
       {app.canEdit && <PlusTerminal connectees={connectees} directs={directs} ouvrir={ouvrir} mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.filter(a => famille(a) !== 'Claude').map(a => a.id), id]); reload() }} />}
@@ -142,6 +145,10 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
       <div style={{ flex: 1 }} />
       {data.length > 1 && <Equipe mapId={mapId} />}
     </div>
+    {sansTerminal.length > 0 && <div className="card stack" style={{ gap: 10 }} aria-label={tr("Questions de vos IA")}>
+      {sansTerminal.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peutRepondre} avecAgent
+        apres={rep => { if (q.agent_id) api.post(`/api/maps/${mapId}/agents/${q.agent_id}/messages`, { body: tr("Réponse à ta question n° {0} (« {1} ») : {2}", [q.id, q.question, rep]) }).catch(() => {}) }} />)}
+    </div>}
     {tache && <div className="card forge-tache" role="status">
       <b style={{ fontWeight: 500 }}>{tr("Tâche #{0}", [tache])}{cible ? ' · ' + cible.title : ''}</b>
       <div className={depart?.etat === 'erreur' ? 'err' : 'muted'} style={{ fontSize: 13.5 }} role={depart?.etat === 'erreur' ? 'alert' : undefined}>{!cible ? (taches ? tr("Tâche introuvable sur cette map.") : tr("Chargement…"))
@@ -179,6 +186,17 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
 export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, style, direct }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer?: () => void; aPart?: () => void; style?: React.CSSProperties; direct?: Invoke }) {
   const app = useApp()
   const mode = a.scope === 'off' ? 'off' : a.scope === 'read' ? 'read' : 'write'
+  // Questions à boutons de cet agent (#590), au-dessus de son terminal ; le dernier message écrit est proposé comme réponse.
+  const { enAttente, peut } = useQuestionsIA(mapId)
+  const questions = enAttente.filter(q => q.agent_id === a.id)
+  const [dernier, setDernier] = useState('')
+  // La réponse part aussi à l'agent : dans son terminal en direct, sinon en message POP (read_messages).
+  const transmettre = (q: { id: number; question: string }, rep: string) => {
+    const texte = tr("Réponse à ta question n° {0} (« {1} ») : {2}", [q.id, q.question, rep])
+    const envoi = direct ? direct('direct_ecrire', { agent: a.id, texte }) : api.post(`/api/maps/${mapId}/agents/${a.id}/messages`, { body: texte })
+    Promise.resolve(envoi).catch(() => {})
+    setDernier('')
+  }
   return <div id={`agent-${a.id}`} className={'term' + (cible ? ' forge-cible' : '')} style={style}>
     <div className="term-barre">
       <span className="forge-point" style={{ background: mode === 'off' ? 'var(--red)' : actif(a.last_used) ? 'var(--tg)' : '#6b6b6b' }} aria-hidden="true" />
@@ -193,7 +211,8 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
       {aPart && <button className="term-bouton" title={tr("Ouvrir dans une fenêtre à part")} aria-label={tr("Ouvrir {0} dans une fenêtre à part", [a.name])} onClick={aPart}><ExternalLink size={14} /></button>}
       {fermer && <button className="term-bouton" title={tr("Fermer le terminal (l’agent continue)")} aria-label={tr("Fermer le terminal de {0}", [a.name])} onClick={fermer}><X size={14} /></button>}
     </div>
-    {direct ? <TerminalDirect a={a} invoke={direct} /> : <Terminal mapId={mapId} a={a} phrase={phrase} />}
+    {questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
+    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} />}
     {app.canEdit && <div className="term-pied">
       <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
         options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}
@@ -205,7 +224,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
 /** Mini-terminal d'un agent (#432), au style de Claude Code : sa tâche, ses appels d'outils (⏺ outil, ⎿ détail) et
  * la discussion (#381), en direct ; l'invite « › » écrit à l'agent, qui lit avec read_messages et répond avec
  * send_message. */
-export function Terminal({ mapId, a, phrase }: { mapId: number; a: any; phrase?: string }) {
+export function Terminal({ mapId, a, phrase, onEnvoi }: { mapId: number; a: any; phrase?: string; onEnvoi?: (t: string) => void }) {
   const app = useApp()
   const { data: appels, reload: relireAppels } = useLoad<any[]>(`/api/maps/${mapId}/agents/activity?agent=${a.id}`, [mapId, a.id])
   const { data: msgs, reload: relireMsgs } = useLoad<any[]>(`/api/maps/${mapId}/agents/${a.id}/messages`, [mapId, a.id])
@@ -223,7 +242,7 @@ export function Terminal({ mapId, a, phrase }: { mapId: number; a: any; phrase?:
   const envoyer = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!texte.trim()) return
-    try { await api.post(`/api/maps/${mapId}/agents/${a.id}/messages`, { body: texte }); setTexte(''); relireMsgs() } catch (er: any) { app.toast(er.message, true) }
+    try { await api.post(`/api/maps/${mapId}/agents/${a.id}/messages`, { body: texte }); onEnvoi?.(texte.trim()); setTexte(''); relireMsgs() } catch (er: any) { app.toast(er.message, true) }
   }
   return <>
     <div className="term-corps" ref={corps} role="log" aria-label={tr("Terminal de {0}", [a.name])}>
@@ -274,7 +293,7 @@ function ligneDirecte(l: string, i: number): React.ReactNode {
 
 /** Terminal en direct (#466) : ce qu'on écrit part tout de suite dans Claude Code (tournant dans Forge) ; sa réponse et
  * ses outils s'affichent au fil de l'eau (lecture toutes les 250 ms). */
-function TerminalDirect({ a, invoke }: { a: any; invoke: Invoke }) {
+function TerminalDirect({ a, invoke, onEnvoi }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void }) {
   const app = useApp()
   const [lignes, setLignes] = useState<string[]>([])
   const [vivant, setVivant] = useState(true)
@@ -311,7 +330,7 @@ function TerminalDirect({ a, invoke }: { a: any; invoke: Invoke }) {
     e.preventDefault()
     const t = texte.trim()
     if (!t) return
-    try { await invoke('direct_ecrire', { agent: a.id, texte: t }); setTexte(''); setAttend(true) } catch (er: any) { app.toast(String(er?.message ?? er), true) }
+    try { await invoke('direct_ecrire', { agent: a.id, texte: t }); onEnvoi?.(t); setTexte(''); setAttend(true) } catch (er: any) { app.toast(String(er?.message ?? er), true) }
   }
   return <>
     <div className="term-corps" ref={corps} role="log" aria-live="polite" aria-label={tr("Terminal en direct de {0}", [a.name])}>

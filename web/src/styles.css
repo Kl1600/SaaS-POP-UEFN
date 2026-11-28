@@ -1645,3 +1645,10 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 /* #578 : séparation plus marquée sous la barre du haut (hors couche, comme .top) */
 .app .top{border-bottom:1px solid rgb(200,200,200);box-shadow:0 4px 12px -6px rgba(0,0,0,.28);position:relative;z-index:2}
 .app.dark .top{border-bottom-color:rgb(66,66,66);box-shadow:0 4px 14px -6px rgba(0,0,0,.85)}
+
+/* Questions à boutons des IA (#590) : au-dessus du terminal de l'agent dans Forge, et sur le Dashboard. */
+.forge-question { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif }
+.term .forge-question { margin: 8px 10px 0; border-color: var(--accent, var(--text)); }
+.forge-question-texte { font-size: 15px; line-height: 1.4 }
+.forge-question.visee { outline: 2px solid var(--text); outline-offset: 2px }
+.nav-badge { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; line-height: 18px; text-align: center }
