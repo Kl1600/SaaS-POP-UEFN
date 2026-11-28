@@ -30,9 +30,8 @@ pub struct Dictee {
 struct Enregistrement {
     arret: mpsc::Sender<()>,
     fil: std::thread::JoinHandle<Result<(Vec<f32>, u32), String>>,
-    /// Texte provisoire (#477) : transcription répétée pendant qu'on parle.
-    /// (version, texte, échantillons couverts) : le dernier texte provisoire et la longueur de son qu'il couvre.
-    partiel: Arc<Mutex<(u64, String, usize)>>,
+    /// Texte en direct (#477, #685) : phrases finies gardées, phrase en cours retranscrite.
+    direct: Arc<Mutex<Direct>>,
     echantillons: Arc<Mutex<Vec<f32>>>,
     en_cours: Arc<AtomicBool>,
     transcripteur: Option<std::thread::JoinHandle<()>>,
@@ -40,6 +39,47 @@ struct Enregistrement {
     micro: String,
     taux: Arc<AtomicU64>,
 }
+
+/// Texte en direct (#685) : les phrases finies (suivies d'une pause) sont gardées et plus jamais retranscrites ;
+/// seule la phrase en cours l'est, depuis l'échantillon `debut`.
+#[derive(Default, Clone)]
+struct Direct {
+    version: u64,
+    valide: String,
+    debut: usize,
+    provisoire: String,
+    /// Longueur de son (en échantillons, depuis le début) couverte par `valide` + `provisoire`.
+    couvert: usize,
+}
+
+impl Direct {
+    fn texte(&self) -> String {
+        joindre(&self.valide, &self.provisoire)
+    }
+}
+
+fn joindre(a: &str, b: &str) -> String {
+    match (a.is_empty(), b.is_empty()) {
+        (true, _) => b.to_string(),
+        (_, true) => a.to_string(),
+        _ => format!("{a} {b}"),
+    }
+}
+
+/// Une phrase vient de finir (#685) : au moins 1 s de son avec de la voix, puis une pause d'une demi-seconde
+/// (niveau retombé sous 15 % du plus fort de la phrase).
+fn pause(son: &[f32], taux: usize) -> bool {
+    let demi = taux / 2;
+    if taux == 0 || son.len() < taux + demi {
+        return false;
+    }
+    let (voix, fin) = son.split_at(son.len() - demi);
+    let fort = crete(voix);
+    fort > SILENCE * 5.0 && crete(fin) < (fort * 0.15).max(SILENCE * 2.0)
+}
+
+/// Au-delà, une phrase sans pause est quand même gardée (whisper ne lit que 30 s à la fois).
+const SECONDES_PHRASE: usize = 25;
 
 fn chemin(app: &AppHandle) -> Result<PathBuf, String> {
     let d = app
@@ -217,14 +257,14 @@ pub async fn dictee_debut(
         }
     });
     let micro = ok.recv().map_err(|e| e.to_string())??;
-    // Transcription en temps réel (#477) : tant qu'on parle, on retranscrit tout ce qui a été dit dès que la
-    // transcription précédente est finie (les 30 dernières secondes au plus), et la page affiche ce texte provisoire.
-    let partiel = Arc::new(Mutex::new((0u64, String::new(), 0usize)));
+    // Transcription en temps réel (#477, #685) : tant qu'on parle, on retranscrit la phrase en cours dès que la
+    // transcription précédente est finie ; une phrase suivie d'une pause est gardée. La page affiche ce texte.
+    let direct = Arc::new(Mutex::new(Direct::default()));
     let en_cours = Arc::new(AtomicBool::new(true));
     let modele = charger(&app, &d).ok();
     let transcripteur = modele.map(|m| {
         let (p, c, ech, tx) = (
-            partiel.clone(),
+            direct.clone(),
             en_cours.clone(),
             echantillons.clone(),
             taux_partage.clone(),
@@ -234,22 +274,36 @@ pub async fn dictee_debut(
             let mut deja = 0usize;
             while c.load(Ordering::SeqCst) {
                 let taux = tx.load(Ordering::SeqCst) as usize;
-                let (son, total) = {
+                let debut = p.lock().unwrap().debut;
+                let (phrase, total) = {
                     let v = ech.lock().unwrap();
-                    let debut = v.len().saturating_sub(taux * 30);
-                    (v[debut..].to_vec(), v.len())
+                    (v[debut.min(v.len())..].to_vec(), v.len())
                 };
                 // Au moins 0,4 s de nouveau son avant de retranscrire.
-                if taux == 0 || son.len() < taux / 2 || son.len() < deja + taux * 2 / 5 {
+                if taux == 0 || phrase.len() < taux / 2 || total < deja + taux * 2 / 5 {
                     std::thread::sleep(std::time::Duration::from_millis(80));
                     continue;
                 }
-                deja = son.len();
-                if let Ok(t) = transcrire(&m, &a_16k(&son, taux as u32), &langue) {
+                deja = total;
+                let finie = phrase.len() >= taux * SECONDES_PHRASE || pause(&phrase, taux);
+                if crete(&phrase) < SILENCE {
+                    // Que du silence : rien à transcrire ; une longue attente repart de zéro.
+                    if finie {
+                        p.lock().unwrap().debut = total;
+                    }
+                    continue;
+                }
+                if let Ok(t) = transcrire(&m, &a_16k(&phrase, taux as u32), &langue) {
                     let mut g = p.lock().unwrap();
-                    g.0 += 1;
-                    g.1 = t;
-                    g.2 = total;
+                    g.version += 1;
+                    if finie {
+                        g.valide = joindre(&g.valide, &t);
+                        g.provisoire.clear();
+                        g.debut = total;
+                    } else {
+                        g.provisoire = t;
+                    }
+                    g.couvert = total;
                 }
             }
         })
@@ -257,7 +311,7 @@ pub async fn dictee_debut(
     *e = Some(Enregistrement {
         arret,
         fil,
-        partiel,
+        direct,
         echantillons,
         en_cours,
         transcripteur,
@@ -319,15 +373,15 @@ fn muet(micro: &str) -> String {
 pub fn dictee_partiel(d: tauri::State<'_, Dictee>) -> Option<Partiel> {
     let e = d.enregistrement.lock().unwrap();
     let e = e.as_ref()?;
-    let g = e.partiel.lock().unwrap().clone();
+    let g = e.direct.lock().unwrap().clone();
     let taux = e.taux.load(Ordering::SeqCst) as usize;
     let (niveau, pic) = {
         let v = e.echantillons.lock().unwrap();
         (crete(&v[v.len().saturating_sub(taux / 10)..]), crete(&v))
     };
     Some(Partiel {
-        version: g.0,
-        texte: g.1,
+        version: g.version,
+        texte: g.texte(),
         niveau,
         pic,
         micro: e.micro.clone(),
@@ -347,32 +401,43 @@ pub async fn dictee_fin(
         .unwrap()
         .take()
         .ok_or("Aucune dictée en cours.")?;
-    // Ce qui a été dit jusqu'au relâchement, et le dernier texte provisoire.
-    let dit = e.echantillons.lock().unwrap().len();
-    let (_, provisoire, couvert) = e.partiel.lock().unwrap().clone();
     let _ = e.arret.send(());
     e.en_cours.store(false, Ordering::SeqCst);
     let (son, taux) = e.fil.join().map_err(|_| "Erreur du micro.".to_string())??;
-    // Le fil de transcription s'arrête de lui-même après son passage en cours ; on ne l'attend pas (#484).
-    drop(e.transcripteur);
+    // Plus de transcriptions en parallèle (#685) : on laisse finir le passage en direct en cours (une phrase au plus)
+    // au lieu de lancer la transcription finale à côté, ce qui doublait le temps.
+    if let Some(t) = e.transcripteur {
+        let _ = tokio::task::spawn_blocking(move || t.join()).await;
+    }
+    let direct = e.direct.lock().unwrap().clone();
+    let deja = direct.texte();
     if son.len() < taux as usize / 4 {
-        return Ok(provisoire);
+        return Ok(deja);
     }
     // Silence pur (#488) : micro coupé ou accès refusé par Windows. On le dit au lieu de « rien entendu ».
     if crete(&son) < SILENCE {
         return Err(muet(&e.micro));
     }
-    // Le texte provisoire couvre déjà presque tout (à 0,6 s près) : c'est le texte final, tout de suite.
-    if !provisoire.is_empty() && dit.saturating_sub(couvert) <= taux as usize * 3 / 5 {
-        return Ok(provisoire);
+    // Le texte en direct couvre déjà presque tout (à 0,6 s près) : c'est le texte final, tout de suite.
+    if !deja.is_empty() && son.len().saturating_sub(direct.couvert) <= taux as usize * 3 / 5 {
+        return Ok(deja);
+    }
+    // Sinon, seule la phrase en cours est transcrite ; les phrases finies sont déjà là.
+    let reste = son[direct.debut.min(son.len())..].to_vec();
+    if crete(&reste) < SILENCE {
+        return Ok(deja);
     }
     let modele = charger(&app, &d)?;
     let langue = langue_sure(langue);
-    let t = tokio::task::spawn_blocking(move || transcrire(&modele, &a_16k(&son, taux), &langue))
+    let t = tokio::task::spawn_blocking(move || transcrire(&modele, &a_16k(&reste, taux), &langue))
         .await
         .map_err(|e| e.to_string())??;
-    // Transcription finale vide mais texte provisoire : on garde le provisoire (#488).
-    Ok(if t.is_empty() { provisoire } else { t })
+    // Transcription finale vide : on garde le texte en direct (#488).
+    Ok(if t.is_empty() {
+        deja
+    } else {
+        joindre(&direct.valide, &t)
+    })
 }
 
 fn transcrire(modele: &WhisperContext, son: &[f32], langue: &str) -> Result<String, String> {
@@ -455,6 +520,31 @@ mod tests {
         assert_eq!(nettoyer(" Bonjour (musique) à tous "), "Bonjour à tous");
         assert!(crete(&[0.0, -0.5, 0.2]) == 0.5);
         assert!(muet("Micro").contains("Confidentialité"));
+    }
+
+    #[test]
+    fn phrases_coupees_aux_pauses() {
+        let taux = 16_000;
+        let voix: Vec<f32> = (0..taux * 2)
+            .map(|i| (i as f32 / 7.0).sin() * 0.3)
+            .collect();
+        let mut avec_pause = voix.clone();
+        avec_pause.extend(std::iter::repeat(0.001).take(taux / 2 + 10));
+        assert!(pause(&avec_pause, taux), "voix puis demi-seconde de calme");
+        assert!(!pause(&voix, taux), "on parle encore");
+        assert!(
+            !pause(&vec![0.0; taux * 3], taux),
+            "silence seul : pas une phrase"
+        );
+        assert!(!pause(&avec_pause[taux * 2 - 100..], taux), "trop court");
+        assert_eq!(joindre("Bonjour", "à tous"), "Bonjour à tous");
+        assert_eq!(joindre("", "à tous"), "à tous");
+        let d = Direct {
+            valide: "Une phrase.".into(),
+            provisoire: "Et la".into(),
+            ..Default::default()
+        };
+        assert_eq!(d.texte(), "Une phrase. Et la");
     }
 
     #[test]

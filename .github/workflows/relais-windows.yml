@@ -21,6 +21,7 @@ on:
       - 'forge/Cargo.toml'
       - 'forge/Cargo.lock'
       - 'forge/tauri.conf.json'
+      - 'forge/tauri.windows.conf.json'
       - 'forge/build.rs'
   workflow_dispatch:
 
@@ -42,9 +43,26 @@ jobs:
       # Installateur de POP Forge (#80) : Forge embarque le relais, il est reconstruit quand link/ ou forge/ change.
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: forge
+          # Dossier de compilation court (#685) : la compilation des shaders Vulkan de whisper.cpp dépasse sinon la
+          # limite de 260 caractères des chemins de MSBuild. D:\t, vu depuis forge/.
+          workspaces: forge -> ../../../../t
           # Changer cette clé force la recompilation de whisper.cpp (options de forge/.cargo/config.toml, #479).
-          prefix-key: whisper-portable-1
+          prefix-key: whisper-portable-2
+      # Dictée sur la carte graphique (#685) : SDK Vulkan pour compiler whisper.cpp, et chargeur vulkan-1.dll livré
+      # avec Forge (sinon Forge ne démarrerait pas sur un PC sans pilote Vulkan).
+      - uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: latest
+          install_runtime: true
+          cache: true
+      - name: chargeur Vulkan livré avec Forge
+        shell: pwsh
+        run: |
+          $c = @("$env:VULKAN_SDK\Bin\vulkan-1.dll", "$env:VULKAN_SDK\runtime\x64\vulkan-1.dll", "$env:SystemRoot\System32\vulkan-1.dll") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $c) { Write-Output "::error::vulkan-1.dll introuvable après l'installation du SDK Vulkan (#685)."; Get-ChildItem -Recurse -Filter vulkan-1.dll $env:VULKAN_SDK | Select-Object FullName; exit 1 }
+          New-Item -ItemType Directory -Force forge/vulkan | Out-Null
+          Copy-Item $c forge/vulkan/vulkan-1.dll
+          Write-Output "chargeur : $c"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -62,14 +80,15 @@ jobs:
       - run: npx --yes @tauri-apps/cli@2 build --bundles nsis -- --locked
         working-directory: forge
         env:
+          CARGO_TARGET_DIR: D:\t
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: pop-forge
           path: |
-            forge/target/release/bundle/nsis/*.exe
-            forge/target/release/bundle/nsis/*.exe.sig
+            D:/t/release/bundle/nsis/*.exe
+            D:/t/release/bundle/nsis/*.exe.sig
           retention-days: 3
 
   commit:
