@@ -1,1 +1,1 @@
-{"version": "0.3.32", "date": "2026-11-28", "notes": "· Forge garde un journal sur votre PC (relais, erreurs, plantages), qui survit à une fermeture ; aucun jeton ni code n'y est écrit.\n· Réglages → Diagnostic : « Ouvrir le dossier des journaux » et « Copier les dernières lignes » pour une demande d'aide."}
+{"version": "0.3.33", "date": "2026-11-28", "notes": "· Aucune nouveauté visible : remise en forme du code du journal (0.3.32)."}
