@@ -166,3 +166,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : log_erreur / log_resultat dans link/src/lib.rs ; échecs en ERREUR dans forge.log ; testé avec le vrai Forge (0.3.37 → 0.3.40)
 Piège : plusieurs agents sortent des versions de Forge en même temps : vérifier la version de main juste avant review et done
 ```
+
+```
+FAIT | #663 Forge · Terminal Claude : « Mode auto » au choix | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : direct.rs `--permission-mode auto` (garde `--permission-prompt-tool stdio`) ; commande direct_mode (relance avec `--resume` de la session) ; mode réel lu dans le message `init` (permissionMode) ; repli en « Demander » si Claude Code refuse ; choix dans « + Terminal » et l'en-tête (localStorage pop.forge.claude.auto) ; Forge 0.3.43
+Piège : les tests du terminal en direct sont #[cfg(unix)] (faux outil /bin/sh) : sous Windows, les lancer dans WSL (crate de test avec direct.rs + link/ + server/assets/polices)
+```

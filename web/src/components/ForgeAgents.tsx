@@ -49,10 +49,18 @@ const IA_DIRECTES: Record<string, { outil: string; installer: string; connecter:
   // Gemini passe par Antigravity CLI, qui remplace Gemini CLI (#640).
   Gemini: { outil: 'antigravity', installer: 'gemini_installer', connecter: 'connexion_gemini', compte: 'Google', kind: 'gemini' },
 }
+/** Autorisations des terminaux Claude (#663) : « Mode auto » ou « Demander à chaque fois » (par défaut), gardé sur ce
+ * PC pour les prochains terminaux. */
+const CLE_MODE_AUTO = 'pop.forge.claude.auto'
+const lireModeAuto = () => { try { return localStorage.getItem(CLE_MODE_AUTO) === '1' } catch { return false } }
+const garderModeAuto = (v: boolean) => { try { localStorage.setItem(CLE_MODE_AUTO, v ? '1' : '0') } catch { /* stockage indisponible */ } }
+const PHRASE_MODE_AUTO = "Claude modifie les fichiers et lance les commandes sans vous demander ; il ne vous demande que ce qui lui paraît risqué. Les suppressions dans UEFN attendent toujours votre validation."
+const PHRASE_DEMANDER = "Claude vous demande avant de modifier un fichier ou de lancer une commande."
+
 /** Ouvre une IA en direct sur le PC (#466, #501, #621) avec sa clé d'agent de Forge ; renvoie l'agent. */
 async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke, nom = 'Claude', outil = 'claude_code', kind = outil): Promise<number> {
   const cle = await api.post<{ id: number; token: string }>('/api/me/tokens', { name: nom, kind, scope: 'write', map: mapId, forge: true })
-  try { await invoke('direct_ouvrir', { outil, token: cle.token, map, agent: cle.id }); return cle.id }
+  try { await invoke('direct_ouvrir', { outil, token: cle.token, map, agent: cle.id, ...(outil === 'claude_code' ? { auto: lireModeAuto() } : {}) }); return cle.id }
   catch (e) { await api.del(`/api/tokens/${cle.id}`).catch(() => {}); throw e }
 }
 
@@ -297,6 +305,13 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
   const { enAttente, peut } = useQuestionsIA(mapId)
   const questions = enAttente.filter(q => q.agent_id === a.id)
   const [dernier, setDernier] = useState('')
+  // Mode d'autorisation de Claude en direct (#663), lu dans son terminal ; le changer relance Claude.
+  const [auto, setAuto] = useState<boolean | undefined>(undefined)
+  const changerAuto = async (v: boolean) => {
+    if (!direct) return
+    try { await direct('direct_mode', { agent: a.id, auto: v }); garderModeAuto(v); setAuto(v) }
+    catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour choisir le mode auto.") : String(er?.message ?? er), true) }
+  }
   // La réponse part aussi à l'agent : dans son terminal en direct, sinon en message POP (read_messages).
   const transmettre = (q: { id: number; question: string }, rep: string) => {
     const texte = tr("Réponse à ta question n° {0} (« {1} ») : {2}", [q.id, q.question, rep])
@@ -309,6 +324,11 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
       <span className="forge-point" style={{ background: mode === 'off' ? 'var(--red)' : actif(a.last_used) ? 'var(--tg)' : '#6b6b6b' }} aria-hidden="true" />
       <b title={a.name}>{/ · agent \d+$/.test(a.name ?? '') ? a.name : famille(a)}</b>
       {direct && <span className="term-direct">{tr("en direct")}</span>}
+      {direct && auto !== undefined && <div className="term-modes" role="group" aria-label={tr("Autorisations de {0}", [a.name])}>
+        {([[false, tr("Demander")], [true, tr("Mode auto")]] as const).map(([v, l]) => <button key={l} className={auto === v ? 'on' : ''} aria-pressed={auto === v} disabled={!app.canEdit}
+          title={tr(v ? PHRASE_MODE_AUTO : PHRASE_DEMANDER) + (auto === v ? '' : ' ' + tr("Claude redémarre en gardant la conversation."))}
+          onClick={() => auto !== v && changerAuto(v)}>{l}</button>)}
+      </div>}
       <span className="term-doux term-coupe">{[a.orchestrator ? tr("Orchestrateur") : a.role === 'relecteur' ? ROLES.relecteur : null, a.owner].filter(Boolean).join(' · ')}{a.last_used ? ' · ' + tr("dernier appel {0}", [ago(a.last_used)]) : ''}</span>
       <div style={{ flex: 1 }} />
       {mode === 'read' && <span className="term-lecture" title={tr("Il peut lire la map mais pas la modifier.")}>{tr("lecture seule")}</span>}
@@ -337,7 +357,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
         {direct && <button className="btn" onClick={() => finir('fermer')}>{tr("Fermer le terminal")}</button>}
       </div>}
     </div>}
-    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} />}
+    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} />}
     {app.canEdit && <div className="term-pied">
       <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
         options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}
@@ -425,7 +445,11 @@ function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?:
         <span className="term-doux">{v.images === 1 ? tr("1 image jointe") : tr("{0} images jointes", [v.images])}</span></div>}</div>
     case 'erreur': return <div key={i} className="term-l term-ko">{v.text}</div>
     case 'fin': return <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} s’est arrêté.", [nom])}</div>
-    case 'system': return v.subtype === 'init' ? <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} prêt", [nom])}{v.model ? ` · ${v.model}` : ''}</div> : null
+    case 'system': return v.subtype === 'init' ? <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} prêt", [nom])}{v.model ? ` · ${v.model}` : ''}{v.permissionMode === 'auto' ? ' · ' + tr("mode auto") : ''}</div> : null
+    // Mode d'autorisation changé, ou mode auto refusé par Claude Code (#663).
+    case 'mode': return v.refus
+      ? <div key={i} className="term-l term-ko" role="alert">{tr("Claude Code n’a pas accepté le mode auto (version trop ancienne, ou mode indisponible pour ce compte) : il vous demande l’autorisation à chaque fois. Mettez Claude Code à jour pour réessayer.")}</div>
+      : <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {v.auto ? tr("Mode auto : {0}", [tr(PHRASE_MODE_AUTO)]) : tr("Demander à chaque fois : {0}", [tr(PHRASE_DEMANDER)])}</div>
     case 'assistant': return <div key={i}>{(v.message?.content ?? []).map((c: any, j: number) => c.type === 'text'
       ? <div key={j} className={'term-l' + (PAS_CONNECTE.test(c.text) ? ' term-ko' : '')}><span className="term-ia">⏺</span> {PAS_CONNECTE.test(c.text) ? tr("{0} n’est pas encore connecté à Forge.", [nom]) : c.text}</div>
       : c.type === 'tool_use' ? <div key={j} className="term-l"><span className="term-ok">⏺</span> <b>{String(c.name).replace(/^mcp__pop__/, '')}</b><span className="term-doux">({court(c.input, 100)})</span></div> : null)}</div>
@@ -496,7 +520,7 @@ function lireImage(f: File): Promise<ImageJointe> {
 /** Terminal en direct (#466) : ce qu'on écrit part tout de suite dans Claude Code (tournant dans Forge) ; sa réponse et
  * ses outils s'affichent au fil de l'eau (lecture toutes les 250 ms). Claude demande l'autorisation pour ce qui sort de
  * POP (fichiers, commandes) et l'on peut lui coller une capture (#613). */
-function TerminalDirect({ a, invoke, onEnvoi }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void }) {
+function TerminalDirect({ a, invoke, onEnvoi, onMode }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void; onMode?: (auto: boolean) => void }) {
   const app = useApp()
   const nom = famille(a)
   const [lignes, setLignes] = useState<string[]>([])
@@ -514,6 +538,7 @@ function TerminalDirect({ a, invoke, onEnvoi }: { a: any; invoke: Invoke; onEnvo
         const r = await invoke('direct_lire', { agent: a.id, depuis: pos.current })
         if (fini || !r) { if (!r) setVivant(false); return }
         pos.current = r.suite; setVivant(r.vivant)
+        if (typeof r.auto === 'boolean') onMode?.(r.auto)
         if (r.lignes.length) {
           setLignes(l => [...l, ...r.lignes].slice(-1500))
           // Une consigne envoyée par « Prendre » (#570) arrive comme un message de l'humain : Claude réfléchit.
@@ -622,11 +647,14 @@ function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numer
   const [ouvert, setOuvert] = useState(false)
   const [installes, setInstalles] = useState<Record<string, boolean>>({})
   const [occupe, setOccupe] = useState<'' | 'demarrage' | string>('')
+  const [auto, setAuto] = useState(lireModeAuto)
   const ref = useRef<HTMLDivElement>(null)
   const relireOutils = () => invoke?.('outils_ia').then((l: any[]) => setInstalles(Object.fromEntries(Object.entries(IA_DIRECTES).map(([n, c]) => [n, !!l?.find(o => o.id === c.outil && o.lancable)])))).catch(() => setInstalles({}))
   useEffect(() => {
     if (!ouvert) return
     relireOutils()
+    // Le mode a pu changer depuis l'en-tête d'un terminal (#663).
+    setAuto(lireModeAuto())
     const f = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOuvert(false) }
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOuvert(false) }
     document.addEventListener('mousedown', f); document.addEventListener('keydown', k)
@@ -675,6 +703,14 @@ function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numer
           <b style={{ fontWeight: 500 }}>{n}</b>
           <span className="term-doux small">{tr("bientôt")}</span>
         </button>)}
+        {familles.includes('Claude') && <div className="term-choix-mode">
+          <span className="small muted" id="autorisations-claude">{tr("Autorisations de Claude")}</span>
+          <div className="term-modes" role="group" aria-labelledby="autorisations-claude">
+            {([[false, tr("Demander à chaque fois")], [true, tr("Mode auto")]] as const).map(([v, l]) =>
+              <button key={l} className={auto === v ? 'on' : ''} aria-pressed={auto === v} onClick={() => { setAuto(v); garderModeAuto(v) }}>{l}</button>)}
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>{tr(auto ? PHRASE_MODE_AUTO : PHRASE_DEMANDER)}</p>
+        </div>}
       </div> : <div className="stack" style={{ gap: 8 }}>
         <p className="small muted" style={{ margin: 0 }}>{tr("Aucune IA connectée : connectez-en une pour créer un agent.")}</p>
         <button className="btn pri" onClick={() => installer('Claude')}>{tr("Connecter Claude")}</button>

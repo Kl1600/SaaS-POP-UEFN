@@ -1125,7 +1125,7 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .app:not(.collapsed) .brand img{height:56px}
 .app:not(.collapsed) .brand::before{width:220px;height:120px}
 /* Fenêtre « Connecter une IA » : attente puis connexion confirmée (#280). */
-.aiwait{display:flex;align-items:center;gap:8px;margin:14px 0 4px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-size:13px;color:var(--muted)}
+.aiwait{display:flex;align-items:center;gap:8px;margin:14px 0 4px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-size:13px;color:var(--text2)}
 .aiwait.ok{color:var(--text);border-color:rgba(34,160,90,.45);background:rgba(34,160,90,.07)}
 .aiwait.ok svg{color:rgb(34,160,90)}
 .aiwait-dot{width:8px;height:8px;border-radius:50%;background:var(--accent,#ED753E);flex:none;animation:aiwait 1.2s ease-in-out infinite}
@@ -1200,7 +1200,7 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 /* « Mes IA » sur l'accueil et pastille d'état de l'IA (#134) */
 .myai-name{display:inline-flex;align-items:center;gap:8px;min-width:0}
 .myai-name b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.myai-state{display:flex;align-items:center;gap:8px;margin:12px 0 4px;font-size:13px;color:var(--muted)}
+.myai-state{display:flex;align-items:center;gap:8px;margin:12px 0 4px;font-size:13px;color:var(--text2)}
 .myai-state.on{color:var(--text)}.myai-state.on .udot{background:var(--tg)}
 .myai-connect{margin-top:14px}
 .myai-drop{width:28px;height:28px;margin:-4px -6px -4px 0}
@@ -1212,7 +1212,7 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .connectai-ok{font-size:15px;padding:14px 16px;margin:0 0 12px}
 .upill .aiwait-dot{width:8px;height:8px}
 .connectai-ptext{font-size:12px;max-height:220px;overflow:auto;white-space:pre-wrap;margin:0 0 10px}
-.connectai-more{margin-top:16px}.connectai-more>summary{cursor:pointer;color:var(--muted)}
+.connectai-more{margin-top:16px}.connectai-more>summary{cursor:pointer;color:var(--text2)}
 .connectai-more[open]>summary{margin-bottom:12px}
 
 /* Scène du studio (#176) : noir et blanc, traits fins, animations coupées si l'utilisateur les réduit. */
@@ -1745,3 +1745,9 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 }
 .side .forge-lien{margin-bottom:2px}
 .side .forge-lien:hover{background:rgba(255,255,255,.08)}
+/* Choix des autorisations de Claude dans « + Terminal » (#663) : la carte est claire, les boutons suivent le thème. */
+.term-choix-mode{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-top:10px;border-top:1px solid var(--border)}
+.term-choix-mode .term-modes{align-self:flex-start;border-color:var(--border)}
+.term-choix-mode .term-modes button{color:var(--text2);font-size:12.5px;padding:4px 12px}
+.term-choix-mode .term-modes button:hover{color:var(--text);background:var(--hover)}
+.term-choix-mode .term-modes button.on{background:var(--text);color:var(--surface)}

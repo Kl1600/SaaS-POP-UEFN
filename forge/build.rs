@@ -24,6 +24,7 @@ fn main() {
             "direct_fermer",
             "direct_relancer",
             "direct_autoriser",
+            "direct_mode",
             "connexion_claude",
             "claude_installer",
             "codex_installer",

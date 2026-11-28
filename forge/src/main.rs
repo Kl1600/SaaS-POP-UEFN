@@ -140,6 +140,7 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .permission("allow-direct-fermer")
         .permission("allow-direct-relancer")
         .permission("allow-direct-autoriser")
+        .permission("allow-direct-mode")
         .permission("allow-connexion-claude")
         .permission("allow-claude-installer")
         .permission("allow-codex-installer")
@@ -780,6 +781,7 @@ async fn direct_ouvrir(
     token: String,
     map: String,
     agent: i64,
+    auto: Option<bool>,
 ) -> Result<(), String> {
     if !matches!(
         outil.as_str(),
@@ -853,7 +855,7 @@ async fn direct_ouvrir(
         &d,
         agent,
         &p.exe,
-        &direct::arguments_claude(&p.config, &consigne),
+        &direct::arguments_claude(&p.config, &consigne, auto.unwrap_or(false)),
         &p.dossier,
         &token,
     )
@@ -884,6 +886,12 @@ fn direct_autoriser(
     decision: String,
 ) -> Result<(), String> {
     direct::autoriser(&d, agent, &id, &decision)
+}
+
+/// Mode d'autorisation d'un terminal Claude (#663) : `auto` le relance en mode auto, sinon il demande à chaque fois.
+#[tauri::command]
+fn direct_mode(d: tauri::State<'_, direct::Directs>, agent: i64, auto: bool) -> Result<(), String> {
+    direct::changer_mode(&d, agent, auto)
 }
 
 #[tauri::command]
@@ -1566,6 +1574,7 @@ fn main() {
             direct_lire,
             direct_fermer,
             direct_relancer,
+            direct_mode,
             direct_autoriser,
             connexion_claude,
             claude_installer,
