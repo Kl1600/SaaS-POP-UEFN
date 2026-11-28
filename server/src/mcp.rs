@@ -351,6 +351,27 @@ fn annoter(mut t: Value) -> Value {
     t
 }
 
+/// Début de la description d'un outil d'écriture pour une clé en lecture seule (#594).
+const MENTION_LECTURE_SEULE: &str =
+    "(lecture seule pour l'instant : un humain peut autoriser les modifications dans Forge → Agents) ";
+
+/// Clé en lecture seule (#594) : les outils d'écriture restent listés, car un client MCP ne relit la liste qu'à la
+/// connexion ; un passage en « agit » prend ainsi effet au prochain appel, sans reconnexion. Le refus à l'appel reste
+/// la seule protection.
+fn en_lecture_seule(mut t: Value) -> Value {
+    let n = t["name"].as_str().unwrap_or("");
+    if !READ_TOOLS.contains(&n) {
+        let d = t["description"].as_str().unwrap_or("");
+        t["description"] = Value::String(format!("{MENTION_LECTURE_SEULE}{d}"));
+    }
+    t
+}
+
+/// Refus d'un outil d'écriture pour une clé en lecture seule : dit où l'humain change le mode, et pour quel agent.
+fn refus_lecture_seule(agent: &str) -> String {
+    format!("L'agent « {agent} » est en lecture seule dans POP : un humain peut autoriser les modifications dans POP Forge → Agents (bouton « Agit »). Le changement prend effet à votre prochain appel, sans reconnexion.")
+}
+
 #[derive(Deserialize)]
 pub struct McpQ {
     pub token: Option<String>,
@@ -372,13 +393,13 @@ pub async fn mcp(
         .or(q.token)
         .unwrap_or_default();
     let token = token.as_str();
-    let row: Option<(i64, Option<i64>, String, String, String, i64, Option<String>)> = match sqlx::query_as(
-        "SELECT t.user_id, t.map_id, u.email, u.name, t.scope, t.id, t.role FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND u.disabled = 0 AND (t.expires_at IS NULL OR t.expires_at > datetime('now'))",
+    let row: Option<(i64, Option<i64>, String, String, String, i64, Option<String>, String)> = match sqlx::query_as(
+        "SELECT t.user_id, t.map_id, u.email, u.name, t.scope, t.id, t.role, t.name FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND u.disabled = 0 AND (t.expires_at IS NULL OR t.expires_at > datetime('now'))",
     ).bind(sha256_hex(token)).fetch_optional(&st.db).await {
         Ok(r) => r,
         Err(_) => return rpc_err(id, -32603, "Erreur interne"),
     };
-    let Some((uid, mid, email, name, scope, agent, role)) = row else {
+    let Some((uid, mid, email, name, scope, agent, role, nom_agent)) = row else {
         // L'en-tête dit à l'IA où trouver la connexion OAuth de POP (#285).
         return (
             StatusCode::UNAUTHORIZED,
@@ -425,7 +446,7 @@ pub async fn mcp(
         "ping" => rpc_ok(id, json!({})),
         "tools/list" => rpc_ok(
             id,
-            json!({ "tools": tools().as_array().cloned().unwrap_or_default().into_iter().filter(|t| { let n = t["name"].as_str().unwrap_or(""); scope != "off" && (scope != "read" || READ_TOOLS.contains(&n)) && permis(n) }).map(annoter).collect::<Vec<_>>() }),
+            json!({ "tools": tools().as_array().cloned().unwrap_or_default().into_iter().filter(|t| { let n = t["name"].as_str().unwrap_or(""); scope != "off" && permis(n) }).map(annoter).map(|t| if scope == "read" { en_lecture_seule(t) } else { t }).collect::<Vec<_>>() }),
         ),
         "tools/call" => {
             let name = req["params"]["name"].as_str().unwrap_or("");
@@ -433,7 +454,7 @@ pub async fn mcp(
                 return rpc_ok(id, text("Cette IA a été coupée dans POP Forge (écran Agents) : un humain doit la réactiver avant qu'elle puisse agir.", true));
             }
             if scope == "read" && !READ_TOOLS.contains(&name) {
-                return rpc_ok(id, text("Cette IA est en lecture seule dans POP (IA connectées → autoriser les modifications).", true));
+                return rpc_ok(id, text(refus_lecture_seule(&nom_agent), true));
             }
             if !permis(name) {
                 let msg = if crate::orchestre::OUTILS.contains(&name) {
@@ -2648,9 +2669,27 @@ mod tests_compte {
         assert!(err && msg.contains("coupée"), "{msg}");
         mode("read").await.unwrap();
         assert!(!mcp_call(&m.st, &t, "list_tasks", json!({})).await.0);
+        // #594, critère 1 : create_task reste listé (mention « lecture seule pour l'instant »), mais l'appel est refusé
+        // avec un message qui nomme Forge → Agents et l'agent.
+        let liste = outils_visibles(&m.st, &t).await;
+        assert!(
+            liste.contains("\"create_task\"") && liste.contains("lecture seule pour l'instant"),
+            "{liste}"
+        );
         let (err, msg) = mcp_call(&m.st, &t, "create_task", json!({ "title": "Interdit" })).await;
-        assert!(err && msg.contains("lecture seule"), "{msg}");
+        assert!(
+            err && msg.contains("lecture seule")
+                && msg.contains("Forge → Agents")
+                && msg.contains("« IA »"),
+            "{msg}"
+        );
+        // #594, critère 2 : passée en « agit », la même clé crée la tâche à l'appel suivant, sans nouvel initialize.
         mode("write").await.unwrap();
+        let (err, msg) = mcp_call(&m.st, &t, "create_task", json!({ "title": "Autorisée" })).await;
+        assert!(!err, "{msg}");
+        assert!(!outils_visibles(&m.st, &t)
+            .await
+            .contains("lecture seule pour l'instant"));
         let _ = crate::agents::route_attribuer(
             State(m.st.clone()),
             u.clone(),
@@ -3557,9 +3596,20 @@ mod tests_compte {
         )
         .await;
         assert!(err && msg.contains("Date invalide"), "{msg}");
-        // Critère 6 : en lecture seule, les écritures sont absentes et refusées ; les lectures marchent.
+        // Critère 6, revu par #594 (décision du 28/11) : en lecture seule, les écritures sont listées avec la mention
+        // « lecture seule pour l'instant » et refusées à l'appel ; les lectures marchent.
         let l = jeton(&m, Some(m.equipe), "read").await;
-        let outils = outils_visibles(&m.st, &l).await;
+        let outils: Value = serde_json::from_str(&outils_visibles(&m.st, &l).await).unwrap();
+        let liste = outils["result"]["tools"].as_array().unwrap().clone();
+        let desc = |o: &str| {
+            liste
+                .iter()
+                .find(|t| t["name"] == o)
+                .and_then(|t| t["description"].as_str())
+                .unwrap_or_else(|| panic!("{o} absent en lecture seule"))
+                .to_string()
+        };
+        assert!(!desc("list_boards").contains("lecture seule pour l'instant"));
         for o in [
             "create_board",
             "upsert_board_objects",
@@ -3568,8 +3618,9 @@ mod tests_compte {
             "add_milestone",
         ] {
             assert!(
-                !outils.contains(&format!("\"{o}\"")),
-                "{o} visible en lecture seule"
+                desc(o).starts_with("(lecture seule pour l'instant"),
+                "{o} : {}",
+                desc(o)
             );
             let (err, msg) = mcp_call(&m.st, &l, o, json!({ "board": bid, "objects": [], "ids": [], "markdown": "x", "title": "x", "date": "2026-12-01" })).await;
             assert!(err && msg.contains("lecture seule"), "{o} : {msg}");

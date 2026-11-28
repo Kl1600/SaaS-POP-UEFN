@@ -7,6 +7,7 @@ import { CarteQuestion, useQuestionsIA } from './QuestionsIA'
 import { oublierBrouillon } from './Retour'
 import { ExternalLink, Plus, X } from '../icons'
 import { ConnectAiButton, useAccountAI } from './ConnectAI'
+import { ClientLogo, clientName } from './AiTokens'
 
 // Écran Agents de Forge (#94) : les IA connectées à la map, leur tâche et son étape, leur résumé en français (#321),
 // leur journal d'appels MCP en direct ; attribuer une tâche, passer en lecture seule ou couper un agent.
@@ -246,12 +247,22 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
       {direct && <span className="term-direct">{tr("en direct")}</span>}
       <span className="term-doux term-coupe">{[a.orchestrator ? tr("Orchestrateur") : a.role === 'relecteur' ? ROLES.relecteur : null, a.owner].filter(Boolean).join(' · ')}{a.last_used ? ' · ' + tr("dernier appel {0}", [ago(a.last_used)]) : ''}</span>
       <div style={{ flex: 1 }} />
-      <div className="term-modes" role="group" aria-label={tr("Mode de l’agent {0}", [a.name])}>
-        {MODES.map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} disabled={!app.canEdit}
+      {mode === 'read' && <span className="term-lecture" title={tr("Il peut lire la map mais pas la modifier.")}>{tr("lecture seule")}</span>}
+      <div className="term-modes" role="group" aria-label={tr("Mode de l’agent {0}", [a.name])} title={tr("Le changement s’applique au prochain appel de l’IA, sans la reconnecter.")}>
+        {MODES.map(([k, l]) => <button key={k} className={(mode === k ? 'on' : '') + (mode === 'read' && k === 'write' ? ' conseil' : '')} disabled={!app.canEdit}
           onClick={() => mode !== k && (k !== 'off' || confirm(tr("Couper « {0} » ? Il ne pourra plus rien faire tant qu’un humain ne l’aura pas réactivé.", [a.name]))) && agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/mode`, { mode: k }), tr("Mode changé"))}>{l}</button>)}
       </div>
       {aPart && <button className="term-bouton" title={tr("Ouvrir dans une fenêtre à part")} aria-label={tr("Ouvrir {0} dans une fenêtre à part", [a.name])} onClick={aPart}><ExternalLink size={14} /></button>}
       {fermer && <button className="term-bouton" title={tr("Fermer le terminal (l’agent continue)")} aria-label={tr("Fermer le terminal de {0}", [a.name])} onClick={fermer}><X size={14} /></button>}
+    </div>
+    {/* Qui est cet agent (#594) : sa clé, son outil, d'où vient la clé, son dernier appel. */}
+    <div className="term-identite">
+      <ClientLogo kind={a.kind ?? 'autre'} size={14} />
+      <span className="term-coupe" title={a.name}>{tr("Clé « {0} »", [a.name])}</span>
+      <span className="term-doux">· {clientName(a.kind ?? 'autre')}</span>
+      <span className="term-doux">· {a.forge ? tr("lancé par Forge") : tr("clé créée sur le site")}</span>
+      <span className="term-doux">· {a.last_used ? tr("dernier appel {0}", [ago(a.last_used)]) : tr("jamais appelé")}</span>
+      {app.canEdit && <span className="term-doux term-indice">{tr("Un changement de mode s’applique au prochain appel de l’IA.")}</span>}
     </div>
     {questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
     {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} />}
