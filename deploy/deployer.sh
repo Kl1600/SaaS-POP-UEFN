@@ -7,7 +7,9 @@
 # Ce que fait le script :
 #   1. refuse toute demande qui n'est pas « latest » ou « sha-<commit> » (la clé GitHub ne peut rien passer d'autre) ;
 #   2. écrit la version choisie dans POP_IMAGE du fichier .env (un « docker compose up -d » à la main la garde) ;
-#   3. télécharge l'image, redémarre POP, vérifie que le site répond en HTTPS ;
+#   3. installe les fichiers de déploiement de cette version, rangés dans l'image (#618) : docker-compose.yml,
+#      Caddyfile, litestream.yml ; l'ancien est gardé en <fichier>.avant-deploiement ; le .env n'est jamais touché ;
+#   3b. télécharge l'image, redémarre POP, vérifie que le site répond en HTTPS ;
 #   4. si le site ne répond pas : affiche les journaux et échoue, SANS revenir en arrière tout seul
 #      (la nouvelle version a pu migrer la base, qu'une version plus ancienne ne sait pas lire).
 set -euo pipefail
@@ -37,6 +39,41 @@ echo "== Téléchargement de l'image"
 docker pull -q "$image"
 revision="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image" 2>/dev/null || true)"
 [ -n "$revision" ] && echo "   commit : $revision"
+
+# Fichiers de déploiement de cette version (#618), lus dans l'image sans la lancer. Une image plus ancienne qui ne
+# les contient pas laisse les fichiers en place.
+echo "== Fichiers de déploiement"
+extrait="$(mktemp -d)"
+conteneur="$(docker create "$image")"
+nettoyer() { docker rm -f "$conteneur" >/dev/null 2>&1 || true; rm -rf "$extrait"; }
+trap nettoyer EXIT
+if docker cp "$conteneur:/app/deploy/." "$extrait/" >/dev/null 2>&1; then
+  change=0
+  for f in docker-compose.yml Caddyfile litestream.yml; do
+    [ -f "$extrait/$f" ] || continue
+    if [ -f "$f" ] && cmp -s "$extrait/$f" "$f"; then continue; fi
+    [ -f "$f" ] && cp -p "$f" "$f.avant-deploiement"
+    cp "$extrait/$f" "$f.nouveau" && chmod 644 "$f.nouveau" && mv -f "$f.nouveau" "$f"
+    echo "   $f mis à jour (ancien gardé : $f.avant-deploiement)"
+    change=1
+  done
+  [ "$change" = 0 ] && echo "   fichiers de déploiement à jour"
+  # Le script ne se remplace pas lui-même pendant qu'il tourne : la nouvelle version est posée à côté.
+  if [ -f "$extrait/deployer.sh" ] && ! cmp -s "$extrait/deployer.sh" "$DOSSIER/deployer.sh"; then
+    cp "$extrait/deployer.sh" "$DOSSIER/deployer.sh.nouveau"
+    echo "   deployer.sh a changé dans cette version. Pour l'installer, sur le serveur :"
+    echo "     mv $DOSSIER/deployer.sh.nouveau $DOSSIER/deployer.sh"
+  fi
+  # Variables sans valeur par défaut dans docker-compose.yml (${X} ou ${X:-}) et absentes du .env : leur nom
+  # seulement, jamais de valeur. Celles qui ont une valeur par défaut ne sont pas signalées.
+  manquantes=""
+  for v in $(grep -oE '\$\{[A-Z0-9_]+(:-)?\}' docker-compose.yml | sed -E 's/^\$\{([A-Z0-9_]+).*/\1/' | sort -u); do
+    grep -qE "^$v=" .env || manquantes="$manquantes $v"
+  done
+  [ -n "$manquantes" ] && echo "   sans valeur dans le .env (fonctions concernées désactivées) :$manquantes"
+else
+  echo "   cette image ne contient pas de fichiers de déploiement : fichiers du serveur gardés"
+fi
 
 # POP_IMAGE dans .env : on remplace la ligne (commentée ou non), sinon on l'ajoute. Copie de l'ancien .env à côté.
 cp -p .env .env.avant-deploiement

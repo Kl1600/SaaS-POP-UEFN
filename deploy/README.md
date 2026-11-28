@@ -93,6 +93,16 @@ Mise en place : §4.1.
 `latest`, la dernière image déployée).
 
 La version déployée est écrite dans `POP_IMAGE` du `.env` (l'ancien `.env` est gardé dans `.env.avant-deploiement`).
+
+**Fichiers de déploiement (#618).** Chaque image contient les `docker-compose.yml`, `Caddyfile` et `litestream.yml`
+de sa version (`/app/deploy/`). `deployer.sh` les compare à ceux de `/opt/pop` et installe ceux qui ont changé
+(l'ancien est gardé en `<fichier>.avant-deploiement`, le journal le dit). Le `.env` n'est **jamais** modifié, sauf
+`POP_IMAGE`. Le journal liste aussi, par leur nom seulement, les variables de `docker-compose.yml` sans valeur dans le
+`.env` (fonctions désactivées : stockage, e-mails, sauvegarde…). Un nouveau `deployer.sh` n'est pas installé pendant
+qu'il tourne : il est posé en `/opt/pop/deployer.sh.nouveau`, à installer avec
+`mv /opt/pop/deployer.sh.nouveau /opt/pop/deployer.sh`.
+Revenir à l'ancien fichier : `cp /opt/pop/docker-compose.yml.avant-deploiement /opt/pop/docker-compose.yml`, puis
+`docker compose up -d`.
 Revenir en arrière = déployer le `sha-…` d'avant. Attention : une version plus ancienne ne connaît pas les migrations
 plus récentes ; rien n'est remis en arrière automatiquement.
 
