@@ -6,7 +6,7 @@ import { deconnecter } from '../session'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import NOUVEAUTES from '../../../forge/NOUVEAUTES.md?raw'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, Bell, Bot, Building2, CalendarDays, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, User, Users, Wrench, X } from '../icons'
+import { AlertTriangle, Bell, Bot, Building2, CalendarDays, FileText, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, User, Users, Wrench, X } from '../icons'
 import LangPicker from '../components/LangPicker'
 import { ForgeAgents, type Mission } from '../components/ForgeAgents'
 import { ForgeEquipe } from '../components/ForgeEquipe'
@@ -24,6 +24,7 @@ import { ForgeVerifications } from '../components/ForgeVerifications'
 import { ForgeScenarios } from '../components/ForgeScenarios'
 import { ForgeAssistant } from '../components/ForgeAssistant'
 import Plan2D from './Plan2D'
+import Pages, { NavPagesCtx } from './Pages'
 import { Didacticiel } from '../components/Didacticiel'
 import { GuideDrawer } from '../components/Guide'
 import { LeoVisage } from '../components/LeoVisage'
@@ -56,12 +57,13 @@ const forgeInvoke = (): Invoke | null => {
   return w.__TAURI__?.core?.invoke ?? w.__TAURI_INTERNALS__?.invoke ?? null
 }
 type Liaison = { projet: string; map: string; serveur: string; liens?: { projet: string; map: string }[]; ignores?: string[] } | null
-type Section = 'accueil' | 'agents' | 'equipe' | 'verifier' | 'plan' | 'bibliotheque' | 'outils' | 'reglages'
+type Section = 'accueil' | 'agents' | 'equipe' | 'documentation' | 'verifier' | 'plan' | 'bibliotheque' | 'outils' | 'reglages'
 
 const SECTIONS: [Section, string, any][] = [
   ['accueil', tr("Accueil"), Home],
   ['agents', tr("Agents"), Bot],
   ['equipe', tr("Équipe"), Users],
+  ['documentation', tr("Documentation"), FileText],
   ['verifier', tr("Vérifications"), ShieldCheck],
   ['plan', tr("Plan 2D"), Grid3x3],
   ['bibliotheque', tr("Bibliothèque"), Library],
@@ -72,7 +74,7 @@ const SECTIONS: [Section, string, any][] = [
 const GROUPES: [string, string, Section[]][] = [
   ['', '', ['accueil']],
   ['construire', tr("Construire"), ['agents', 'equipe', 'plan', 'outils']],
-  ['projet', tr("Projet"), ['verifier', 'bibliotheque']],
+  ['projet', tr("Projet"), ['documentation', 'verifier', 'bibliotheque']],
 ]
 type NavForge = { order?: Record<string, string[]>; collapsed?: string[] }
 /** Ordre choisi par le compte, puis les onglets absents des préférences (nouveaux) à leur place d'origine. */
@@ -103,8 +105,26 @@ export default function Forge() {
   const navigate = useNavigate()
   const invoke = forgeInvoke()
   // Lien « Ouvrir dans Forge » du site (#297) : Forge arrive sur /forge?map=…&tache=….
-  const [lien] = useState(() => { const q = new URLSearchParams(location.search); return { map: Number(q.get('map')) || null, tache: Number(q.get('tache')) || null } })
-  const [section, setSection] = useState<Section>(lien.map ? 'agents' : 'accueil')
+  const [lien] = useState(() => { const q = new URLSearchParams(location.search); return { map: Number(q.get('map')) || null, tache: Number(q.get('tache')) || null, page: Number(q.get('page')) || null } })
+  const [section, setSection] = useState<Section>(lien.map ? (lien.page ? 'documentation' : 'agents') : 'accueil')
+  // Documentation (#588) : la page ouverte dans Forge ; un lien vers une page (tâche, Léo, site) l'ouvre ici.
+  const [page, setPage] = useState<number | null>(lien.page)
+  const allerPages = (chemin: string) => {
+    const m = chemin.match(/\/pages(?:\/(\d+))?(?:[?#]|$)/)
+    if (m) { setPage(m[1] ? Number(m[1]) : null); setSection('documentation'); return }
+    ouvrirPOP(resolvePath(chemin, app.map?.id))
+  }
+  useEffect(() => {
+    const clic = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+      const href = a?.getAttribute('href') ?? ''
+      const m = href.match(/^(?:\/map\/\d+)?\/pages\/(\d+)(?:[?#]|$)/)
+      if (!m || e.defaultPrevented || e.button !== 0) return
+      e.preventDefault(); setPage(Number(m[1])); setSection('documentation')
+    }
+    document.addEventListener('click', clic)
+    return () => document.removeEventListener('click', clic)
+  }, [])
   // « Prendre la prochaine tâche » (#445) : l'écran Agents s'ouvre avec cette tâche choisie.
   const [tacheCible, setTacheCible] = useState<number | null>(null)
   // Chaque clic sur « Prendre » (#570) : la page Agents fait démarrer l'IA sur la tâche.
@@ -233,13 +253,14 @@ export default function Forge() {
         {app.map && section !== 'reglages' && !reserve && <Bandeau mapId={app.map.id} etat={etat} aller={setSection} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
         {reserve ? <ForgePro />
           : section === 'accueil' ? (vue === 'map' && app.map
-            ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} pro={pro} aller={setSection} prendre={prendre} envoyerAIA={envoyerAIA} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />
+            ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} pro={pro} aller={setSection} prendre={prendre} envoyerAIA={envoyerAIA} ouvrirPage={id => allerPages(id ? `/pages/${id}` : '/pages')} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />
             : <Accueil invoke={invoke} etat={etat} liaison={liaison} relie={relie} relire={lire} pro={pro} aller={setSection} prendre={prendre} retour={app.map ? () => setVue('map') : undefined} />)
           : section === 'reglages' ? <Reglages invoke={invoke} />
           : section === 'agents' ? (app.map ? <ForgeAgents mapId={app.map.id} tache={mission ? null : tacheCible ?? (app.map.id === lien.map ? lien.tache : null)} demande={tacheCible ? demande : undefined} mission={mission} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'equipe' ? (app.map ? <ForgeEquipe mapId={app.map.id} ouvrir={ouvrirPOP} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'verifier' ? (app.map ? <div className="stack" style={{ gap: 18 }}><ForgeVerifications mapId={app.map.id} ouvrir={ouvrirPOP} /><ForgeScenarios mapId={app.map.id} capturer={() => captureJeu(invoke)} /></div> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'plan' ? (app.map ? <Plan2D /> : <p className="muted">{tr("Choisissez une map.")}</p>)
+          : section === 'documentation' ? (app.map ? <NavPagesCtx.Provider value={{ pid: page ? String(page) : undefined, aller: allerPages }}><Pages /></NavPagesCtx.Provider> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'bibliotheque' ? <Bibliotheque mapId={app.map?.id ?? null} studioId={app.studio?.id ?? null} />
           : section === 'outils' ? (app.map ? <ForgeOutils mapId={app.map.id} allerAgents={() => setSection('agents')} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
             : <AVenir section={section} titre={titre ?? ''} />}
@@ -818,9 +839,9 @@ function Ouverture({ invoke, liaison, choisir, gerer }: {
 /** Accueil d'une map (#537, demande de benybens) : seulement la map de travail. Les trois boutons d'action (#445), sa
  * feuille de route (jalons, prochain objectif, rythme) et ses tâches en cours et à faire ; la liste de toutes les maps
  * est dans « Gérer mes maps et mon studio ». */
-function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prendre, envoyerAIA, changer, gerer }: {
+function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prendre, envoyerAIA, ouvrirPage, changer, gerer }: {
   invoke: Invoke; etat: string; liaison: Liaison; ouvert: string | null; projetLu: boolean; pro: boolean
-  aller: (s: Section) => void; prendre: (n: number) => void; envoyerAIA: (titre: string, consigne: string) => void; changer: () => void; gerer: () => void
+  aller: (s: Section) => void; prendre: (n: number) => void; envoyerAIA: (titre: string, consigne: string) => void; ouvrirPage: (id: number | null) => void; changer: () => void; gerer: () => void
 }) {
   const app = useApp()
   const m = app.map!
@@ -883,8 +904,28 @@ function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prend
       {!taches ? <p className="small muted" style={{ margin: 0 }}>{tr("Chargement…")}</p> : enCours.length + aFaire.length === 0 ? <p className="small muted" style={{ margin: 0 }}>{tr("Aucune tâche en cours ni à faire.")}</p>
         : <>{enCours.map(ligneTache)}{aFaire.slice(0, Math.max(0, 8 - enCours.length)).map(ligneTache)}</>}
     </section>
+    <DocAccueil mapId={m.id} ouvrir={ouvrirPage} />
     <EnCeMoment mapId={m.id} />
   </div>
+}
+
+/** Accueil d'une map (#588) : accès à la documentation et ses dernières pages modifiées. */
+function DocAccueil({ mapId, ouvrir }: { mapId: number; ouvrir: (id: number | null) => void }) {
+  const { data: pages, reload } = useLoad<any[]>(`/api/maps/${mapId}/pages`, [mapId])
+  useLive(['pages'], reload)
+  const recentes = [...(pages ?? [])].sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? ''))).slice(0, 4)
+  return <section className="stack" style={{ gap: 6 }} aria-label={tr("Documentation")}>
+    <div className="row" style={{ justifyContent: 'space-between' }}>
+      <h2 className="forge-h2" style={{ margin: 0 }}>{tr("Documentation")}</h2>
+      <button className="linkbtn" onClick={() => ouvrir(null)}>{tr("Toute la documentation")}</button>
+    </div>
+    {!pages ? <p className="small muted" style={{ margin: 0 }}>{tr("Chargement…")}</p> : !recentes.length ? <p className="small muted" style={{ margin: 0 }}>{tr("Aucune page pour l'instant : concept, règles, notes… tout s'écrit dans la documentation.")}</p>
+      : recentes.map(p => <button key={p.id} className="li" style={{ width: '100%', textAlign: 'left', background: 'none', border: 0, cursor: 'pointer' }} onClick={() => ouvrir(p.id)}>
+        <FileText size={16} strokeWidth={1.5} aria-hidden="true" />
+        <span style={{ flex: 1, minWidth: 0 }}>{p.title || tr("Sans titre")}</span>
+        {p.updated_at && <span className="small muted">{ago(p.updated_at)}</span>}
+      </button>)}
+  </section>
 }
 
 /** Les agents de la map et leur tâche (registre #93), avec « Voir dans POP » sur chaque tâche. */

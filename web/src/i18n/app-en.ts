@@ -4512,5 +4512,8 @@ const EN: Record<string, string> = {
  "Prendre la tâche suivante": "Take the next task",
  "Continuer à discuter": "Keep talking",
  "Fermer le terminal": "Close the terminal",
+ "Documentation": "Documentation",
+ "Toute la documentation": "All documentation",
+ "Aucune page pour l'instant : concept, règles, notes… tout s'écrit dans la documentation.": "No page yet: concept, rules, notes… everything is written in the documentation.",
 }
 export default EN

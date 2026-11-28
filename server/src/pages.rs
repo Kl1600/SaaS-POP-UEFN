@@ -270,14 +270,14 @@ pub async fn tree(
     Path(mid): Path<i64>,
 ) -> ApiResult<Value> {
     map_ctx(&st, &u, mid).await?;
-    let rows: Vec<(i64, Option<i64>, String, String, i64, String)> = sqlx::query_as(
-        "SELECT id, parent_id, title, icon, favorite, share FROM pages WHERE map_id = ? AND deleted_at IS NULL AND (share <> 'private' OR created_by = ?) ORDER BY position, id",
+    let rows: Vec<(i64, Option<i64>, String, String, i64, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, parent_id, title, icon, favorite, share, updated_at FROM pages WHERE map_id = ? AND deleted_at IS NULL AND (share <> 'private' OR created_by = ?) ORDER BY position, id",
     )
     .bind(mid)
     .bind(u.id)
     .fetch_all(&st.db)
     .await?;
-    Ok(Json(json!(rows.into_iter().map(|(id, parent, title, icon, fav, share)| json!({"id": id, "parent_id": parent, "title": title, "icon": icon, "favorite": fav == 1, "share": share})).collect::<Vec<_>>())))
+    Ok(Json(json!(rows.into_iter().map(|(id, parent, title, icon, fav, share, maj)| json!({"id": id, "parent_id": parent, "title": title, "icon": icon, "favorite": fav == 1, "share": share, "updated_at": maj})).collect::<Vec<_>>())))
 }
 
 pub async fn get(
