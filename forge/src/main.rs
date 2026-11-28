@@ -149,6 +149,7 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .permission("allow-lowmesh-reduire")
         .permission("allow-jeton-lire")
         .permission("allow-jeton-ecrire")
+        .permission("allow-creation-garder")
         .permission("allow-importer")
         .permission("allow-projet-ouvert")
         .permission("allow-liaison")
@@ -961,6 +962,53 @@ async fn lowmesh_reduire(
     }))
 }
 
+/// Garde dans « POP Forge\creations » un fichier fait dans la page (Texte 2D, #560), avec sa licence, prêt à être
+/// importé dans UEFN. Rend son chemin et son nom.
+#[tauri::command]
+fn creation_garder(
+    base: String,
+    extension: String,
+    donnees: String,
+    licence: Option<String>,
+) -> Result<serde_json::Value, String> {
+    use base64::Engine;
+    let ext = extension.to_lowercase();
+    if !["png", "fbx", "obj"].contains(&ext.as_str()) {
+        return Err("Format non pris en charge.".into());
+    }
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(donnees.as_bytes())
+        .map_err(|_| "Fichier illisible.".to_string())?;
+    if data.is_empty() || data.len() > 50 << 20 {
+        return Err("Fichier vide ou trop gros (50 Mo au plus).".into());
+    }
+    let propre: String = base
+        .trim()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .take(40)
+        .collect();
+    let quand = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let nom = format!("{}_{quand}", propre.trim_matches('_'));
+    let dossier = pop_link::blender::dossier()
+        .parent()
+        .map(|p| p.join("creations"))
+        .ok_or("Dossier de Forge introuvable.")?;
+    std::fs::create_dir_all(&dossier).map_err(|e| e.to_string())?;
+    let chemin = dossier.join(format!("{nom}.{ext}"));
+    std::fs::write(&chemin, &data).map_err(|e| e.to_string())?;
+    if let Some(l) = licence.filter(|l| !l.trim().is_empty()) {
+        let _ = std::fs::write(
+            dossier.join(format!("{nom}.licence.txt")),
+            format!("{}\n", l.trim()),
+        );
+    }
+    Ok(serde_json::json!({ "chemin": chemin.to_string_lossy(), "nom": format!("{nom}.{ext}") }))
+}
+
 #[tauri::command]
 fn direct_fermer(d: tauri::State<'_, direct::Directs>, agent: i64) {
     direct::fermer(&d, agent)
@@ -1177,7 +1225,8 @@ fn main() {
             texte_creer,
             lowmesh_reduire,
             session::jeton_lire,
-            session::jeton_ecrire
+            session::jeton_ecrire,
+            creation_garder
         ])
         .setup(|app| {
             let h = app.handle().clone();

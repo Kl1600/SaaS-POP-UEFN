@@ -34,6 +34,7 @@ fn main() {
             "lowmesh_reduire",
             "jeton_lire",
             "jeton_ecrire",
+            "creation_garder",
             "projet_ouvert",
             "liaison",
             "fenetre",
