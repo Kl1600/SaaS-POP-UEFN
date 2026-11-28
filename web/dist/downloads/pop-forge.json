@@ -1,1 +1,1 @@
-{"version": "0.3.28", "date": "2026-11-28", "notes": "· Pendant qu'un script Blender tourne, Forge continue de piloter UEFN (les autres commandes ne l'attendent plus)."}
+{"version": "0.3.29", "date": "2026-11-28", "notes": "· Import GLB/glTF préparé (désactivé tant qu'il n'est pas vérifié dans UEFN) ; en attendant, un message clair conseille le FBX."}
