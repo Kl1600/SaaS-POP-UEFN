@@ -187,7 +187,7 @@ fn tools() -> Value {
         tool("get_actor", "Détails d'un acteur : transformation, tags, options, propriétés Verse, liens d'événements.", json!({ "id": { "type": "string" } }), &["id"]),
         tool("update_actors", "Modifie un ou plusieurs acteurs. changes peut contenir name, folder, hidden, transform {location,rotation,scale}, options {clé: valeur}, props {clé: valeur}, tags_add, tags_remove, events.", json!({ "ids": ids, "changes": { "type": "object" }, "task": task }), &["ids", "changes"]),
         tool("scatter_props", "Disperse des props (arbres, rochers, décor) dans une zone ronde, en une seule action annulable (#118). props : 1 à 20 chemins d'assets (/Game/… ou /Fortnite…), utilisés à tour de rôle ; center [x, y, z] et radius en cm (100 à 100 000) ; count 1 à 300 ; min_spacing : écart minimal en cm entre deux éléments ; random_rotation (oui par défaut) ; seed pour retrouver la même dispersion ; folder (« Dispersion » par défaut).", json!({ "props": { "type": "array", "items": { "type": "string" } }, "center": { "type": "array", "items": { "type": "number" } }, "radius": { "type": "number" }, "count": { "type": "integer" }, "min_spacing": { "type": "number" }, "random_rotation": { "type": "boolean" }, "seed": { "type": "integer" }, "folder": { "type": "string" }, "task": task }), &["props", "center", "radius", "count"]),
-        tool("capture_island", "Prend de vraies photos de l'île dans UEFN (#306), en 1920 × 1080, en vue jeu (sans icônes ni aides de l'éditeur) ; la vue de l'éditeur est remise comme avant. shots : 1 à 6 angles { location [x, y, z] en cm, rotation [pitch, yaw, roll] en degrés }. Rend un lien (valable 1 h) par photo, rangée avec la map.", json!({ "shots": { "type": "array", "items": { "type": "object", "properties": { "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } } } } } }), &["shots"]),
+        tool("capture_island", "Prend de vraies photos de l'île dans UEFN (#306), en 1920 × 1080, en vue jeu (sans icônes ni aides de l'éditeur) ; la vue de l'éditeur est remise comme avant. shots : 1 à 6 angles { location [x, y, z] en cm, rotation [pitch, yaw, roll] en degrés }. Rend un lien (valable 1 h) par photo, rangée avec la map. voir: true pour recevoir aussi les photos comme images (JPEG de 1280 px de large) et les regarder directement : à utiliser pour vérifier ce que vous venez de construire, avec 1 ou 2 angles (chaque image alourdit la conversation).", json!({ "shots": { "type": "array", "items": { "type": "object", "properties": { "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } } } } }, "voir": { "type": "boolean" } }), &["shots"]),
         tool("place_device", "Pose un appareil dans le niveau. Soit asset (chemin de l'appareil dans le Content Browser d'UEFN, ex. /Game/…), soit like (identifiant d'un appareil du niveau à copier avec ses réglages). Facultatifs : name, folder, location [x, y, z] et rotation [pitch, yaw, roll] en coordonnées du moteur. Journalisé et annulable (l'annulation demandée par une IA attend un humain).", json!({ "asset": { "type": "string" }, "like": { "type": "string" }, "name": { "type": "string" }, "folder": { "type": "string" }, "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } }, "task": task }), &[]),
         tool("place_mesh", "Pose un mesh dans le niveau (décor : sol, mur, bloc, mesh importé). Soit shape : forme de base d'1 m de côté (plan, cube, sphere, cylindre, cone ; un plan de 20 m × 20 m = shape plan, scale [20, 20, 1]), soit mesh : chemin d'un mesh du Content Browser (ex. un mesh importé par import_asset). Facultatifs : name, folder, location [x, y, z] en cm, rotation [pitch, yaw, roll] en degrés, scale [x, y, z]. Journalisé et annulable. Un mesh importé est aussi utilisable en Verse (Scene Graph) : voir KB « mesh importé en Verse ».", json!({ "shape": { "type": "string", "enum": ["plan", "cube", "sphere", "cylindre", "cone"] }, "mesh": { "type": "string" }, "name": { "type": "string" }, "folder": { "type": "string" }, "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } }, "scale": { "type": "array", "items": { "type": "number" } }, "task": task }), &[]),
         tool("get_island_settings", "Lit les réglages de l'île (appareil Réglages de l'île) : nom, libellé, valeur actuelle et valeurs permises. names : noms à lire (ex. [\"MaxPlayers\"]) ; sans names, la liste complète sans les valeurs permises.", json!({ "names": { "type": "array", "items": { "type": "string" } } }), &[]),
@@ -328,6 +328,14 @@ fn rpc_err(id: Value, code: i64, msg: &str) -> Response {
     Json(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": msg } }))
         .into_response()
 }
+/// Images MCP jointes par un outil (#614) : la clé `_images` est retirée du résultat et rendue à part.
+fn separer_images(v: &mut Value) -> Vec<Value> {
+    v.as_object_mut()
+        .and_then(|o| o.remove("_images"))
+        .and_then(|i| i.as_array().cloned())
+        .unwrap_or_default()
+}
+
 fn text(v: impl Into<String>, is_error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": v.into() }], "isError": is_error })
 }
@@ -459,6 +467,8 @@ pub async fn mcp(
             };
             match res {
                 Ok(mut v) => {
+                    // Images MCP (#614) : retirées du JSON et rendues en blocs « image » après le texte.
+                    let images = separer_images(&mut v);
                     let mut t = None;
                     if let Some(c) = courrier {
                         match v.as_object_mut() {
@@ -472,7 +482,11 @@ pub async fn mcp(
                     if let Some(c) = t {
                         s.push_str(&format!("\n\nMessages de votre humain : {c}"));
                     }
-                    rpc_ok(id, text(s, false))
+                    let mut r = text(s, false);
+                    if let Some(c) = r["content"].as_array_mut() {
+                        c.extend(images);
+                    }
+                    rpc_ok(id, r)
                 }
                 Err(e) => {
                     let mut s = match e {
@@ -1281,7 +1295,10 @@ async fn call_as(
             }
             exec(st, o(), "actor_scatter", args).await
         }
-        "capture_island" => crate::captures::capturer(st, mid, user.id, &a["shots"]).await,
+        "capture_island" => {
+            crate::captures::capturer(st, mid, user.id, &a["shots"], a["voir"].as_bool().unwrap_or(false))
+                .await
+        }
         "get_thumbnail_kit" => crate::miniature::kit(st, &a).await,
         "compose_thumbnail" => crate::miniature::composer_outil(st, mid, user.id, &a).await,
         "submit_thumbnail" => crate::miniature::rendre(st, mid, &a).await,
@@ -1572,6 +1589,21 @@ async fn aide_compilation(st: &AppState, mid: i64, r: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #614 : `_images` devient des blocs à part ; sans `_images` (capture sans « voir »), le résultat est intact.
+    #[test]
+    fn images_mcp_separees() {
+        let mut v = json!({ "captures": [{ "id": 1 }], "_images": [{ "type": "image", "data": "AA==", "mimeType": "image/jpeg" }] });
+        let i = separer_images(&mut v);
+        assert_eq!(i.len(), 1);
+        assert_eq!(i[0]["type"], "image");
+        assert!(v.get("_images").is_none());
+        let mut sans = json!({ "captures": [{ "id": 1 }] });
+        let avant = sans.clone();
+        assert!(separer_images(&mut sans).is_empty());
+        assert_eq!(sans, avant);
+        assert!(separer_images(&mut json!("texte")).is_empty());
+    }
 
     /// Une IA connectée cherche dans la bibliothèque Verse de son studio, puis lit un module (#85).
     /// #307 : une miniature dont le texte contient « AFK XP » est refusée avec la raison, avant tout dessin.
