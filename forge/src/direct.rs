@@ -104,9 +104,16 @@ pub fn ouvrir(
         const SANS_FENETRE: u32 = 0x0800_0000;
         c.creation_flags(SANS_FENETRE);
     }
-    let mut p = c
-        .spawn()
-        .map_err(|e| format!("Lancement impossible : {e}"))?;
+    let outil = exe
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let mut p = c.spawn().map_err(|e| {
+        let m = format!("Lancement impossible : {e}");
+        pop_link::journal::erreur("terminal", &format!("agent {agent} · {outil} : {m}"));
+        m
+    })?;
+    pop_link::journal::info("terminal", &format!("agent {agent} · {outil} lancé"));
     let lignes = Arc::new(Mutex::new((0usize, Vec::new())));
     let sortie = p.stdout.take().ok_or("Sortie indisponible.")?;
     let erreurs = p.stderr.take().ok_or("Sortie d'erreur indisponible.")?;
@@ -117,12 +124,14 @@ pub fn ouvrir(
                 ajouter(&l1, l);
             }
         }
+        pop_link::journal::info("terminal", &format!("agent {agent} · outil arrêté"));
         ajouter(&l1, serde_json::json!({ "type": "fin" }).to_string());
     });
     let l2 = lignes.clone();
     std::thread::spawn(move || {
         for l in BufReader::new(erreurs).lines().map_while(Result::ok) {
             if !l.trim().is_empty() {
+                pop_link::journal::erreur("terminal", &format!("agent {agent} · {l}"));
                 ajouter(
                     &l2,
                     serde_json::json!({ "type": "erreur", "text": l }).to_string(),

@@ -144,3 +144,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : LastOpenedTime = max(maintenant, plus récente des autres + 1 s) ; badge et bandeau « UEFN ouvert sur X » ; testé avec le vrai UEFN (GrassCutter présélectionné)
 Piège : UEFN écrit LastOpenedTime dans VK_Projects en heure locale ; ne pas comparer avec une heure UTC
 ```
+
+```
+EN REVUE | #597 Forge · Journaux sur le disque : relais, erreurs et plantages, avec rotation et accès depuis Diagnostic | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : link/src/journal.rs (forge.log, rotation 5 Mo × 3, secrets masqués) ; Forge 0.3.32 ; Diagnostic : dossier et dernières lignes
+Reste : critères 1, 2, 5, 6 à tester avec l'installateur
+Piège : compiler forge/ en local demande libclang (whisper-rs-sys) ; sinon, le workflow relais Windows
+```

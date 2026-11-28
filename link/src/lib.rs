@@ -7,6 +7,7 @@
 pub mod blender;
 mod digest;
 mod files;
+pub mod journal;
 pub mod lowmesh;
 mod mcpdriver;
 pub mod poste;
@@ -178,6 +179,8 @@ fn log(ui: &Shared, action: &str, res: &str) {
     );
     u.journal.truncate(100);
     println!("[{}] {action} → {res}", u.journal[0].0);
+    // Sur le disque aussi, quand Forge a ouvert le journal (#597) ; secrets masqués.
+    journal::info("relais", &format!("{} · {action} → {res}", u.map));
 }
 
 // ---------- Pilote : le vrai UEFN via son serveur MCP ----------
@@ -695,6 +698,7 @@ impl Handle {
     /// Relie un projet de plus sans redémarrer le relais (#153). Faux si son dossier n'existe pas ou s'il est déjà
     /// relié (même dossier).
     pub fn ajouter(&self, l: &ProjLink) -> bool {
+        journal::secret(&l.token);
         let root = PathBuf::from(&l.project);
         if !root.is_dir() || self.projets().iter().any(|p| meme_dossier(p, &l.project)) {
             return false;
@@ -796,6 +800,13 @@ pub fn start(cfg: Config) -> Result<Handle> {
         "UEFN Link · {} projet(s) relié(s) à {}",
         links.len(),
         cfg.server
+    );
+    for l in &links {
+        journal::secret(&l.token);
+    }
+    journal::info(
+        "relais",
+        &format!("démarrage : {} projet(s) relié(s) à {}", links.len(), cfg.server),
     );
     let h = Handle {
         uis: Default::default(),
@@ -1164,6 +1175,7 @@ h1{{font-weight:500;margin:0 0 8px}}.muted{{color:#a3a3a3}}table{{width:100%;bor
 // ---------- Appairage et diagnostic (ligne de commande, Forge) ----------
 
 pub async fn pair(server: &str, code: &str, project: &str, name: &str) -> Result<()> {
+    journal::secret(code);
     let server = server.trim_end_matches('/').to_string();
     let r: Value = reqwest::Client::new()
         .post(format!("{server}/api/relay/pair"))
@@ -1175,6 +1187,7 @@ pub async fn pair(server: &str, code: &str, project: &str, name: &str) -> Result
     let token = r["token"]
         .as_str()
         .ok_or_else(|| anyhow!("{}", r["error"].as_str().unwrap_or("appairage refusé")))?;
+    journal::secret(token);
     let project = std::path::absolute(project)?.to_string_lossy().to_string();
     let map = r["map"].as_str().unwrap_or("").to_string();
     // #153 : on ajoute ce projet aux autres au lieu d'effacer la configuration, après l'avoir sauvegardée.
@@ -1371,6 +1384,7 @@ pub async fn pair_studio(
     device: &str,
 ) -> Result<Vec<ProjLink>> {
     let server = server.trim_end_matches('/');
+    journal::secret(code);
     let body = json!({ "code": code.trim(), "device": device, "projects": projects.iter().map(|p| json!({ "name": p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), "creator_space": poste::espace_creator(p), "lore_id": poste::lore_id(p) })).collect::<Vec<_>>() });
     let r: Value = reqwest::Client::new()
         .post(format!("{server}/api/relay/pair-studio"))
@@ -1398,6 +1412,7 @@ pub async fn pair_studio(
             map: nom.into(),
             token: l["token"].as_str().unwrap_or("").into(),
         });
+        journal::secret(l["token"].as_str().unwrap_or(""));
     }
     Ok(links)
 }

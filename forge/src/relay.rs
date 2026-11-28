@@ -74,6 +74,15 @@ pub async fn demarrer(app: &AppHandle) {
             }
         },
     };
+    match &etat {
+        Etat::NonRelie => pop_link::journal::info("relais", "aucun projet UEFN relié"),
+        Etat::Ailleurs => pop_link::journal::info(
+            "relais",
+            "port 47800 déjà pris : relais ouvert dans pop-link.exe",
+        ),
+        Etat::Erreur(e) => pop_link::journal::erreur("relais", &format!("démarrage impossible : {e}")),
+        Etat::Actif => {}
+    }
     *r.etat.lock().unwrap() = etat;
 }
 
@@ -111,6 +120,7 @@ pub fn suivre(app: AppHandle) {
         loop {
             let l = libelle(&app);
             if l != avant {
+                pop_link::journal::info("relais", &format!("état : {l}"));
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.set_title(&format!("POP Forge · {l}"));
                 }

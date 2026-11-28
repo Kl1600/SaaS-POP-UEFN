@@ -154,7 +154,10 @@ pub async fn dictee_debut(
                     v.extend(mono);
                 }
             };
-            let err = |e| eprintln!("micro : {e}");
+            let err = |e: cpal::StreamError| {
+                eprintln!("micro : {e}");
+                pop_link::journal::erreur("micro", &e.to_string());
+            };
             let flux = match cfg.sample_format() {
                 cpal::SampleFormat::F32 => micro.build_input_stream(
                     &cfg.into(),
