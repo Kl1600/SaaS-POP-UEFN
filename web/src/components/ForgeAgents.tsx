@@ -32,7 +32,26 @@ export function grille(n: number): { cols: number; rows: number } {
   return { cols, rows: Math.ceil(n / cols) }
 }
 
-export function ForgeAgents({ mapId, tache, invoke }: { mapId: number; tache?: number | null; invoke?: Invoke }) {
+/** Consigne envoyée à l'IA quand on clique sur « Prendre » (#570), la même que celle des agents lancés par Forge. */
+export const consigneTache = (map: string, t: { number: number; title: string }) =>
+  tr("Tu travailles sur POP, map {0}. Prends la tâche #{1} ({2}) : lis-la avec get_task, passe-la en cours, avance en notant ta progression avec save_progress, puis termine-la. Réponds en français.", [map, t.number, t.title])
+
+/** Ouvre Claude Code en direct sur le PC (#466, #501) avec sa clé d'agent de Forge ; renvoie l'agent. */
+async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke): Promise<number> {
+  const cle = await api.post<{ id: number; token: string }>('/api/me/tokens', { name: 'Claude', kind: 'claude_code', scope: 'write', map: mapId, forge: true })
+  try { await invoke('direct_ouvrir', { outil: 'claude_code', token: cle.token, map, agent: cle.id }); return cle.id }
+  catch (e) { await api.del(`/api/tokens/${cle.id}`).catch(() => {}); throw e }
+}
+
+/** Par défaut, un terminal par IA connectée (#481) : la plus récemment active de chaque famille (Claude, Codex…). */
+const idsParDefaut = (agents: any[]) => agents.filter(a => a.last_used && !a.forge)
+  .sort((x, y) => String(y.last_used).localeCompare(String(x.last_used)))
+  .filter((a, i, l) => l.findIndex(b => famille(b) === famille(a)) === i).map(a => a.id)
+
+type Depart = { etat: 'cours' | 'ok' | 'attente' | 'aucune' | 'erreur'; texte: string }
+
+/** `demande` change à chaque clic sur « Prendre » (#570) : l'IA démarre la tâche `tache` sans autre clic. */
+export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; tache?: number | null; demande?: number; invoke?: Invoke }) {
   const app = useApp()
   const { data, reload } = useLoad<any[]>(`/api/maps/${mapId}/agents`, [mapId])
   const { data: res, reload: relireRes } = useLoad<any>(`/api/maps/${mapId}/resumes`, [mapId])
@@ -54,20 +73,66 @@ export function ForgeAgents({ mapId, tache, invoke }: { mapId: number; tache?: n
   // Tâche ouverte depuis le site (« Ouvrir dans Forge », #297) : montrée par l'agent qui l'a prise, s'il y en a un.
   const cible = tache ? liste.find(t => t.number === tache) : null
   const porteur = cible ? data?.find(a => a.task?.number === tache) ?? data?.find(a => a.attribuees?.some((x: any) => x.number === tache)) : null
+  const [depart, setDepart] = useState<Depart | null>(null)
+  const traitee = useRef<number | undefined>(undefined)
+  useEffect(() => { setDepart(null) }, [tache])
+  useEffect(() => {
+    if (!demande || traitee.current === demande || !data || !cible || !app.canEdit) return
+    traitee.current = demande
+    demarrer(cible, data)
+  }, [demande, data, cible?.id])
+  // « Prendre » (#570) : un terminal Claude en direct déjà ouvert reçoit la consigne ; sinon Forge en ouvre un si Claude
+  // Code est installé ; sinon la tâche est confiée à l'IA connectée la plus récente, qui lit ses messages à sa prochaine action.
+  const demarrer = async (t: any, agents: any[]) => {
+    if (t.status === 'done') return
+    const deja = agents.find(a => a.task?.number === t.number) ?? agents.find(a => a.attribuees?.some((x: any) => x.number === t.number))
+    if (deja) { montrer(deja.id, famille(deja)); setDepart({ etat: 'ok', texte: tr("Déjà prise par {0} : son terminal est ci-dessous.", [deja.name]) }); return }
+    const consigne = consigneTache(app.map?.name ?? '', t)
+    setDepart({ etat: 'cours', texte: tr("Démarrage de l'IA…") })
+    try {
+      const vivants: number[] = invoke ? await invoke('direct_actifs').catch(() => []) ?? [] : []
+      let id: number | undefined = agents.find(a => vivants.includes(a.id))?.id
+      if (!id && invoke) {
+        const outils: any[] = await invoke('outils_ia').catch(() => []) ?? []
+        if (outils.find(o => o.id === 'claude_code' && o.lancable)) id = await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke)
+      }
+      if (id && invoke) {
+        await api.post(`/api/maps/${mapId}/agents/${id}/assign`, { number: t.number }).catch(() => {})
+        await invoke('direct_ecrire', { agent: id, texte: consigne })
+        relireDirects(); montrer(id); reload(); relireTaches()
+        setDepart({ etat: 'ok', texte: tr("Claude a commencé la tâche #{0}. Vous pouvez lui écrire dans son terminal.", [t.number]) })
+        return
+      }
+      const ia = agents.filter(a => a.last_used && !a.forge).sort((x, y) => String(y.last_used).localeCompare(String(x.last_used)))[0]
+      if (ia) {
+        await api.post(`/api/maps/${mapId}/agents/${ia.id}/assign`, { number: t.number })
+        await api.post(`/api/maps/${mapId}/agents/${ia.id}/messages`, { body: consigne })
+        montrer(ia.id, famille(ia)); reload(); relireTaches()
+        setDepart({ etat: 'attente', texte: tr("Tâche confiée à {0} : il la commencera à sa prochaine action. Pour qu'une IA démarre tout de suite, installez Claude Code sur ce PC.", [ia.name]) })
+        return
+      }
+      setDepart({ etat: 'aucune', texte: tr("Aucune IA connectée à cette map : connectez-en une pour qu'elle prenne la tâche.") })
+    } catch (e: any) { setDepart({ etat: 'erreur', texte: String(e?.message ?? e) }) }
+  }
+  // Montre le terminal de l'agent `id` (IA `fam`), à la place des autres terminaux de la même IA.
+  const montrer = (id: number, fam = 'Claude') => {
+    const l = data ?? []
+    const v = [...(choisis ?? idsParDefaut(l)).filter(x => x !== id && famille(l.find(y => y.id === x) ?? {}) !== fam), id]
+    setChoisis(v); garderOuverts(mapId, v)
+  }
   if (!data) return null
   // Seules les IA qui ont déjà appelé POP sont « connectées » (#464) : une clé jamais utilisée n'ouvre pas de terminal.
   // Les agents de Forge (clés de terminaux en direct, #487) ne sont pas des IA de plus : le terminal « Claude » est celui
   // de l'IA connectée par l'utilisateur (MCP, OAuth…), sauf terminal en direct ouvert exprès.
   const connectees = data.filter(a => a.last_used && !a.forge)
   // Par défaut, un terminal par IA (#481) : la plus récemment active de chaque famille (Claude, Codex…).
-  const parDefaut = [...connectees].sort((x, y) => String(y.last_used).localeCompare(String(x.last_used)))
-    .filter((a, i, l) => l.findIndex(b => famille(b) === famille(a)) === i).map(a => a.id)
-  const ids = (choisis ?? parDefaut).filter(id => !data.find(a => a.id === id)?.forge || directs.includes(id))
+  const ids = (choisis ?? idsParDefaut(data)).filter(id => !data.find(a => a.id === id)?.forge || directs.includes(id))
   // L'agent de la tâche ouverte depuis le site est toujours affiché.
   const affiches = data.filter(a => ids.includes(a.id) || a.id === porteur?.id)
   const changer = (v: number[]) => { setChoisis(v); garderOuverts(mapId, v) }
   const ouvrir = (id: number) => changer([...affiches.map(a => a.id).filter(x => x !== id), id])
   const fermer = (id: number) => changer(affiches.map(a => a.id).filter(x => x !== id))
+
   const { cols, rows } = grille(affiches.length)
   return <div className="term-page">
     <div className="term-haut">
@@ -79,9 +144,15 @@ export function ForgeAgents({ mapId, tache, invoke }: { mapId: number; tache?: n
     </div>
     {tache && <div className="card forge-tache" role="status">
       <b style={{ fontWeight: 500 }}>{tr("Tâche #{0}", [tache])}{cible ? ' · ' + cible.title : ''}</b>
-      <div className="muted" style={{ fontSize: 13.5 }}>{!cible ? (taches ? tr("Tâche introuvable sur cette map.") : tr("Chargement…"))
+      <div className={depart?.etat === 'erreur' ? 'err' : 'muted'} style={{ fontSize: 13.5 }} role={depart?.etat === 'erreur' ? 'alert' : undefined}>{!cible ? (taches ? tr("Tâche introuvable sur cette map.") : tr("Chargement…"))
+        : depart ? depart.texte
         : porteur ? tr("Prise par {0} : son terminal est ci-dessous.", [porteur.name])
         : cible.status === 'done' ? tr("Cette tâche est terminée.") : tr("Aucun agent ne l'a prise : attribuez-la à un agent ci-dessous.")}</div>
+      {cible && cible.status !== 'done' && !porteur && app.canEdit && (!depart || depart.etat === 'aucune' || depart.etat === 'erreur') && <div className="row" style={{ gap: 8, marginTop: 8 }}>
+        {depart?.etat === 'aucune'
+          ? <a className="btn pri" href="/parametres?onglet=ia">{tr("Connecter une IA")}</a>
+          : <button className="btn pri" onClick={() => demarrer(cible, data)}>{tr("Lancer l'IA sur cette tâche")}</button>}
+      </div>}
     </div>}
     {!data.length ? <p className="muted">{tr("Aucune IA connectée à cette map. Connectez votre IA (Claude Code, Codex, Cursor…) depuis POP : IA connectées, ou lancez-en une avec « + Terminal ».")}</p>
       : !affiches.length ? <p className="muted">{tr("Aucun terminal ouvert : « + Terminal » en ouvre un.")}</p>
@@ -220,7 +291,11 @@ function TerminalDirect({ a, invoke }: { a: any; invoke: Invoke }) {
         pos.current = r.suite; setVivant(r.vivant)
         if (r.lignes.length) {
           setLignes(l => [...l, ...r.lignes].slice(-1500))
-          if (r.lignes.some((x: string) => x.includes('"type":"result"') || x.includes('"type":"fin"'))) setAttend(false)
+          // Une consigne envoyée par « Prendre » (#570) arrive comme un message de l'humain : Claude réfléchit.
+          for (const x of r.lignes as string[]) {
+            if (x.includes('"type":"moi"')) setAttend(true)
+            else if (x.includes('"type":"result"') || x.includes('"type":"fin"')) setAttend(false)
+          }
         }
       } catch { /* Forge occupé : on relit au prochain tour */ }
     }
@@ -296,13 +371,9 @@ function PlusTerminal({ connectees, directs, ouvrir, mapId, invoke, lance }: { c
   }
   const enDirect = async () => {
     setOccupe(true)
-    let cle: { id: number; token: string } | null = null
     try {
-      cle = await api.post('/api/me/tokens', { name: 'Claude', kind: 'claude_code', scope: 'write', map: mapId, forge: true })
-      await invoke!('direct_ouvrir', { outil: 'claude_code', token: cle!.token, map: app.map?.name ?? '', agent: cle!.id })
-      lance(cle!.id)
+      lance(await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke!))
     } catch (e: any) {
-      if (cle) await api.del(`/api/tokens/${cle.id}`).catch(() => {})
       app.toast(/not allowed|not found|unknown/i.test(String(e?.message ?? e)) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour ouvrir un terminal en direct.") : (e?.message ?? String(e)), true)
     }
     setOccupe(false)
