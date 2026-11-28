@@ -1,7 +1,10 @@
-import{n as Q,r as d,j as e,an as qe,ao as ds,t as s,V as ms,ap as De,s as J,p as Be,aq as ps,ar as hs,as as gs,at as fs,au as xs,av as js,ag as vs,q as V,$ as ye,aw as bs,ax as Ns,ay as ys,az as Fe,aA as Ue,aB as me,w as fe,a0 as we,aC as ws,aD as Cs,aE as Ve,aF as Ge,aG as ks,a3 as ze,Q as Ps,X as Le,aH as Ss,aI as Es,a1 as pe,aJ as Fs,aK as zs,aL as He,aM as Ls,aN as Os,M as Xe,aO as Ms,aP as As,T as Ws,aQ as qs,C as xe,aR as Je,u as Qe,aS as Ds,B as Us,aT as Ye,aU as Ze,aV as $s,aW as Ts,aX as Rs,aY as _s,aZ as Is,a_ as Bs,a$ as de,am as je,b0 as Vs,b1 as Ke,b2 as Se,b3 as Gs,b4 as es,f as Hs,b5 as Xs,b6 as Js,b7 as Qs,ac as ss,b8 as $e,c as Ys,R as Zs,U as Ks,b9 as et,L as st}from"./index-xzfLWn27.js";import{S as ve,F as tt}from"./ForgeAgents-BacVBSaa.js";const at=`# Nouveautés de POP Forge
+import{n as Q,r as d,j as e,an as qe,ao as ds,t as s,V as ms,ap as De,s as J,p as Be,aq as ps,ar as hs,as as gs,at as fs,au as xs,av as js,ag as vs,q as V,$ as ye,aw as bs,ax as Ns,ay as ys,az as Fe,aA as Ue,aB as me,w as fe,a0 as we,aC as ws,aD as Cs,aE as Ve,aF as Ge,aG as ks,a3 as ze,Q as Ps,X as Le,aH as Ss,aI as Es,a1 as pe,aJ as Fs,aK as zs,aL as He,aM as Ls,aN as Os,M as Xe,aO as Ms,aP as As,T as Ws,aQ as qs,C as xe,aR as Je,u as Qe,aS as Ds,B as Us,aT as Ye,aU as Ze,aV as $s,aW as Ts,aX as Rs,aY as _s,aZ as Is,a_ as Bs,a$ as de,am as je,b0 as Vs,b1 as Ke,b2 as Se,b3 as Gs,b4 as es,f as Hs,b5 as Xs,b6 as Js,b7 as Qs,ac as ss,b8 as $e,c as Ys,R as Zs,U as Ks,b9 as et,L as st}from"./index-uBiVnhbP.js";import{S as ve,F as tt}from"./ForgeAgents-D1Y3FSUa.js";const at=`# Nouveautés de POP Forge
 
 Une entrée par version de \`forge/tauri.conf.json\` (#437) : \`## version · date\`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
+
+## 0.3.27 · 28/11/2026
+- Texte 2D sans Blender : l'image est dessinée dans Forge, avec un aperçu en direct (police, couleur, contour, taille), puis importée dans UEFN.
 
 ## 0.3.26 · 28/11/2026
 - Rester connecté : Forge rouvre votre session au lancement, même après une fermeture ou une mise à jour, sans redemander vos identifiants (jeton chiffré pour votre compte Windows).

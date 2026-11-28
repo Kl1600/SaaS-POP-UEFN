@@ -1,1 +1,1 @@
-{"version": "0.3.26", "date": "2026-11-28", "notes": "· Rester connecté : Forge rouvre votre session au lancement, même après une fermeture ou une mise à jour, sans redemander vos identifiants (jeton chiffré pour votre compte Windows)."}
+{"version": "0.3.27", "date": "2026-11-28", "notes": "· Texte 2D sans Blender : l'image est dessinée dans Forge, avec un aperçu en direct (police, couleur, contour, taille), puis importée dans UEFN."}
