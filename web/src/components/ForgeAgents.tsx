@@ -38,7 +38,7 @@ export function grille(n: number): { cols: number; rows: number } {
 
 /** Consigne envoyée à l'IA quand on clique sur « Prendre » (#570), la même que celle des agents lancés par Forge. */
 export const consigneTache = (map: string, t: { number: number; title: string }) =>
-  tr("Tu travailles sur POP, map {0}. Prends la tâche #{1} ({2}) : lis-la avec get_task, passe-la en cours, avance en notant ta progression avec save_progress, puis termine-la. Réponds en français.", [map, t.number, t.title])
+  tr("Tu travailles sur POP, map {0}. Prends la tâche #{1} ({2}) : lis-la avec get_task, passe-la en cours, avance en notant ta progression avec save_progress, puis termine-la. Une fois finie, résume en deux phrases ce que tu as fait et demande si tu dois continuer : ne prends pas d'autre tâche de toi-même. Réponds en français.", [map, t.number, t.title])
 
 /** IA qu'on fait parler en direct sur le PC (#607, #621) : outil de Forge, commandes d'installation et de connexion. */
 const IA_DIRECTES: Record<string, { outil: string; installer: string; connecter: string; compte: string; kind?: string }> = {
@@ -155,6 +155,51 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
     } catch (e: any) { setDepart({ etat: 'erreur', texte: String(e?.message ?? e) }) }
   }
   // Montre le terminal de l'agent `id` (IA `fam`), à la place des autres terminaux de la même IA.
+  // Tâche finie par un agent (#591) : une tâche qui passe à « Faite » alors qu'un agent la portait ; sa carte de fin
+  // s'affiche dans son terminal. Au premier chargement, rien n'est signalé.
+  const statuts = useRef<Record<number, string>>({})
+  const liens = useRef<Record<number, number>>({})
+  const [fins, setFins] = useState<Record<number, { number: number; title: string }>>({})
+  useEffect(() => {
+    if (!data || !taches) return
+    const nouv: Record<number, { number: number; title: string }> = {}
+    for (const t of liste) {
+      const avant = statuts.current[t.number]
+      if (avant && avant !== 'done' && t.status === 'done') {
+        const ag = data.find(a => a.task?.number === t.number)?.id ?? liens.current[t.number]
+        if (ag) nouv[ag] = { number: t.number, title: t.title }
+      }
+      statuts.current[t.number] = t.status
+    }
+    for (const a of data) {
+      if (a.task?.number) liens.current[a.task.number] = a.id
+      for (const x of a.attribuees ?? []) liens.current[x.number] = a.id
+    }
+    if (Object.keys(nouv).length) setFins(f => ({ ...f, ...nouv }))
+  }, [data, taches])
+  const finir = async (a: any, choix: 'suivante' | 'discuter' | 'fermer') => {
+    const fin = fins[a.id]
+    setFins(f => { const n = { ...f }; delete n[a.id]; return n })
+    const enDirect = !!invoke && directs.includes(a.id)
+    if (choix === 'discuter') { setTimeout(() => document.querySelector<HTMLInputElement>(`#agent-${a.id} .term-invite input`)?.focus(), 50); return }
+    if (choix === 'fermer') {
+      if (enDirect) invoke!('direct_fermer', { agent: a.id }).finally(() => { relireDirects(); if (a.forge) api.del(`/api/tokens/${a.id}`).then(reload).catch(() => {}) })
+      fermer(a.id); return
+    }
+    // Tâche suivante : celle que conseille POP, sinon la première tâche à faire que personne ne porte.
+    try {
+      const guide = await api.get<any>(`/api/maps/${mapId}/guide`).catch(() => null)
+      const libre = (t: any) => t.status === 'todo' && t.number !== fin?.number && !data?.some(x => x.task?.number === t.number || x.attribuees?.some((y: any) => y.number === t.number))
+      const t = (guide?.suggestions ?? []).find((x: any) => x.number !== fin?.number) ?? liste.find(libre)
+      if (!t) { app.toast(tr("Plus aucune tâche à faire sur cette map.")); return }
+      const consigne = consigneTache(app.map?.name ?? '', t)
+      await api.post(`/api/maps/${mapId}/agents/${a.id}/assign`, { number: t.number }).catch(() => {})
+      if (enDirect) await invoke!('direct_ecrire', { agent: a.id, texte: consigne })
+      else await api.post(`/api/maps/${mapId}/agents/${a.id}/messages`, { body: consigne })
+      reload(); relireTaches()
+      app.toast(tr("#{0} confiée à {1}.", [t.number, famille(a)]))
+    } catch (e: any) { app.toast(String(e?.message ?? e), true) }
+  }
   const montrer = (id: number, fam = 'Claude') => {
     const l = data ?? []
     const v = [...(choisis ?? idsParDefaut(l)).filter(x => x !== id && famille(l.find(y => y.id === x) ?? {}) !== fam), id]
@@ -195,6 +240,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
     {tache && <div className="card forge-tache" role="status">
       <b style={{ fontWeight: 500 }}>{tr("Tâche #{0}", [tache])}{cible ? ' · ' + cible.title : ''}</b>
       <div className={depart?.etat === 'erreur' ? 'err' : 'muted'} style={{ fontSize: 13.5 }} role={depart?.etat === 'erreur' ? 'alert' : undefined}>{!cible ? (taches ? tr("Tâche introuvable sur cette map.") : tr("Chargement…"))
+        : cible.status === 'done' ? tr("Cette tâche est terminée.")
         : depart ? depart.texte
         : porteur ? tr("Prise par {0} : son terminal est ci-dessous.", [porteur.name])
         : cible.status === 'done' ? tr("Cette tâche est terminée.") : tr("Aucun agent ne l'a prise : attribuez-la à un agent ci-dessous.")}</div>
@@ -208,7 +254,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
       : !affiches.length ? <p className="muted">{tr("Aucun terminal ouvert : « + Terminal » en ouvre un.")}</p>
       : <div className="term-grille" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
         {affiches.map((a, i) => <Fenetre key={a.id} mapId={mapId} a={a} phrase={res?.agents?.find((x: any) => x.id === a.id)?.phrase}
-          cible={porteur?.id === a.id} ouvertes={ouvertes} agir={agir}
+          cible={porteur?.id === a.id} ouvertes={ouvertes} agir={agir} fin={fins[a.id]} finir={c => finir(a, c)}
           // 3 terminaux : le dernier prend toute la largeur du bas.
           style={affiches.length === 3 && i === 2 ? { gridColumn: '1 / -1' } : undefined}
           direct={invoke && directs.includes(a.id) ? invoke : undefined}
@@ -226,7 +272,9 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
 }
 
 /** Un terminal de la grille : barre (nom, rôle, modes, fenêtre à part, fermer), terminal, attribution. */
-export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, style, direct }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer?: () => void; aPart?: () => void; style?: React.CSSProperties; direct?: Invoke }) {
+export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, style, direct, fin, finir }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer?: () => void; aPart?: () => void; style?: React.CSSProperties; direct?: Invoke
+  /** Tâche que l'agent vient de finir (#591) et le choix de la suite. */
+  fin?: { number: number; title: string }; finir?: (choix: 'suivante' | 'discuter' | 'fermer') => void }) {
   const app = useApp()
   const mode = a.scope === 'off' ? 'off' : a.scope === 'read' ? 'read' : 'write'
   // Questions à boutons de cet agent (#590), au-dessus de son terminal ; le dernier message écrit est proposé comme réponse.
@@ -265,6 +313,14 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
       {app.canEdit && <span className="term-doux term-indice">{tr("Un changement de mode s’applique au prochain appel de l’IA.")}</span>}
     </div>
     {questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
+    {fin && finir && <div className="forge-question" role="status" aria-label={tr("Tâche #{0} finie", [fin.number])}>
+      <div className="forge-question-texte">{tr("Tâche #{0} « {1} » finie.", [fin.number, fin.title])}</div>
+      {app.canEdit && <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+        <button className="btn pri" onClick={() => finir('suivante')}>{tr("Prendre la tâche suivante")}</button>
+        <button className="btn" onClick={() => finir('discuter')}>{tr("Continuer à discuter")}</button>
+        {direct && <button className="btn" onClick={() => finir('fermer')}>{tr("Fermer le terminal")}</button>}
+      </div>}
+    </div>}
     {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} />}
     {app.canEdit && <div className="term-pied">
       <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}

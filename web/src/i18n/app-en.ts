@@ -4500,5 +4500,13 @@ const EN: Record<string, string> = {
  "Claude a reçu votre retour : il le met en forme et vous pose ses questions ici.": "Claude received your feedback: it is shaping it and will ask you its questions here.",
  "Retour envoyé à {0} : il s'en occupera à sa prochaine action. Pour qu'une IA démarre tout de suite, installez Claude Code sur ce PC.": "Feedback sent to {0}: it will handle it on its next action. For an AI that starts right away, install Claude Code on this PC.",
  "Aucune IA connectée à cette map : connectez-en une, puis renvoyez votre retour (il est gardé dans la fenêtre).": "No AI connected to this map: connect one, then send your feedback again (it is kept in the window).",
+ "Tu travailles sur POP, map {0}. Prends la tâche #{1} ({2}) : lis-la avec get_task, passe-la en cours, avance en notant ta progression avec save_progress, puis termine-la. Une fois finie, résume en deux phrases ce que tu as fait et demande si tu dois continuer : ne prends pas d'autre tâche de toi-même. Réponds en français.": "You are working on POP, map {0}. Take task #{1} ({2}): read it with get_task, set it in progress, move forward while saving your progress with save_progress, then finish it. Once it is done, sum up what you did in two sentences and ask whether you should continue: do not take another task on your own. Reply in English.",
+ "Plus aucune tâche à faire sur cette map.": "No task left to do on this map.",
+ "#{0} confiée à {1}.": "#{0} handed to {1}.",
+ "Tâche #{0} finie": "Task #{0} done",
+ "Tâche #{0} « {1} » finie.": "Task #{0} “{1}” done.",
+ "Prendre la tâche suivante": "Take the next task",
+ "Continuer à discuter": "Keep talking",
+ "Fermer le terminal": "Close the terminal",
 }
 export default EN

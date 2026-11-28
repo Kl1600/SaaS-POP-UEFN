@@ -467,3 +467,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : serveur (mcp.rs) : en lecture seule, outils d'écriture listés avec la mention « lecture seule pour l'instant », refus qui nomme l'agent et Forge → Agents ; Forge → Agents : ligne d'identité (clé, outil, « lancé par Forge » / « clé créée sur le site », dernier appel), badge « lecture seule », « Agit » mis en avant, indice « au prochain appel ». Décision ajoutée dans DECISIONS.md
 Reste : rien
 ```
+
+```
+FAIT | #591 Forge · Tâche finie : l'agent propose de fermer le terminal, continuer à discuter ou prendre la suivante | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : ForgeAgents : une tâche qui passe à « Faite » alors qu'un agent la portait (a.task ou attribuees) → carte « Tâche #N finie » dans son terminal : Prendre la suivante (guide, sinon première tâche libre ; direct_ecrire ou message + assign), Continuer à discuter (focus du champ), Fermer le terminal (direct seulement : direct_fermer + clé Forge retirée). consigneTache demande de résumer et de ne pas enchaîner seul
+Reste : essai avec le vrai Claude Code
+```
