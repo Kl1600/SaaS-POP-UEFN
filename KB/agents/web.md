@@ -6,6 +6,11 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 - Fait : Forge : alerte « <humain> Agent #N ne répond plus (tâche #T) » + « Libérer la tâche » ; page Agents : ligne par agent sans terminal qui tient une tâche (Libérer, Couper) ; Membres : tâche grisée « agent hors ligne · dernier appel il y a X » (#688 : libellé corrigé, ago() dit déjà « il y a »).
 - Vérifié : Forge simulé dans le navigateur (alerte, libération, coupure) ; vrai Forge pas essayé.
 
+### 2026-11-28 · #668 · Forge · Agents : consigne d'un retour renvoyée à chaque retour sur l'onglet
+- Fait : ForgeAgents retenait la dernière mission/demande envoyée dans des useRef, remis à zéro au démontage (changement d'onglet) ; gardée hors du composant (variables de module). « Prendre » numéroté avec Date.now() pour qu'un nouveau clic ne soit jamais pris pour un ancien.
+- Piège : un état « déjà fait » d'une section de Forge ne survit pas à un changement d'onglet s'il est dans un useRef.
+- Vérifié : banc happy-dom sur le vrai composant (API simulée) : 1 → 3 consignes avant, 1 → 1 après ; pas testé dans le vrai Forge.
+
 ### 2026-11-28 · #657 · « Installer Forge » dans la barre latérale
 - Fait : bouton OuvrirForge retiré de la barre du haut (reste dans le détail d'une tâche) ; lien « Installer Forge » (marteau) au-dessus de Discord, vers /forge.
 - Vérifié : Playwright (0 marteau en haut, lien /forge, capture).
