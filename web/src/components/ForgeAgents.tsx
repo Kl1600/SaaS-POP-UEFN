@@ -4,6 +4,7 @@ import { useApp, useLive, useLoad } from '../state'
 import { tr } from '../i18n/t'
 import { Selecteur } from './Selecteur'
 import { CarteQuestion, useQuestionsIA } from './QuestionsIA'
+import { oublierBrouillon } from './Retour'
 import { ExternalLink, Plus, X } from '../icons'
 import { ConnectAiButton, useAccountAI } from './ConnectAI'
 
@@ -56,9 +57,12 @@ const idsParDefaut = (agents: any[]) => agents.filter(a => a.last_used && !a.for
   .filter((a, i, l) => l.findIndex(b => famille(b) === famille(a)) === i).map(a => a.id)
 
 type Depart = { etat: 'cours' | 'ok' | 'attente' | 'aucune' | 'erreur'; texte: string }
+/** Consigne libre pour une IA (#592), sans tâche : par exemple un retour à formaliser. `n` change à chaque envoi. */
+export type Mission = { n: number; titre: string; consigne: string }
 
-/** `demande` change à chaque clic sur « Prendre » (#570) : l'IA démarre la tâche `tache` sans autre clic. */
-export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; tache?: number | null; demande?: number; invoke?: Invoke }) {
+/** `demande` change à chaque clic sur « Prendre » (#570) : l'IA démarre la tâche `tache` sans autre clic.
+ * `mission` (#592) : une consigne libre, envoyée de la même façon à une IA. */
+export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId: number; tache?: number | null; demande?: number; mission?: Mission | null; invoke?: Invoke }) {
   const app = useApp()
   const { data, reload } = useLoad<any[]>(`/api/maps/${mapId}/agents`, [mapId])
   const { data: res, reload: relireRes } = useLoad<any>(`/api/maps/${mapId}/resumes`, [mapId])
@@ -87,7 +91,13 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
   const [depart, setDepart] = useState<Depart | null>(null)
   const { enAttente: questions, peut: peutRepondre } = useQuestionsIA(mapId)
   const traitee = useRef<number | undefined>(undefined)
-  useEffect(() => { setDepart(null) }, [tache])
+  useEffect(() => { setDepart(null) }, [tache, mission?.n])
+  const missionTraitee = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (!mission || missionTraitee.current === mission.n || !data || !app.canEdit) return
+    missionTraitee.current = mission.n
+    lancerMission(mission, data)
+  }, [mission?.n, data])
   useEffect(() => {
     if (!demande || traitee.current === demande || !data || !cible || !app.canEdit) return
     traitee.current = demande
@@ -95,6 +105,40 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
   }, [demande, data, cible?.id])
   // « Prendre » (#570) : un terminal Claude en direct déjà ouvert reçoit la consigne ; sinon Forge en ouvre un si Claude
   // Code est installé ; sinon la tâche est confiée à l'IA connectée la plus récente, qui lit ses messages à sa prochaine action.
+  /** Envoie `consigne` à une IA (#570, #592) : terminal en direct déjà ouvert, sinon Claude Code lancé par Forge, sinon
+   * l'IA connectée par MCP la plus récente (message lu à sa prochaine action). `numero` : tâche à lui attribuer. */
+  const lancer = async (consigne: string, agents: any[], numero?: number): Promise<{ mode: 'direct' | 'message' | 'aucune'; nom?: string }> => {
+    const vivants: number[] = invoke ? await invoke('direct_actifs').catch(() => []) ?? [] : []
+    let id: number | undefined = agents.find(a => vivants.includes(a.id))?.id
+    if (!id && invoke) {
+      const outils: any[] = await invoke('outils_ia').catch(() => []) ?? []
+      if (outils.find(o => o.id === 'claude_code' && o.lancable)) id = await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke)
+    }
+    if (id && invoke) {
+      if (numero) await api.post(`/api/maps/${mapId}/agents/${id}/assign`, { number: numero }).catch(() => {})
+      await invoke('direct_ecrire', { agent: id, texte: consigne })
+      relireDirects(); montrer(id); reload(); relireTaches()
+      return { mode: 'direct', nom: 'Claude' }
+    }
+    const ia = agents.filter(a => a.last_used && !a.forge).sort((x, y) => String(y.last_used).localeCompare(String(x.last_used)))[0]
+    if (ia) {
+      if (numero) await api.post(`/api/maps/${mapId}/agents/${ia.id}/assign`, { number: numero })
+      await api.post(`/api/maps/${mapId}/agents/${ia.id}/messages`, { body: consigne })
+      montrer(ia.id, famille(ia)); reload(); relireTaches()
+      return { mode: 'message', nom: ia.name }
+    }
+    return { mode: 'aucune' }
+  }
+  const lancerMission = async (m: Mission, agents: any[]) => {
+    setDepart({ etat: 'cours', texte: tr("Démarrage de l'IA…") })
+    try {
+      const r = await lancer(m.consigne, agents)
+      if (r.mode !== 'aucune') oublierBrouillon(mapId)
+      setDepart(r.mode === 'direct' ? { etat: 'ok', texte: tr("Claude a reçu votre retour : il le met en forme et vous pose ses questions ici.") }
+        : r.mode === 'message' ? { etat: 'attente', texte: tr("Retour envoyé à {0} : il s'en occupera à sa prochaine action. Pour qu'une IA démarre tout de suite, installez Claude Code sur ce PC.", [r.nom]) }
+        : { etat: 'aucune', texte: tr("Aucune IA connectée à cette map : connectez-en une, puis renvoyez votre retour (il est gardé dans la fenêtre).") })
+    } catch (e: any) { setDepart({ etat: 'erreur', texte: String(e?.message ?? e) }) }
+  }
   const demarrer = async (t: any, agents: any[]) => {
     if (t.status === 'done') return
     const deja = agents.find(a => a.task?.number === t.number) ?? agents.find(a => a.attribuees?.some((x: any) => x.number === t.number))
@@ -102,28 +146,10 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
     const consigne = consigneTache(app.map?.name ?? '', t)
     setDepart({ etat: 'cours', texte: tr("Démarrage de l'IA…") })
     try {
-      const vivants: number[] = invoke ? await invoke('direct_actifs').catch(() => []) ?? [] : []
-      let id: number | undefined = agents.find(a => vivants.includes(a.id))?.id
-      if (!id && invoke) {
-        const outils: any[] = await invoke('outils_ia').catch(() => []) ?? []
-        if (outils.find(o => o.id === 'claude_code' && o.lancable)) id = await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke)
-      }
-      if (id && invoke) {
-        await api.post(`/api/maps/${mapId}/agents/${id}/assign`, { number: t.number }).catch(() => {})
-        await invoke('direct_ecrire', { agent: id, texte: consigne })
-        relireDirects(); montrer(id); reload(); relireTaches()
-        setDepart({ etat: 'ok', texte: tr("Claude a commencé la tâche #{0}. Vous pouvez lui écrire dans son terminal.", [t.number]) })
-        return
-      }
-      const ia = agents.filter(a => a.last_used && !a.forge).sort((x, y) => String(y.last_used).localeCompare(String(x.last_used)))[0]
-      if (ia) {
-        await api.post(`/api/maps/${mapId}/agents/${ia.id}/assign`, { number: t.number })
-        await api.post(`/api/maps/${mapId}/agents/${ia.id}/messages`, { body: consigne })
-        montrer(ia.id, famille(ia)); reload(); relireTaches()
-        setDepart({ etat: 'attente', texte: tr("Tâche confiée à {0} : il la commencera à sa prochaine action. Pour qu'une IA démarre tout de suite, installez Claude Code sur ce PC.", [ia.name]) })
-        return
-      }
-      setDepart({ etat: 'aucune', texte: tr("Aucune IA connectée à cette map : connectez-en une pour qu'elle prenne la tâche.") })
+      const r = await lancer(consigne, agents, t.number)
+      setDepart(r.mode === 'direct' ? { etat: 'ok', texte: tr("Claude a commencé la tâche #{0}. Vous pouvez lui écrire dans son terminal.", [t.number]) }
+        : r.mode === 'message' ? { etat: 'attente', texte: tr("Tâche confiée à {0} : il la commencera à sa prochaine action. Pour qu'une IA démarre tout de suite, installez Claude Code sur ce PC.", [r.nom]) }
+        : { etat: 'aucune', texte: tr("Aucune IA connectée à cette map : connectez-en une pour qu'elle prenne la tâche.") })
     } catch (e: any) { setDepart({ etat: 'erreur', texte: String(e?.message ?? e) }) }
   }
   // Montre le terminal de l'agent `id` (IA `fam`), à la place des autres terminaux de la même IA.
@@ -158,6 +184,11 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
     {sansTerminal.length > 0 && <div className="card stack" style={{ gap: 10 }} aria-label={tr("Questions de vos IA")}>
       {sansTerminal.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peutRepondre} avecAgent
         apres={rep => { if (q.agent_id) api.post(`/api/maps/${mapId}/agents/${q.agent_id}/messages`, { body: tr("Réponse à ta question n° {0} (« {1} ») : {2}", [q.id, q.question, rep]) }).catch(() => {}) }} />)}
+    </div>}
+    {mission && !tache && <div className="card forge-tache" role="status">
+      <b style={{ fontWeight: 500 }}>{mission.titre}</b>
+      <div className={depart?.etat === 'erreur' ? 'err' : 'muted'} style={{ fontSize: 13.5 }}>{depart?.texte ?? tr("Chargement…")}</div>
+      {depart?.etat === 'aucune' && <div className="row" style={{ gap: 8, marginTop: 8 }}><a className="btn pri" href="/parametres?onglet=ia">{tr("Connecter une IA")}</a></div>}
     </div>}
     {tache && <div className="card forge-tache" role="status">
       <b style={{ fontWeight: 500 }}>{tr("Tâche #{0}", [tache])}{cible ? ' · ' + cible.title : ''}</b>
