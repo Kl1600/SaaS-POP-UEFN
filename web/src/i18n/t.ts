@@ -53,6 +53,13 @@ export function tx(s: string | null | undefined): string {
   return s
 }
 
+/** Phrase du serveur faite de morceaux joints par « , » (résumés d'agents et d'équipe, server/src/resume.rs, #585) :
+ *  chaque morceau est traduit à part ; une note d'IA inconnue reste telle quelle. */
+export function txPhrase(s: string | null | undefined): string {
+  if (!s || LANG === 'fr') return s ?? ''
+  return s.split(', ').map(p => tx(p)).join(', ')
+}
+
 /** Change la langue (et recharge la page pour l'appliquer partout). */
 export function setAppLang(code: string) {
   try { localStorage.setItem(KEY, code) } catch { /* rien */ }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { CircleCheck, CircleAlert, OctagonX, RefreshCw, Crosshair, ExternalLink, Circle } from '../icons'
 import { ago, api } from '../api'
 import { useApp, useLoad } from '../state'
-import { tr } from '../i18n/t'
+import { tr, tx } from '../i18n/t'
 
 // Écran Vérifications de Forge (#97) : problèmes du niveau (#96), checklist de publication complétée par les
 // contrôles automatiques, et « feu vert de publication ». La publication reste sur le Creator Portal d'Epic.
@@ -72,7 +72,7 @@ export function ForgeVerifications({ mapId, ouvrir }: { mapId: number; ouvrir: (
           {bloq ? <OctagonX size={18} className="verif-bloq" aria-hidden="true" /> : <CircleAlert size={18} className="muted" aria-hidden="true" />}
           <div style={{ flex: 1, minWidth: 0 }}>
             <span className={'badge' + (bloq ? ' verif-bloq' : '')}>{bloq ? tr("Bloquant") : tr("À vérifier")}</span>
-            <div style={{ marginTop: 4 }}>{p.message}</div>
+            <div style={{ marginTop: 4 }}>{tx(p.message)}</div>
           </div>
           {p.acteur && <button className="btn" disabled={occupe === p.acteur} onClick={() => voir(p.acteur)} title={tr("Sélectionne l'acteur dans UEFN")}><Crosshair size={16} strokeWidth={1.5} />{tr("Voir dans l'Organiseur")}</button>}
         </div>

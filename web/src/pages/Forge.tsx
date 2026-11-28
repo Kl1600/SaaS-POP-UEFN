@@ -17,7 +17,7 @@ import { ForgeDictee, RACCOURCIS, raccourci, choisirRaccourci, type Raccourci } 
 import { Selecteur } from '../components/Selecteur'
 import { useApp, studioName, useLive, useLoad } from '../state'
 import { ago, api } from '../api'
-import { tr, tx } from '../i18n/t'
+import { tr, tx, txPhrase } from '../i18n/t'
 import { codeEtat, libelleEtat } from '../forgeEtat'
 import { ForgeBibliotheque } from '../components/ForgeBibliotheque'
 import { ForgeVerse } from '../components/ForgeVerse'
@@ -943,10 +943,10 @@ function EnCeMoment({ mapId }: { mapId: number }) {
   const { data: res, reload: relireRes } = useLoad<any>(`/api/maps/${mapId}/resumes`, [mapId])
   useLive(['agents', 'tasks', 'fil'], () => { reload(); relireRes() })
   if (!data) return null
-  const phraseDe = (id: number) => res?.agents?.find((x: any) => x.id === id)?.phrase
+  const phraseDe = (id: number) => txPhrase(res?.agents?.find((x: any) => x.id === id)?.phrase)
   return <section>
     <h2 className="forge-h2">{tr("En ce moment")}</h2>
-    {res?.equipe?.phrase && <p style={{ margin: '0 0 8px' }}>{res.equipe.phrase}</p>}
+    {res?.equipe?.phrase && <p style={{ margin: '0 0 8px' }}>{txPhrase(res.equipe.phrase)}</p>}
     {data.length === 0 && <p className="muted" style={{ margin: 0 }}>{tr("Aucune IA ne travaille sur cette map.")}</p>}
     {data.map(a => <div key={a.id} className="li">
       <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: a.task ? 'var(--tg)' : 'var(--text3)' }} />
@@ -960,7 +960,7 @@ function EnCeMoment({ mapId }: { mapId: number }) {
       <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--text3)' }} />
       <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.35 }}>
         <span>#{x.number} {x.title}</span>
-        <span className="small muted">{x.par ? x.par + ' · ' : ''}{x.phrase}</span>
+        <span className="small muted">{x.par ? x.par + ' · ' : ''}{txPhrase(x.phrase)}</span>
       </span>
     </div>)}
   </section>
