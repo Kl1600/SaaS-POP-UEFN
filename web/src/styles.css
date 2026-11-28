@@ -1634,3 +1634,11 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 @keyframes tuto-pop{from{opacity:0;transform:translate(-50%,-46%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%)}}
 @media (prefers-reduced-motion:reduce){.tuto.tuto-accueil{animation:none}}
 }
+
+/* #575 : barre du haut de Forge compacte comme le site (#566), hors couche comme .top .plusbtn : environ 47 px. */
+.app.forge .top{padding:9px 22px;gap:8px}
+.app.forge .top .iconbtn{width:28px;height:28px}
+.app.forge .top .iconbtn svg{width:18px;height:18px}
+.app.forge .top .badge{height:24px;font-size:12px;line-height:22px}
+.app.forge .top .forge-crumb{font-size:15.5px}
+.app.forge .top .btn.plusbtn{width:30px;height:30px;min-width:30px;padding:0}
