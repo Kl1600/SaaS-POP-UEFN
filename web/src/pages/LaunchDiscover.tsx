@@ -46,6 +46,9 @@ const FACTOR: Record<string, [string, string]> = {
   creator: [tr("Le créateur a déjà fait percer une map"), tr("Le créateur n’a pas encore fait percer de map")],
   weekend: [tr("Sortie en fin de semaine, quand les joueurs sont là"), tr("Sortie en semaine")],
   genre: [tr("Le genre de la map perce souvent"), tr("Le genre de la map perce rarement")],
+  // Mise en avant dans Discover déduite des joueurs heure par heure (#677).
+  discover_jump: [tr("Bond soudain de joueurs : la map a sans doute été mise en avant dans Discover"), tr("Pas de bond de joueurs : peu de mise en avant dans Discover")],
+  discover_peak: [tr("Un pic de joueurs les premiers jours, signe d’une mise en avant"), tr("Pas de pic de joueurs les premiers jours")],
 }
 const GRADE: Record<string, [string, string]> = { top: [tr("Au niveau des meilleures"), 'b-g'], bon: [tr("Au-dessus de la niche"), 'b-g'], moyen: [tr("Un peu en dessous"), 'b-o'], faible: [tr("Nettement en dessous"), 'b-r'], inconnu: [tr("Pas encore mesuré"), ''] }
 

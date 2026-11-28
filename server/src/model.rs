@@ -18,8 +18,22 @@ pub const BREAKOUT: i64 = 1000;
 /// Tous les signaux connus (#71), dans cet ordre. Les 5 premiers sont la base ; les autres ne sont gardés que s'ils
 /// améliorent la précision mesurée sur les maps les plus récentes.
 pub const SIGNAUX: &[&str] = &[
-    "players", "minutes", "d1", "growth", "no_d1", "plays_pp", "fav_pp", "rec_pp", "d7", "no_d7",
-    "creator", "weekend", "genre",
+    "players",
+    "minutes",
+    "d1",
+    "growth",
+    "no_d1",
+    "plays_pp",
+    "fav_pp",
+    "rec_pp",
+    "d7",
+    "no_d7",
+    "creator",
+    "weekend",
+    "genre",
+    "discover_jump",
+    "discover_peak",
+    "no_discover",
 ];
 const BASE: usize = 5;
 /// Signaux candidats, par groupe (un groupe est gardé ou écarté d'un bloc).
@@ -31,6 +45,7 @@ const CANDIDATS: &[(&str, &[usize])] = &[
     ("creator", &[10]),
     ("weekend", &[11]),
     ("genre", &[12]),
+    ("discover", &[13, 14, 15]),
 ];
 /// Signaux demandés mais sans donnée pour les maps d'apprentissage : notés comme écartés.
 const SANS_DONNEE: &[(&str, &str)] = &[
@@ -61,6 +76,26 @@ pub struct Contexte {
     pub weekend: bool,
     /// Taux de réussite des maps du même genre sorties avant (lissé).
     pub genre: f64,
+    /// Mise en avant dans Discover (#677) : plus grand bond d'une heure à l'autre et pic face à la médiane, pendant
+    /// les 3 premiers jours ; rien si la map n'a pas été relevée heure par heure.
+    pub discover: Option<(f64, f64)>,
+}
+
+/// Signal Discover (#677) d'une suite de joueurs heure par heure (dans l'ordre) : plus grand bond d'une heure à
+/// l'autre et pic face à la médiane, en logarithme. Il faut au moins 12 heures.
+pub fn signal_discover(ccu: &[i64]) -> Option<(f64, f64)> {
+    if ccu.len() < 12 {
+        return None;
+    }
+    let l = |v: i64| (v.max(0) as f64 + 1.0).ln();
+    let saut = ccu
+        .windows(2)
+        .map(|w| l(w[1]) - l(w[0]))
+        .fold(0.0_f64, f64::max);
+    let mut tri = ccu.to_vec();
+    tri.sort();
+    let pic = l(*tri.last()?) - l(tri[tri.len() / 2]);
+    Some((saut, pic))
 }
 
 /// Une fois par jour : vérification des niches et entraînement du modèle de lancement.
@@ -73,6 +108,8 @@ pub async fn daily(st: &AppState) {
         }
     }
     if due.1 {
+        // Signal Discover des nouvelles maps de 3 à 7 jours (#677), avant l'entraînement.
+        crate::analytics::discover_sweep(st).await;
         if let Err(e) = train(st).await {
             tracing::warn!("modèle de lancement : {e:?}")
         }
@@ -295,6 +332,9 @@ pub fn signaux(by_age: &HashMap<i64, Jour>, c: &Contexte) -> Option<Vec<f64>> {
         if c.createur_a_perce { 1.0 } else { 0.0 },
         if c.weekend { 1.0 } else { 0.0 },
         c.genre,
+        c.discover.map(|d| d.0).unwrap_or(0.0),
+        c.discover.map(|d| d.1).unwrap_or(0.0),
+        if c.discover.is_none() { 1.0 } else { 0.0 },
     ])
 }
 
@@ -341,6 +381,14 @@ async fn maps_suivies(
     .bind(code)
     .fetch_all(&st.db)
     .await?;
+    let discover: HashMap<String, (f64, f64)> = sqlx::query_as::<_, (String, f64, f64)>(
+        "SELECT code, saut, pic FROM fn_discover WHERE saut IS NOT NULL AND pic IS NOT NULL",
+    )
+    .fetch_all(&st.db)
+    .await?
+    .into_iter()
+    .map(|(c, a, b)| (c, (a, b)))
+    .collect();
     let mut by: HashMap<String, (String, i64, HashMap<i64, Jour>)> = HashMap::new();
     for (c, first, age, a, p, mi, d1, d7, pl, fa, re) in rows {
         by.entry(c)
@@ -362,7 +410,10 @@ async fn maps_suivies(
     let mut out = vec![];
     for (c, (first, age, jours)) in by {
         let date = first.get(..10).unwrap_or(&first).to_string();
-        let mut ctx = Contexte::default();
+        let mut ctx = Contexte {
+            discover: discover.get(&c).copied(),
+            ..Default::default()
+        };
         let mine = hist.iter().find(|h| h.0 == c);
         let (createur, genre) = mine
             .map(|h| (h.2.trim().to_lowercase(), genre_de(&h.3, &h.4)))
@@ -912,6 +963,120 @@ mod tests {
 
     /// #71 : un signal utile (le créateur a déjà percé) est gardé et cité ; un signal sans lien (genre tiré au
     /// hasard) est écarté ; la précision n'est jamais en dessous de la base.
+    #[test]
+    fn signal_discover_bond_et_pic() {
+        assert_eq!(signal_discover(&[10; 11]), None, "au moins 12 heures");
+        let (saut, pic) = signal_discover(&[10; 24]).unwrap();
+        assert!(saut.abs() < 1e-9 && pic.abs() < 1e-9, "sans bond : 0");
+        // 10 joueurs, puis un bond à 200 pendant 3 heures (mise en avant), puis retour.
+        let mut v = vec![10; 20];
+        v[8] = 200;
+        v[9] = 180;
+        v[10] = 150;
+        let (saut, pic) = signal_discover(&v).unwrap();
+        assert!((saut - (201f64 / 11.0).ln()).abs() < 1e-9, "{saut}");
+        assert!((pic - (201f64 / 11.0).ln()).abs() < 1e-9, "{pic}");
+    }
+
+    /// 120 maps aux premiers jours semblables ; `utile` : les maps qui percent ont eu un bond heure par heure.
+    async fn maps_discover(st: &AppState, utile: bool) {
+        for k in 0..120i64 {
+            let perce = k % 3 == 0;
+            let code = format!("7000-0000-{k:04}");
+            let days_ago = 20 + k;
+            sqlx::query("INSERT INTO fn_islands (code, title, creator, first_seen, seen_new) VALUES (?, 'M', ?, datetime('now', ?), 1)")
+                .bind(&code).bind(format!("c{k}")).bind(format!("-{days_ago} days")).execute(&st.db).await.unwrap();
+            for age in 0..=14i64 {
+                let players = if perce && age >= 6 {
+                    1500
+                } else {
+                    100 + ((k / 3) * 7 + age * 3) % 40
+                };
+                sqlx::query("INSERT INTO fn_metrics (code, day, unique_players, avg_minutes, d1) VALUES (?, date('now', ?), ?, 10, 0.1)")
+                    .bind(&code).bind(format!("-{} days", days_ago - age)).bind(players).execute(&st.db).await.unwrap();
+            }
+            let saut = if utile {
+                if perce {
+                    2.5
+                } else {
+                    0.2
+                }
+            } else {
+                // Dépend de k / 3 : ne dit rien de k % 3 (les maps qui percent).
+                (((k / 3) * 13) % 29) as f64 / 10.0
+            } + (k % 5) as f64 / 50.0;
+            sqlx::query("INSERT INTO fn_discover (code, saut, pic, heures) VALUES (?, ?, ?, 72)")
+                .bind(&code)
+                .bind(saut)
+                .bind(saut * 0.8)
+                .execute(&st.db)
+                .await
+                .unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn signal_discover_garde_seulement_s_il_aide() {
+        let gardé = |l: &Value| {
+            l["signaux"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["key"] == "discover")
+                .map(|c| c["kept"] == true)
+                .unwrap()
+        };
+        let st = crate::test_state().await;
+        maps_discover(&st, true).await;
+        train(&st).await.unwrap();
+        let l = launch_model(&st).await;
+        assert!(
+            gardé(&l),
+            "le bond annonce les maps qui percent : {}",
+            l["signaux"]
+        );
+        // La chance d'une nouvelle map avec un bond cite la mise en avant dans Discover.
+        sqlx::query("INSERT INTO fn_islands (code, title, creator, first_seen, seen_new) VALUES ('8000-0000-0001', 'N', 'x', datetime('now', '-3 days'), 1)").execute(&st.db).await.unwrap();
+        for age in 0..3 {
+            sqlx::query("INSERT INTO fn_metrics (code, day, unique_players, avg_minutes, d1) VALUES ('8000-0000-0001', date('now', ?), ?, 10, 0.1)")
+                .bind(format!("-{} days", 3 - age)).bind(120 + 3 * age).execute(&st.db).await.unwrap();
+        }
+        sqlx::query("INSERT INTO fn_discover (code, saut, pic, heures) VALUES ('8000-0000-0001', 2.5, 2.0, 72)").execute(&st.db).await.unwrap();
+        let p = predict(&st, "8000-0000-0001").await;
+        assert!(
+            p["factors"].as_array().unwrap().iter().any(|f| f["key"]
+                .as_str()
+                .unwrap_or("")
+                .starts_with("discover_")
+                && f["effect"] == "plus"),
+            "{p}"
+        );
+        // Un bond tiré au hasard n'apporte presque rien (au plus le bruit de la mesure).
+        let st = crate::test_state().await;
+        maps_discover(&st, false).await;
+        train(&st).await.unwrap();
+        let l = launch_model(&st).await;
+        let gain = l["signaux"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["key"] == "discover")
+            .unwrap()["gain"]
+            .as_f64()
+            .unwrap();
+        assert!(gain < 0.01, "{gain}");
+        // Sans relevé heure par heure, le signal est écarté d'office.
+        let st = crate::test_state().await;
+        maps_discover(&st, true).await;
+        sqlx::query("DELETE FROM fn_discover")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        train(&st).await.unwrap();
+        let l = launch_model(&st).await;
+        assert!(!gardé(&l), "{}", l["signaux"]);
+    }
+
     #[tokio::test]
     async fn garde_seulement_les_signaux_utiles() {
         let st = crate::test_state().await;

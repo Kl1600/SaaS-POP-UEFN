@@ -585,6 +585,7 @@ const SIGNAL: Record<string, string> = {
   no_d1: tr("J+1 inconnu"), plays_pp: tr("Parties par joueur"), fav_pp: tr("Favoris par joueur"), rec_pp: tr("Recommandations par joueur"),
   d7: tr("Retour une semaine après (J+7)"), no_d7: tr("J+7 inconnu"), creator: tr("Le créateur a déjà percé"), weekend: tr("Sortie en fin de semaine"),
   genre: tr("Réussite du genre"), hourly: tr("Montée heure par heure"), updates: tr("Mises à jour de la map"),
+  discover: tr("Mise en avant dans Discover"), discover_jump: tr("Bond de joueurs en une heure"), discover_peak: tr("Pic de joueurs des premiers jours"), no_discover: tr("Pas de relevé heure par heure"),
 }
 
 /** Apprentissage de l'IA (#70) : versions du modèle « chance de percer », précision mesurée sur des maps qu'il n'a
