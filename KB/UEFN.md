@@ -158,6 +158,10 @@ concernée ; corrigez une ligne fausse en le disant.
   ajouter quand l'import d'un GLB sera vérifié.
 - Budgets conseillés par Epic (« Fortnite-ready assets ») : petit objet ≤ 1 000 sommets ; LOD0 de 400 à 9 000
   polygones selon la taille et la complexité. Le validateur de mesh d'Epic avertit au-delà de 30 000 sommets (#325).
+- Import GLB prêt dans le relais (#563), désactivé par défaut. Pour le vérifier : fermer Forge, lancer
+  `setx POP_IMPORT_GLB 1` dans une invite de commandes, rouvrir Forge, importer un `.glb` (Outils → Blender, essai
+  → le fichier produit, ou `import_asset` d'un agent) dans une copie de projet ; noter ici le résultat (asset créé,
+  matériaux, échelle), puis `setx POP_IMPORT_GLB ""` pour revenir. S'il marche, une issue l'active par défaut.
 - À vérifier sur le vrai UEFN (benybens, copie de projet) : import d'un GLB produit par Blender (Interchange),
   taille maximale de texture, échelle (Blender en mètres, UEFN en centimètres : facteur 100 à l'export FBX).
 

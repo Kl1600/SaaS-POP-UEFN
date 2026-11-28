@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.29 · 28/11/2026
+- Import GLB/glTF préparé (désactivé tant qu'il n'est pas vérifié dans UEFN) ; en attendant, un message clair conseille le FBX.
+
 ## 0.3.28 · 28/11/2026
 - Pendant qu'un script Blender tourne, Forge continue de piloter UEFN (les autres commandes ne l'attendent plus).
 
