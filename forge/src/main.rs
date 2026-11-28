@@ -766,11 +766,24 @@ async fn direct_ouvrir(
     map: String,
     agent: i64,
 ) -> Result<(), String> {
-    if outil != "claude_code" {
-        return Err("Le terminal en direct marche avec Claude Code pour l'instant.".into());
+    if outil != "claude_code" && outil != "codex" {
+        return Err("Le terminal en direct marche avec Claude et Codex pour l'instant.".into());
     }
     let p = preparer(&app, &outil, &token, &map)?;
     let consigne = agents_locaux::consigne(&map, None, "");
+    // Codex (#621) : un tour par message, avec la connexion MCP à POP en `-c` (la clé reste dans POP_TOKEN).
+    if outil == "codex" {
+        direct::ouvrir_codex(
+            &d,
+            agent,
+            &p.exe,
+            direct::config_codex(&p.serveur),
+            &p.dossier,
+            &token,
+            &consigne,
+        );
+        return Ok(());
+    }
     direct::ouvrir(
         &d,
         agent,

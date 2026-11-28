@@ -38,10 +38,16 @@ export function grille(n: number): { cols: number; rows: number } {
 export const consigneTache = (map: string, t: { number: number; title: string }) =>
   tr("Tu travailles sur POP, map {0}. Prends la tâche #{1} ({2}) : lis-la avec get_task, passe-la en cours, avance en notant ta progression avec save_progress, puis termine-la. Réponds en français.", [map, t.number, t.title])
 
-/** Ouvre Claude Code en direct sur le PC (#466, #501) avec sa clé d'agent de Forge ; renvoie l'agent. */
-async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke, nom = 'Claude'): Promise<number> {
-  const cle = await api.post<{ id: number; token: string }>('/api/me/tokens', { name: nom, kind: 'claude_code', scope: 'write', map: mapId, forge: true })
-  try { await invoke('direct_ouvrir', { outil: 'claude_code', token: cle.token, map, agent: cle.id }); return cle.id }
+/** IA qu'on fait parler en direct sur le PC (#607, #621) : outil de Forge, commandes d'installation et de connexion. */
+const IA_DIRECTES: Record<string, { outil: string; installer: string; connecter: string; compte: string }> = {
+  Claude: { outil: 'claude_code', installer: 'claude_installer', connecter: 'connexion_claude', compte: 'Claude' },
+  // Installation et connexion de Codex depuis Forge : issue suivante ; d'ici là, Codex installé et connecté à la main.
+  Codex: { outil: 'codex', installer: '', connecter: '', compte: 'ChatGPT' },
+}
+/** Ouvre une IA en direct sur le PC (#466, #501, #621) avec sa clé d'agent de Forge ; renvoie l'agent. */
+async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke, nom = 'Claude', outil = 'claude_code'): Promise<number> {
+  const cle = await api.post<{ id: number; token: string }>('/api/me/tokens', { name: nom, kind: outil, scope: 'write', map: mapId, forge: true })
+  try { await invoke('direct_ouvrir', { outil, token: cle.token, map, agent: cle.id }); return cle.id }
   catch (e) { await api.del(`/api/tokens/${cle.id}`).catch(() => {}); throw e }
 }
 
@@ -140,7 +146,7 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
   const sansTerminal = questions.filter(q => !affiches.some(a => a.id === q.agent_id))
   return <div className="term-page">
     <div className="term-haut">
-      {app.canEdit && <PlusTerminal mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.map(a => a.id), id]); reload() }} iaCompte={ia.live} numero={data.filter(a => a.forge && famille(a) === 'Claude').length + 1} demanderConnexion={() => setConnecter(true)} />}
+      {app.canEdit && <PlusTerminal mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.map(a => a.id), id]); reload() }} iaCompte={ia.live} numeros={Object.fromEntries(Object.keys(IA_DIRECTES).map(n => [n, data.filter(a => a.forge && famille(a) === n).length + 1]))} demanderConnexion={() => setConnecter(true)} />}
       <h1 className="forge-h1" style={{ margin: 0, fontSize: 20 }}>{tr("Agents")}</h1>
       {res?.equipe?.phrase && <span className="muted small">{res.equipe.phrase}</span>}
       <div style={{ flex: 1 }} />
@@ -277,17 +283,17 @@ export function Terminal({ mapId, a, phrase, onEnvoi }: { mapId: number; a: any;
 const PAS_CONNECTE = /not logged in|please run \/login|invalid api key|authentication/i
 
 /** Une ligne du flux JSON de Claude Code, en ligne de terminal (#466). */
-function ligneDirecte(l: string, i: number): React.ReactNode {
+function ligneDirecte(l: string, i: number, nom = 'Claude'): React.ReactNode {
   let v: any
   try { v = JSON.parse(l) } catch { return <div key={i} className="term-l term-doux">{l}</div> }
   const court = (x: any, n = 160) => { const t = typeof x === 'string' ? x : JSON.stringify(x); return t.length > n ? t.slice(0, n) + '…' : t }
   switch (v.type) {
     case 'moi': return <div key={i} className="term-l term-moi">› {v.text}</div>
     case 'erreur': return <div key={i} className="term-l term-ko">{v.text}</div>
-    case 'fin': return <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("Claude s’est arrêté.")}</div>
-    case 'system': return v.subtype === 'init' ? <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("Claude prêt")}{v.model ? ` · ${v.model}` : ''}</div> : null
+    case 'fin': return <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} s’est arrêté.", [nom])}</div>
+    case 'system': return v.subtype === 'init' ? <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} prêt", [nom])}{v.model ? ` · ${v.model}` : ''}</div> : null
     case 'assistant': return <div key={i}>{(v.message?.content ?? []).map((c: any, j: number) => c.type === 'text'
-      ? <div key={j} className={'term-l' + (PAS_CONNECTE.test(c.text) ? ' term-ko' : '')}><span className="term-ia">⏺</span> {PAS_CONNECTE.test(c.text) ? tr("Claude n’est pas encore connecté à Forge.") : c.text}</div>
+      ? <div key={j} className={'term-l' + (PAS_CONNECTE.test(c.text) ? ' term-ko' : '')}><span className="term-ia">⏺</span> {PAS_CONNECTE.test(c.text) ? tr("{0} n’est pas encore connecté à Forge.", [nom]) : c.text}</div>
       : c.type === 'tool_use' ? <div key={j} className="term-l"><span className="term-ok">⏺</span> <b>{String(c.name).replace(/^mcp__pop__/, '')}</b><span className="term-doux">({court(c.input, 100)})</span></div> : null)}</div>
     case 'user': return <div key={i}>{(Array.isArray(v.message?.content) ? v.message.content : []).filter((c: any) => c.type === 'tool_result').map((c: any, j: number) =>
       <div key={j} className={'term-l ' + (c.is_error ? 'term-ko' : 'term-doux')}>  ⎿  {court(Array.isArray(c.content) ? c.content.map((x: any) => x.text ?? '').join(' ') : c.content)}</div>)}</div>
@@ -300,6 +306,7 @@ function ligneDirecte(l: string, i: number): React.ReactNode {
  * ses outils s'affichent au fil de l'eau (lecture toutes les 250 ms). */
 function TerminalDirect({ a, invoke, onEnvoi }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void }) {
   const app = useApp()
+  const nom = famille(a)
   const [lignes, setLignes] = useState<string[]>([])
   const [vivant, setVivant] = useState(true)
   const [attend, setAttend] = useState(false)
@@ -339,20 +346,22 @@ function TerminalDirect({ a, invoke, onEnvoi }: { a: any; invoke: Invoke; onEnvo
   }
   return <>
     <div className="term-corps" ref={corps} role="log" aria-live="polite" aria-label={tr("Terminal en direct de {0}", [a.name])}>
-      {!lignes.length && <div className="term-l term-doux"><span className="term-etoile">✻</span> {tr("Démarrage de Claude… Écrivez-lui ci-dessous.")}</div>}
-      {lignes.map(ligneDirecte)}
+      {!lignes.length && <div className="term-l term-doux"><span className="term-etoile">✻</span> {tr("Démarrage de {0}… Écrivez-lui ci-dessous.", [nom])}</div>}
+      {lignes.map((l, i) => ligneDirecte(l, i, nom))}
       {attend && <div className="term-l term-doux"><span className="term-etoile term-pouls">✻</span> {tr("réfléchit…")}</div>}
       {pasConnecte && <div className="term-l" role="alert" style={{ marginTop: 8 }}>
-        <div>{tr("Connectez Claude à Forge, une seule fois : cliquez « Connecter ». Dans la fenêtre qui s’ouvre, choisissez votre compte Claude (ou tapez /login), autorisez dans le navigateur, puis revenez ici et cliquez « Relancer ».")}</div>
+        <div>{nom === 'Codex'
+          ? tr("Codex n’est pas connecté à votre compte ChatGPT : lancez « codex login » une fois sur ce PC, puis écrivez de nouveau.")
+          : tr("Connectez Claude à Forge, une seule fois : cliquez « Connecter ». Dans la fenêtre qui s’ouvre, choisissez votre compte Claude (ou tapez /login), autorisez dans le navigateur, puis revenez ici et cliquez « Relancer ».")}</div>
         <div className="row" style={{ gap: 8, marginTop: 6, fontFamily: 'Plus Jakarta Sans, Inter, system-ui, sans-serif' }}>
-          <button className="btn pri" onClick={() => invoke('connexion_claude').catch((er: any) => app.toast(/not allowed|not found|unknown/i.test(String(er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge).") : String(er), true))}>{tr("Connecter")}</button>
-          <button className="btn" onClick={relancer}>{tr("Relancer")}</button>
+          {nom !== 'Codex' && <button className="btn pri" onClick={() => invoke('connexion_claude').catch((er: any) => app.toast(/not allowed|not found|unknown/i.test(String(er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge).") : String(er), true))}>{tr("Connecter")}</button>}
+          {nom !== 'Codex' && <button className="btn" onClick={relancer}>{tr("Relancer")}</button>}
         </div>
       </div>}
     </div>
     <form className="term-invite" onSubmit={envoyer}>
       <span aria-hidden="true">›</span>
-      <input value={texte} maxLength={8000} onChange={e => setTexte(e.target.value)} placeholder={vivant ? tr("Écrire à {0}…", [a.name]) : tr("Claude s’est arrêté : rouvrez-le avec « + Terminal ».")} aria-label={tr("Message à {0}", [a.name])} disabled={!vivant || !app.canEdit} />
+      <input value={texte} maxLength={8000} onChange={e => setTexte(e.target.value)} placeholder={vivant ? tr("Écrire à {0}…", [a.name]) : tr("{0} s’est arrêté : rouvrez-le avec « + Terminal ».", [nom])} aria-label={tr("Message à {0}", [a.name])} disabled={!vivant || !app.canEdit} />
     </form>
   </>
 }
@@ -373,16 +382,16 @@ function Equipe({ mapId }: { mapId: number }) {
 
 /** « + Terminal » (#451, #481), en haut à gauche de la page Agents : une ligne par IA connectée à POP (Claude, Codex…).
  * Seules les IA connectées par l'utilisateur y figurent (#495) ; Claude s'ouvre en direct sur le PC quand c'est possible (#501). */
-/** « + Terminal » (#600, #607) : chaque terminal est un agent. On choisit l'IA, Forge crée l'agent et on lui parle tout de
- * suite : Claude tourne sur le PC (Claude Code, compte Claude de l'utilisateur). Claude Code absent : Forge l'installe
- * (installateur officiel) et ouvre la connexion au compte. Aucune IA : on propose d'en connecter une. */
-function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numero }: { iaCompte: any[]; mapId: number; invoke?: Invoke; lance: (id: number) => void; demanderConnexion: () => void; numero: number }) {
+/** « + Terminal » (#600, #607, #621) : chaque terminal est un agent. On choisit l'IA, Forge crée l'agent et on lui parle
+ * tout de suite : Claude (Claude Code, compte Claude) ou Codex (compte ChatGPT) tournent sur le PC. Outil absent : Forge
+ * l'installe (installateur officiel) et ouvre la connexion au compte. Aucune IA : on propose d'en connecter une. */
+function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numeros }: { iaCompte: any[]; mapId: number; invoke?: Invoke; lance: (id: number) => void; demanderConnexion: () => void; numeros: Record<string, number> }) {
   const app = useApp()
   const [ouvert, setOuvert] = useState(false)
-  const [claudeCode, setClaudeCode] = useState<boolean | null>(null)
-  const [occupe, setOccupe] = useState<'' | 'demarrage' | 'installation'>('')
+  const [installes, setInstalles] = useState<Record<string, boolean>>({})
+  const [occupe, setOccupe] = useState<'' | 'demarrage' | string>('')
   const ref = useRef<HTMLDivElement>(null)
-  const relireOutils = () => invoke?.('outils_ia').then((l: any[]) => setClaudeCode(!!l?.find(o => o.id === 'claude_code' && o.lancable))).catch(() => setClaudeCode(false))
+  const relireOutils = () => invoke?.('outils_ia').then((l: any[]) => setInstalles(Object.fromEntries(Object.entries(IA_DIRECTES).map(([n, c]) => [n, !!l?.find(o => o.id === c.outil && o.lancable)])))).catch(() => setInstalles({}))
   useEffect(() => {
     if (!ouvert) return
     relireOutils()
@@ -392,49 +401,51 @@ function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numer
     return () => { document.removeEventListener('mousedown', f); document.removeEventListener('keydown', k) }
   }, [ouvert])
   const vieux = (e: any) => /not allowed|not found|unknown/i.test(String(e?.message ?? e))
-  // IA connectées au compte, une ligne par IA ; Claude y est aussi dès que Claude Code est sur le PC.
+  // IA connectées au compte, une ligne par IA ; Claude et Codex y sont aussi dès qu'ils sont sur le PC.
   const familles = [...new Set(iaCompte.map(a => famille(a)))]
-  if (claudeCode && !familles.includes('Claude')) familles.unshift('Claude')
-  familles.sort((x, y) => (x === 'Claude' ? -1 : y === 'Claude' ? 1 : 0))
-  const enDirect = async () => {
+  for (const n of Object.keys(IA_DIRECTES)) if (installes[n] && !familles.includes(n)) familles.push(n)
+  const rang = (n: string) => { const k = Object.keys(IA_DIRECTES).indexOf(n); return k < 0 ? 9 : k }
+  familles.sort((x, y) => rang(x) - rang(y))
+  const pret = (n: string) => !!invoke && !!installes[n]
+  const enDirect = async (n: string) => {
     setOccupe('demarrage')
-    // Chaque agent a son nom (« Claude · agent 2 ») : plusieurs agents Claude se distinguent dans la grille.
-    try { lance(await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke!, tr("Claude · agent {0}", [numero]))) }
+    // Chaque agent a son nom (« Claude · agent 2 ») : plusieurs agents de la même IA se distinguent dans la grille.
+    try { lance(await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke!, tr("{0} · agent {1}", [n, numeros[n] ?? 1]), IA_DIRECTES[n].outil)) }
     catch (e: any) { app.toast(vieux(e) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour ouvrir un terminal en direct.") : (e?.message ?? String(e)), true) }
     setOccupe('')
   }
-  // Installe Claude Code puis ouvre la connexion au compte Claude (une seule fois) ; l'agent se crée ensuite d'un clic.
-  const installer = async () => {
+  // Installe l'outil puis ouvre la connexion au compte (une seule fois) ; l'agent se crée ensuite d'un clic.
+  const installer = async (n: string) => {
     setOuvert(false)
-    if (!invoke) return app.toast(tr("Ouvrez POP Forge sur votre PC pour connecter Claude."), true)
-    setOccupe('installation')
+    const c = IA_DIRECTES[n]
+    if (!invoke) return app.toast(tr("Ouvrez POP Forge sur votre PC pour connecter {0}.", [n]), true)
+    setOccupe(n)
     try {
-      await invoke('claude_installer')
-      await invoke('connexion_claude')
-      setClaudeCode(true)
-      app.toast(tr("Claude est installé. Connectez votre compte Claude dans la fenêtre qui s’ouvre, puis « + Terminal » → Claude."))
-    } catch (e: any) { app.toast(vieux(e) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour installer Claude.") : (e?.message ?? String(e)), true) }
+      await invoke(c.installer)
+      await invoke(c.connecter)
+      setInstalles(x => ({ ...x, [n]: true }))
+      app.toast(tr("{0} est installé. Connectez votre compte {1} dans la fenêtre qui s’ouvre, puis « + Terminal » → {0}.", [n, c.compte]))
+    } catch (e: any) { app.toast(vieux(e) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour installer {0}.", [n]) : (e?.message ?? String(e)), true) }
     setOccupe('')
   }
-  const claudePret = !!invoke && !!claudeCode
   return <div ref={ref} style={{ position: 'relative' }}>
-    <button className="btn pri" aria-haspopup="dialog" aria-expanded={ouvert} disabled={!!occupe} onClick={() => setOuvert(o => !o)}><Plus size={15} strokeWidth={2} />{occupe === 'installation' ? tr("Installation de Claude…") : occupe ? tr("Démarrage…") : tr("Terminal")}</button>
+    <button className="btn pri" aria-haspopup="dialog" aria-expanded={ouvert} disabled={!!occupe} onClick={() => setOuvert(o => !o)}><Plus size={15} strokeWidth={2} />{occupe === 'demarrage' ? tr("Démarrage…") : occupe ? tr("Installation de {0}…", [occupe]) : tr("Terminal")}</button>
     {ouvert && <div className="term-menu card" role="dialog" aria-label={tr("Créer un agent")}>
       <p className="small muted" style={{ margin: '0 0 6px' }}>{tr("Avec quelle IA créer l’agent ?")}</p>
-      {familles.length ? <div className="stack" style={{ gap: 4 }}>{familles.map(nom => nom === 'Claude'
-        ? <button key={nom} className="term-choix" onClick={() => { setOuvert(false); claudePret ? enDirect() : installer() }}>
-          <span className="forge-point" style={{ background: claudePret ? 'var(--tg)' : '#6b6b6b' }} aria-hidden="true" />
-          <b style={{ fontWeight: 500 }}>Claude</b>
-          <span className="term-direct">{claudePret ? tr("direct") : tr("à installer")}</span>
+      {familles.length ? <div className="stack" style={{ gap: 4 }}>{familles.map(n => IA_DIRECTES[n] && (pret(n) || IA_DIRECTES[n].installer)
+        ? <button key={n} className="term-choix" onClick={() => { setOuvert(false); pret(n) ? enDirect(n) : installer(n) }}>
+          <span className="forge-point" style={{ background: pret(n) ? 'var(--tg)' : '#6b6b6b' }} aria-hidden="true" />
+          <b style={{ fontWeight: 500 }}>{n}</b>
+          <span className="term-direct">{pret(n) ? tr("direct") : tr("à installer")}</span>
         </button>
-        : <button key={nom} className="term-choix" disabled title={tr("Bientôt : parler à {0} depuis Forge.", [nom])}>
+        : <button key={n} className="term-choix" disabled title={tr("Bientôt : parler à {0} depuis Forge.", [n])}>
           <span className="forge-point" style={{ background: '#6b6b6b' }} aria-hidden="true" />
-          <b style={{ fontWeight: 500 }}>{nom}</b>
+          <b style={{ fontWeight: 500 }}>{n}</b>
           <span className="term-doux small">{tr("bientôt")}</span>
         </button>)}
       </div> : <div className="stack" style={{ gap: 8 }}>
         <p className="small muted" style={{ margin: 0 }}>{tr("Aucune IA connectée : connectez-en une pour créer un agent.")}</p>
-        <button className="btn pri" onClick={installer}>{tr("Connecter Claude")}</button>
+        <button className="btn pri" onClick={() => installer('Claude')}>{tr("Connecter Claude")}</button>
         <button className="btn" onClick={() => { setOuvert(false); demanderConnexion() }}>{tr("Connecter une autre IA")}</button>
       </div>}
     </div>}

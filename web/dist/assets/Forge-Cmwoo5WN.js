@@ -1,7 +1,10 @@
-import{n as ee,ao as zs,s as Q,a2 as xe,r as d,t as s,j as e,ac as _s,f as ns,q as H,Z as Ls,w as Ce,p as rs,ap as qs,aq as Os,ar as As,as as Ms,at as Ds,au as $s,ah as Ws,a0 as qe,av as Us,aw as Is,ax as Ts,ay as Ue,az as Ve,aA as ve,a1 as Oe,aB as Rs,aC as Bs,aD as is,aE as ls,aF as Vs,a4 as Ie,V as Gs,X as Te,aG as Zs,aH as Hs,aI as Xs,aJ as Qs,aK as os,aL as Js,aM as Ys,M as cs,aN as Ks,aO as et,T as st,aP as tt,C as Ee,aQ as us,u as ds,aR as at,aS as nt,B as rt,U as ms,aT as ps,aU as hs,aV as it,aW as lt,aX as ot,aY as ct,aZ as ut,a_ as dt,a$ as mt,b0 as pt,b1 as ht,b2 as xt,b3 as je,an as ze,b4 as gt,b5 as xs,b6 as $e,b7 as ft,b8 as gs,b9 as jt,ba as vt,bb as bt,bc as Ge,bd as Nt,be as yt,bf as kt,ad as fs,bg as Ze,c as wt,R as Ct,bh as Pt,L as St}from"./index-DKmLY3rX.js";import{S as _e,F as Ft}from"./ForgeAgents-DY5vBm8C.js";const Et=`# Nouveautés de POP Forge
+import{n as ee,ao as zs,s as Q,a2 as xe,r as d,t as s,j as e,ac as _s,f as ns,q as H,Z as Ls,w as Ce,p as rs,ap as qs,aq as Os,ar as As,as as Ms,at as Ds,au as $s,ah as Ws,a0 as qe,av as Us,aw as Is,ax as Ts,ay as Ue,az as Ve,aA as ve,a1 as Oe,aB as Rs,aC as Bs,aD as is,aE as ls,aF as Vs,a4 as Ie,V as Gs,X as Te,aG as Zs,aH as Hs,aI as Xs,aJ as Qs,aK as os,aL as Js,aM as Ys,M as cs,aN as Ks,aO as et,T as st,aP as tt,C as Ee,aQ as us,u as ds,aR as at,aS as nt,B as rt,U as ms,aT as ps,aU as hs,aV as it,aW as lt,aX as ot,aY as ct,aZ as ut,a_ as dt,a$ as mt,b0 as pt,b1 as ht,b2 as xt,b3 as je,an as ze,b4 as gt,b5 as xs,b6 as $e,b7 as ft,b8 as gs,b9 as jt,ba as vt,bb as bt,bc as Ge,bd as Nt,be as yt,bf as kt,ad as fs,bg as Ze,c as wt,R as Ct,bh as Pt,L as St}from"./index-DrVbvCoY.js";import{S as _e,F as Ft}from"./ForgeAgents-DSimID5C.js";const Et=`# Nouveautés de POP Forge
 
 Une entrée par version de \`forge/tauri.conf.json\` (#437) : \`## version · date\`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
+
+## 0.3.36 · 28/11/2026
+- Agents : « + Terminal » → Codex crée un agent Codex à qui vous parlez tout de suite, avec votre compte ChatGPT (Codex installé et connecté sur ce PC).
 
 ## 0.3.35 · 28/11/2026
 - Réglages → Diagnostic : « Copier les dernières lignes » et « Ouvrir le dossier des journaux » fonctionnent (ils étaient refusés).

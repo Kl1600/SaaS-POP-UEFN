@@ -1,1 +1,1 @@
-{"version": "0.3.35", "date": "2026-11-28", "notes": "· Réglages → Diagnostic : « Copier les dernières lignes » et « Ouvrir le dossier des journaux » fonctionnent (ils étaient refusés)."}
+{"version": "0.3.36", "date": "2026-11-28", "notes": "· Agents : « + Terminal » → Codex crée un agent Codex à qui vous parlez tout de suite, avec votre compte ChatGPT (Codex installé et connecté sur ce PC)."}
