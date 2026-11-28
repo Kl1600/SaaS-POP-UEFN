@@ -5,7 +5,7 @@ import {
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { CardHead, PageHead, Tabs } from '../components/ui'
-import { STATUS_LABEL } from '../uefnState'
+import { STATUS_LABEL, chezQui, type Appareil, type Relais } from '../uefnState'
 import { tr, tx } from '../i18n/t'
 import { RangementModal } from '../components/Rangement'
 import { Appareils } from '../components/Appareils'
@@ -383,7 +383,7 @@ function LegacyBanner() {
   return <div className="warn" role="status"><AlertTriangle size={18} /><span style={{ flex: 1 }}>{tr("UEFN Link (pop-link.exe) est remplacé par POP Forge, gratuit comme relais. Installez Forge, fermez pop-link.exe puis lancez Forge : vos projets déjà reliés sont repris.")}</span><a className="btn" href="/forge" target="_blank" rel="noreferrer">{tr("Télécharger POP Forge")}</a></div>
 }
 
-function Pairing({ status, tools, elsewhere }: { status: string; tools: any; elsewhere?: boolean }) {
+function Pairing({ status, tools, elsewhere, device, relays }: { status: string; tools: any; elsewhere?: boolean; device?: Appareil; relays?: Relais[] }) {
   const { map, canEdit } = useApp()
   const { data: devices, reload } = useLoad<any[]>(map ? `/api/maps/${map.id}/relay` : null, [map?.id])
   const roles = tools?.roles ?? {}
@@ -400,10 +400,15 @@ function Pairing({ status, tools, elsewhere }: { status: string; tools: any; els
       <li>{tr("Dans Forge, Accueil : « Relier » sur chaque map, ou « Créer les maps et relier » pour les projets UEFN qui n’ont pas encore de map. Laissez Forge ouvert.")}</li>
     </ol>
     <div className="row small" style={{ flexWrap: 'wrap', marginTop: 12 }}>
-      <span>{tr("État :")}{' '}<b style={{ fontWeight: 500 }}>{STATUS_LABEL[status]}</b></span>
+      {/* Sur quel PC et pour quel membre (#603) : plusieurs PC peuvent relier la même map. */}
+      <span>{tr("État :")}{' '}<b style={{ fontWeight: 500 }}>{STATUS_LABEL[status]}</b>{device && ['connected', 'closed'].includes(status) ? <>{' '}{tr("sur {0}", [chezQui(device)])}</> : null}</span>
       {tools?.url && <span className="muted">{tr("MCP : {0}", [tools.url])}</span>}
       {tools?.list && <span className="muted">{tr("{0} outil(s) UEFN · Python : {1} · compilation : {2} · session : {3}", [tools.list.length, roles.python ?? '?', roles.compile ?? '?', roles.push ?? '?'])}</span>}
     </div>
+    {relays && relays.length > 1 && <div className="small" style={{ marginTop: 8 }}>
+      <span className="muted">{tr("{0} relais connectés :", [relays.length])}</span>
+      <ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>{relays.map((r, i) => <li key={i}>{chezQui(r)} · {r.uefn === 'connected' ? tr("UEFN ouvert") : tr("UEFN fermé")}{i === 0 ? <span className="muted"> · {tr("reçoit les actions")}</span> : null}</li>)}</ul>
+    </div>}
     {tools?.list?.length > 0 && <details style={{ marginTop: 8 }}><summary className="small" style={{ cursor: 'pointer' }}>{tr("Voir les outils détectés")}</summary><div className="row small" style={{ flexWrap: 'wrap', gap: 6, marginTop: 8 }}>{tools.list.map((t: any) => <span key={t.name} className="chip mono" style={{ height: 26 }} title={t.description}>{t.name}</span>)}</div></details>}
     {devices && devices.length > 0 && <div className="list" style={{ marginTop: 12 }}>{devices.map(d => <div key={d.id} className="li"><span style={{ flex: 1 }}>{d.name} <span className="small muted">({d.owner}{d.last_seen ? ', vu ' + ago(d.last_seen) : ''})</span></span>{canEdit && <button className="iconbtn" aria-label={tr("Retirer ce relais")} onClick={async () => { if (confirm(tr("Retirer ce relais ? Il faudra l’appairer à nouveau."))) { await api.del(`/api/relay-devices/${d.id}`); reload() } }}><Trash2 size={15} /></button>}</div>)}</div>}
   </section>
@@ -437,7 +442,7 @@ export function UefnLinkSettings() {
         <button className="btn" onClick={async () => { try { await api.post(`/api/approvals/${p.id}/refuse`); reload() } catch (e: any) { toast(e.message, true) } }}><X size={15} />{tr("Refuser")}</button></>}
       </div>)}
     </section>}
-    <Pairing status={st.status} tools={st.tools} elsewhere={!!st.relay_elsewhere} />
+    <Pairing status={st.status} tools={st.tools} elsewhere={!!st.relay_elsewhere} device={st.device} relays={st.relays} />
     <section className="card">
       <CardHead title={tr("Journal des actions UEFN")} sub={tr("Ce que vous et vos IA avez fait dans le niveau ; chaque action s’annule.")} />
       <Journal st={st} task={task} setTask={setTask} tasks={tasks ?? []} act={act} reload={reload} />

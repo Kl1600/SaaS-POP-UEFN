@@ -15,7 +15,7 @@ import { GuideDrawer } from './Guide'
 // Onglets de la barre latérale : icônes choisies par l'humain (#508).
 import { CalendarDays as LCalendar, KanbanSquare as LKanban, FileText as LPage, Rocket as LRocket, Presentation as LBoard } from 'lucide-react'
 import { Sparkles, MailCheck, ShieldCheck, Megaphone, AlertTriangle, X } from '../icons'
-import { useUefnStatus, STATUS_LABEL } from '../uefnState'
+import { useUefnStatus, STATUS_LABEL, chezQui, listeRelais } from '../uefnState'
 import { tr, tx, LOCALE } from '../i18n/t'
 import { MapSwitcher, CreateHost, openCreate } from './MapSwitcher'
 import { Tooltips } from './Tooltip'
@@ -248,7 +248,7 @@ export default function Layout() {
         <header className="top">
           <button className="iconbtn" aria-label={tr("Replier la barre latérale")} onClick={() => phone ? setDrawer(d => !d) : setCollapsed(c => !c)}><PanelLeft size={20} strokeWidth={1.5} /></button>
           <nav className="crumb" aria-label={tr("Fil d'Ariane")}><span>{group}</span><span>/</span>{title}</nav>
-          <button className={'upill ' + uefn.status} onClick={() => nav('/parametres?onglet=uefn')} title={uefn.project ? tr("Projet {0}", [uefn.project]) : 'POP Forge'}><span className="udot" />{STATUS_LABEL[uefn.status]}{uefn.stale ? ` · ${tr("périmé")}` : ''}{uefn.pending ? ` · ${uefn.pending}` : ''}</button>
+          <button className={'upill ' + uefn.status} onClick={() => nav('/parametres?onglet=uefn')} title={[uefn.project ? tr("Projet {0}", [uefn.project]) : 'POP Forge', uefn.device ? tr("sur {0}", [chezQui(uefn.device)]) : '', uefn.relays.length > 1 ? `${tr("{0} relais connectés :", [uefn.relays.length])}\n${listeRelais(uefn.relays)}` : ''].filter(Boolean).join('\n')}><span className="udot" />{STATUS_LABEL[uefn.status]}{uefn.stale ? ` · ${tr("périmé")}` : ''}{uefn.pending ? ` · ${uefn.pending}` : ''}</button>
           <AiPill />
           <span className="top-spacer" />
           {app.map && <OuvrirForge mapId={app.map.id} compact />}

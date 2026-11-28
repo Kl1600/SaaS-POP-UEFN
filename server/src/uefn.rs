@@ -40,6 +40,17 @@ struct RelayConn {
     /// Application du relais annoncée dans `hello` (#404) : « forge », ou « pop-link » (aussi pour un relais qui ne
     /// dit rien, d'avant #404).
     app: String,
+    /// Appareil relié (`relay_devices.name`, en général le nom du PC) et nom de son propriétaire (#603) : on dit sur
+    /// quel PC et pour quel membre la map est reliée.
+    device: String,
+    owner: String,
+}
+
+impl RelayConn {
+    /// Ce que l'interface et les IA voient d'un relais (#603) : jamais de jeton.
+    fn vue(&self) -> Value {
+        json!({ "name": self.device, "owner": self.owner, "uefn": self.uefn, "project": self.project, "app": self.app })
+    }
 }
 
 /// Protocole attendu du relais (#158), égal à `PROTO` dans `link/src/lib.rs` (vérifié par un test).
@@ -97,6 +108,22 @@ impl RelayHub {
     }
     fn project(&self, map_id: i64) -> Option<String> {
         self.lire(map_id, |c| c.project.clone())
+    }
+    /// PC et membre du relais qui représente la map (#603), `null` sans relais connecté.
+    pub fn device(&self, map_id: i64) -> Value {
+        self.lire(map_id, |c| json!({ "name": c.device, "owner": c.owner }))
+            .unwrap_or(Value::Null)
+    }
+    /// Tous les relais connectés à la map (#603), celui qui la représente d'abord.
+    pub fn relays(&self, map_id: i64) -> Vec<Value> {
+        let conns = self.conns.lock().unwrap();
+        let Some(v) = conns.get(&map_id) else {
+            return vec![];
+        };
+        let premier = choisi(v).map(|c| c.conn_id);
+        let mut out: Vec<&RelayConn> = v.iter().collect();
+        out.sort_by_key(|c| (Some(c.conn_id) != premier, std::cmp::Reverse(c.conn_id)));
+        out.into_iter().map(|c| c.vue()).collect()
     }
     /// Modifie le relais `conn_id` de la map, s'il est encore connecté.
     fn modifier<T>(
@@ -288,19 +315,27 @@ pub async fn relay_ws(
         .map(String::from)
         .or(q.token)
         .ok_or(AppError::Unauthorized)?;
-    let row: Option<(i64, i64)> = sqlx::query_as(
-        "SELECT id, map_id FROM relay_devices WHERE token_hash = ? AND pair_code_hash IS NULL",
+    let row: Option<(i64, i64, String, Option<String>)> = sqlx::query_as(
+        "SELECT d.id, d.map_id, d.name, u.name FROM relay_devices d LEFT JOIN users u ON u.id = d.user_id WHERE d.token_hash = ? AND d.pair_code_hash IS NULL",
     )
     .bind(sha256_hex(&token))
     .fetch_optional(&st.db)
     .await?;
-    let (dev, mid) = row.ok_or(AppError::Unauthorized)?;
+    let (dev, mid, device, owner) = row.ok_or(AppError::Unauthorized)?;
+    let owner = owner.unwrap_or_default();
     Ok(ws
         .max_message_size(32 * 1024 * 1024)
-        .on_upgrade(move |s| relay_run(st, dev, mid, s)))
+        .on_upgrade(move |s| relay_run(st, dev, mid, device, owner, s)))
 }
 
-async fn relay_run(st: AppState, dev: i64, mid: i64, socket: WebSocket) {
+async fn relay_run(
+    st: AppState,
+    dev: i64,
+    mid: i64,
+    device: String,
+    owner: String,
+    socket: WebSocket,
+) {
     let (mut sink, mut stream) = socket.split();
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     let pending: Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>> = Default::default();
@@ -319,6 +354,8 @@ async fn relay_run(st: AppState, dev: i64, mid: i64, socket: WebSocket) {
             tools: Value::Null,
             proto: 0,
             app: String::new(),
+            device,
+            owner,
         },
     );
     let _ = sqlx::query("UPDATE relay_devices SET last_seen = datetime('now') WHERE id = ?")
@@ -351,7 +388,7 @@ fn broadcast_status(st: &AppState, mid: i64) {
     notify(
         st,
         mid,
-        json!({ "t": "uefn", "what": "status", "status": st.relays.status(mid), "project": st.relays.project(mid), "stale": st.relays.stale(mid), "legacy": st.relays.legacy(mid) }),
+        json!({ "t": "uefn", "what": "status", "status": st.relays.status(mid), "project": st.relays.project(mid), "stale": st.relays.stale(mid), "legacy": st.relays.legacy(mid), "device": st.relays.device(mid), "relays": st.relays.relays(mid) }),
     );
 }
 
@@ -796,6 +833,7 @@ pub async fn state(
     Ok(Json(json!({
         // Jamais reliée : pas de « dernier état connu » (sa date serait celle de la création de la map).
         "status": status, "stale": st.relays.stale(mid), "legacy": st.relays.legacy(mid), "project": project,
+        "device": st.relays.device(mid), "relays": st.relays.relays(mid),
         "updated_at": if status == "unlinked" { Value::Null } else { json!(updated) }, "tools": st.relays.tools(mid),
         "relay_elsewhere": status == "unlinked" && relais_ailleurs(&st, mid).await?,
         "actors": actors, "tags": serde_json::from_str::<Value>(&tags).unwrap_or(json!([])),
@@ -2417,6 +2455,8 @@ pub(crate) fn relais_de_test(
             tools: Value::Null,
             proto: RELAY_PROTO,
             app: "forge".into(),
+            device: "PC-TEST".into(),
+            owner: "Testeur".into(),
         },
     );
     let recues: Arc<Mutex<Vec<Value>>> = Default::default();
@@ -2466,6 +2506,8 @@ mod tests_statut {
                 tools: Value::Null,
                 proto: RELAY_PROTO,
                 app: "forge".into(),
+                device: "PC-TEST".into(),
+                owner: "Testeur".into(),
             },
         );
     }
@@ -2489,6 +2531,8 @@ mod tests_statut {
             tools: Value::Null,
             proto: RELAY_PROTO,
             app: "forge".into(),
+            device: "PC-TEST".into(),
+            owner: "Testeur".into(),
         };
         let a = id(&st);
         st.relays.ajouter(7, conn(tx_a, "connected", a));
@@ -2520,6 +2564,63 @@ mod tests_statut {
         assert_eq!(st.relays.status(7), "closed");
         st.relays.retirer(7, b);
         assert_eq!(st.relays.status(7), "offline");
+    }
+
+    /// #603 : on sait sur quel PC et pour quel membre la map est reliée, et combien de relais sont connectés.
+    #[tokio::test]
+    async fn quel_pc() {
+        let st = crate::test_state().await;
+        assert_eq!(st.relays.device(7), Value::Null, "aucun relais");
+        assert!(st.relays.relays(7).is_empty());
+        let nommer = |st: &AppState, i: usize, pc: &str, qui: &str| {
+            let mut c = st.relays.conns.lock().unwrap();
+            let r = &mut c.get_mut(&7).unwrap()[i];
+            r.device = pc.into();
+            r.owner = qui.into();
+        };
+        connecter(&st, 7, "connected");
+        nommer(&st, 0, "PC-A", "Alice");
+        connecter(&st, 7, "closed");
+        nommer(&st, 1, "PC-B", "Bob");
+        // Celui qui a UEFN représente la map, même connecté avant l'autre.
+        assert_eq!(
+            st.relays.device(7),
+            json!({ "name": "PC-A", "owner": "Alice" })
+        );
+        let l = st.relays.relays(7);
+        assert_eq!(l.len(), 2);
+        assert_eq!(
+            (l[0]["name"].as_str(), l[0]["uefn"].as_str()),
+            (Some("PC-A"), Some("connected"))
+        );
+        assert_eq!(
+            (l[1]["name"].as_str(), l[1]["uefn"].as_str()),
+            (Some("PC-B"), Some("closed"))
+        );
+        assert_eq!(l[1]["owner"], "Bob");
+        let tout = json!(l).to_string();
+        assert!(
+            !tout.contains("token") && !tout.contains("tx"),
+            "aucun jeton : {tout}"
+        );
+        let msg = crate::mcp::message_statut("connected", &st.relays.device(7), &l);
+        assert!(
+            msg.contains("PC-A (Alice)") && msg.contains("2 relais connectés"),
+            "{msg}"
+        );
+        // Le PC qui a UEFN se déconnecte : l'autre représente la map.
+        let a = st.relays.conns.lock().unwrap()[&7][0].conn_id;
+        st.relays.retirer(7, a);
+        assert_eq!(
+            st.relays.device(7),
+            json!({ "name": "PC-B", "owner": "Bob" })
+        );
+        assert_eq!(st.relays.relays(7).len(), 1);
+        let msg = crate::mcp::message_statut("closed", &st.relays.device(7), &st.relays.relays(7));
+        assert!(
+            msg.contains("PC-B (Bob)") && !msg.contains("relais connectés"),
+            "{msg}"
+        );
     }
 
     /// #404 : un relais qui ne se dit pas « forge » (pop-link.exe seul, ou d'avant #404) est signalé comme remplacé
