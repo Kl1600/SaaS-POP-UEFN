@@ -1733,3 +1733,11 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .equipe-corps{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .equipe-taches{display:flex;flex-wrap:wrap;gap:4px 12px}
 .equipe-pastille{display:inline-block;font-size:10px;line-height:14px;padding:0 6px;border-radius:7px;border:1px solid var(--border);vertical-align:1px}
+
+@layer app{
+/* #654 : revenus estimés ou réels dans Rémunérer */
+.estim-row{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}
+.estim-num{font-size:30px;font-weight:600;letter-spacing:-.02em}
+.estim-cmp{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
+.estim-vide{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+}

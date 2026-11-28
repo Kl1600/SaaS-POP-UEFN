@@ -50,6 +50,84 @@ pub async fn revenues(
     Ok(Json(json!(rows.into_iter().map(|(m, e, s, src)| json!({"month": m, "engagement_cents": e, "sales_cents": s, "source": src})).collect::<Vec<_>>())))
 }
 
+/// Estimation des gains d'engagement (#654) : de 0,267 $ à 1,00 $ pour 1 000 minutes jouées (fourchette constatée
+/// sur les îles publiques). Renvoie des centimes de dollar (bas, haut).
+pub(crate) fn fourchette(minutes: i64) -> (i64, i64) {
+    let m = minutes.max(0);
+    (m * 267 / 10_000, m / 10)
+}
+
+#[derive(Deserialize)]
+pub struct MoisQ {
+    month: Option<String>,
+}
+
+/// Estimation automatique du mois à partir des minutes jouées de l'île (API officielle d'Epic, table fn_metrics),
+/// avec le vrai montant s'il a été saisi ou importé.
+pub async fn estimate(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path(mid): Path<i64>,
+    Query(q): Query<MoisQ>,
+) -> ApiResult<Value> {
+    map_ctx(&st, &u, mid).await?;
+    let month = match q.month.filter(|m| valid_month(m)) {
+        Some(m) => m,
+        None => {
+            sqlx::query_scalar("SELECT strftime('%Y-%m', 'now')")
+                .fetch_one(&st.db)
+                .await?
+        }
+    };
+    let code: Option<String> = sqlx::query_scalar("SELECT island_code FROM maps WHERE id = ?")
+        .bind(mid)
+        .fetch_one(&st.db)
+        .await?;
+    let reel: Option<(i64, i64, String)> = sqlx::query_as(
+        "SELECT engagement_cents, sales_cents, source FROM revenues WHERE map_id = ? AND month = ?",
+    )
+    .bind(mid)
+    .bind(&month)
+    .fetch_optional(&st.db)
+    .await?;
+    let reel =
+        reel.map(|(e, s, src)| json!({ "engagement_cents": e, "sales_cents": s, "source": src }));
+    let Some(code) = code.filter(|c| !c.is_empty()) else {
+        return Ok(Json(json!({ "month": month, "code": null, "reel": reel })));
+    };
+    // Pas encore de mesure récente : on interroge Epic tout de suite (la collecte automatique passe toutes les 3 h).
+    let vieux: Option<i64> = sqlx::query_scalar(
+        "SELECT COALESCE(metrics_at < datetime('now', '-1 hour'), 1) FROM fn_islands WHERE code = ?",
+    )
+    .bind(&code)
+    .fetch_optional(&st.db)
+    .await?;
+    if vieux.unwrap_or(1) == 1 {
+        if let Ok(true) = crate::analytics::ensure_island(&st, &code).await {
+            let _ = crate::analytics::fetch_metrics(&st, &code).await;
+        }
+    }
+    let (jours, minutes, dernier): (i64, Option<i64>, Option<String>) = sqlx::query_as(
+        "SELECT COUNT(*), SUM(minutes), MAX(day) FROM fn_metrics WHERE code = ? AND substr(day, 1, 7) = ? AND minutes IS NOT NULL",
+    )
+    .bind(&code)
+    .bind(&month)
+    .fetch_one(&st.db)
+    .await?;
+    let maj: Option<String> =
+        sqlx::query_scalar("SELECT metrics_at FROM fn_islands WHERE code = ?")
+            .bind(&code)
+            .fetch_optional(&st.db)
+            .await?
+            .flatten();
+    let minutes = minutes.unwrap_or(0);
+    let (bas, haut) = fourchette(minutes);
+    Ok(Json(json!({
+        "month": month, "code": code, "reel": reel, "jours": jours, "minutes": minutes,
+        "bas_cents": bas, "haut_cents": haut, "dernier_jour": dernier, "mis_a_jour": maj,
+    })))
+}
+
 #[derive(Deserialize)]
 pub struct RevenueIn {
     month: String,
@@ -404,6 +482,14 @@ pub async fn set_sales(
 #[cfg(test)]
 mod t {
     use super::*;
+    #[test]
+    fn fourchette_estimation() {
+        // 438 780 minutes en une heure : environ 117 $ à 439 $ (même ordre que les sites de statistiques).
+        assert_eq!(super::fourchette(438_780), (11_715, 43_878));
+        assert_eq!(super::fourchette(0), (0, 0));
+        assert_eq!(super::fourchette(-5), (0, 0));
+    }
+
     #[test]
     fn cents() {
         assert_eq!(parse_cents("1 234,56"), Some(123456));

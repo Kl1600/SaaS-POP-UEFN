@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, Upload, Trash2 } from '../icons'
 import { api, euros, frDate } from '../api'
 import { useApp, useLoad } from '../state'
+import { useNav } from '../routes'
 import { Avatar, CardHead, PageHead } from '../components/ui'
 import { useMembers } from './Tasks'
 import { tr, LOCALE } from '../i18n/t'
@@ -27,6 +28,8 @@ export default function Money() {
         {st.months.length > 0 && <select className="field" value={st.month} onChange={e => setMonth(e.target.value)} aria-label={tr("Mois")}>{st.months.map((m: string) => <option key={m} value={m}>{monthLabel(m)}</option>)}</select>}
       </PageHead>
       <div className="warn" role="note"><AlertTriangle size={18} /><span><b>{tr("Calcul uniquement.")}</b>{' '}{tr("POP calcule les parts mais n'effectue aucun virement : les paiements se font en dehors de l'application.")}</span></div>
+
+      {map && <Estimation mapId={map.id} month={st.month} />}
 
       {isAdmin && <section className="tiles">
         <div className="card"><div className="lab">{tr("Versé par Epic · {0}", [st.month ? monthLabel(st.month) : '—'])}</div><div className="num">{euros(cur.total_cents)}</div><div className="muted">{tr("{0} engagement · {1} ventes en jeu", [euros(cur.engagement_cents), euros(cur.sales_cents)])}</div></div>
@@ -121,3 +124,32 @@ function Import({ reload }: { reload: () => void }) {
   )
 }
 
+
+const dollars = (c: number) => (c / 100).toLocaleString(LOCALE, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
+
+/** Revenus du mois (#654) : estimation automatique à partir des minutes jouées (API officielle d'Epic),
+ *  remplacée par le vrai montant dès qu'il est saisi ou importé. Les parts ne se calculent que sur le vrai montant. */
+function Estimation({ mapId, month }: { mapId: number; month?: string }) {
+  const nav = useNav()
+  const { data: e } = useLoad<any>(`/api/maps/${mapId}/money/estimate${month ? `?month=${month}` : ''}`, [mapId, month])
+  if (!e) return null
+  const mois = monthLabel(e.month)
+  const reel = e.reel && (e.reel.engagement_cents > 0 || e.reel.sales_cents > 0) ? e.reel : null
+  const fourchette = e.code && e.minutes > 0 ? tr("{0} à {1}", [dollars(e.bas_cents), dollars(e.haut_cents)]) : null
+  return <section className="card estim">
+    <CardHead title={reel ? tr("Revenus de {0} : vrai montant", [mois]) : tr("Revenus de {0} : estimation", [mois])}
+      sub={reel ? tr("Saisi ou importé depuis le Creator Portal ; c’est sur ce montant que les parts sont calculées.") : tr("Calculée chaque jour à partir des minutes jouées sur votre île (API officielle d’Epic). Elle sera remplacée par le vrai montant quand vous l’importerez.")} />
+    {reel ? <div className="estim-row">
+      <div><div className="estim-num">{euros(reel.engagement_cents + reel.sales_cents)}</div><div className="small muted">{tr("{0} engagement · {1} ventes en jeu", [euros(reel.engagement_cents), euros(reel.sales_cents)])}</div></div>
+      {fourchette && <div className="estim-cmp"><span className="small muted">{tr("Notre estimation pour ce mois")}</span><b>{fourchette}</b></div>}
+    </div>
+    : !e.code ? <div className="estim-vide"><p className="small muted" style={{ margin: 0 }}>{tr("Renseignez le code de l’île de la map pour voir l’estimation de ses revenus.")}</p><button className="btn" onClick={() => nav('/lancer')}>{tr("Ajouter le code de l’île")}</button></div>
+    : !fourchette ? <p className="small muted" style={{ margin: 0 }}>{tr("Pas encore de minutes jouées pour {0} sur l’île {1}. L’île doit être publique et visible dans Fortnite ; les chiffres sont mis à jour toutes les 3 heures.", [mois, e.code])}</p>
+    : <div className="estim-row">
+      <div><div className="estim-num">{fourchette}</div><div className="small muted">{tr("Gains d’engagement estimés, versés en dollars par Epic")}</div></div>
+      <div className="estim-cmp"><span className="small muted">{tr("{0} minutes jouées sur {1} jour(s)", [Number(e.minutes).toLocaleString(LOCALE), String(e.jours)])}</span>
+        {e.mis_a_jour && <span className="small muted">{tr("Mis à jour le {0}", [new Date(e.mis_a_jour.replace(' ', 'T') + 'Z').toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })])}</span>}</div>
+    </div>}
+    {!reel && fourchette && <p className="small muted" style={{ margin: '10px 0 0' }}>{tr("Ce n’est qu’une estimation : Epic calcule les vrais versements avec d’autres critères (rétention, nouveaux joueurs…). Les parts de chacun ne sont calculées que sur le vrai montant.")}</p>}
+  </section>
+}
