@@ -146,10 +146,10 @@ Piège : UEFN écrit LastOpenedTime dans VK_Projects en heure locale ; ne pas co
 ```
 
 ```
-EN REVUE | #597 Forge · Journaux sur le disque : relais, erreurs et plantages, avec rotation et accès depuis Diagnostic | 28/11
+FAIT | #597 Forge · Journaux sur le disque : relais, erreurs et plantages, avec rotation et accès depuis Diagnostic | 28/11
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : link/src/journal.rs (forge.log, rotation 5 Mo × 3, secrets masqués) ; Forge 0.3.32 ; Diagnostic : dossier et dernières lignes
-Reste : critères 1, 2, 5, 6 à tester avec l'installateur
+Reste : rien (critères 1 à 5 testés avec le vrai Forge, après #604 et #619 ; 6 par lecture du code)
 Piège : compiler forge/ en local demande libclang (whisper-rs-sys) ; sinon, le workflow relais Windows
 ```
 
@@ -158,4 +158,11 @@ FAIT | #602 Forge · relais « hors ligne (POP injoignable) » à cause d'une an
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : link Cause (certificat / refusee / reseau) dans Ui.cause et le journal ; voyant selon la cause ; commande corriger_adresse_relais (server seul, liens gardés) ; bandeau Accueil/Réglages ; Forge 0.3.37
 Piège : le bandeau vit dans le site (web/) : il n'apparaît dans Forge qu'une fois le serveur déployé
+```
+
+```
+FAIT | #627 Forge · Journal : les erreurs du relais sont notées INFO au lieu d'ERREUR | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : log_erreur / log_resultat dans link/src/lib.rs ; échecs en ERREUR dans forge.log ; testé avec le vrai Forge (0.3.37 → 0.3.40)
+Piège : plusieurs agents sortent des versions de Forge en même temps : vérifier la version de main juste avant review et done
 ```
