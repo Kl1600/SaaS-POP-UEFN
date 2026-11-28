@@ -1664,3 +1664,7 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .p2-legende{margin-top:10px}
 .p2-legende summary{cursor:pointer;color:var(--text2)}
 .p2-pastille{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:hsl(var(--h) 70% 55% / .45);border:1px solid hsl(var(--h) 45% 36%)}
+
+/* #600 : terminal d'un nouvel agent qui attend sa connexion (prompt à copier). */
+.term-attente{display:flex;flex-direction:column;gap:10px}
+.term-prompt{margin:0;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:inherit;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;user-select:text}

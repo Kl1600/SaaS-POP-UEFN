@@ -4,7 +4,8 @@ import { useApp, useLive, useLoad } from '../state'
 import { tr } from '../i18n/t'
 import { Selecteur } from './Selecteur'
 import { CarteQuestion, useQuestionsIA } from './QuestionsIA'
-import { ExternalLink, Plus, X } from '../icons'
+import { Check, Copy, ExternalLink, Plus, X } from '../icons'
+import { ConnectAiButton, promptText, useAccountAI } from './ConnectAI'
 
 // Écran Agents de Forge (#94) : les IA connectées à la map, leur tâche et son étape, leur résumé en français (#321),
 // leur journal d'appels MCP en direct ; attribuer une tâche, passer en lecture seule ou couper un agent.
@@ -68,6 +69,22 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
   const relireDirects = () => { invoke?.('direct_actifs').then((l: number[]) => setDirects(l ?? [])).catch(() => setDirects([])) }
   useEffect(() => { relireDirects(); const t = setInterval(relireDirects, 3000); return () => clearInterval(t) }, [invoke])
   useEffect(() => setChoisis(lireOuverts(mapId)), [mapId])
+  // IA connectées au compte (#600) : « + Terminal » en crée un nouvel agent ; sans IA, on propose d'en connecter une.
+  const ia = useAccountAI(false)
+  const [connecter, setConnecter] = useState(false)
+  useEffect(() => { if (connecter && ia.live.length) setConnecter(false) }, [connecter, ia.live.length])
+  // Clé d'un agent qui attend sa connexion : montrée une seule fois, dans son terminal (jamais gardée ailleurs).
+  const [cles, setCles] = useState<Record<number, string>>({})
+  // Un agent en attente passe en direct à son premier appel : on relit la liste tant qu'il y en a un.
+  const attente = (data ?? []).some(a => !a.last_used && !a.forge && (choisis ?? []).includes(a.id))
+  useEffect(() => { if (!attente) return; const t = setInterval(reload, 3000); return () => clearInterval(t) }, [attente])
+  const nouvelAgent = async (nom: string, kind: string) => {
+    const n = (data ?? []).filter(a => famille(a) === nom).length + 1
+    const r = await api.post<{ id: number; token: string }>('/api/me/tokens', { name: tr("{0} · agent {1}", [nom, n]), kind, scope: 'write', map: mapId })
+    setCles(c => ({ ...c, [r.id]: r.token }))
+    const v = [...(choisis ?? idsParDefaut(data ?? [])), r.id]
+    setChoisis(v); garderOuverts(mapId, v); reload()
+  }
   const liste: any[] = Array.isArray(taches) ? taches : taches?.tasks ?? []
   const ouvertes = liste.filter(t => t.status !== 'done')
   const agir = async (f: () => Promise<any>, ok: string) => { try { const r = await f(); app.toast(r?.message ?? ok); reload(); relireTaches() } catch (e: any) { app.toast(e.message, true) } }
@@ -123,10 +140,6 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
     setChoisis(v); garderOuverts(mapId, v)
   }
   if (!data) return null
-  // Seules les IA qui ont déjà appelé POP sont « connectées » (#464) : une clé jamais utilisée n'ouvre pas de terminal.
-  // Les agents de Forge (clés de terminaux en direct, #487) ne sont pas des IA de plus : le terminal « Claude » est celui
-  // de l'IA connectée par l'utilisateur (MCP, OAuth…), sauf terminal en direct ouvert exprès.
-  const connectees = data.filter(a => a.last_used && !a.forge)
   // Par défaut, un terminal par IA (#481) : la plus récemment active de chaque famille (Claude, Codex…).
   const ids = (choisis ?? idsParDefaut(data)).filter(id => !data.find(a => a.id === id)?.forge || directs.includes(id))
   // L'agent de la tâche ouverte depuis le site est toujours affiché.
@@ -139,12 +152,16 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
   const sansTerminal = questions.filter(q => !affiches.some(a => a.id === q.agent_id))
   return <div className="term-page">
     <div className="term-haut">
-      {app.canEdit && <PlusTerminal connectees={connectees} directs={directs} ouvrir={ouvrir} mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.filter(a => famille(a) !== 'Claude').map(a => a.id), id]); reload() }} />}
+      {app.canEdit && <PlusTerminal mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.map(a => a.id), id]); reload() }} nouvelAgent={nouvelAgent} iaCompte={ia.live} demanderConnexion={() => setConnecter(true)} />}
       <h1 className="forge-h1" style={{ margin: 0, fontSize: 20 }}>{tr("Agents")}</h1>
       {res?.equipe?.phrase && <span className="muted small">{res.equipe.phrase}</span>}
       <div style={{ flex: 1 }} />
       {data.length > 1 && <Equipe mapId={mapId} />}
     </div>
+    {connecter && <div className="card stack" style={{ gap: 10 }}>
+      <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontWeight: 500 }}>{tr("Connectez une IA pour créer vos agents")}</b><button className="iconbtn" aria-label={tr("Fermer")} onClick={() => setConnecter(false)}><X size={16} /></button></div>
+      <ConnectAiButton />
+    </div>}
     {sansTerminal.length > 0 && <div className="card stack" style={{ gap: 10 }} aria-label={tr("Questions de vos IA")}>
       {sansTerminal.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peutRepondre} avecAgent
         apres={rep => { if (q.agent_id) api.post(`/api/maps/${mapId}/agents/${q.agent_id}/messages`, { body: tr("Réponse à ta question n° {0} (« {1} ») : {2}", [q.id, q.question, rep]) }).catch(() => {}) }} />)}
@@ -169,7 +186,10 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
           // 3 terminaux : le dernier prend toute la largeur du bas.
           style={affiches.length === 3 && i === 2 ? { gridColumn: '1 / -1' } : undefined}
           direct={invoke && directs.includes(a.id) ? invoke : undefined}
+          cle={cles[a.id]}
           fermer={() => {
+            // Un agent jamais connecté n'existe que par sa clé : fermer son terminal la retire (#600).
+            if (!a.last_used && !a.forge && !directs.includes(a.id)) api.del(`/api/tokens/${a.id}`).then(reload).catch(() => {})
             if (invoke && directs.includes(a.id)) {
               if (!confirm(tr("Fermer ce terminal arrête {0}. Continuer ?", [a.name]))) return
               // Le terminal fermé, sa clé d'agent de Forge est retirée (#487).
@@ -182,8 +202,25 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
   </div>
 }
 
+/** Nouvel agent pas encore connecté (#600) : le prompt à coller dans l'IA, avec l'adresse MCP et la clé de cet agent.
+ * Dès son premier appel à POP avec cette clé, le terminal passe en direct ; écrire dans le terminal, c'est lui écrire. */
+function AttenteAgent({ a, cle }: { a: any; cle?: string }) {
+  const app = useApp()
+  const [copie, setCopie] = useState(false)
+  const texte = cle ? promptText(`${location.origin}/mcp`, cle, { nom: `pop-agent-${a.id}`, map: app.map?.name ?? '' }) : ''
+  const copier = async () => { try { await navigator.clipboard.writeText(texte); setCopie(true) } catch { app.toast(tr("Copie impossible : sélectionnez le texte."), true) } }
+  return <div className="term-corps term-attente">
+    <div className="term-l term-doux">{tr("{0} attend sa connexion à POP.", [a.name])}</div>
+    {cle ? <>
+      <div className="term-l">{tr("Collez ce prompt dans une nouvelle session de {0} : elle se connecte à POP avec la clé de cet agent, puis lit ce que vous écrivez ici.", [famille(a)])}</div>
+      <pre className="term-prompt">{texte}</pre>
+      <div className="row" style={{ gap: 8 }}><button className="btn pri" onClick={copier}>{copie ? <><Check size={15} />{tr("Prompt copié")}</> : <><Copy size={15} />{tr("Copier le prompt")}</>}</button><span className="small muted">{tr("La clé ne sera plus affichée.")}</span></div>
+    </> : <div className="term-l">{tr("La clé de cet agent n’est plus affichée : fermez ce terminal et créez un nouvel agent avec « + Terminal ».")}</div>}
+  </div>
+}
+
 /** Un terminal de la grille : barre (nom, rôle, modes, fenêtre à part, fermer), terminal, attribution. */
-export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, style, direct }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer?: () => void; aPart?: () => void; style?: React.CSSProperties; direct?: Invoke }) {
+export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, style, direct, cle }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer?: () => void; aPart?: () => void; style?: React.CSSProperties; direct?: Invoke; cle?: string }) {
   const app = useApp()
   const mode = a.scope === 'off' ? 'off' : a.scope === 'read' ? 'read' : 'write'
   // Questions à boutons de cet agent (#590), au-dessus de son terminal ; le dernier message écrit est proposé comme réponse.
@@ -200,7 +237,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
   return <div id={`agent-${a.id}`} className={'term' + (cible ? ' forge-cible' : '')} style={style}>
     <div className="term-barre">
       <span className="forge-point" style={{ background: mode === 'off' ? 'var(--red)' : actif(a.last_used) ? 'var(--tg)' : '#6b6b6b' }} aria-hidden="true" />
-      <b title={a.name}>{famille(a)}</b>
+      <b title={a.name}>{/ · agent \d+$/.test(a.name ?? '') ? a.name : famille(a)}</b>
       {direct && <span className="term-direct">{tr("en direct")}</span>}
       <span className="term-doux term-coupe">{[a.orchestrator ? tr("Orchestrateur") : a.role === 'relecteur' ? ROLES.relecteur : null, a.owner].filter(Boolean).join(' · ')}{a.last_used ? ' · ' + tr("dernier appel {0}", [ago(a.last_used)]) : ''}</span>
       <div style={{ flex: 1 }} />
@@ -212,7 +249,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
       {fermer && <button className="term-bouton" title={tr("Fermer le terminal (l’agent continue)")} aria-label={tr("Fermer le terminal de {0}", [a.name])} onClick={fermer}><X size={14} /></button>}
     </div>
     {questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
-    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} />}
+    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} /> : !a.last_used && !a.forge ? <AttenteAgent a={a} cle={cle} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} />}
     {app.canEdit && <div className="term-pied">
       <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
         options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}
@@ -368,7 +405,9 @@ function Equipe({ mapId }: { mapId: number }) {
 
 /** « + Terminal » (#451, #481), en haut à gauche de la page Agents : une ligne par IA connectée à POP (Claude, Codex…).
  * Seules les IA connectées par l'utilisateur y figurent (#495) ; Claude s'ouvre en direct sur le PC quand c'est possible (#501). */
-function PlusTerminal({ connectees, directs, ouvrir, mapId, invoke, lance }: { connectees: any[]; directs: number[]; ouvrir: (id: number) => void; mapId: number; invoke?: Invoke; lance: (id: number) => void }) {
+/** « + Terminal » (#600) : chaque terminal est un agent ; un clic sur une IA connectée au compte crée un nouvel agent de
+ * cette IA (sa clé, son terminal). Aucune IA connectée : on propose d'en connecter une. */
+function PlusTerminal({ iaCompte, mapId, invoke, lance, nouvelAgent, demanderConnexion }: { iaCompte: any[]; mapId: number; invoke?: Invoke; lance: (id: number) => void; nouvelAgent: (nom: string, kind: string) => Promise<void>; demanderConnexion: () => void }) {
   const app = useApp()
   const [ouvert, setOuvert] = useState(false)
   const [claudeCode, setClaudeCode] = useState(false)
@@ -384,7 +423,7 @@ function PlusTerminal({ connectees, directs, ouvrir, mapId, invoke, lance }: { c
   }, [ouvert])
   // Une ligne par IA, la plus récemment active d'abord.
   const familles: { nom: string; agents: any[] }[] = []
-  for (const a of [...connectees].sort((x, y) => String(y.last_used).localeCompare(String(x.last_used)))) {
+  for (const a of [...iaCompte].sort((x, y) => String(y.last_used).localeCompare(String(x.last_used)))) {
     const f = familles.find(x => x.nom === famille(a))
     if (f) f.agents.push(a); else familles.push({ nom: famille(a), agents: [a] })
   }
@@ -399,12 +438,12 @@ function PlusTerminal({ connectees, directs, ouvrir, mapId, invoke, lance }: { c
   }
   const choisir = async (f: { nom: string; agents: any[] }) => {
     setOuvert(false)
-    const vivant = f.agents.find(a => directs.includes(a.id))
-    if (vivant) return ouvrir(vivant.id)
-    // Claude répond tout de suite (#501) : il tourne sur le PC, avec le compte Claude de l'utilisateur, quand Claude
-    // Code est installé ; sinon, le Claude connecté par MCP (il lit les messages à sa prochaine action).
+    // Claude répond tout de suite (#501) : Forge le lance sur le PC, avec le compte Claude de l'utilisateur, quand Claude
+    // Code est installé. Sinon, un nouvel agent de cette IA, avec sa clé : il démarre quand l'IA s'en sert (#600).
     if (f.nom === 'Claude' && invoke && claudeCode) return enDirect()
-    ouvrir(f.agents[0].id)
+    setOccupe(true)
+    try { await nouvelAgent(f.nom, f.agents[0].kind) } catch (e: any) { app.toast(e?.message ?? String(e), true) }
+    setOccupe(false)
   }
   return <div ref={ref} style={{ position: 'relative' }}>
     <button className="btn pri" aria-haspopup="dialog" aria-expanded={ouvert} disabled={occupe} onClick={() => setOuvert(o => !o)}><Plus size={15} strokeWidth={2} />{occupe ? tr("Démarrage…") : tr("Terminal")}</button>
@@ -414,7 +453,8 @@ function PlusTerminal({ connectees, directs, ouvrir, mapId, invoke, lance }: { c
         <b style={{ fontWeight: 500 }}>{f.nom}</b>
         {f.nom === 'Claude' && invoke && claudeCode && <span className="term-direct">{tr("direct")}</span>}
       </button>)}
-</div> : <p className="small muted" style={{ margin: 0 }}>{tr("Aucune IA connectée à POP. Connectez Claude ou Codex (POP → IA connectées), puis revenez ici.")}</p>}
+</div> : <div className="stack" style={{ gap: 8 }}><p className="small muted" style={{ margin: 0 }}>{tr("Aucune IA connectée à POP : connectez-en une pour créer un agent.")}</p>
+        <button className="btn pri" onClick={() => { setOuvert(false); demanderConnexion() }}>{tr("Connecter une IA")}</button></div>}
     </div>}
   </div>
 }
