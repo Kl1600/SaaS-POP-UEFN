@@ -517,3 +517,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : Pages.tsx pilotable sans routeur (NavPagesCtx : page ouverte + aller(chemin)) ; Forge : section « Documentation » (catégorie Projet), /forge?map=…&page=…, clic sur un lien /map/N/pages/P intercepté dans Forge, Accueil de la map : 4 dernières pages modifiées (tree renvoie updated_at). Autres liens des pages (tableau blanc) ouverts sur le site
 Reste : un lien pop-forge:// vers une page demanderait un changement de Forge (Rust) ; l'arbre ne se met pas à jour au renommage (comme sur le site : l'enregistrement émet « page », pas « pages »)
 ```
+
+```
+FAIT | #691 Forge · Terminal Claude : « Mode auto » par défaut pour les agents qui prennent une tâche | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : ForgeAgents lireModeAuto : sans choix gardé (pop.forge.claude.auto absent ou stockage indisponible) → mode auto ; seul « Demander » choisi ('0') le coupe. Remplace le 1er critère de #663 à la demande du créateur. Rien dans forge/ (le web passe toujours auto à direct_ouvrir)
+Reste : essai dans le vrai Forge une fois le site déployé (Forge charge pop-uefn.com)
+```
