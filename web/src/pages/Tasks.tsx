@@ -7,6 +7,7 @@ import { useApp, useLive, useLoad } from '../state'
 import { Avatar, CardHead, Drawer, Modal, PageHead, STATUS, TAGS, Tabs, tagLabel } from '../components/ui'
 import { tr } from '../i18n/t'
 import DepGraph from '../components/DepGraph'
+import { BoutonRetour } from '../components/Retour'
 
 /** Ce qu'est une dépendance (#160) : même définition que pour les IA (outil MCP create_task, plan IA). */
 export const DEP_HELP = "Une dépendance = une tâche sans laquelle celle-ci ne peut être ni faite ni testée. Pas l’ordre dans lequel le joueur découvre le jeu : si seule une partie en a besoin, découpez la tâche."
@@ -61,7 +62,7 @@ export default function Tasks() {
 
   return (
     <main className="content">
-      <PageHead title={tr("Tâches")} help={tr("Des tâches d'une heure. Chaque changement de statut est tracé.")} />
+      <PageHead title={tr("Tâches")} help={tr("Des tâches d'une heure. Chaque changement de statut est tracé.")}>{map && <BoutonRetour mapId={map.id} />}</PageHead>
       <Tabs value={tab} onChange={setTab} items={[['kanban', tr("Kanban")], ['graph', tr("Dépendances")]]} />
 
       {(tab === 'kanban' || tab === 'graph') && <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>

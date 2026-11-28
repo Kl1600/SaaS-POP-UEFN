@@ -8,6 +8,7 @@ import { CardHead, Drawer, Empty, PageHead, tagLabel } from '../components/ui'
 import { tr, tx } from '../i18n/t'
 import { useNav } from '../routes'
 import { AvisFaisabilite } from '../components/Faisabilite'
+import { BoutonRetour } from '../components/Retour'
 
 const ICON: Record<string, [any, string]> = {
   checkin: [Upload, 'i-g'], board: [PenTool, 'i-n'], page: [FileText, 'i-n'], blocked: [Ban, 'i-r'], done: [CheckCircle2, 'i-g'],
@@ -53,6 +54,7 @@ export default function Overview() {
   return (
     <main className="content">
       <PageHead title={tr("Dashboard")} help={tr("Où en est {0}, en un coup d'œil.", [map?.name])}>
+        {map && <BoutonRetour mapId={map.id} />}
         <button className="btn pri" onClick={() => nav('/taches')}>{tr("Ouvrir les tâches")}</button>
       </PageHead>
 

@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom'
 import { Bell, Bot, Building2, CalendarDays, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, User, Users, Wrench, X } from '../icons'
 import LangPicker from '../components/LangPicker'
 import { ForgeAgents } from '../components/ForgeAgents'
+import { BoutonRetour } from '../components/Retour'
 import { ForgeOutils } from '../components/ForgeMiniature'
 import { ForgeDictee, RACCOURCIS, raccourci, choisirRaccourci, type Raccourci } from '../components/ForgeDictee'
 import { Selecteur } from '../components/Selecteur'
@@ -801,6 +802,7 @@ function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prend
         {studioDe && <span className="small muted">{studioDe}</span>}
       </div>
       <div className="row" style={{ gap: 8 }}>
+        <BoutonRetour mapId={m.id} forge className="btn pri" />
         <button className="btn" onClick={changer}>{tr("Changer de projet")}</button>
         <button className="btn" onClick={gerer}>{tr("Gérer mes maps et mon studio")}</button>
       </div>
