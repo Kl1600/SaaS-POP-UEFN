@@ -214,7 +214,25 @@ type Uis = Arc<Mutex<Vec<Shared>>>;
 /// Dossiers des projets reliés, partagés par toutes les liaisons (pour savoir lequel est ouvert dans UEFN).
 type Projets = Arc<Mutex<Vec<String>>>;
 
+/// Note une action réussie ou un état : `INFO` dans `forge.log`.
 fn log(ui: &Shared, action: &str, res: &str) {
+    noter(ui, action, res, false)
+}
+
+/// Note un échec (connexion perdue ou refusée, commande en erreur) : `ERREUR` dans `forge.log` (#627).
+fn log_erreur(ui: &Shared, action: &str, res: &str) {
+    noter(ui, action, res, true)
+}
+
+/// Résultat d'une commande UEFN : « ok » en `INFO`, « erreur : … » en `ERREUR`.
+fn log_resultat(ui: &Shared, action: &str, r: &Result<Value>) {
+    match r {
+        Ok(_) => log(ui, action, "ok"),
+        Err(e) => log_erreur(ui, action, &format!("erreur : {e:#}")),
+    }
+}
+
+fn noter(ui: &Shared, action: &str, res: &str, erreur: bool) {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -233,7 +251,12 @@ fn log(ui: &Shared, action: &str, res: &str) {
     u.journal.truncate(100);
     println!("[{}] {action} → {res}", u.journal[0].0);
     // Sur le disque aussi, quand Forge a ouvert le journal (#597) ; secrets masqués.
-    journal::info("relais", &format!("{} · {action} → {res}", u.map));
+    let ligne = format!("{} · {action} → {res}", u.map);
+    if erreur {
+        journal::erreur("relais", &ligne)
+    } else {
+        journal::info("relais", &ligne)
+    }
 }
 
 // ---------- Pilote : le vrai UEFN via son serveur MCP ----------
@@ -789,7 +812,7 @@ impl Handle {
                     Ok(()) => backoff = 1,
                     Err(e) => {
                         link.ui.lock().unwrap().relay = "hors ligne".into();
-                        log(&link.ui, "connexion", &format!("{e:#}"));
+                        log_erreur(&link.ui, "connexion", &format!("{e:#}"));
                     }
                 }
                 tokio::time::sleep(Duration::from_secs(backoff)).await;
@@ -971,7 +994,7 @@ async fn session(link: &mut Link) -> Result<()> {
                         Ok(d) => json!({ "t": "result", "id": v["id"], "ok": true, "data": d }),
                         Err(e) => json!({ "t": "result", "id": v["id"], "ok": false, "error": format!("{e:#}") }),
                     };
-                    log(&link.ui, &action, &match &r { Ok(_) => "ok".to_string(), Err(e) => format!("erreur : {e:#}") });
+                    log_resultat(&link.ui, &action, &r);
                     if let Some(a) = reply["data"]["actors"].as_array() { link.last_actors = json!(a).to_string(); }
                     tx.send(reply)?;
                     if action.ends_with("_file") { sync(link, &tx, false).await; }
@@ -1000,7 +1023,7 @@ async fn session(link: &mut Link) -> Result<()> {
                         let s = json!(a).to_string();
                         if s != link.last_actors { link.last_actors = s; tx.send(json!({ "t": "actors", "actors": a }))?; }
                         }
-                        Err(e) => if link.last_actors.is_empty() { log(&link.ui, "acteurs", &format!("lecture impossible : {e:#}")); link.last_actors = "[]".into(); },
+                        Err(e) => if link.last_actors.is_empty() { log_erreur(&link.ui, "acteurs", &format!("lecture impossible : {e:#}")); link.last_actors = "[]".into(); },
                     }
                 }
             }
@@ -1094,14 +1117,7 @@ fn repondre_plus_tard<F>(
 {
     tokio::spawn(async move {
         let r = fut.await;
-        log(
-            &ui,
-            &action,
-            &match &r {
-                Ok(_) => "ok".to_string(),
-                Err(e) => format!("erreur : {e:#}"),
-            },
-        );
+        log_resultat(&ui, &action, &r);
         let reply = match r {
             Ok(d) => json!({ "t": "result", "id": id, "ok": true, "data": d }),
             Err(e) => json!({ "t": "result", "id": id, "ok": false, "error": format!("{e:#}") }),
@@ -1561,6 +1577,40 @@ pub fn pause() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn echec_note_en_erreur_dans_le_journal() {
+        // #627 : un échec du relais est noté ERREUR, une réussite INFO.
+        let d = std::env::temp_dir().join(format!("pop-627-{}", rand::random::<u32>()));
+        journal::ouvrir(&d).unwrap();
+        let ui: Shared = Arc::new(Mutex::new(Ui {
+            map: "Map627".into(),
+            ..Default::default()
+        }));
+        log_resultat(&ui, "commande627", &Ok(json!({})));
+        log_resultat(&ui, "commande627", &Err(anyhow!("UEFN ne répond pas")));
+        log_erreur(&ui, "connexion627", "liaison refusée");
+        log(&ui, "connexion627", "relié à POP");
+        let txt = journal::dernieres_lignes(2000);
+        let ligne = |fin: &str| {
+            txt.lines()
+                .find(|l| l.contains("Map627") && l.ends_with(fin))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "ligne « {fin} » absente :
+{txt}"
+                    )
+                })
+                .to_string()
+        };
+        assert!(ligne("commande627 → ok").contains(" INFO  relais "));
+        assert!(ligne("commande627 → erreur : UEFN ne répond pas").contains(" ERREUR relais "));
+        assert!(ligne("connexion627 → liaison refusée").contains(" ERREUR relais "));
+        assert!(ligne("connexion627 → relié à POP").contains(" INFO  relais "));
+        // Le journal en mémoire (page d'état locale) garde sa forme.
+        assert_eq!(ui.lock().unwrap().journal.len(), 4);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     fn cfg(project: &str) -> Config {
         Config {
