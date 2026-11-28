@@ -343,6 +343,10 @@ fn api() -> Router<AppState> {
             "/api/maps/{mid}/private-stats",
             get(privstats::get).post(privstats::import),
         )
+        .route(
+            "/api/maps/{mid}/private-stats/partage",
+            axum::routing::put(privstats::partage),
+        )
         .route("/api/legal", get(legal::get))
         .route("/api/admin/legal", put(legal::save))
         .route("/api/img", get(legal::image))

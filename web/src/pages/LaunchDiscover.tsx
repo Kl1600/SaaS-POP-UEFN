@@ -49,6 +49,9 @@ const FACTOR: Record<string, [string, string]> = {
   // Mise en avant dans Discover déduite des joueurs heure par heure (#677).
   discover_jump: [tr("Bond soudain de joueurs : la map a sans doute été mise en avant dans Discover"), tr("Pas de bond de joueurs : peu de mise en avant dans Discover")],
   discover_peak: [tr("Un pic de joueurs les premiers jours, signe d’une mise en avant"), tr("Pas de pic de joueurs les premiers jours")],
+  // Impressions du Creator Portal, partagées avec l'accord du studio (#683).
+  impressions: [tr("Beaucoup d’impressions dans Discover les premiers jours"), tr("Peu d’impressions dans Discover les premiers jours")],
+  ctr: [tr("Les joueurs cliquent souvent sur la vignette"), tr("Les joueurs cliquent peu sur la vignette")],
 }
 const GRADE: Record<string, [string, string]> = { top: [tr("Au niveau des meilleures"), 'b-g'], bon: [tr("Au-dessus de la niche"), 'b-g'], moyen: [tr("Un peu en dessous"), 'b-o'], faible: [tr("Nettement en dessous"), 'b-r'], inconnu: [tr("Pas encore mesuré"), ''] }
 
@@ -271,6 +274,10 @@ export function PrivateStats({ mid, canEdit }: { mid: number; canEdit: boolean }
       reload()
     } catch (e: any) { toast(e.message, true) }
   }
+  const partager = async (partage: boolean) => {
+    try { await api.put(`/api/maps/${mid}/private-stats/partage`, { partage }); toast(partage ? tr("Merci : ces chiffres aideront l’IA de POP") : tr("Ces chiffres ne servent plus à l’IA de POP")); reload() }
+    catch (e: any) { toast(e.message, true) }
+  }
   const series: Record<string, any[]> = data?.series ?? {}
   const keys = Object.keys(PRIV).filter(k => series[k]?.length)
   const fmt = (k: string, v: number) => PRIV[k][1] === 'pct' ? `${Math.round(v * 1000) / 10} %` : PRIV[k][1] === 'min' ? `${Math.round(v * 10) / 10} min` : num(v)
@@ -287,5 +294,7 @@ export function PrivateStats({ mid, canEdit }: { mid: number; canEdit: boolean }
       <b>{tr("Rebond : {0}", [`${Math.round(bounce * 100)} %`])}</b>
       <span>{bounce > 0.4 ? tr("Beaucoup de joueurs repartent avant 5 minutes, et Epic compte ce signal pour Discover. Montrez l’objectif tout de suite, réduisez l’attente et donnez une première récompense rapide.") : tr("La plupart des joueurs restent au-delà des premières minutes : c’est un bon signal pour Discover.")}</span>
     </div></div>}
+    <label className="row small" style={{ gap: 8, marginTop: 12 }}><input type="checkbox" checked={!!data?.ia_partage} disabled={!canEdit || !data} onChange={e => partager(e.target.checked)} />
+      <span>{tr("Partager ces chiffres, sans nom, pour améliorer l’IA de POP")} <a className="link" href="/confidentialite" target="_blank" rel="noreferrer">{tr("En savoir plus")}</a></span></label>
   </section>
 }

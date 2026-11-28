@@ -331,7 +331,130 @@ pub async fn get(
     .bind(mid)
     .fetch_optional(&st.db)
     .await?;
+    let partage: bool = sqlx::query_scalar("SELECT ia_partage FROM maps WHERE id = ?")
+        .bind(mid)
+        .fetch_one(&st.db)
+        .await?;
     Ok(Json(
-        json!({ "series": by, "imported_at": last.as_ref().map(|l| l.0.clone()), "filename": last.and_then(|l| l.1) }),
+        json!({ "series": by, "imported_at": last.as_ref().map(|l| l.0.clone()), "filename": last.and_then(|l| l.1), "ia_partage": partage }),
     ))
+}
+
+#[derive(Deserialize)]
+pub struct PartageIn {
+    pub partage: bool,
+}
+
+/// Accord du studio (#683) : les impressions et clics de cette map servent, sans nom, à entraîner l'IA de POP.
+/// Seul un membre qui peut modifier la map le donne ou le retire ; qui et quand sont gardés.
+pub async fn partage(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path(mid): Path<i64>,
+    Json(b): Json<PartageIn>,
+) -> ApiResult<Value> {
+    let ctx = map_ctx(&st, &u, mid).await?;
+    ctx.can_edit()?;
+    sqlx::query("UPDATE maps SET ia_partage = ?, ia_partage_par = ?, ia_partage_at = datetime('now') WHERE id = ?")
+        .bind(b.partage)
+        .bind(u.id)
+        .bind(mid)
+        .execute(&st.db)
+        .await?;
+    Ok(Json(json!({ "ia_partage": b.partage })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #683 : seul un membre du studio qui peut modifier la map change l'accord ; un compte hors du studio est refusé.
+    #[tokio::test]
+    async fn accord_seulement_par_un_membre_qui_peut_modifier() {
+        let st = crate::test_state().await;
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        let mut comptes = vec![];
+        for (i, role) in ["owner", "viewer", ""].iter().enumerate() {
+            let id: i64 = sqlx::query_scalar(
+                "INSERT INTO users (email, name, password_hash) VALUES (?, 'U', 'x') RETURNING id",
+            )
+            .bind(format!("u{i}@a.fr"))
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+            if !role.is_empty() {
+                sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, ?)")
+                    .bind(sid)
+                    .bind(id)
+                    .bind(role)
+                    .execute(&st.db)
+                    .await
+                    .unwrap();
+            }
+            comptes.push(AuthUser {
+                id,
+                email: format!("u{i}@a.fr"),
+                name: "U".into(),
+                sid: String::new(),
+            });
+        }
+        let lire = || async {
+            sqlx::query_scalar::<_, bool>("SELECT ia_partage FROM maps WHERE id = ?")
+                .bind(mid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap()
+        };
+        assert!(!lire().await, "décoché par défaut");
+        assert!(
+            partage(
+                State(st.clone()),
+                comptes[2].clone(),
+                Path(mid),
+                Json(PartageIn { partage: true })
+            )
+            .await
+            .is_err(),
+            "hors du studio"
+        );
+        assert!(
+            partage(
+                State(st.clone()),
+                comptes[1].clone(),
+                Path(mid),
+                Json(PartageIn { partage: true })
+            )
+            .await
+            .is_err(),
+            "lecture seule"
+        );
+        assert!(!lire().await);
+        partage(
+            State(st.clone()),
+            comptes[0].clone(),
+            Path(mid),
+            Json(PartageIn { partage: true }),
+        )
+        .await
+        .unwrap();
+        assert!(lire().await);
+        let par: Option<i64> = sqlx::query_scalar("SELECT ia_partage_par FROM maps WHERE id = ?")
+            .bind(mid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(par, Some(comptes[0].id));
+        assert!(get(State(st.clone()), comptes[2].clone(), Path(mid))
+            .await
+            .is_err());
+    }
 }
