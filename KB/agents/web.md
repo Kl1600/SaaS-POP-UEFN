@@ -2,6 +2,10 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-28 · #578 · séparation sous la barre du haut
+- Fait : .app .top : bordure rgb(200,200,200) (sombre rgb(66,66,66)) et ombre légère, règle hors couche.
+- Vérifié : captures thème clair et sombre.
+
 ### 2026-11-28 · #573 · didacticiel : « Bienvenue dans … » et visite complète
 - Fait : Didacticiel.tsx : fenêtre d'accueil centrée (Léo, « Bienvenue dans <onglet> », nombre d'étapes, Passer / Suivant) via ACCUEIL ; visites complètes des 8 onglets du SaaS (Dashboard 10 étapes…) ; option txt d'une étape (vise une carte par son titre) ; étapes dont la zone manque sautées au départ ; Précédent depuis l'étape 1 revient à l'accueil.
 - Vérifié : Playwright sur les 8 onglets (accueil, toutes les étapes avec zone).
