@@ -23,6 +23,9 @@ import { ForgeScenarios } from '../components/ForgeScenarios'
 import { ForgeAssistant } from '../components/ForgeAssistant'
 import Plan2D from './Plan2D'
 import { Didacticiel } from '../components/Didacticiel'
+import { GuideDrawer } from '../components/Guide'
+import { LeoVisage } from '../components/LeoVisage'
+import { resolvePath } from '../routes'
 import { ForgeApprendre } from '../components/ForgeApprendre'
 import { cssRect } from '../zoom'
 import { ConfirmMove, isAdmin, previewMove, type Drag, type Pending } from '../components/MoveMap'
@@ -103,6 +106,11 @@ export default function Forge() {
   const [tacheCible, setTacheCible] = useState<number | null>(null)
   // Chaque clic sur « Prendre » (#570) : la page Agents fait démarrer l'IA sur la tâche.
   const [demande, setDemande] = useState(0)
+  const [leo, setLeo] = useState(false)
+  const allerLeo = (to: string) => {
+    if (to.startsWith('forge:')) { const sec = to.slice(6) as Section; if (sec === 'accueil') setVue('map'); setSection(sec); return }
+    ouvrirExterne(resolvePath(to, app.map?.id, app.studio?.id))
+  }
   const prendre = (n: number) => { setTacheCible(n); setDemande(d => d + 1); setSection('agents') }
   useEffect(() => {
     if (!lien.map) return
@@ -220,6 +228,10 @@ export default function Forge() {
       </main>
       </div>
     </div>
+    {/* Léo dans Forge (#587) : même bouton et même panneau que le site ; les écrans de Forge s'ouvrent ici, le site et
+        les liens externes dans le navigateur du système. */}
+    {app.map && !leo && <button className="popy-fab" aria-label={tr("Léo, assistant intégré")} data-tip={tr("Léo, votre assistant")} onClick={() => setLeo(true)}><LeoVisage size={56} /></button>}
+    {leo && <GuideDrawer forge naviguer={allerLeo} onClose={() => setLeo(false)} />}
   </div>
   </div>
 }

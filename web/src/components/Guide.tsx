@@ -15,9 +15,10 @@ import { LeoVisage } from './LeoVisage'
 const shortPath = (p: string) => p.replace(/^\/map\/\d+/, '').replace(/^\/studio\/\d+\/(integrations|maps)/, '/equipe').replace(/^\/studio\/\d+\/marche/, '/analyse/marche').replace(/^\/analyse\/videos/, '/analyse/tiktok').replace(/^\/studio\/\d+/, '') || '/'
 
 /** Récap de la journée, premier message du chat (#284) : une phrase, 3 points, l'objectif, les tâches à faire. */
-function Recap({ onNavigate }: { onNavigate?: () => void }) {
+function Recap({ onNavigate, naviguer }: { onNavigate?: () => void; naviguer?: (to: string) => void }) {
   const { map, me, toast } = useApp()
-  const nav = useNav()
+  const nav0 = useNav()
+  const nav = naviguer ?? nav0
   const { data, reload } = useLoad<any>(map ? `/api/maps/${map.id}/guide?lang=${LANG}` : null, [map?.id])
   useLive(['tasks', 'plan'], reload)
   if (!data) return <span className="gtyping"><i /><i /><i /></span>
@@ -46,8 +47,9 @@ function Recap({ onNavigate }: { onNavigate?: () => void }) {
 type Msg = { who: 'me' | 'bot'; act?: Extract<Reponse, { kind: 'action' }>; etat?: 'attente' | 'encours' | 'fait' | 'annule'; lien?: string; recap?: boolean; text?: string; f?: Fiche; others?: Fiche[]; today?: boolean; items?: { label: string; link: string; kind?: string }[]; typing?: boolean }
 
 /** Questions-réponses : Léo guide l'utilisateur dans POP (base de fiches locale, pas d'IA). */
-function GuideChat({ initial, onNavigate }: { initial?: string; onNavigate?: () => void }) {
-  const nav = useNav()
+function GuideChat({ initial, onNavigate, naviguer, forge }: { initial?: string; onNavigate?: () => void; naviguer?: (to: string) => void; forge?: boolean }) {
+  const nav0 = useNav()
+  const nav = naviguer ?? nav0
   const loc = useLocation()
   const { map, me, studio, toast } = useApp()
   const first = (me?.user.name ?? '').split(' ')[0]
@@ -62,7 +64,7 @@ function GuideChat({ initial, onNavigate }: { initial?: string; onNavigate?: () 
     const t = text.trim(); if (!t) return
     setQ(''); setMsgs(m => [...m, { who: 'me', text: t }, { who: 'bot', typing: true }])
     // 0. Une demande d'action (« crée une tâche test pour demain », « ouvre le planning »…), comme Siri (#552).
-    const r = await comprendre(t, { mapId: map?.id, studioId: studio?.id, meId: me!.user.id }).catch(() => null)
+    const r = await comprendre(t, { mapId: map?.id, studioId: studio?.id, meId: me!.user.id, forge }).catch(() => null)
     if (r) {
       const msg: Msg = r.kind === 'action' ? { who: 'bot', text: r.text, act: r, etat: 'attente' } : r.kind === 'liste' ? { who: 'bot', text: r.text, items: r.items } : { who: 'bot', text: r.text }
       setMsgs(m => [...m.filter(x => !x.typing), msg])
@@ -104,7 +106,7 @@ function GuideChat({ initial, onNavigate }: { initial?: string; onNavigate?: () 
   return <div className="gchat">
     <div className="gmsgs">
       {msgs.map((m, i) => m.who === 'me' ? <div key={i} className="gmsg me">{m.text}</div> : <div key={i} className="gmsg bot">
-        {m.recap && <Recap onNavigate={onNavigate} />}
+        {m.recap && <Recap onNavigate={onNavigate} naviguer={naviguer} />}
         {m.typing && <span className="gtyping"><i /><i /><i /></span>}
         {m.text && <p>{m.text}</p>}
         {m.act && m.etat !== 'annule' && m.etat !== 'fait' && <div className="row" style={{ gap: 8, marginTop: 6 }}>
@@ -127,7 +129,7 @@ function GuideChat({ initial, onNavigate }: { initial?: string; onNavigate?: () 
       <div ref={end} />
     </div>
     {msgs.length <= 1 && <div className="gothers gsugs">
-      {map && [tr("Crée une tâche … pour demain"), tr("Ouvre le planning"), tr("Marque #… comme faite")].map(x => <button key={x} className="chip chip-act" onClick={() => { setQ(x); setTimeout(() => { const el = document.querySelector<HTMLInputElement>('.gask-main input'); if (el) { el.focus(); const k = x.indexOf('…'); if (k >= 0) el.setSelectionRange(k, k + 1) } }, 0) }}>{x}</button>)}
+      {map && [tr("Crée une tâche … pour demain"), forge ? tr("Ouvre les agents") : tr("Ouvre le planning"), tr("Marque #… comme faite")].map(x => <button key={x} className="chip chip-act" onClick={() => { setQ(x); setTimeout(() => { const el = document.querySelector<HTMLInputElement>('.gask-main input'); if (el) { el.focus(); const k = x.indexOf('…'); if (k >= 0) el.setSelectionRange(k, k + 1) } }, 0) }}>{x}</button>)}
       {suggested(shortPath(loc.pathname)).slice(0, 2).map(f => <button key={f.id} className="chip" onClick={() => pick(f)}>{f.q}</button>)}
     </div>}
     <form className="gask gask-main" onSubmit={e => { e.preventDefault(); send(q) }}>
@@ -137,7 +139,8 @@ function GuideChat({ initial, onNavigate }: { initial?: string; onNavigate?: () 
   </div>
 }
 
-export function GuideDrawer({ onClose, ask: initial }: { onClose: () => void; ask?: string }) {
+/** `naviguer` et `forge` (#587) : dans POP Forge, les écrans de Forge s'ouvrent dans la fenêtre et le site dans le navigateur. */
+export function GuideDrawer({ onClose, ask: initial, naviguer, forge }: { onClose: () => void; ask?: string; naviguer?: (to: string) => void; forge?: boolean }) {
   const dlg = useDialog(onClose)
   return <>
     <div className="scrim gscrim" onClick={onClose} />
@@ -149,7 +152,7 @@ export function GuideDrawer({ onClose, ask: initial }: { onClose: () => void; as
         </div>
         <button className="iconbtn" aria-label={tr("Fermer")} onClick={onClose}><X size={18} /></button>
       </div>
-      <GuideChat initial={initial || undefined} onNavigate={onClose} />
+      <GuideChat initial={initial || undefined} onNavigate={onClose} naviguer={naviguer} forge={forge} />
     </aside>
   </>
 }

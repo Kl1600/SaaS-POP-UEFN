@@ -4,7 +4,8 @@
 import { api } from './api'
 import { tr, LOCALE } from './i18n/t'
 
-export type Ctx = { mapId?: number; studioId?: number; meId: number }
+/** `forge` : Léo tourne dans POP Forge (#587) ; « ouvre … » vise d'abord les écrans de Forge (cible « forge:<écran> »). */
+export type Ctx = { mapId?: number; studioId?: number; meId: number; forge?: boolean }
 /** Réponse de Léo à une demande d'action : aller sur une page, ou une action à confirmer. */
 export type Reponse =
   | { kind: 'nav'; to: string; text: string }
@@ -95,6 +96,18 @@ const PAGES: [RegExp, string, () => string][] = [
   [/\b(maps a faire|idees|analyse|tendances|ideas|trends)\b/, '/analyse/a-faire', () => tr("Maps à faire")],
   [/\b(forge|relais|uefn)\b/, '/parametres?onglet=uefn', () => tr("POP Forge")],
   [/\b(dashboard|accueil|tableau de bord|home)\b/, '', () => tr("Dashboard")],
+]
+
+/** Écrans de POP Forge (#587), cherchés avant ceux du site quand Léo tourne dans Forge. */
+const PAGES_FORGE: [RegExp, string, () => string][] = [
+  [/\b(terminal|terminaux|terminals?)\b/, 'forge:agents', () => tr("Agents")],
+  [/\b(agents?|ia|ias|ai|ais)\b/, 'forge:agents', () => tr("Agents")],
+  [/\b(plan 2d|plan2d|plan|2d plan|2d)\b/, 'forge:plan', () => tr("Plan 2D")],
+  [/\b(outils?|tools?|miniature|texte 3d|texte 2d|low mesh|blender)\b/, 'forge:outils', () => tr("Outils")],
+  [/\b(verifications?|verifier|checks?|checklist)\b/, 'forge:verifier', () => tr("Vérifications")],
+  [/\b(bibliotheque|library|modules?|assets?)\b/, 'forge:bibliotheque', () => tr("Bibliothèque")],
+  [/\b(reglages|parametres|settings)\b/, 'forge:reglages', () => tr("Réglages")],
+  [/\b(accueil|home|dashboard|tableau de bord)\b/, 'forge:accueil', () => tr("Accueil")],
 ]
 
 const STATUTS: [RegExp, string, () => string][] = [
@@ -230,7 +243,7 @@ export async function comprendre(texte: string, ctx: Ctx): Promise<Reponse | nul
 
   // 6. Aller sur une page de POP.
   if (/^(ouvre|ouvrir|va|aller|allons|affiche|montre|emmene|amene|direction|go|open|show|take me)\b/.test(t)) {
-    const p = PAGES.find(([re]) => re.test(t))
+    const p = (ctx.forge ? PAGES_FORGE.find(([re]) => re.test(t)) : undefined) ?? PAGES.find(([re]) => re.test(t))
     if (p) {
       const to = p[1] === '' ? (ctx.mapId ? `/map/${ctx.mapId}` : '/') : p[1]
       return { kind: 'nav', to, text: tr("Direction {0}.", [p[2]()]) }

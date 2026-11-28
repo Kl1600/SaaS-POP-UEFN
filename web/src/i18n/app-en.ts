@@ -2109,6 +2109,8 @@ const EN: Record<string, string> = {
  "Ctrl/Cmd+clic : ajouter · Maj+clic : plage · Ctrl+Z : annuler": "Ctrl/Cmd+click: add · Shift+click: range · Ctrl+Z: undo",
  "Détails": "Details",
  "Vue du dessus": "Top view",
+ "Ouvre les agents": "Open the agents",
+ "Demandez-lui « crée une tâche pour demain », « ouvre les agents », « liste moi les tâches »… Il vous montre ce qu’il va faire avant de le faire.": "Ask it “create a task for tomorrow”, “open the agents”, “list the tasks”… It shows you what it will do before doing it.",
  "Relier UEFN": "Link UEFN",
  "Tant que la map n’est pas reliée à son projet UEFN, POP et vos IA ne peuvent rien y faire. « Relier » et suivez les étapes ; « Pourquoi ? » dit ce qui manque.": "Until the map is linked to its UEFN project, POP and your AIs can’t do anything in it. Click “Link” and follow the steps; “Why?” tells you what’s missing.",
  "Vos maps et votre studio": "Your maps and studio",
