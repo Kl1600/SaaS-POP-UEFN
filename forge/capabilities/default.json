@@ -25,6 +25,7 @@
     "allow-direct-fermer",
     "allow-direct-relancer",
     "allow-connexion-claude",
+    "allow-claude-installer",
     "allow-direct-actifs",
     "allow-dictee-etat",
     "allow-dictee-telecharger",

@@ -136,6 +136,7 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .permission("allow-direct-fermer")
         .permission("allow-direct-relancer")
         .permission("allow-connexion-claude")
+        .permission("allow-claude-installer")
         .permission("allow-direct-actifs")
         .permission("allow-dictee-etat")
         .permission("allow-dictee-telecharger")
@@ -820,6 +821,66 @@ fn connexion_claude() -> Result<(), String> {
     agents_locaux::lancer(&exe, &[], &dossier, "")
 }
 
+/// Installe Claude Code avec l'installateur officiel d'Anthropic (#607), après le clic de l'utilisateur dans Forge :
+/// sans droits d'administrateur, dans %USERPROFILE%\.local\bin. Rien n'est téléchargé d'ailleurs.
+#[tauri::command]
+async fn claude_installer() -> Result<(), String> {
+    if agents_locaux::outils()
+        .iter()
+        .any(|o| o.id == "claude_code" && o.lancable)
+    {
+        return Ok(());
+    }
+    let sortie = tauri::async_runtime::spawn_blocking(installer_claude_code)
+        .await
+        .map_err(|e| e.to_string())??;
+    if agents_locaux::outils()
+        .iter()
+        .any(|o| o.id == "claude_code" && o.lancable)
+    {
+        Ok(())
+    } else {
+        Err(format!(
+            "L'installation de Claude n'a pas abouti. {}",
+            sortie
+                .chars()
+                .rev()
+                .take(400)
+                .collect::<String>()
+                .chars()
+                .rev()
+                .collect::<String>()
+        ))
+    }
+}
+
+#[cfg(windows)]
+fn installer_claude_code() -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    const SANS_FENETRE: u32 = 0x0800_0000;
+    let o = std::process::Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            "irm https://claude.ai/install.ps1 | iex",
+        ])
+        .creation_flags(SANS_FENETRE)
+        .output()
+        .map_err(|e| format!("PowerShell introuvable : {e}"))?;
+    Ok(format!(
+        "{}{}",
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr)
+    ))
+}
+
+#[cfg(not(windows))]
+fn installer_claude_code() -> Result<String, String> {
+    Err("L'installation automatique de Claude n'existe que sous Windows.".into())
+}
+
 /// Blender (#351) : installé ? taille à télécharger, progression.
 #[tauri::command]
 async fn blender_etat() -> pop_link::blender::Etat {
@@ -1279,6 +1340,7 @@ fn main() {
             direct_fermer,
             direct_relancer,
             connexion_claude,
+            claude_installer,
             direct_actifs,
             dictee::dictee_etat,
             dictee::dictee_telecharger,

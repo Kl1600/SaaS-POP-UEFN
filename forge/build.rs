@@ -21,6 +21,7 @@ fn main() {
             "direct_fermer",
             "direct_relancer",
             "connexion_claude",
+            "claude_installer",
             "direct_actifs",
             "dictee_etat",
             "dictee_telecharger",
