@@ -4385,5 +4385,8 @@ const EN: Record<string, string> = {
  "{0} vous pose une question.": "{0} is asking you a question.",
  "{0} question(s) en attente": "{0} question(s) waiting",
  "Question de {0} : {1}": "Question from {0}: {1}",
+ "{0} appareils": "{0} devices",
+ "{0} appareils : {1}. Cliquez pour zoomer.": "{0} devices: {1}. Click to zoom in.",
+ "Légende des zones": "Zone legend",
 }
 export default EN

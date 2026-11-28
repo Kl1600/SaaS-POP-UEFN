@@ -1443,7 +1443,7 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .p2-obj{fill:color-mix(in srgb,var(--text) 10%,transparent);stroke:var(--text);stroke-width:1.4;cursor:pointer}
 .p2-obj.k-chemin,.p2-obj.k-mur{fill:none}
 .p2-obj.k-mur{stroke-width:4}
-.p2-obj.k-chemin{stroke-dasharray:6 4;stroke:#ED753E}
+.p2-obj.k-chemin{stroke-dasharray:7 5;stroke:var(--text2);stroke-width:2}
 .p2-obj.k-appareil rect{fill:var(--text);stroke:none}
 .p2-obj.sel{stroke:#ED753E;stroke-width:2.2}
 .p2-obj.sel.k-appareil rect{fill:#ED753E}
@@ -1652,3 +1652,15 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .forge-question-texte { font-size: 15px; line-height: 1.4 }
 .forge-question.visee { outline: 2px solid var(--text); outline-offset: 2px }
 .nav-badge { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; line-height: 18px; text-align: center }
+
+/* Plan 2D lisible (#595) : une teinte par zone, étiquettes sur deux lignes, appareils regroupés. */
+.p2-obj.couleur{fill:hsl(var(--h) 70% 55% / .2);stroke:hsl(var(--h) 45% 36%)}
+.app.dark .p2-obj.couleur{fill:hsl(var(--h) 60% 55% / .22);stroke:hsl(var(--h) 60% 68%)}
+.p2-obj.couleur.sel{stroke:#ED753E;stroke-width:2.4}
+.p2-nom .p2-dims{fill:var(--text2)}
+.p2-groupe{cursor:zoom-in}
+.p2-groupe circle{fill:var(--text);stroke:var(--surface);stroke-width:2}
+.p2-groupe text{fill:var(--surface);font-size:11px;font-weight:600;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.p2-legende{margin-top:10px}
+.p2-legende summary{cursor:pointer;color:var(--text2)}
+.p2-pastille{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:hsl(var(--h) 70% 55% / .45);border:1px solid hsl(var(--h) 45% 36%)}

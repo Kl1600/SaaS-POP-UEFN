@@ -24,6 +24,21 @@ const m = (cm: number) => Math.round(cm) / 100
 /** Distance en cm → mètres à deux décimales, au format de la langue (« 20,00 » en français). */
 const metres = (cm: number) => new Intl.NumberFormat(document.documentElement.lang || 'fr', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cm / 100)
 
+// Lisibilité (#595). Une teinte douce par zone, stable (d'après son id) ; palette sans violet (style de POP).
+const TEINTES = [205, 150, 30, 95, 350, 185, 48, 120, 12, 225]
+const teinte = (o: { id: number }) => TEINTES[o.id % TEINTES.length]
+const ZONES = ['zone', 'cercle', 'polygone']
+/** Largeur approchée d'un texte (police de POP) : assez juste pour éviter les chevauchements. */
+const largeur = (t: string, fs: number) => t.length * fs * 0.56
+type Boite = { x: number; y: number; w: number; h: number }
+const chevauche = (a: Boite, b: Boite) => a.x < b.x + b.w + 3 && b.x < a.x + a.w + 3 && a.y < b.y + b.h + 2 && b.y < a.y + a.h + 2
+/** Texte coupé avec « … » pour tenir dans `max` px ; vide s'il ne reste presque rien. */
+function couper(t: string, fs: number, max: number): string {
+  if (largeur(t, fs) <= max) return t
+  const n = Math.floor(max / (fs * 0.56)) - 1
+  return n >= 3 ? t.slice(0, n).trimEnd() + '…' : ''
+}
+
 /** Plan 2D, affiché dans POP Forge (#430) : section « Plan 2D », sur la map courante. */
 export default function Plan2D() {
   const { map, toast } = useApp()
@@ -68,6 +83,8 @@ export default function Plan2D() {
   const down = (e: React.MouseEvent) => {
     const p = souris(e)
     if (outil === 'select') {
+      const pastille = (e.target as Element).closest('[data-groupe]')
+      if (pastille) { const c = groupes.find(g => g.objs.map(o => o.id).join('-') === pastille.getAttribute('data-groupe')); if (c) versGroupe(c); return }
       const cible = (e.target as Element).closest('[data-obj]')
       if (cible) { const id = Number(cible.getAttribute('data-obj')); const o = objets.find(x => x.id === id)!; setSel(id); if (!o.points.length) setGlisse({ mode: 'move', from: p, orig: [o.x, o.y] }); return }
       setSel(null); setGlisse({ mode: 'pan', from: p }); return
@@ -114,18 +131,81 @@ export default function Plan2D() {
   }, [zoom, centre, taille])
 
   const dessin = (o: Obj, actif: boolean) => {
-    const cls = 'p2-obj k-' + o.kind + (o.id === sel ? ' sel' : '') + (actif ? '' : ' fantome')
+    const cls = 'p2-obj k-' + o.kind + (ZONES.includes(o.kind) ? ' couleur' : '') + (o.id === sel ? ' sel' : '') + (actif ? '' : ' fantome')
+    const style = ZONES.includes(o.kind) ? { ['--h' as any]: teinte(o) } : undefined
     const dx = glisse?.mode === 'move' && o.id === sel && curseur ? curseur[0] - glisse.from[0] : 0
     const dy = glisse?.mode === 'move' && o.id === sel && curseur ? curseur[1] - glisse.from[1] : 0
     if (o.points.length) {
       const pts = o.points.map(p => ecran(p[0], p[1]).join(',')).join(' ')
-      return o.kind === 'polygone' ? <polygon key={o.id} data-obj={actif ? o.id : undefined} points={pts} className={cls} /> : <polyline key={o.id} data-obj={actif ? o.id : undefined} points={pts} className={cls} />
+      return o.kind === 'polygone' ? <polygon key={o.id} data-obj={actif ? o.id : undefined} points={pts} className={cls} style={style}><title>{o.name}</title></polygon> : <polyline key={o.id} data-obj={actif ? o.id : undefined} points={pts} className={cls}><title>{o.name}</title></polyline>
     }
     const [cx, cy] = ecran(o.x + dx, o.y + dy)
     const lw = o.h / 100 * zoom, lh = o.w / 100 * zoom // w le long de X (vertical), h le long de Y (horizontal)
-    if (o.kind === 'cercle') return <g key={o.id}><circle data-obj={actif ? o.id : undefined} cx={cx} cy={cy} r={o.w / 200 * zoom} className={cls} />{actif && <text x={cx} y={cy} className="p2-nom">{o.name}</text>}</g>
-    if (o.kind === 'appareil') return <g key={o.id} data-obj={actif ? o.id : undefined} className={cls}><rect x={cx - 7} y={cy - 7} width={14} height={14} rx={3} /><text x={cx} y={cy + 20} className="p2-nom">{o.name || o.device}</text></g>
-    return <g key={o.id} transform={`rotate(${o.rotation} ${cx} ${cy})`}><rect data-obj={actif ? o.id : undefined} x={cx - lw / 2} y={cy - lh / 2} width={lw} height={lh} className={cls} />{actif && <text x={cx} y={cy} className="p2-nom">{o.name} · {m(o.w)} × {m(o.h)} m</text>}</g>
+    const titre = <title>{o.kind === 'appareil' ? o.name || o.device : `${o.name} · ${m(o.w)} × ${m(o.h)} m`}</title>
+    if (o.kind === 'cercle') return <circle key={o.id} data-obj={actif ? o.id : undefined} cx={cx} cy={cy} r={o.w / 200 * zoom} className={cls} style={style}>{titre}</circle>
+    if (o.kind === 'appareil') return <g key={o.id} data-obj={actif ? o.id : undefined} className={cls}><rect x={cx - 7} y={cy - 7} width={14} height={14} rx={3} />{titre}</g>
+    return <g key={o.id} transform={`rotate(${o.rotation} ${cx} ${cy})`}><rect data-obj={actif ? o.id : undefined} x={cx - lw / 2} y={cy - lh / 2} width={lw} height={lh} className={cls} style={style}>{titre}</rect></g>
+  }
+
+  // Position à l'écran d'un objet, en tenant compte du déplacement en cours.
+  const centreEcran = (o: Obj): [number, number] => {
+    const enCours = glisse?.mode === 'move' && o.id === sel && curseur
+    return ecran(o.x + (enCours ? curseur![0] - glisse!.from[0] : 0), o.y + (enCours ? curseur![1] - glisse!.from[1] : 0))
+  }
+
+  // Appareils de l'étage : ceux qui se touchent à l'écran sont regroupés en une pastille (#595).
+  const groupes = (() => {
+    const g: { ids: number[]; x: number; y: number; objs: Obj[] }[] = []
+    for (const o of objets.filter(o => etageObj(o) && o.kind === 'appareil')) {
+      const [x, y] = centreEcran(o)
+      const proche = o.id === sel ? undefined : g.find(c => !c.objs.some(z => z.id === sel) && Math.hypot(c.x - x, c.y - y) < 26)
+      if (proche) { proche.objs.push(o); proche.x = (proche.x * (proche.objs.length - 1) + x) / proche.objs.length; proche.y = (proche.y * (proche.objs.length - 1) + y) / proche.objs.length }
+      else g.push({ ids: [o.id], x, y, objs: [o] })
+    }
+    return g
+  })()
+
+  // Étiquettes : nom (et dimensions s'il y a la place) à une taille qui suit la zone ; placées de la plus importante
+  // (sélection, puis grandes zones, puis appareils) à la moins importante, sans jamais en chevaucher une autre.
+  const etiquettes = (() => {
+    type Et = { id: string; x: number; y: number; lignes: [string, number][]; prio: number; boite: Boite }
+    const cands: Et[] = []
+    for (const o of objets.filter(o => etageObj(o) && ZONES.includes(o.kind) && o.name)) {
+      let cx: number, cy: number, W: number, H: number
+      if (o.points.length) {
+        const s = o.points.map(p => ecran(p[0], p[1])), xs = s.map(p => p[0]), ys = s.map(p => p[1])
+        W = Math.max(...xs) - Math.min(...xs); H = Math.max(...ys) - Math.min(...ys); cx = Math.min(...xs) + W / 2; cy = Math.min(...ys) + H / 2
+      } else { [cx, cy] = centreEcran(o); W = (o.kind === 'cercle' ? o.w : o.h) / 100 * zoom; H = o.w / 100 * zoom }
+      const fs = Math.max(10, Math.min(16, H * 0.16, W * 0.12))
+      const nom = couper(o.name, fs, W * 0.9)
+      if (!nom || H < fs * 1.4) continue
+      const lignes: [string, number][] = [[nom, fs]]
+      const dims = o.points.length ? '' : o.kind === 'cercle' ? `⌀ ${m(o.w)} m` : `${m(o.w)} × ${m(o.h)} m`
+      const fs2 = Math.max(9, fs * 0.78)
+      if (dims && H > fs * 3 && largeur(dims, fs2) < W * 0.9) lignes.push([dims, fs2])
+      const w = Math.max(...lignes.map(([t, f]) => largeur(t, f))), h = lignes.reduce((a, [, f]) => a + f * 1.25, 0)
+      // En haut de la zone (le centre est souvent occupé par des appareils), sauf pour un cercle ou une forme libre.
+      if (o.kind === 'zone' && !o.rotation && H > h + 16) cy = cy - H / 2 + 8 + h / 2
+      cands.push({ id: 'o' + o.id, x: cx, y: cy, lignes, prio: (o.id === sel ? 1e12 : 0) + W * H, boite: { x: cx - w / 2, y: cy - h / 2, w, h } })
+    }
+    for (const c of groupes) {
+      const o = c.objs[0], seul = c.objs.length === 1
+      if (seul && zoom < 5 && o.id !== sel) continue
+      const t = seul ? o.name || o.device : tr("{0} appareils", [c.objs.length])
+      const fs = 11, w = largeur(t, fs), y = c.y + 20
+      cands.push({ id: 'g' + c.objs.map(z => z.id).join('-'), x: c.x, y, lignes: [[t, fs]], prio: o.id === sel ? 1e12 : 1, boite: { x: c.x - w / 2, y: y - fs * 0.65, w, h: fs * 1.3 } })
+    }
+    // Les appareils sont des obstacles : aucune étiquette ne passe dessus.
+    const obstacles: Boite[] = groupes.map(c => c.objs.length === 1 ? { x: c.x - 7, y: c.y - 7, w: 14, h: 14 } : { x: c.x - 11, y: c.y - 11, w: 22, h: 22 })
+    const places: Et[] = []
+    for (const e of cands.sort((a, b) => b.prio - a.prio)) if (!places.some(p => chevauche(p.boite, e.boite)) && !obstacles.some(b => chevauche(b, e.boite))) places.push(e)
+    return places
+  })()
+  const versGroupe = (c: { objs: Obj[] }) => {
+    // Clic sur une pastille : on zoome dessus jusqu'à séparer les appareils.
+    const xs = c.objs.map(o => o.x), ys = c.objs.map(o => o.y)
+    setCentre([(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2])
+    setZoom(z => Math.min(80, z * 2))
   }
 
   const dossiers = useMemo(() => [...new Set((niveau?.actors ?? []).map(a => a.folder || '').filter(Boolean))].sort(), [niveau])
@@ -162,7 +242,15 @@ export default function Plan2D() {
             {grille.l}
             {niveauOn && acteurs.map(a => { const [cx, cy] = ecran(a.x, a.y); const lw = a.h / 100 * zoom, lh = a.w / 100 * zoom; return <g key={a.id} className="p2-acteur"><rect x={cx - lw / 2} y={cy - lh / 2} width={Math.max(lw, 3)} height={Math.max(lh, 3)}><title>{`${a.name} · ${a.folder || ''} · ${m(a.w)} × ${m(a.h)} m`}</title></rect></g> })}
             {objets.filter(o => !etageObj(o)).map(o => dessin(o, false))}
-            {objets.filter(etageObj).map(o => dessin(o, true))}
+            {objets.filter(o => etageObj(o) && o.kind !== 'appareil').map(o => dessin(o, true))}
+            {groupes.map(c => c.objs.length === 1 ? dessin(c.objs[0], true)
+              : <g key={'g' + c.objs[0].id} className="p2-groupe" data-groupe={c.objs.map(o => o.id).join('-')}>
+                <circle cx={c.x} cy={c.y} r={11} /><text x={c.x} y={c.y}>{c.objs.length}</text>
+                <title>{tr("{0} appareils : {1}. Cliquez pour zoomer.", [c.objs.length, c.objs.map(o => o.name || o.device).join(', ')])}</title>
+              </g>)}
+            {etiquettes.map(e => <text key={e.id} x={e.x} y={e.y - (e.lignes.length - 1) * e.lignes[0][1] * 0.62} className="p2-nom">
+              {e.lignes.map(([t, f], i) => <tspan key={i} x={e.x} dy={i ? f * 1.25 : 0} style={{ fontSize: f }} className={i ? 'p2-dims' : undefined}>{t}</tspan>)}
+            </text>)}
             {glisse?.mode === 'draw' && curseur && (() => { const a = glisse.from, b = arrondi(curseur); if (outil === 'cercle') { const [cx, cy] = ecran(a[0], a[1]); return <circle cx={cx} cy={cy} r={Math.hypot(b[0] - a[0], b[1] - a[1]) / 100 * zoom} className="p2-apercu" /> } const [x1, y1] = ecran(a[0], a[1]), [x2, y2] = ecran(b[0], b[1]); return <g><rect x={Math.min(x1, x2)} y={Math.min(y1, y2)} width={Math.abs(x2 - x1)} height={Math.abs(y2 - y1)} className="p2-apercu" /><text x={(x1 + x2) / 2} y={(y1 + y2) / 2} className="p2-nom">{m(Math.abs(b[0] - a[0]))} × {m(Math.abs(b[1] - a[1]))} m</text></g> })()}
             {trace.length > 0 && <polyline points={[...trace, ...(curseur ? [arrondi(curseur)] : [])].map(p => ecran(p[0], p[1]).join(',')).join(' ')} className="p2-apercu" />}
             {regle.length > 0 && (() => { const pts = [...regle, ...(regle.length === 1 && curseur ? [arrondi(curseur)] : [])]; const s = pts.map(p => ecran(p[0], p[1])); return <g className="p2-regle">{s.length === 2 && <line x1={s[0][0]} y1={s[0][1]} x2={s[1][0]} y2={s[1][1]} />}{s.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={4} />)}{s.length === 2 && <text x={(s[0][0] + s[1][0]) / 2} y={(s[0][1] + s[1][1]) / 2 - 8} className="p2-nom">{metres(Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]))} m</text>}</g> })()}
@@ -182,6 +270,13 @@ export default function Plan2D() {
             <button className="btn" onClick={() => ecrire(() => api.del(`/api/maps/${mid}/plan2d/${choisi.id}`)).then(() => setSel(null))}><Trash2 size={16} strokeWidth={1.5} />{tr("Supprimer")}</button>
           </aside>}
         </div>
+        {objets.some(o => etageObj(o) && ZONES.includes(o.kind)) && <details className="p2-legende">
+          <summary className="small">{tr("Légende des zones")}</summary>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 6 }}>{objets.filter(o => etageObj(o) && ZONES.includes(o.kind)).map(o =>
+            <button key={o.id} className={'chip' + (o.id === sel ? ' on' : '')} onClick={() => { setSel(o.id); setOutil('select') }}>
+              <span className="p2-pastille" style={{ ['--h' as any]: teinte(o) }} aria-hidden="true" />{o.name || tr("Zone")}
+            </button>)}</div>
+        </details>}
         {niveauOn && niveau && niveau.actors.length === 0 && <p className="small muted" style={{ margin: '8px 0 0' }}>{tr("Aucun acteur reçu du niveau UEFN : reliez le projet et lancez une synchronisation.")}</p>}
       </section>
     </div>

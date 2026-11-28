@@ -415,3 +415,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : cause : #372 avait retiré le seul affichage des questions (Dashboard). components/QuestionsIA.tsx : carte au-dessus du terminal de l'agent (Forge, page Agents) ou en haut de la page s'il n'a pas de terminal, repère sur « Agents » + notification, Dashboard du site (questions des IA seulement, cadrage toujours masqué), notification du site vers /map/N?question=Q. La réponse part aussi à l'agent (direct_ecrire ou message). Dernier message du terminal proposé comme réponse. ask_user dit où la question s'affiche
 Reste : rien ; essai avec le vrai Claude Code à faire par l'humain
 ```
+
+```
+FAIT | #595 Plan 2D lisible : couleurs par zone, étiquettes sans chevauchement, appareils regroupés | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : Plan2D.tsx : teinte par zone (id % palette de 10, sans violet, CSS --h), légende, étiquettes nom + dimensions à taille suivant la zone, coupées « … » ou masquées, placées par priorité (sélection, grandes zones, appareils) sans chevauchement, appareils obstacles ; appareils à moins de 26 px regroupés en pastille (clic = zoom) ; chemins gris au lieu d'orange (axes). Rendu seulement
+Reste : rien
+```
