@@ -1,1 +1,1 @@
-{"version": "0.3.36", "date": "2026-11-28", "notes": "· Agents : « + Terminal » → Codex crée un agent Codex à qui vous parlez tout de suite, avec votre compte ChatGPT (Codex installé et connecté sur ce PC)."}
+{"version": "0.3.37", "date": "2026-11-28", "notes": "· Relais sur une ancienne adresse de POP : Forge le dit et le corrige en un clic (« Utiliser … »), sans perdre vos projets reliés.\n· Relais hors ligne : Forge dit pourquoi (ancienne adresse, liaison refusée, réseau) au lieu de « POP injoignable »."}
