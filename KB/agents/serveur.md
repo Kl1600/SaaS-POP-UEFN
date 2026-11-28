@@ -206,3 +206,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : config prod faite par benybens (compte Cloudflare perso) : bucket pop-fichiers (CORS pop-uefn.com, règle captures/ supprimées après 30 jours), clé « pop-prod fichiers » limitée au bucket, POP_S3_* dans /opt/pop/.env. Code : s3::requis (message unique « inutile de réessayer », journalisé 1×/h, dernier échec), S3::tester (PUT/GET/DELETE), POST /api/admin/stockage/test, ligne « Stockage des fichiers » + Tester dans l'administration, note dans deploy/env.exemple
 Reste : vérifier en production (Tester dans l'administration, capture_island avec le vrai UEFN)
 ```
+
+```
+FAIT | #603 Dire sur quel PC et pour quel membre une map est reliée | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : RelayConn garde appareil + propriétaire ; /api/maps/:id/uefn et uefn/status ajoutent device et relays ; uefn_status nomme le PC (mcp::message_statut) ; Paramètres → POP Forge l'affiche
+Reste : essai avec deux vrais POP Forge
+```
