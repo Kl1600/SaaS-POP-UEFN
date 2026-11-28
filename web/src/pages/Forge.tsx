@@ -8,7 +8,7 @@ import NOUVEAUTES from '../../../forge/NOUVEAUTES.md?raw'
 import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, Bell, Bot, Building2, CalendarDays, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, User, Users, Wrench, X } from '../icons'
 import LangPicker from '../components/LangPicker'
-import { ForgeAgents } from '../components/ForgeAgents'
+import { ForgeAgents, type Mission } from '../components/ForgeAgents'
 import { ForgeEquipe } from '../components/ForgeEquipe'
 import { useQuestionsIA } from '../components/QuestionsIA'
 import { BoutonRetour } from '../components/Retour'
@@ -122,7 +122,10 @@ export default function Forge() {
     if (to.startsWith('forge:')) { const sec = to.slice(6) as Section; if (sec === 'accueil') setVue('map'); setSection(sec); return }
     ouvrirExterne(resolvePath(to, app.map?.id, app.studio?.id))
   }
-  const prendre = (n: number) => { setTacheCible(n); setDemande(d => d + 1); setSection('agents') }
+  const prendre = (n: number) => { setMission(null); setTacheCible(n); setDemande(d => d + 1); setSection('agents') }
+  // « Faire un retour » (#592) : le retour part à une IA, page Agents, qui le met en forme et crée la tâche.
+  const [mission, setMission] = useState<Mission | null>(null)
+  const envoyerAIA = (titre: string, consigne: string) => { setTacheCible(null); setMission({ n: Date.now(), titre, consigne }); setSection('agents') }
   useEffect(() => {
     if (!lien.map) return
     app.setMapId(lien.map)
@@ -230,10 +233,10 @@ export default function Forge() {
         {app.map && section !== 'reglages' && !reserve && <Bandeau mapId={app.map.id} etat={etat} aller={setSection} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
         {reserve ? <ForgePro />
           : section === 'accueil' ? (vue === 'map' && app.map
-            ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} pro={pro} aller={setSection} prendre={prendre} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />
+            ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} pro={pro} aller={setSection} prendre={prendre} envoyerAIA={envoyerAIA} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />
             : <Accueil invoke={invoke} etat={etat} liaison={liaison} relie={relie} relire={lire} pro={pro} aller={setSection} prendre={prendre} retour={app.map ? () => setVue('map') : undefined} />)
           : section === 'reglages' ? <Reglages invoke={invoke} />
-          : section === 'agents' ? (app.map ? <ForgeAgents mapId={app.map.id} tache={tacheCible ?? (app.map.id === lien.map ? lien.tache : null)} demande={tacheCible ? demande : undefined} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
+          : section === 'agents' ? (app.map ? <ForgeAgents mapId={app.map.id} tache={mission ? null : tacheCible ?? (app.map.id === lien.map ? lien.tache : null)} demande={tacheCible ? demande : undefined} mission={mission} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'equipe' ? (app.map ? <ForgeEquipe mapId={app.map.id} ouvrir={ouvrirPOP} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'verifier' ? (app.map ? <div className="stack" style={{ gap: 18 }}><ForgeVerifications mapId={app.map.id} ouvrir={ouvrirPOP} /><ForgeScenarios mapId={app.map.id} capturer={() => captureJeu(invoke)} /></div> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'plan' ? (app.map ? <Plan2D /> : <p className="muted">{tr("Choisissez une map.")}</p>)
@@ -815,9 +818,9 @@ function Ouverture({ invoke, liaison, choisir, gerer }: {
 /** Accueil d'une map (#537, demande de benybens) : seulement la map de travail. Les trois boutons d'action (#445), sa
  * feuille de route (jalons, prochain objectif, rythme) et ses tâches en cours et à faire ; la liste de toutes les maps
  * est dans « Gérer mes maps et mon studio ». */
-function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prendre, changer, gerer }: {
+function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prendre, envoyerAIA, changer, gerer }: {
   invoke: Invoke; etat: string; liaison: Liaison; ouvert: string | null; projetLu: boolean; pro: boolean
-  aller: (s: Section) => void; prendre: (n: number) => void; changer: () => void; gerer: () => void
+  aller: (s: Section) => void; prendre: (n: number) => void; envoyerAIA: (titre: string, consigne: string) => void; changer: () => void; gerer: () => void
 }) {
   const app = useApp()
   const m = app.map!
@@ -855,7 +858,7 @@ function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prend
         {studioDe && <span className="small muted">{studioDe}</span>}
       </div>
       <div className="row" style={{ gap: 8 }}>
-        <BoutonRetour mapId={m.id} forge className="btn pri" />
+        <BoutonRetour mapId={m.id} forge className="btn pri" envoyer={envoyerAIA} />
         <button className="btn" onClick={changer}>{tr("Changer de projet")}</button>
         <button className="btn" onClick={gerer}>{tr("Gérer mes maps et mon studio")}</button>
       </div>

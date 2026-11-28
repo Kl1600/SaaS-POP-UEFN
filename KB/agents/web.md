@@ -448,3 +448,10 @@ Fait : forge/src/direct.rs lance Claude Code avec `--permission-prompt-tool stdi
 Piège : sans `--permission-prompt-tool stdio`, Claude Code en `-p` refuse tout outil hors --allowedTools sans rien demander (permission_denials). Compiler forge/ demande libclang : direct.rs testé dans un crate à part, contre le vrai Claude Code 2.1.332
 Reste : critères 2 à 4 avec l'installateur 0.3.39 dans le vrai Forge
 ```
+
+```
+FAIT | #592 Forge · « Faire un retour » : Envoyer démarre un agent qui formalise, pose ses questions et crée une vraie tâche | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : Retour.tsx : « Envoyer à mon IA » (principal) construit consigneRetour (retour, nom, pistes de /retours/analyse) ; Forge → page Agents avec une Mission (ForgeAgents.lancer, factorisé avec « Prendre » #570) ; site → message à l'IA MCP la plus récente. Brouillon gardé (localStorage pop-retour-<map>) jusqu'à ce qu'une IA le reçoive. « Ajouter moi-même à une tâche » = l'ancien rapprochement de #567
+Reste : essai avec le vrai Claude Code (questions et création de la tâche)
+```
