@@ -429,3 +429,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : section « Équipe » de Forge (components/ForgeEquipe.tsx, groupe Construire) : membres connectés (présence du WebSocket) avec leur page, leurs tâches « doing » et « Faire signe » ; IA de la map (appel depuis moins de 24 h) avec logo, humain, activité (même table que la scène #176, StudioScene.activiteIA), dernière action, dernier appel et tâche réservée. Forge envoie maintenant sa présence (`place` = « Forge · section », `page` = `forge-<section>`). Pas de changement serveur
 Reste : rien ; StudioScene.tsx n'est plus affiché nulle part (#372), seules ses fonctions d'activité servent encore
 ```
+
+```
+FAIT | #624 Forge · Équipe : la scène du studio en tête de la section | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : StudioScene (#176) affichée en tête de ForgeEquipe, repliable ; prop `ouvrir` pour que les liens de la bulle passent par ouvrirPOP dans Forge ; postes des sections Forge (agents → tableau, plan/outils/vérifier → maquette, autres → café) ; pastille « IA » traduite ; noms coupés à 9 caractères (postes espacés de 46 px)
+Reste : rien ; la scène n'est toujours pas sur le site (#372)
+```
