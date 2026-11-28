@@ -28,6 +28,7 @@
     "allow-direct-fermer",
     "allow-direct-relancer",
     "allow-direct-autoriser",
+    "allow-direct-mode",
     "allow-connexion-claude",
     "allow-claude-installer",
     "allow-codex-installer",

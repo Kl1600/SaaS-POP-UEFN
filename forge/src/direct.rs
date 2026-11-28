@@ -4,6 +4,8 @@
 //! console ; la clé POP passe par `POP_TOKEN` (jamais dans un fichier). Fermer le terminal ou Forge arrête l'outil.
 //! Autorisations (#613) : Claude Code envoie une `control_request` `can_use_tool` (protocole de contrôle du flux JSON,
 //! `--permission-prompt-tool stdio`) ; le terminal l'affiche et l'humain répond Autoriser, Toujours ou Refuser.
+//! Mode auto (#663) : au choix de l'humain, Claude Code tourne en `--permission-mode auto` et ne demande plus que ce
+//! que son mode auto renvoie à l'humain ; s'il refuse ce mode, Forge le dit et repasse en « Demander à chaque fois ».
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -39,6 +41,16 @@ struct Session {
     demandes: Arc<Mutex<Demandes>>,
     /// Pour relancer l'outil à l'identique (#483) : exécutable, arguments, dossier, clé.
     relance: (std::path::PathBuf, Vec<String>, std::path::PathBuf, String),
+    /// Ce que Claude Code a dit de lui au démarrage (#663).
+    etat: Arc<Mutex<EtatClaude>>,
+}
+
+/// Message `init` de Claude Code (#663) : sa session (pour la reprendre en changeant de mode) et son mode
+/// d'autorisation réel ; vide tant qu'il n'est pas arrivé.
+#[derive(Default, Clone)]
+struct EtatClaude {
+    session: Option<String>,
+    mode: Option<String>,
 }
 
 /// IA en direct par tours (#621, #636) : sans conversation par flux, chaque message lance l'outil, qui reprend sa
@@ -97,8 +109,8 @@ impl Directs {
 /// Arguments de Claude Code en mode conversation par flux : la consigne de départ en invite système, les outils POP
 /// autorisés (serveur MCP « pop ») ; pour le reste, Claude Code demande l'autorisation à Forge par le flux (#613) : sans
 /// `--permission-prompt-tool stdio`, il la refusait sans rien demander.
-pub fn arguments_claude(config: &Path, consigne: &str) -> Vec<String> {
-    vec![
+pub fn arguments_claude(config: &Path, consigne: &str, auto: bool) -> Vec<String> {
+    let a = vec![
         "-p".into(),
         "--input-format".into(),
         "stream-json".into(),
@@ -113,7 +125,47 @@ pub fn arguments_claude(config: &Path, consigne: &str) -> Vec<String> {
         "stdio".into(),
         "--append-system-prompt".into(),
         consigne.into(),
-    ]
+    ];
+    avec_mode(&a, auto, None)
+}
+
+/// Retire l'option `nom` et sa valeur des arguments.
+fn sans_option(args: &[String], nom: &str) -> Vec<String> {
+    let mut v = vec![];
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == nom {
+            i += 2;
+        } else {
+            v.push(args[i].clone());
+            i += 1;
+        }
+    }
+    v
+}
+
+/// Arguments de Claude Code dans le mode voulu (#663) : `--permission-mode auto` ou rien (il demande alors à Forge),
+/// et `--resume <session>` pour reprendre la conversation quand on change de mode.
+fn avec_mode(args: &[String], auto: bool, reprise: Option<&str>) -> Vec<String> {
+    let mut v = sans_option(&sans_option(args, "--permission-mode"), "--resume");
+    if auto {
+        v.extend(["--permission-mode".into(), "auto".into()]);
+    }
+    if let Some(s) = reprise {
+        v.extend(["--resume".into(), s.into()]);
+    }
+    v
+}
+
+/// Mode auto demandé dans ces arguments ?
+fn auto_demande(args: &[String]) -> bool {
+    args.windows(2)
+        .any(|w| w[0] == "--permission-mode" && w[1] == "auto")
+}
+
+/// Ligne affichée quand le mode change, ou que Claude Code refuse le mode auto (#663).
+fn ligne_mode(auto: bool, refus: bool) -> String {
+    serde_json::json!({ "type": "mode", "auto": auto, "refus": refus }).to_string()
 }
 
 /// Image collée dans le terminal (#613), en base64 sans préfixe `data:`.
@@ -203,11 +255,27 @@ fn ligne_autorisation(id: &str, outil: &str, decision: &str, auto: bool) -> Stri
 
 /// Une ligne de Claude Code : une demande d'autorisation est gardée (ou acceptée tout de suite si l'outil est
 /// autorisé « toujours ») ; une demande annulée est oubliée. Rend la ligne à afficher.
-fn traiter(ligne: String, demandes: &Mutex<Demandes>, entree: &Mutex<ChildStdin>) -> String {
+fn traiter(
+    ligne: String,
+    demandes: &Mutex<Demandes>,
+    entree: &Mutex<ChildStdin>,
+    etat: &Mutex<EtatClaude>,
+) -> String {
     let Ok(v) = serde_json::from_str::<Value>(&ligne) else {
         return ligne;
     };
     match v["type"].as_str() {
+        Some("system") if v["subtype"] == "init" => {
+            let mut e = etat.lock().unwrap();
+            e.session = v["session_id"].as_str().map(String::from);
+            e.mode = Some(
+                v["permissionMode"]
+                    .as_str()
+                    .unwrap_or("default")
+                    .to_string(),
+            );
+            ligne
+        }
         Some("control_request") if v["request"]["subtype"] == "can_use_tool" => {
             let id = v["request_id"].as_str().unwrap_or_default().to_string();
             let outil = v["request"]["tool_name"]
@@ -300,15 +368,31 @@ pub fn ouvrir(
     pop_link::journal::info("terminal", &format!("agent {agent} · {outil} lancé"));
     let lignes: Lignes = Arc::new(Mutex::new((0usize, Vec::new())));
     let demandes = Arc::new(Mutex::new(Demandes::default()));
+    let etat = Arc::new(Mutex::new(EtatClaude::default()));
     let sortie = p.stdout.take().ok_or("Sortie indisponible.")?;
     let erreurs = p.stderr.take().ok_or("Sortie d'erreur indisponible.")?;
     let entree = Arc::new(Mutex::new(p.stdin.take().ok_or("Entrée indisponible.")?));
     let l1 = lignes.clone();
-    let (d1, e1) = (demandes.clone(), entree.clone());
+    let (d1, e1, s1) = (demandes.clone(), entree.clone(), etat.clone());
+    let auto = auto_demande(args);
     std::thread::spawn(move || {
         for l in BufReader::new(sortie).lines().map_while(Result::ok) {
             if !l.trim().is_empty() {
-                ajouter(&l1, traiter(l, &d1, &e1));
+                let avant = s1.lock().unwrap().mode.is_some();
+                let l = traiter(l, &d1, &e1, &s1);
+                // Mode auto demandé mais Claude Code démarre dans un autre mode (#663) : on le dit.
+                let refus = auto
+                    && !avant
+                    && s1
+                        .lock()
+                        .unwrap()
+                        .mode
+                        .as_deref()
+                        .is_some_and(|m| m != "auto");
+                ajouter(&l1, l);
+                if refus {
+                    ajouter(&l1, ligne_mode(false, true));
+                }
             }
         }
         pop_link::journal::info("terminal", &format!("agent {agent} · outil arrêté"));
@@ -347,6 +431,7 @@ pub fn ouvrir(
             lignes,
             demandes,
             relance,
+            etat,
         },
     );
     Ok(())
@@ -367,6 +452,28 @@ pub fn relancer(d: &Directs, agent: i64) -> Result<(), String> {
         let _ = s.process.wait();
         s.relance.clone()
     };
+    ouvrir(d, agent, &r.0, &r.1, &r.2, &r.3)
+}
+
+/// Change le mode d'autorisation d'un terminal Claude (#663) : Forge relance Claude Code dans le nouveau mode, en
+/// reprenant sa conversation quand elle a commencé.
+pub fn changer_mode(d: &Directs, agent: i64, auto: bool) -> Result<(), String> {
+    if d.1.lock().unwrap().contains_key(&agent) {
+        return Err("Le mode auto marche avec Claude pour l'instant.".into());
+    }
+    let (r, lignes) = {
+        let mut sessions = d.0.lock().unwrap();
+        let s = sessions
+            .get_mut(&agent)
+            .ok_or("Ce terminal n'est plus ouvert : rouvrez-le avec « + Terminal ».")?;
+        let _ = s.process.kill();
+        let _ = s.process.wait();
+        let reprise = s.etat.lock().unwrap().session.clone();
+        let mut r = s.relance.clone();
+        r.1 = avec_mode(&r.1, auto, reprise.as_deref());
+        (r, s.lignes.clone())
+    };
+    ajouter(&lignes, ligne_mode(auto, false));
     ouvrir(d, agent, &r.0, &r.1, &r.2, &r.3)
 }
 
@@ -441,6 +548,9 @@ pub struct Lecture {
     /// Position à redonner au prochain appel.
     suite: usize,
     vivant: bool,
+    /// Terminal Claude (#663) : `true` en mode auto, `false` s'il demande ; absent pour les autres IA.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    auto: Option<bool>,
 }
 
 /// Lignes reçues depuis `depuis` (position absolue).
@@ -451,7 +561,21 @@ pub fn lire(d: &Directs, agent: i64, depuis: usize) -> Option<Lecture> {
     let mut sessions = d.0.lock().unwrap();
     let s = sessions.get_mut(&agent)?;
     let vivant = s.process.try_wait().ok().flatten().is_none();
-    Some(lecture(&s.lignes, depuis, vivant))
+    let mode = s.etat.lock().unwrap().mode.clone();
+    let demande = auto_demande(&s.relance.1);
+    // Claude Code s'est arrêté sans démarrer alors que le mode auto était demandé (option refusée par sa version,
+    // #663) : on le dit et on le relance en « Demander à chaque fois ».
+    if demande && !vivant && mode.is_none() {
+        let mut r = s.relance.clone();
+        r.1 = avec_mode(&r.1, false, None);
+        ajouter(&s.lignes, ligne_mode(false, true));
+        drop(sessions);
+        let _ = ouvrir(d, agent, &r.0, &r.1, &r.2, &r.3);
+        return lire(d, agent, depuis);
+    }
+    let mut l = lecture(&s.lignes, depuis, vivant);
+    l.auto = Some(demande && mode.as_deref().is_none_or(|m| m == "auto"));
+    Some(l)
 }
 
 fn lecture(l: &Arc<Mutex<(usize, Vec<String>)>>, depuis: usize, vivant: bool) -> Lecture {
@@ -461,6 +585,7 @@ fn lecture(l: &Arc<Mutex<(usize, Vec<String>)>>, depuis: usize, vivant: bool) ->
         lignes: g.1.get(debut.min(g.1.len())..).unwrap_or_default().to_vec(),
         suite: g.0 + g.1.len(),
         vivant,
+        auto: None,
     }
 }
 
@@ -1151,7 +1276,7 @@ mod tests {
         let m: Value = serde_json::from_str(&message("dis \"bonjour\"", &[]).unwrap()).unwrap();
         assert_eq!(m["type"], "user");
         assert_eq!(m["message"]["content"][0]["text"], "dis \"bonjour\"");
-        let a = arguments_claude(Path::new("c.json"), "Consigne");
+        let a = arguments_claude(Path::new("c.json"), "Consigne", false);
         let pos = |x: &str| a.iter().position(|y| y == x).unwrap();
         assert_eq!(a[pos("--input-format") + 1], "stream-json");
         assert_eq!(a[pos("--output-format") + 1], "stream-json");
@@ -1159,6 +1284,146 @@ mod tests {
         assert_eq!(a[pos("--append-system-prompt") + 1], "Consigne");
         // #613 : sans cette option, Claude Code refuse tout outil hors POP sans rien demander.
         assert_eq!(a[pos("--permission-prompt-tool") + 1], "stdio");
+        assert!(!a.iter().any(|x| x == "--permission-mode"));
+    }
+
+    /// #663 : le mode auto ajoute `--permission-mode auto` et garde la demande d'autorisation par le flux ; changer
+    /// de mode remplace l'option et reprend la session, sans doublon.
+    #[test]
+    fn arguments_mode_auto() {
+        let a = arguments_claude(Path::new("c.json"), "Consigne", true);
+        let pos = |x: &str| a.iter().position(|y| y == x).unwrap();
+        assert_eq!(a[pos("--permission-mode") + 1], "auto");
+        assert_eq!(a[pos("--permission-prompt-tool") + 1], "stdio");
+        assert!(auto_demande(&a));
+        let b = avec_mode(&a, false, Some("s1"));
+        assert!(!auto_demande(&b));
+        assert!(!b.iter().any(|x| x == "--permission-mode"));
+        assert_eq!(b[b.iter().position(|y| y == "--resume").unwrap() + 1], "s1");
+        let c = avec_mode(&b, true, Some("s2"));
+        assert_eq!(c.iter().filter(|x| *x == "--resume").count(), 1);
+        assert_eq!(c.iter().filter(|x| *x == "--permission-mode").count(), 1);
+        assert_eq!(c[c.iter().position(|y| y == "--resume").unwrap() + 1], "s2");
+        // Le reste ne bouge pas.
+        assert_eq!(
+            c[c.iter()
+                .position(|y| y == "--append-system-prompt")
+                .unwrap()
+                + 1],
+            "Consigne"
+        );
+        let m: Value = serde_json::from_str(&ligne_mode(false, true)).unwrap();
+        assert_eq!(
+            (
+                m["type"].as_str(),
+                m["auto"].as_bool(),
+                m["refus"].as_bool()
+            ),
+            (Some("mode"), Some(false), Some(true))
+        );
+    }
+
+    /// Attend qu'une ligne contenant `n` arrive dans le terminal `agent`.
+    #[cfg(unix)]
+    fn attendre_ligne(d: &Directs, agent: i64, n: &str) -> Lecture {
+        for _ in 0..200 {
+            let l = lire(d, agent, 0).unwrap();
+            if l.lignes.iter().any(|x| x.contains(n)) {
+                return l;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("{n} absent : {:?}", lire(d, agent, 0).unwrap().lignes)
+    }
+
+    /// #663 : un faux Claude Code qui dit son mode dans `init` puis recopie ses arguments. En mode auto, le terminal
+    /// est marqué auto ; changer de mode le relance avec `--resume` de sa session et sans `--permission-mode`.
+    #[cfg(unix)]
+    #[test]
+    fn mode_auto_et_changement() {
+        let d = Directs::default();
+        let script = r#"m=default; case "$*" in *"--permission-mode auto"*) m=auto;; esac; echo "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s1\",\"permissionMode\":\"$m\"}"; echo "ARGS $*"; sleep 5"#;
+        let args: Vec<String> = ["-c", script, "x", "--permission-mode", "auto"]
+            .map(String::from)
+            .to_vec();
+        ouvrir(
+            &d,
+            9,
+            Path::new("/bin/sh"),
+            &args,
+            Path::new("/tmp"),
+            "pop_x",
+        )
+        .unwrap();
+        let l = attendre_ligne(&d, 9, "ARGS");
+        assert_eq!(l.auto, Some(true), "{:?}", l.lignes);
+        assert!(!l.lignes.iter().any(|x| x.contains("\"refus\":true")));
+        changer_mode(&d, 9, false).unwrap();
+        let l = attendre_ligne(&d, 9, "--resume s1");
+        assert_eq!(l.auto, Some(false));
+        let derniere = l
+            .lignes
+            .iter()
+            .rev()
+            .find(|x| x.starts_with("ARGS"))
+            .unwrap();
+        assert!(!derniere.contains("--permission-mode"), "{derniere}");
+        assert!(l
+            .lignes
+            .iter()
+            .any(|x| x.contains("\"type\":\"mode\"") && x.contains("\"auto\":false")));
+        changer_mode(&d, 9, true).unwrap();
+        let l = attendre_ligne(&d, 9, "--permission-mode auto --resume s1");
+        assert_eq!(l.auto, Some(true));
+        fermer(&d, 9);
+    }
+
+    /// #663 : Claude Code qui refuse le mode auto, soit en s'arrêtant tout de suite, soit en démarrant dans un autre
+    /// mode : Forge le dit et le terminal marche en « Demander à chaque fois ».
+    #[cfg(unix)]
+    #[test]
+    fn mode_auto_refuse() {
+        let d = Directs::default();
+        // Ancienne version : l'option est refusée, l'outil s'arrête sans démarrer ; Forge le relance sans elle.
+        let script = r#"case "$*" in *"--permission-mode"*) echo "error: option inconnue" >&2; exit 1;; esac; echo "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s1\",\"permissionMode\":\"default\"}"; echo "ARGS $*"; sleep 5"#;
+        let args: Vec<String> = ["-c", script, "x", "--permission-mode", "auto"]
+            .map(String::from)
+            .to_vec();
+        ouvrir(
+            &d,
+            10,
+            Path::new("/bin/sh"),
+            &args,
+            Path::new("/tmp"),
+            "pop_x",
+        )
+        .unwrap();
+        let l = attendre_ligne(&d, 10, "ARGS");
+        assert_eq!(l.auto, Some(false));
+        assert!(
+            l.lignes.iter().any(|x| x.contains("\"refus\":true")),
+            "{:?}",
+            l.lignes
+        );
+        assert!(l.vivant);
+        fermer(&d, 10);
+        // Mode auto accepté sur la ligne de commande mais pas appliqué : Forge le dit, sans relancer.
+        let script = r#"echo "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s1\",\"permissionMode\":\"default\"}"; echo "ARGS $*"; sleep 5"#;
+        let args: Vec<String> = ["-c", script, "x", "--permission-mode", "auto"]
+            .map(String::from)
+            .to_vec();
+        ouvrir(
+            &d,
+            11,
+            Path::new("/bin/sh"),
+            &args,
+            Path::new("/tmp"),
+            "pop_x",
+        )
+        .unwrap();
+        let l = attendre_ligne(&d, 11, "\"refus\":true");
+        assert_eq!(l.auto, Some(false));
+        fermer(&d, 11);
     }
 
     /// #613 : les images passent avant le texte ; format, contenu, taille et nombre vérifiés.

@@ -5012,5 +5012,17 @@ const EN: Record<string, string> = {
  "Couper": "Cut off",
  "agent hors ligne depuis {0}": "agent offline since {0}",
  "agent jamais connecté": "agent never connected",
+ "Claude modifie les fichiers et lance les commandes sans vous demander ; il ne vous demande que ce qui lui paraît risqué. Les suppressions dans UEFN attendent toujours votre validation.": "Claude edits files and runs commands without asking you; it only asks about what looks risky. Deletions in UEFN still wait for your approval.",
+ "Claude vous demande avant de modifier un fichier ou de lancer une commande.": "Claude asks you before editing a file or running a command.",
+ "Mettez Forge à jour (pop-uefn.com/forge) pour choisir le mode auto.": "Update Forge (pop-uefn.com/forge) to choose auto mode.",
+ "Autorisations de {0}": "Permissions of {0}",
+ "Mode auto": "Auto mode",
+ "mode auto": "auto mode",
+ "Claude redémarre en gardant la conversation.": "Claude restarts and keeps the conversation.",
+ "Claude Code n’a pas accepté le mode auto (version trop ancienne, ou mode indisponible pour ce compte) : il vous demande l’autorisation à chaque fois. Mettez Claude Code à jour pour réessayer.": "Claude Code did not accept auto mode (version too old, or mode unavailable for this account): it will ask for permission every time. Update Claude Code to try again.",
+ "Mode auto : {0}": "Auto mode: {0}",
+ "Demander à chaque fois : {0}": "Ask every time: {0}",
+ "Autorisations de Claude": "Claude permissions",
+ "Demander à chaque fois": "Ask every time",
 }
 export default EN

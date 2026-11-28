@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.43 · 28/11/2026
+- Terminal Claude : « Mode auto », au choix dans « + Terminal » ou dans l'en-tête du terminal. Claude modifie les fichiers et lance les commandes sans vous demander à chaque fois ; il ne demande que ce qui lui paraît risqué, et les suppressions dans UEFN attendent toujours votre validation.
+
 ## 0.3.42 · 28/11/2026
 - Agents : « + Terminal » → Gemini crée un agent Gemini (Antigravity CLI) à qui vous parlez tout de suite, avec votre compte Google ; si l'outil manque, Forge l'installe (installateur officiel) et ouvre la connexion.
 
