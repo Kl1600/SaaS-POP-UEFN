@@ -1220,27 +1220,58 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .scene-tete{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:0;color:var(--text);cursor:pointer;text-align:left;font:inherit}
 .scene-titre{font-size:17px;font-weight:500}
 .scene-cadre{position:relative;margin-top:10px;overflow-x:auto}
-.scene-cadre > svg{width:100%;min-width:640px;height:auto;display:block}
+.scene-cadre > svg{width:100%;min-width:540px;height:auto;display:block}
 .scene-tete svg{flex:none}
-.scene-sol{fill:var(--hover);stroke:var(--border)}
-.scene-mur{stroke:var(--border);stroke-width:2}
-.scene-meuble{fill:var(--surface);stroke:var(--text3);stroke-width:1}
-.scene-ecran{fill:var(--text);opacity:.85}
-.scene-maquette{fill:none;stroke:var(--text2);stroke-width:1.2}
-.scene-tableau{fill:var(--surface);stroke:var(--text2);stroke-width:1.2}
-.scene-zone{font-size:11px;fill:var(--text3);text-anchor:middle}
+.scene-cadre > svg{max-width:900px;margin:0 auto}
+.scene{--sc-sol:#f3f3f1;--sc-joint:#e6e6e3;--sc-tapis:#e9e9e6;--sc-tapis-b:#fbe3d7;--sc-mur-g:#e9e9e6;--sc-mur-f:#f6f6f4;--sc-arete:#d9d9d5;--sc-arete-c:#c9c9c5;--sc-plinthe:#d4d4d0;--sc-socle-g:#dededa;--sc-socle-d:#cdcdc9;
+  --sc-trait:rgba(0,0,0,.28);--sc-clair-h:#fff;--sc-clair-g:#ececea;--sc-clair-d:#dcdcd8;--sc-moyen-h:#d6d6d2;--sc-moyen-g:#c4c4c0;--sc-moyen-d:#b2b2ae;--sc-sombre-h:#4a4a4a;--sc-sombre-g:#2e2e2e;--sc-sombre-d:#1f1f1f;
+  --sc-accent:#ED753E;--sc-accent-g:#d8642f;--sc-accent-d:#bf5526;--sc-ecran:#1d1d1d;--sc-code:#8a8a8a;--sc-feuille:#3c3c3c;--sc-feuille-b:#5a5a5a;--sc-corps:#262626;--sc-corps-ia:#fff;--sc-tete:#fff;--sc-ombre:rgba(0,0,0,.13);--sc-halo:#fff}
+.app.dark .scene{--sc-sol:#171717;--sc-joint:#202020;--sc-tapis:#1d1d1d;--sc-tapis-b:#2c1c14;--sc-mur-g:#1c1c1c;--sc-mur-f:#222;--sc-arete:#2e2e2e;--sc-arete-c:#262626;--sc-plinthe:#2a2a2a;--sc-socle-g:#121212;--sc-socle-d:#0c0c0c;
+  --sc-trait:rgba(255,255,255,.14);--sc-clair-h:#3a3a3a;--sc-clair-g:#2c2c2c;--sc-clair-d:#232323;--sc-moyen-h:#4b4b4b;--sc-moyen-g:#3c3c3c;--sc-moyen-d:#323232;--sc-sombre-h:#111;--sc-sombre-g:#0a0a0a;--sc-sombre-d:#050505;
+  --sc-ecran:#070707;--sc-code:#7a7a7a;--sc-feuille:#8d8d8d;--sc-feuille-b:#b0b0b0;--sc-corps:#e8e8e8;--sc-corps-ia:#2a2a2a;--sc-tete:#141414;--sc-ombre:rgba(0,0,0,.45);--sc-halo:var(--surface)}
+.scene svg polygon,.scene svg polyline{stroke-linejoin:round}
+.sc-sol{fill:var(--sc-sol)}
+.sc-joint{stroke:var(--sc-joint);stroke-width:1}
+.sc-tapis{fill:var(--sc-tapis)}.sc-tapis.b{fill:var(--sc-tapis-b)}
+.sc-mur.g{fill:var(--sc-mur-g)}.sc-mur.f{fill:var(--sc-mur-f)}
+.sc-plinthe{fill:var(--sc-plinthe)}
+.sc-arete{fill:var(--sc-arete)}.sc-arete.c{fill:var(--sc-arete-c)}
+.sc-socle.g{fill:var(--sc-socle-g)}.sc-socle.d{fill:var(--sc-socle-d)}
+.sc-pave polygon{stroke:var(--sc-trait);stroke-width:.7}
+.sc-clair .h{fill:var(--sc-clair-h)}.sc-clair .g{fill:var(--sc-clair-g)}.sc-clair .d{fill:var(--sc-clair-d)}
+.sc-moyen .h{fill:var(--sc-moyen-h)}.sc-moyen .g{fill:var(--sc-moyen-g)}.sc-moyen .d{fill:var(--sc-moyen-d)}
+.sc-sombre .h{fill:var(--sc-sombre-h)}.sc-sombre .g{fill:var(--sc-sombre-g)}.sc-sombre .d{fill:var(--sc-sombre-d)}
+.sc-accent .h{fill:var(--sc-accent)}.sc-accent .g{fill:var(--sc-accent-g)}.sc-accent .d{fill:var(--sc-accent-d)}
+.sc-ecran{fill:var(--sc-ecran);stroke:var(--sc-trait);stroke-width:.7}
+.sc-code{fill:var(--sc-code)}.sc-code.a{fill:var(--sc-accent)}
+.sc-trace{fill:none;stroke:var(--sc-accent);stroke-width:1.6;stroke-linecap:round}
+.sc-jeu{fill:#3b3b3b}.app.dark .sc-jeu{fill:#2a2a2a}
+.sc-postit{fill:#e2e2de}.sc-postit.a{fill:var(--sc-accent)}.app.dark .sc-postit{fill:#5a5a5a}
+.sc-feutre{fill:none;stroke:#9a9a9a;stroke-width:1.4;stroke-linecap:round}
+.sc-horloge{fill:var(--sc-clair-h);stroke:var(--sc-trait);stroke-width:1}
+.sc-aiguille{stroke:var(--text);stroke-width:1.3;stroke-linecap:round}
+.sc-feuille{fill:var(--sc-feuille)}.sc-feuille.b{fill:var(--sc-feuille-b)}
+.sc-plaque{font-size:10px;letter-spacing:.14em;text-transform:uppercase;fill:var(--text3);font-weight:600}
+.sc-plaque.petit{font-size:8.5px;fill:var(--text2)}
 .scene-perso{cursor:pointer;outline:none}
-.scene-perso:focus-visible .scene-tete-perso{stroke:#ED753E;stroke-width:2}
-.scene-buste{fill:var(--text2)}
-.scene-tete-perso{fill:var(--surface);stroke:var(--text);stroke-width:1.2}
-.scene-tete-perso.moi{stroke:#ED753E;stroke-width:1.6}
-.scene-init{font-size:9px;fill:var(--text);text-anchor:middle;font-weight:600;pointer-events:none}
-.scene-nom{font-size:10px;fill:var(--text);text-anchor:middle}
-.scene-pastille{fill:#ED753E}
-.scene-pastille-t{font-size:7px;fill:#fff;text-anchor:middle;font-weight:700}
-.scene-manette{fill:var(--text)}
-.scene-progres{fill:#ED753E;transform-origin:-12px 0}
-.scene-vapeur{fill:none;stroke:var(--text3);stroke-width:1.2}
+.sc-ombre{fill:var(--sc-ombre)}
+.sc-corps{fill:var(--sc-corps)}.sc-corps.ia{fill:var(--sc-corps-ia);stroke:var(--sc-corps);stroke-width:1.4}
+.sc-tete{fill:var(--sc-tete);stroke:var(--sc-corps);stroke-width:1.5}
+.sc-tete.moi{stroke:var(--sc-accent);stroke-width:2.4}
+.sc-tete.choisi,.scene-perso:focus-visible .sc-tete,.scene-perso:hover .sc-tete{stroke:var(--sc-accent);stroke-width:2.4}
+.sc-init{font-size:9px;fill:var(--text);text-anchor:middle;font-weight:600;pointer-events:none}
+.sc-nom{font-size:10px;fill:var(--text);text-anchor:middle;font-weight:500;paint-order:stroke;stroke:var(--sc-halo);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.sc-nom.moi{fill:var(--sc-accent)}
+.sc-pastille{fill:var(--sc-accent)}
+.sc-pastille-t{font-size:7px;fill:#fff;text-anchor:middle;font-weight:700}
+.sc-plus{fill:var(--sc-tete);stroke:var(--sc-corps);stroke-width:1.5;stroke-dasharray:3 2.5}
+.sc-plus.choisi,.scene-perso:hover .sc-plus{stroke:var(--sc-accent)}
+.sc-plus-t{font-size:11px;font-weight:600;fill:var(--text);text-anchor:middle;pointer-events:none}
+.sc-tasse{fill:var(--sc-clair-h);stroke:var(--sc-corps);stroke-width:1}
+.sc-piste{fill:var(--sc-clair-d)}
+.scene-manette{fill:var(--sc-accent)}
+.scene-progres{fill:var(--sc-accent);transform-box:fill-box;transform-origin:left center}
+.scene-vapeur{fill:none;stroke:var(--text3);stroke-width:1.1;stroke-linecap:round}
 .scene-bulle{position:absolute;top:8px;right:8px;max-width:300px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.12);display:flex;flex-direction:column;gap:4px;z-index:2}
 @keyframes scene-tape{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
 @keyframes scene-manette{0%,100%{transform:rotate(0)}25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}

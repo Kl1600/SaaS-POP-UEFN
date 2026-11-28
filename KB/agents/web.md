@@ -2,6 +2,11 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-28 · #635 · scène du studio redessinée
+- Fait : StudioScene.tsx en SVG maison (pas d'assets externes, choix de benybens) : projection axonométrique « en bandeau » (`iso`, constantes XX/XY/YX/YY/ZZ), pavés ombrés 3 faces (`Pave`), murs, sol en dalles, mobilier des 6 postes, tri du peintre (`prof`). Places fixes par poste (`PLACES`) calculées hors ligne sans chevauchement personnage/nom ni sortie du cadre ; au-delà, la dernière place devient « +N » (bulle avec la liste). Couleurs `--sc-*` sur `.scene` et `.app.dark .scene`. `ScenePiece` = le dessin seul, testable sans données.
+- Piège : un meuble ajouté ou une projection changée oblige à recalculer `PLACES` (boîtes : personnage 26 × 57 px, nom 46 × 12 px).
+- Vérifié : banc d'essai local (24 personnages, clair et sombre) et vrai Forge dans le navigateur (section Équipe).
+
 ### 2026-11-28 · #632 · Léo : membres et maps
 - Fait : leoActions.ts : « liste les membres (de <studio>) », « qui est dans l'équipe ? », « combien de membres ? » (rôles, studio courant ou nommé) ; « liste mes maps » (groupées par studio). Ctx reçoit me.studios. Forge en profite (même GuideDrawer).
 - Vérifié : Playwright (5 demandes).
