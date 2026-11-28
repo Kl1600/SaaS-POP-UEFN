@@ -4992,5 +4992,17 @@ const EN: Record<string, string> = {
  "Sélection dans UEFN": "Selection in UEFN",
  "{0} · position {1} → {2}": "{0} · position {1} → {2}",
  "{0} · tags : {1} → {2}": "{0} · tags: {1} → {2}",
+ // #670 : agents hors ligne qui tiennent encore une tâche
+ "{0} ne répond plus depuis plus de 30 min (tâche #{1}).": "{0} has not responded for over 30 min (task #{1}).",
+ "Libérer la tâche": "Release the task",
+ "Tâche #{0} libérée": "Task #{0} released",
+ "hors ligne depuis {0}": "offline since {0}",
+ "jamais connecté": "never connected",
+ "tient #{0} {1}": "holds #{0} {1}",
+ "Libérer #{0} et couper « {1} » ? Il ne pourra plus rien faire tant qu’un humain ne l’aura pas réactivé.": "Release #{0} and cut off “{1}”? It won’t be able to do anything until a human reactivates it.",
+ "Agent coupé": "Agent cut off",
+ "Couper": "Cut off",
+ "agent hors ligne depuis {0}": "agent offline since {0}",
+ "agent jamais connecté": "agent never connected",
 }
 export default EN

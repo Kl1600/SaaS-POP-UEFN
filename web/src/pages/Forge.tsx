@@ -10,6 +10,7 @@ import { AlertTriangle, Bell, Bot, Building2, CalendarDays, FileText, Check, Che
 import LangPicker from '../components/LangPicker'
 import { ForgeAgents, type Mission } from '../components/ForgeAgents'
 import { ForgeEquipe } from '../components/ForgeEquipe'
+import { nomAgent } from '../components/StudioScene'
 import { useQuestionsIA } from '../components/QuestionsIA'
 import { BoutonRetour } from '../components/Retour'
 import { ForgeOutils } from '../components/ForgeMiniature'
@@ -1073,7 +1074,11 @@ function Bandeau({ mapId, etat, aller, invoke, projet, ailleurs }: { mapId: numb
       <div className="forge-ligne">
         <span className="forge-point" style={{ background: 'var(--red)' }} aria-hidden="true" />
         {/* UEFN ouvert sur une autre map (#538) : on le dit au lieu de « fermé », et on propose de passer à cette map. */}
-        <span style={{ flex: 1 }}>{p.code === 'mcp-arrete' && ailleurs && projet ? tr("UEFN est ouvert sur {0}, pas sur {1}.", [ailleurs.nom, nomDossier(projet)]) : tr(p.title)}</span>
+        <span style={{ flex: 1 }}>{p.code === 'mcp-arrete' && ailleurs && projet ? tr("UEFN est ouvert sur {0}, pas sur {1}.", [ailleurs.nom, nomDossier(projet)])
+          : p.code === 'agent-muet' && p.agent ? tr("{0} ne répond plus depuis plus de 30 min (tâche #{1}).", [nomAgent(p.agent.owner, p.agent.id), p.agent.task])
+          : tr(p.title)}</span>
+        {/* Agent parti sans libérer sa tâche (#670) : on la libère d'ici, avec une note de reprise. */}
+        {p.code === 'agent-muet' && p.agent && <button className="btn pri" onClick={() => api.post(`/api/maps/${mapId}/agents/${p.agent.id}/release`, {}).then(() => { app.toast(tr("Tâche #{0} libérée", [p.agent.task])); reload() }).catch((e: any) => app.toast(e.message, true))}>{tr("Libérer la tâche")}</button>}
         {p.code === 'mcp-arrete' && ailleurs?.mapId && <button className="btn pri" onClick={() => app.setMapId(ailleurs.mapId!)}>{tr("Passer à {0}", [ailleurs.nom])}</button>}
         {p.code === 'mcp-arrete' && projet && !ailleurs && <button className="btn pri" disabled={lancement === tr("Ouverture…")} onClick={ouvrirUefn}>{tr("Ouvrir UEFN")}</button>}
         <button className="btn" onClick={() => agir(p)}>{tr(p.label)}</button>

@@ -467,6 +467,72 @@ pub async fn release(st: &AppState, agent: i64) -> Result<Value, AppError> {
     Ok(json!({ "message": "Tâche libérée." }))
 }
 
+/// Un humain libère la tâche d'un de ses agents (#670) : agent parti sans `release_task` (Forge fermé, IA quittée),
+/// terminal fermé ou clé retirée. Note de reprise comme la libération automatique. Vrai si une tâche était tenue.
+pub async fn liberer_par_humain(st: &AppState, agent: i64, qui: &str) -> Result<bool, AppError> {
+    let r = sqlx::query(
+        "INSERT INTO task_progress (task_id, agent_id, agent_name, todo, auto)
+         SELECT task_id, id, name, 'Réservation libérée par ' || ? || ' : l''agent « ' || name || ' » s''est arrêté sans libérer sa tâche. Relisez la note précédente et le journal avant de reprendre.', 1
+         FROM api_tokens a WHERE id = ? AND EXISTS (SELECT 1 FROM tasks t WHERE t.id = a.task_id AND t.status <> 'done')",
+    )
+    .bind(qui)
+    .bind(agent)
+    .execute(&st.db)
+    .await?;
+    if r.rows_affected() == 0 {
+        // Tâche déjà faite (ou aucune) : la réservation restante n'a plus de sens, on l'efface sans note.
+        sqlx::query("UPDATE api_tokens SET task_id = NULL, task_since = NULL WHERE id = ?")
+            .bind(agent)
+            .execute(&st.db)
+            .await?;
+        return Ok(false);
+    }
+    release(st, agent).await?;
+    Ok(true)
+}
+
+#[derive(serde::Deserialize)]
+pub struct LibererIn {
+    #[serde(default)]
+    couper: bool,
+}
+
+/// `POST /api/maps/{mid}/agents/{aid}/release` (#670) : l'humain libère la tâche d'un de ses agents qui ne répond plus ;
+/// `couper` le coupe aussi. Seulement ses propres agents.
+pub async fn route_liberer(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path((mid, aid)): Path<(i64, i64)>,
+    Json(b): Json<LibererIn>,
+) -> ApiResult<Value> {
+    map_ctx(&st, &u, mid).await?;
+    let (_, nom) = agent_de(&st, mid, aid, u.id).await?;
+    let libere = liberer_par_humain(&st, aid, &u.name).await?;
+    if b.couper {
+        sqlx::query("UPDATE api_tokens SET scope = 'off' WHERE id = ?")
+            .bind(aid)
+            .execute(&st.db)
+            .await?;
+    }
+    let quoi = match (libere, b.couper) {
+        (true, true) => "tâche libérée, agent coupé",
+        (true, false) => "tâche libérée",
+        (false, true) => "coupé",
+        (false, false) => "aucune tâche à libérer",
+    };
+    crate::access::log_activity(
+        &st,
+        mid,
+        Some(u.id),
+        "agent",
+        &format!("Agent « {nom} » : {quoi}"),
+        "",
+    )
+    .await?;
+    crate::access::notify(&st, mid, json!({ "t": "refresh", "what": "ai" }));
+    Ok(Json(json!({ "ok": true, "released": libere })))
+}
+
 /// `end_session` (#649) : l'agent a fini (son humain a validé) et s'arrête. Sa tâche réservée non faite est libérée ;
 /// POP et Forge le retirent du studio tout de suite. Tout appel MCP suivant efface la fin.
 pub async fn terminer(st: &AppState, agent: i64, _mid: Option<i64>) -> Result<Value, AppError> {
@@ -659,6 +725,55 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(libre, None);
+    }
+
+    /// #670 : l'humain libère la tâche d'un de ses agents parti sans release_task (note de reprise) et peut le couper ;
+    /// l'agent d'un autre compte est refusé.
+    #[tokio::test]
+    async fn humain_libere_la_tache_d_un_agent() {
+        let m = monde().await;
+        claim(&m.st, m.a, m.mid, 1).await.unwrap();
+        let autre = AuthUser {
+            id: sqlx::query_scalar("INSERT INTO users (email, name, password_hash) VALUES ('b@a.fr', 'Lea', 'x') RETURNING id").fetch_one(&m.st.db).await.unwrap(),
+            email: "b@a.fr".into(),
+            name: "Lea".into(),
+            sid: String::new(),
+        };
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) SELECT studio_id, ?, 'member' FROM maps WHERE id = ?")
+            .bind(autre.id).bind(m.mid).execute(&m.st.db).await.unwrap();
+        let refus = route_liberer(
+            State(m.st.clone()),
+            autre,
+            Path((m.mid, m.a)),
+            Json(LibererIn { couper: true }),
+        )
+        .await;
+        assert!(matches!(refus, Err(AppError::NotFound)));
+        let r = route_liberer(
+            State(m.st.clone()),
+            m.humain.clone(),
+            Path((m.mid, m.a)),
+            Json(LibererIn { couper: true }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r.0["released"], true);
+        let (tache, scope): (Option<i64>, String) =
+            sqlx::query_as("SELECT task_id, scope FROM api_tokens WHERE id = ?")
+                .bind(m.a)
+                .fetch_one(&m.st.db)
+                .await
+                .unwrap();
+        assert_eq!((tache, scope.as_str()), (None, "off"));
+        let r = claim(&m.st, m.b, m.mid, 1).await.unwrap();
+        assert_eq!(r["reprise"]["derniere"]["automatique"], true, "{r}");
+        // Tâche déjà faite : la réservation restante s'efface sans note ni événement.
+        sqlx::query("UPDATE tasks SET status = 'done' WHERE map_id = ? AND number = 1")
+            .bind(m.mid)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        assert!(!liberer_par_humain(&m.st, m.b, "Yanis").await.unwrap());
     }
 
     /// #298 : historique « IA » et kanban prévenus, fil d'activité, étape de la tâche, notifications.

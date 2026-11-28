@@ -767,6 +767,10 @@ fn api() -> Router<AppState> {
             "/api/maps/{mid}/agents/{aid}/assign",
             post(agents::route_attribuer),
         )
+        .route(
+            "/api/maps/{mid}/agents/{aid}/release",
+            post(agents::route_liberer),
+        )
         .route("/api/maps/{mid}/fil", get(fil::route))
         .route(
             "/api/maps/{mid}/plan2d",
