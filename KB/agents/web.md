@@ -2,6 +2,10 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-28 · #632 · Léo : membres et maps
+- Fait : leoActions.ts : « liste les membres (de <studio>) », « qui est dans l'équipe ? », « combien de membres ? » (rôles, studio courant ou nommé) ; « liste mes maps » (groupées par studio). Ctx reçoit me.studios. Forge en profite (même GuideDrawer).
+- Vérifié : Playwright (5 demandes).
+
 ### 2026-11-28 · #578 · séparation sous la barre du haut
 - Fait : .app .top : bordure rgb(200,200,200) (sombre rgb(66,66,66)) et ombre légère, règle hors couche.
 - Vérifié : captures thème clair et sombre.

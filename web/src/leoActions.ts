@@ -5,7 +5,7 @@ import { api } from './api'
 import { tr, LOCALE } from './i18n/t'
 
 /** `forge` : Léo tourne dans POP Forge (#587) ; « ouvre … » vise d'abord les écrans de Forge (cible « forge:<écran> »). */
-export type Ctx = { mapId?: number; studioId?: number; meId: number; forge?: boolean }
+export type Ctx = { mapId?: number; studioId?: number; meId: number; forge?: boolean; studios?: { id: number; name: string; personal?: boolean; maps: { id: number; name: string }[] }[] }
 /** Réponse de Léo à une demande d'action : aller sur une page, ou une action à confirmer. */
 export type Reponse =
   | { kind: 'nav'; to: string; text: string }
@@ -208,7 +208,33 @@ export async function comprendre(texte: string, ctx: Ctx): Promise<Reponse | nul
     }
   }
 
-  // 5. Lister ou compter les tâches (#569) : « liste moi les tâches », « mes tâches en retard », « combien de tâches bloquées ? ».
+  // 5. Membres d'un studio et maps (#632) : « liste les membres de mon studio pop studio », « qui est dans l'équipe ? »,
+  // « combien de membres ? », « liste mes maps ».
+  const studios = ctx.studios ?? []
+  const nomme = studios.filter(x => !x.personal).sort((a, b) => b.name.length - a.name.length).find(x => t.includes(norm(x.name)))
+  const veutListe = /^(combien|how many)\b/.test(t) || /\b(liste[rz]?|lister|montre[rz]?|affiche[rz]?|donne[rz]?|quels?|quelles?|qui|voir|list|show|who|which)\b/.test(t)
+  if (veutListe && /\b(membres?|equipe|team|members?|collegues?|personnes|gens)\b/.test(t) && !/^(comment|how)\b/.test(t)) {
+    const st = nomme ?? studios.find(x => x.id === ctx.studioId)
+    if (!st) return { kind: 'info', text: tr("Ouvrez d’abord une map d’un studio.") }
+    if (st.personal) return { kind: 'info', text: tr("« Mes maps (seul) » est votre espace perso : vous y êtes seul. Créez un studio pour travailler en équipe.") }
+    const r = await api.get(`/api/studios/${st.id}/members`).catch(() => null)
+    const ms: any[] = r?.members ?? []
+    const ROLE: Record<string, () => string> = { owner: () => tr("Propriétaire"), admin: () => tr("Admin"), member: () => tr("Membre"), viewer: () => tr("Invité") }
+    const nb = ms.length === 1 ? tr("1 membre") : tr("{0} membres", [String(ms.length)])
+    if (/^(combien|how many)\b/.test(t)) return { kind: 'info', text: tr("{0} dans {1}.", [nb, st.name]) }
+    if (!ms.length) return { kind: 'info', text: tr("Je ne peux pas lire les membres de {0}.", [st.name]) }
+    const ordre: Record<string, number> = { owner: 0, admin: 1, member: 2, viewer: 3 }
+    return { kind: 'liste', text: tr("{0} dans {1} :", [nb, st.name]), items: [...ms].sort((a, b) => (ordre[a.role] ?? 9) - (ordre[b.role] ?? 9) || String(a.name).localeCompare(b.name)).map(m => ({ label: m.id === ctx.meId ? tr("{0} (vous)", [m.name]) : m.name, link: '/equipe', kind: ROLE[m.role]?.() })) }
+  }
+  if (veutListe && /\b(maps?|studios?)\b/.test(t) && /\b(mes|my|toutes?|all|les|the)\b/.test(t) && !/\b(taches?|tasks?|membres?|members?)\b/.test(t) && !/^(comment|how)\b/.test(t)) {
+    const choix = nomme ? [nomme] : studios
+    const items = choix.flatMap(x => x.maps.map(m => ({ label: m.name, link: `/map/${m.id}`, kind: x.personal ? tr("Mes maps (seul)") : x.name })))
+    if (!items.length) return { kind: 'info', text: tr("Aucune map pour l’instant : utilisez le sélecteur de map en haut à gauche pour en créer une.") }
+    const n = items.length === 1 ? tr("1 map") : tr("{0} maps", [String(items.length)])
+    return { kind: 'liste', text: nomme ? tr("{0} dans {1} :", [n, nomme.name]) : tr("{0} :", [n]), items }
+  }
+
+  // 6. Lister ou compter les tâches (#569) : « liste moi les tâches », « mes tâches en retard », « combien de tâches bloquées ? ».
   const compter = /^(combien|how many)\b/.test(t)
   if (ctx.mapId && /\b(taches?|tasks?)\b/.test(t) && (compter || /\b(liste[rz]?|lister|montre[rz]?|affiche[rz]?|donne[rz]?|quelles?|voir|vois|mes|list|show|which|what|my)\b/.test(t) || /^(taches?|tasks?)\b/.test(t))) {
     const all: any[] = await api.get(`/api/maps/${ctx.mapId}/tasks`).catch(() => [])
@@ -241,7 +267,7 @@ export async function comprendre(texte: string, ctx: Ctx): Promise<Reponse | nul
     return { kind: 'liste', text: tr("{0}{1} :", [nb(f.length), filtre]), items }
   }
 
-  // 6. Aller sur une page de POP.
+  // 7. Aller sur une page de POP.
   if (/^(ouvre|ouvrir|va|aller|allons|affiche|montre|emmene|amene|direction|go|open|show|take me)\b/.test(t)) {
     const p = (ctx.forge ? PAGES_FORGE.find(([re]) => re.test(t)) : undefined) ?? PAGES.find(([re]) => re.test(t))
     if (p) {
