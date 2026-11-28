@@ -34,6 +34,9 @@ pub const SIGNAUX: &[&str] = &[
     "discover_jump",
     "discover_peak",
     "no_discover",
+    "impressions",
+    "ctr",
+    "no_impressions",
 ];
 const BASE: usize = 5;
 /// Signaux candidats, par groupe (un groupe est gardé ou écarté d'un bloc).
@@ -46,6 +49,7 @@ const CANDIDATS: &[(&str, &[usize])] = &[
     ("weekend", &[11]),
     ("genre", &[12]),
     ("discover", &[13, 14, 15]),
+    ("impressions", &[16, 17, 18]),
 ];
 /// Signaux demandés mais sans donnée pour les maps d'apprentissage : notés comme écartés.
 const SANS_DONNEE: &[(&str, &str)] = &[
@@ -79,6 +83,9 @@ pub struct Contexte {
     /// Mise en avant dans Discover (#677) : plus grand bond d'une heure à l'autre et pic face à la médiane, pendant
     /// les 3 premiers jours ; rien si la map n'a pas été relevée heure par heure.
     pub discover: Option<(f64, f64)>,
+    /// Impressions et clics Discover des 3 premiers jours, importés du Creator Portal (#683), seulement si le studio a
+    /// donné son accord pour cette map.
+    pub impressions: Option<(f64, f64)>,
 }
 
 /// Signal Discover (#677) d'une suite de joueurs heure par heure (dans l'ordre) : plus grand bond d'une heure à
@@ -335,6 +342,11 @@ pub fn signaux(by_age: &HashMap<i64, Jour>, c: &Contexte) -> Option<Vec<f64>> {
         c.discover.map(|d| d.0).unwrap_or(0.0),
         c.discover.map(|d| d.1).unwrap_or(0.0),
         if c.discover.is_none() { 1.0 } else { 0.0 },
+        c.impressions.map(|i| i.0.ln_1p()).unwrap_or(0.0),
+        c.impressions
+            .map(|i| if i.0 > 0.0 { i.1 / i.0 * 100.0 } else { 0.0 })
+            .unwrap_or(0.0),
+        if c.impressions.is_none() { 1.0 } else { 0.0 },
     ])
 }
 
@@ -389,6 +401,23 @@ async fn maps_suivies(
     .into_iter()
     .map(|(c, a, b)| (c, (a, b)))
     .collect();
+    // Chiffres privés (#683) : seulement les maps dont le studio a donné son accord, sur les 3 premiers jours de l'île.
+    let impressions: HashMap<String, (f64, f64)> = sqlx::query_as::<_, (String, f64, f64)>(
+        "SELECT UPPER(m.island_code),
+                COALESCE(SUM(CASE WHEN s.metric = 'impressions' THEN s.value END), 0),
+                COALESCE(SUM(CASE WHEN s.metric = 'clicks' THEN s.value END), 0)
+         FROM maps m JOIN map_private_stats s ON s.map_id = m.id
+         JOIN fn_islands i ON i.code = UPPER(m.island_code)
+         WHERE m.ia_partage = 1 AND m.island_code IS NOT NULL
+           AND s.metric IN ('impressions', 'clicks') AND s.day BETWEEN date(i.first_seen) AND date(i.first_seen, '+2 days')
+         GROUP BY UPPER(m.island_code)
+         HAVING SUM(CASE WHEN s.metric = 'impressions' THEN 1 ELSE 0 END) > 0",
+    )
+    .fetch_all(&st.db)
+    .await?
+    .into_iter()
+    .map(|(c, a, b)| (c, (a, b)))
+    .collect();
     let mut by: HashMap<String, (String, i64, HashMap<i64, Jour>)> = HashMap::new();
     for (c, first, age, a, p, mi, d1, d7, pl, fa, re) in rows {
         by.entry(c)
@@ -412,6 +441,7 @@ async fn maps_suivies(
         let date = first.get(..10).unwrap_or(&first).to_string();
         let mut ctx = Contexte {
             discover: discover.get(&c).copied(),
+            impressions: impressions.get(&c).copied(),
             ..Default::default()
         };
         let mine = hist.iter().find(|h| h.0 == c);
@@ -1013,6 +1043,85 @@ mod tests {
                 .await
                 .unwrap();
         }
+    }
+
+    /// #683 : 90 maps POP reliées à leur île, avec des impressions des 3 premiers jours ; les maps qui percent en
+    /// ont beaucoup. `accord` : le studio a-t-il accepté de partager ces chiffres avec l'IA ?
+    async fn maps_impressions(st: &AppState, accord: bool) {
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        for k in 0..90i64 {
+            let perce = k % 3 == 0;
+            let code = format!("9000-0000-{k:04}");
+            let days_ago = 20 + k;
+            sqlx::query("INSERT INTO fn_islands (code, title, creator, first_seen, seen_new) VALUES (?, 'M', ?, datetime('now', ?), 1)")
+                .bind(&code).bind(format!("c{k}")).bind(format!("-{days_ago} days")).execute(&st.db).await.unwrap();
+            for age in 0..=14i64 {
+                let players = if perce && age >= 6 {
+                    1500
+                } else {
+                    100 + ((k / 3) * 7 + age * 3) % 40
+                };
+                sqlx::query("INSERT INTO fn_metrics (code, day, unique_players, avg_minutes, d1) VALUES (?, date('now', ?), ?, 10, 0.1)")
+                    .bind(&code).bind(format!("-{} days", days_ago - age)).bind(players).execute(&st.db).await.unwrap();
+            }
+            let mid: i64 = sqlx::query_scalar("INSERT INTO maps (studio_id, name, island_code, ia_partage) VALUES (?, 'M', ?, ?) RETURNING id")
+                .bind(sid).bind(&code).bind(accord).fetch_one(&st.db).await.unwrap();
+            for age in 0..3i64 {
+                for (m, v) in [
+                    (
+                        "impressions",
+                        if perce { 50000.0 } else { 2000.0 } + (k % 5) as f64 * 10.0,
+                    ),
+                    ("clicks", 300.0),
+                ] {
+                    sqlx::query("INSERT INTO map_private_stats (map_id, day, metric, value) VALUES (?, date('now', ?), ?, ?)")
+                        .bind(mid).bind(format!("-{} days", days_ago - age)).bind(m).bind(v).execute(&st.db).await.unwrap();
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn impressions_seulement_avec_l_accord_du_studio() {
+        let retenu = |l: &Value| {
+            l["signaux"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["key"] == "impressions")
+                .map(|c| c["kept"] == true)
+                .unwrap()
+        };
+        // Sans accord : jamais lues, le signal n'a pas de donnée.
+        let st = crate::test_state().await;
+        maps_impressions(&st, false).await;
+        let l = maps_suivies(&st, "-200 days", "-15 days", None)
+            .await
+            .unwrap();
+        assert!(l.iter().all(|m| m.4.impressions.is_none()));
+        train(&st).await.unwrap();
+        assert!(!retenu(&launch_model(&st).await));
+        // Avec accord : elles servent de signal, retenu parce qu'il annonce les maps qui percent.
+        let st = crate::test_state().await;
+        maps_impressions(&st, true).await;
+        let l = maps_suivies(&st, "-200 days", "-15 days", None)
+            .await
+            .unwrap();
+        assert!(l.iter().all(|m| m.4.impressions.is_some()));
+        train(&st).await.unwrap();
+        assert!(retenu(&launch_model(&st).await));
+        // L'accord retiré : plus lues à l'entraînement suivant.
+        sqlx::query("UPDATE maps SET ia_partage = 0")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let l = maps_suivies(&st, "-200 days", "-15 days", None)
+            .await
+            .unwrap();
+        assert!(l.iter().all(|m| m.4.impressions.is_none()));
     }
 
     #[tokio::test]

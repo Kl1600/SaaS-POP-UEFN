@@ -116,6 +116,8 @@ function Privacy({ F, contact }: P) {
     <p>POP n’affiche pas de publicité, ne vend aucune donnée et n’utilise aucun outil de mesure d’audience ou de suivi publicitaire.</p>
     <h2>Données publiques utilisées par l’analyse</h2>
     <p>L’analyse du marché utilise les statistiques publiques des îles Fortnite fournies par Epic Games (joueurs, temps de jeu, rétention, titres, créateurs) et des vidéos publiques TikTok et YouTube collectées avec les clés que vous ajoutez. Ce sont des informations publiées par leurs auteurs ; POP ne les relie à aucun compte POP.</p>
+    <h2>Chiffres privés partagés avec l’IA de POP</h2>
+    <p>Si un membre du studio qui peut modifier une map coche « Partager ces chiffres, sans nom, pour améliorer l’IA de POP », les impressions et les clics des trois premiers jours importés du Creator Portal pour cette map servent à entraîner l’IA d’analyse de POP, qui tourne sur nos serveurs. La case est décochée par défaut. Ces chiffres sont utilisés sans le nom de la map, du studio ni d’aucun compte, et ne sont jamais montrés aux autres studios ni transmis à un tiers. Nous gardons qui a donné l’accord et quand. Décocher la case retire ces chiffres dès l’entraînement suivant (une fois par jour).</p>
     <h2>Qui reçoit vos données</h2>
     <ul>
       <li>Les membres de vos studios voient ce que vous partagez dans ces studios.</li>
