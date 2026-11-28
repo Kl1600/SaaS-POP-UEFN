@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.40 · 28/11/2026
+- Journal de Forge : les échecs du relais (liaison refusée, connexion perdue, commande UEFN en erreur) sont notés ERREUR.
+
 ## 0.3.39 · 28/11/2026
 - Terminal Claude : quand Claude veut modifier un fichier ou lancer une commande, il vous le demande ; « Autoriser », « Toujours » (pour cette session) ou « Refuser », d'un clic. Avant, c'était refusé sans rien dire.
 - Collez (Ctrl+V) ou glissez une capture d'écran dans le terminal : Claude la voit.
