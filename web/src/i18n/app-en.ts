@@ -4352,6 +4352,8 @@ const EN: Record<string, string> = {
  "Pilotage": "Control",
  "Maquette du niveau": "Level model",
  "Café": "Coffee",
+ "Aussi à ce poste": "Also at this spot",
+ "{0} autres": "{0} more",
  "de {0}": "of {0}",
  "Aucune tâche réservée": "No task reserved",
  "Dernière action UEFN : {0}": "Last UEFN action: {0}",
