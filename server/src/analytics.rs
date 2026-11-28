@@ -184,67 +184,10 @@ pub(crate) async fn ensure_island(st: &AppState, code: &str) -> Result<bool, Str
     Ok(true)
 }
 
-/// Maps les plus jouées en ce moment, d'après fortnite.gg (l'API d'Epic ne sait pas trier par popularité).
-/// Sert seulement à savoir QUELLES îles mesurer : les chiffres viennent ensuite de l'API officielle.
-async fn seed_popular(st: &AppState) -> Result<usize, String> {
-    if std::env::var("POP_FORTNITE_GG")
-        .map(|v| v == "0")
-        .unwrap_or(false)
-    {
-        return Ok(0);
-    }
-    let base =
-        std::env::var("POP_FORTNITE_GG_URL").unwrap_or_else(|_| "https://fortnite.gg".into());
-    let re = regex::Regex::new(r"\b(\d{4}-\d{4}-\d{4})\b").unwrap();
-    let mut codes: Vec<String> = vec![];
-    for page in 1..=4 {
-        let url = if page == 1 {
-            format!("{base}/creative")
-        } else {
-            format!("{base}/creative?page={page}")
-        };
-        let r = st
-            .http
-            .get(&url)
-            .header("user-agent", "Mozilla/5.0 (compatible; POP-UEFN/1.0)")
-            .header("accept", "text/html,application/xhtml+xml")
-            .header("accept-language", "fr-FR,fr;q=0.9,en;q=0.8")
-            .timeout(std::time::Duration::from_secs(20))
-            .send()
-            .await
-            .map_err(|e| format!("fortnite.gg injoignable : {e}"))?;
-        let status = r.status().as_u16();
-        if status != 200 {
-            if page == 1 {
-                return Err(format!("fortnite.gg a refusé la lecture (HTTP {status})"));
-            } else {
-                break;
-            }
-        }
-        let html = r.text().await.unwrap_or_default();
-        let before = codes.len();
-        for c in re.captures_iter(&html) {
-            let c = c[1].to_string();
-            if !codes.contains(&c) {
-                codes.push(c)
-            }
-        }
-        if codes.len() == before {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-    }
-    for (i, c) in codes.iter().enumerate() {
-        sqlx::query("INSERT INTO fn_seed (code, source, rank, seen_at) VALUES (?, 'fortnite.gg', ?, datetime('now')) ON CONFLICT(code) DO UPDATE SET rank = excluded.rank, seen_at = excluded.seen_at")
-            .bind(c).bind(i as i64 + 1).execute(&st.db).await.map_err(|e| e.to_string())?;
-    }
-    Ok(codes.len())
-}
-
 /// Une passe de collecte :
 /// 1. dernières sorties (début de la liste d'Epic, triée de la plus récente à la plus ancienne) ;
 /// 2. suite du parcours complet du catalogue, reprise là où la passe précédente s'était arrêtée ;
-/// 3. maps populaires repérées ailleurs (fortnite.gg, vidéos) ;
+/// 3. (plus de lecture de fortnite.gg : décision du 28/11, #681) ;
 /// 4. mesures, par priorité : maps populaires et suivies, puis jamais mesurées, puis rafraîchissements.
 pub async fn crawl(st: &AppState) -> Result<String, String> {
     sqlx::query("UPDATE fn_status SET last_run = datetime('now') WHERE id = 1")
@@ -316,25 +259,6 @@ pub async fn crawl(st: &AppState) -> Result<String, String> {
         .execute(&st.db)
         .await
         .map_err(|e| e.to_string())?;
-    // 3. Maps populaires (au plus toutes les 3 heures).
-    let due: bool = sqlx::query_scalar("SELECT seed_ok IS NULL OR seed_ok < datetime('now', '-3 hours') FROM fn_status WHERE id = 1").fetch_one(&st.db).await.map_err(|e| e.to_string())?;
-    if due {
-        match seed_popular(st).await {
-            Ok(n) => {
-                let _ = sqlx::query("UPDATE fn_status SET seed_ok = datetime('now'), seed_error = NULL WHERE id = 1").execute(&st.db).await;
-                tracing::info!("analyse : {n} maps populaires repérées")
-            }
-            Err(e) => {
-                let _ = sqlx::query(
-                    "UPDATE fn_status SET seed_ok = datetime('now'), seed_error = ? WHERE id = 1",
-                )
-                .bind(&e)
-                .execute(&st.db)
-                .await;
-                tracing::warn!("analyse : {e}")
-            }
-        }
-    }
     // Codes cités dans les vidéos récentes (TikTok, YouTube) : souvent des maps qui buzzent.
     let texts: Vec<String> = sqlx::query_scalar(
         "SELECT text FROM tt_videos WHERE fetched_at > datetime('now', '-3 days')",
