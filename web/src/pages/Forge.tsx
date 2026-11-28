@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom'
 import { Bell, Bot, Building2, CalendarDays, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, User, Users, Wrench, X } from '../icons'
 import LangPicker from '../components/LangPicker'
 import { ForgeAgents } from '../components/ForgeAgents'
+import { useQuestionsIA } from '../components/QuestionsIA'
 import { BoutonRetour } from '../components/Retour'
 import { ForgeOutils } from '../components/ForgeMiniature'
 import { ForgeDictee, RACCOURCIS, raccourci, choisirRaccourci, type Raccourci } from '../components/ForgeDictee'
@@ -106,6 +107,14 @@ export default function Forge() {
   const [tacheCible, setTacheCible] = useState<number | null>(null)
   // Chaque clic sur « Prendre » (#570) : la page Agents fait démarrer l'IA sur la tâche.
   const [demande, setDemande] = useState(0)
+  // Questions à boutons des IA (#590) : repère sur « Agents » et notification quand une nouvelle arrive ailleurs.
+  const { enAttente: questionsIA } = useQuestionsIA(app.map?.id)
+  const nbQuestions = useRef(0)
+  useEffect(() => {
+    const n = questionsIA.length
+    if (n > nbQuestions.current && section !== 'agents') app.toast(tr("{0} vous pose une question.", [questionsIA[n - 1].agent ?? tr("Votre IA")]), false, { label: tr("Voir"), run: () => setSection('agents') })
+    nbQuestions.current = n
+  }, [questionsIA.length])
   const [leo, setLeo] = useState(false)
   const allerLeo = (to: string) => {
     if (to.startsWith('forge:')) { const sec = to.slice(6) as Section; if (sec === 'accueil') setVue('map'); setSection(sec); return }
@@ -187,7 +196,7 @@ export default function Forge() {
         <span style={{ fontSize: 12, letterSpacing: '.14em', textTransform: 'uppercase', color: 'rgb(163,163,163)' }}>Forge</span>
       </div>
       <MapPicker />
-      <NavForge section={section} aller={setSection} pro={pro} />
+      <NavForge section={section} aller={setSection} pro={pro} badges={{ agents: questionsIA.length }} />
       <div style={{ flex: 1 }} />
       <nav className="nav">
         <a href="/" title={tr("S'ouvre dans le navigateur")} onClick={e => { e.preventDefault(); ouvrirPOP(app.map ? `/map/${app.map.id}` : '/') }}><ExternalLink size={20} strokeWidth={1.5} /><span className="lbl">{tr("Ouvrir POP")}</span></a>
@@ -1052,7 +1061,7 @@ async function captureJeu(invoke: Invoke): Promise<Blob> {
 /** Barre latérale de Forge (#521), comme celle du site (#493, #506) : titres de catégorie en petites capitales,
  * repliables au clic ; au survol, des points ⋮⋮ à droite d'un onglet ; en les tenant, l'onglet suit la souris dans sa
  * catégorie et les autres s'écartent. Ordre et catégories repliées gardés sur le compte (ui_prefs.forge_nav). */
-function NavForge({ section, aller, pro }: { section: Section; aller: (s: Section) => void; pro: boolean }) {
+function NavForge({ section, aller, pro, badges = {} }: { section: Section; aller: (s: Section) => void; pro: boolean; badges?: Partial<Record<Section, number>> }) {
   const app = useApp()
   const [p, setP] = useState<NavForge>(() => app.me?.ui_prefs?.forge_nav ?? {})
   useEffect(() => { setP(app.me?.ui_prefs?.forge_nav ?? {}) }, [app.me?.user.id])
@@ -1113,6 +1122,7 @@ function NavForge({ section, aller, pro }: { section: Section; aller: (s: Sectio
         const [, label, Icon] = SECTIONS.find(x => x[0] === s)!
         return <a key={s} href="#" draggable={false} className={(section === s ? 'on' : '') + (tire === s ? ' dragging' : '')} aria-current={section === s ? 'page' : undefined} onClick={e => { e.preventDefault(); aller(s) }}>
           <Icon size={20} strokeWidth={1.5} /><span className="lbl">{label}</span>
+          {!!badges[s] && <span className="nav-badge" title={tr("{0} question(s) en attente", [badges[s]])} aria-label={tr("{0} question(s) en attente", [badges[s]])}>{badges[s]}</span>}
           {!pro && s !== 'accueil' && <span className="small" style={{ marginLeft: 'auto', color: 'rgb(163,163,163)' }}>Pro</span>}
           {k && items.length > 1 ? <span className="nav-grip" title={tr('Glisser pour déplacer dans la catégorie')} aria-hidden
             onClick={e => { e.preventDefault(); e.stopPropagation() }}

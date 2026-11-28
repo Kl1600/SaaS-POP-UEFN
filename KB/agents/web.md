@@ -408,3 +408,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : cause : Claude Code en direct (-p, stream-json) attend un premier message et Forge ne lui en envoyait aucun. « Prendre » (Forge.tsx, compteur `demande`) → ForgeAgents.demarrer : terminal direct ouvert → direct_ecrire ; sinon direct_ouvrir puis direct_ecrire ; sinon IA MCP la plus récente : attribuer + message ; sinon « Connecter une IA ». Web seulement, Forge inchangé
 Reste : chemin « IA connectée par MCP seulement » vérifié par lecture du code, pas dans le navigateur
 ```
+
+```
+FAIT | #590 Les questions à boutons posées par une IA (ask_user) s'affichent dans Forge et sur le site | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : cause : #372 avait retiré le seul affichage des questions (Dashboard). components/QuestionsIA.tsx : carte au-dessus du terminal de l'agent (Forge, page Agents) ou en haut de la page s'il n'a pas de terminal, repère sur « Agents » + notification, Dashboard du site (questions des IA seulement, cadrage toujours masqué), notification du site vers /map/N?question=Q. La réponse part aussi à l'agent (direct_ecrire ou message). Dernier message du terminal proposé comme réponse. ask_user dit où la question s'affiche
+Reste : rien ; essai avec le vrai Claude Code à faire par l'humain
+```

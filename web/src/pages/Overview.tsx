@@ -9,6 +9,7 @@ import { tr, tx } from '../i18n/t'
 import { useNav } from '../routes'
 import { AvisFaisabilite } from '../components/Faisabilite'
 import { BoutonRetour } from '../components/Retour'
+import { QuestionsEnAttente } from '../components/QuestionsIA'
 
 const ICON: Record<string, [any, string]> = {
   checkin: [Upload, 'i-g'], board: [PenTool, 'i-n'], page: [FileText, 'i-n'], blocked: [Ban, 'i-r'], done: [CheckCircle2, 'i-g'],
@@ -57,6 +58,7 @@ export default function Overview() {
         {map && <BoutonRetour mapId={map.id} />}
         <button className="btn pri" onClick={() => nav('/taches')}>{tr("Ouvrir les tâches")}</button>
       </PageHead>
+      {map && <QuestionsEnAttente mapId={map.id} />}
 
 
       <section className="tiles six" aria-label={tr("Indicateurs")}>

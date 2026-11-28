@@ -81,8 +81,8 @@ async fn semer(st: &AppState, mid: i64) -> Result<(), AppError> {
 /// Les questions de la map : celles de l'IA d'abord (les plus anciennes en tête), puis le cadrage dans l'ordre.
 pub async fn liste(st: &AppState, mid: i64) -> Result<Vec<Value>, AppError> {
     semer(st, mid).await?;
-    let rows: Vec<(i64, Option<String>, String, Option<String>, String, String, bool, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT q.id, q.cle, q.auteur, a.name, q.question, q.choix, q.autre, q.reponse, u.name, q.repondu_le
+    let rows: Vec<(i64, Option<String>, String, Option<String>, String, String, bool, Option<String>, Option<String>, Option<String>, Option<i64>)> = sqlx::query_as(
+        "SELECT q.id, q.cle, q.auteur, a.name, q.question, q.choix, q.autre, q.reponse, u.name, q.repondu_le, q.agent_id
          FROM map_questions q LEFT JOIN api_tokens a ON a.id = q.agent_id LEFT JOIN users u ON u.id = q.repondu_par
          WHERE q.map_id = ? ORDER BY q.auteur = 'pop', q.ordre, q.id",
     )
@@ -95,7 +95,7 @@ pub async fn liste(st: &AppState, mid: i64) -> Result<Vec<Value>, AppError> {
             json!({
                 "id": r.0, "key": r.1, "author": r.2, "agent": r.3, "question": r.4,
                 "choices": serde_json::from_str::<Value>(&r.5).unwrap_or(json!([])), "other": r.6,
-                "answer": r.7, "answered_by": r.8, "answered_at": r.9,
+                "answer": r.7, "answered_by": r.8, "answered_at": r.9, "agent_id": r.10,
             })
         })
         .collect())
@@ -166,6 +166,9 @@ pub async fn route_repondre(
     Ok(Json(repondre(&st, &ctx, qid, &b.answer).await?))
 }
 
+/// Où l'humain voit la question (#590) : l'IA le lui redit si besoin.
+pub const MESSAGE_ASK: &str = "Question affichée dans POP Forge (page Agents, au-dessus de ton terminal, avec ses boutons) et dans les notifications du site (elle s'ouvre sur le Dashboard de la map). Lis la réponse avec get_answer { \"question_id\": … } ; si l'humain répond dans la discussion, sa réponse t'arrive aussi en message. En attendant, continue sur autre chose.";
+
 /// Outil MCP `ask_user` : une question et 2 à 5 choix, affichés en boutons dans POP, en direct.
 pub async fn ask_user(st: &AppState, mid: i64, agent: i64, a: &Value) -> Result<Value, AppError> {
     let q = a["question"].as_str().unwrap_or("").trim();
@@ -196,9 +199,25 @@ pub async fn ask_user(st: &AppState, mid: i64, agent: i64, a: &Value) -> Result<
         .fetch_one(&st.db)
         .await?;
     notify(st, mid, json!({ "t": "refresh", "what": "questions" }));
+    // L'humain de l'agent la voit aussi dans ses notifications du site (#590), avec un lien qui ouvre la question.
+    let qui: Option<(i64, String)> =
+        sqlx::query_as("SELECT user_id, name FROM api_tokens WHERE id = ?")
+            .bind(agent)
+            .fetch_optional(&st.db)
+            .await?;
+    if let Some((uid, nom)) = qui {
+        crate::account::notify_user(
+            st,
+            uid,
+            mid,
+            &format!("Question de {nom} : {q}"),
+            &format!("/map/{mid}?question={id}"),
+        )
+        .await;
+    }
     Ok(json!({
         "question_id": id,
-        "message": "Question affichée dans POP. Lisez la réponse avec get_answer { \"question_id\": … } ; en attendant, continuez sur autre chose.",
+        "message": MESSAGE_ASK,
     }))
 }
 
@@ -320,6 +339,21 @@ mod tests {
         let l = liste(&st, mid).await.unwrap();
         assert_eq!(l[0]["id"], qid);
         assert_eq!(l[0]["agent"], "Claude");
+        assert_eq!(l[0]["agent_id"], ag);
+        // #590 : l'IA sait où la question s'affiche, et son humain la reçoit dans ses notifications.
+        assert!(r["message"]
+            .as_str()
+            .unwrap()
+            .contains("POP Forge (page Agents"));
+        let (texte, lien): (String, String) = sqlx::query_as(
+            "SELECT text, link FROM notifications WHERE map_id = ? ORDER BY id DESC LIMIT 1",
+        )
+        .bind(mid)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        assert_eq!(texte, "Question de Claude : Le score s'affiche où ?");
+        assert_eq!(lien, format!("/map/{mid}?question={qid}"));
         assert_eq!(
             get_answer(&st, mid, &json!({ "question_id": qid }))
                 .await
