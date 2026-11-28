@@ -1,1 +1,1 @@
-{"version": "0.3.27", "date": "2026-11-28", "notes": "· Texte 2D sans Blender : l'image est dessinée dans Forge, avec un aperçu en direct (police, couleur, contour, taille), puis importée dans UEFN."}
+{"version": "0.3.28", "date": "2026-11-28", "notes": "· Pendant qu'un script Blender tourne, Forge continue de piloter UEFN (les autres commandes ne l'attendent plus)."}
