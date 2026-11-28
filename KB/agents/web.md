@@ -2,6 +2,34 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-28 · #640 · Forge · « + Terminal » → Gemini (Antigravity CLI)
+- Fait : Tour::Gemini dans forge/src/direct.rs (agy stream-json, --conversation) ; pop-forge dans ~/.gemini/config/mcp_config.json (serverUrl seule, OAuth) + mcp(pop-forge/*) dans settings.json ; gemini_installer, connexion_gemini.
+- Reste : test réel sous Windows ; tous les agents Gemini partagent une identité OAuth.
+
+### 2026-11-28 · #636 · Forge · « + Terminal » → Cursor
+- Fait : Tour::Cursor (agent -p stream-json --trust --approve-mcps --resume) ; pop-forge dans ~/.cursor/mcp.json avec ${env:POP_TOKEN} ; outil id cursor_agent (≠ app Cursor de « Mon IA ») ; cursor_installer, connexion_cursor.
+- Piège : bug signalé chez Cursor sur ${env:} dans headers ; à vérifier sous Windows.
+
+### 2026-11-28 · #621, #623 · Forge · « + Terminal » → Codex, installation et connexion
+- Fait : sessions par tours (codex exec --json puis exec resume), événements traduits au format du terminal de Claude ; codex_installer (install.ps1 officiel), connexion_codex ; détection sous ~/.codex.
+- Reste : test réel sous Windows.
+
+### 2026-11-28 · #607 · Forge · « + Terminal » → Claude, Forge installe et connecte Claude
+- Fait : menu « Avec quelle IA créer l'agent ? », agents « <IA> · agent N », plusieurs par IA ; claude_installer (install.ps1 officiel) + connexion_claude. Remplace le prompt à coller de #600 (refusé par Kl1600).
+- Décision de l'humain : pas de prompt ; une IA = sa version PC pilotée par Forge.
+
+### 2026-11-28 · #587 · Forge · Léo dans Forge
+- Fait : .popy-fab + GuideDrawer réutilisés (props naviguer, forge) ; leoActions : PAGES_FORGE (cible forge:<écran>) ; site ouvert dans le navigateur du système.
+
+### 2026-11-28 · #575, #576, #577 · Forge comme le site
+- Fait : barre du haut 47 px (règles hors couche) ; lien Discord au-dessus du compte ; didacticiel : ACCUEIL des écrans forge-*, visites complètes, étapes sans zone sautées.
+
+### 2026-11-28 · #536, #549, #560 · Forge : rester connecté, menus, Texte 2D
+- Fait : session longue + reprise par jeton DPAPI (forge/src/session.rs, migration 0071) ; sélecteur de map et menu du compte à droite de la barre ; ForgeTexte dessiné en canvas sans Blender.
+
+### 2026-11-28 · #521, #522, #523, #542 · Forge : navigation, didacticiel, offre Pro
+- Fait : NavForge groupée et réordonnable (ui_prefs.forge_nav) ; didacticiels forge-* (#542 : marges, zoom, clavier, « Revoir ») ; ForgePro prix par jour et mensuel/annuel.
+
 ### 2026-11-28 · #657 · « Installer Forge » dans la barre latérale
 - Fait : bouton OuvrirForge retiré de la barre du haut (reste dans le détail d'une tâche) ; lien « Installer Forge » (marteau) au-dessus de Discord, vers /forge.
 - Vérifié : Playwright (0 marteau en haut, lien /forge, capture).

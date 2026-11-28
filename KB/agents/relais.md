@@ -3,6 +3,13 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #562 #563 Blender à part ; import GLB préparé | 28/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : blender_run hors boucle (link/src/lib.rs) ; GLB derrière POP_IMPORT_GLB=1, étapes dans KB/UEFN.md
+Reste : vérifier GLB dans le vrai UEFN
+Bloque : rien
+```
+```
 FAIT | #148 MCP · Construire le décor d'une map | 23/11 22:30
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : place_mesh (mesh_spawn), get/set_island_settings, mesh importé en Verse par Scene Graph (KB/UEFN.md)
