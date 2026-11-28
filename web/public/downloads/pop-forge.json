@@ -1,1 +1,1 @@
-{"version": "0.3.31", "date": "2026-11-28", "notes": "· Léo, l'assistant, arrive dans Forge : bouton en bas à droite, récap du jour, tâches, pages et écrans de Forge (« ouvre les agents »), toujours avec votre accord avant d'agir."}
+{"version": "0.3.32", "date": "2026-11-28", "notes": "· Forge garde un journal sur votre PC (relais, erreurs, plantages), qui survit à une fermeture ; aucun jeton ni code n'y est écrit.\n· Réglages → Diagnostic : « Ouvrir le dossier des journaux » et « Copier les dernières lignes » pour une demande d'aide."}
