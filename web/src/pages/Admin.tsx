@@ -5,7 +5,7 @@ import { actionLabel } from '../components/Security'
 import { ago, api, frDate } from '../api'
 import { useApp, useLoad } from '../state'
 import { CardHead, Empty, Modal, PageHead } from '../components/ui'
-import { tr, LOCALE } from '../i18n/t'
+import { tr, tx, LOCALE } from '../i18n/t'
 
 const n = (v?: number) => (v ?? 0).toLocaleString(LOCALE)
 const STATUS: Record<string, [string, string]> = { pending: [tr("En attente"), 'b-o'], approved: [tr("Accepté, sans compte"), 'b-b'], refused: [tr("Refusée"), 'b-r'], registered: [tr("Compte créé"), 'b-g'] }
@@ -113,6 +113,25 @@ function Barres({ points, cle, titre, sous }: { points: any[]; cle: string; titr
   </section>
 }
 
+/** Stockage des fichiers (#598) : photos de l'île, miniatures, captures des scénarios, assets. « Tester » écrit, relit
+ * et supprime un fichier d'essai dans le bucket. */
+function Stockage({ ok, manque }: { ok: boolean; manque: number | null }) {
+  const [essai, setEssai] = useState<{ ok: boolean; message: string } | null>(null)
+  const [occupe, setOccupe] = useState(false)
+  const tester = async () => {
+    setOccupe(true)
+    try { setEssai(await api.post('/api/admin/stockage/test', {})) } catch (e: any) { setEssai({ ok: false, message: e.message }) }
+    setOccupe(false)
+  }
+  return <div className="li" style={{ flexWrap: 'wrap' }}>
+    <span style={{ flex: 1 }}>{tr("Stockage des fichiers (photos, miniatures, assets)")}</span>
+    {ok ? <span className="badge b-g">{tr("Configuré")}</span> : <span className="badge" title={tr("Variables POP_S3_ENDPOINT, POP_S3_BUCKET, POP_S3_KEY_ID, POP_S3_SECRET")}>{tr("Non configuré")}</span>}
+    <button className="btn" disabled={occupe} onClick={tester}>{occupe ? tr("Essai…") : tr("Tester")}</button>
+    {!ok && manque && <span className="small muted" style={{ flexBasis: '100%' }}>{tr("Dernier échec faute de stockage : {0}", [ago(new Date(manque * 1000).toISOString().replace('T', ' ').slice(0, 19))])}</span>}
+    {essai && <span className={'small' + (essai.ok ? '' : ' err')} role="status" style={{ flexBasis: '100%' }}>{tx(essai.message)}</span>}
+  </div>
+}
+
 function Overview() {
   const [jours, setJours] = useState<30 | 90>(30)
   const { data } = useLoad<any>(`/api/admin/overview?days=${jours}`, [jours])
@@ -151,6 +170,7 @@ function Overview() {
           <div className="li"><span style={{ flex: 1 }}>{tr("Relais UEFN en ligne")}</span><b style={{ fontWeight: 500 }}>{n(data.relays_online)}</b></div>
           <div className="li"><span style={{ flex: 1 }}>{tr("IA connectées actives (7 j)")}</span><b style={{ fontWeight: 500 }}>{n(data.ai_tokens_active)}</b></div>
           <div className="li"><span style={{ flex: 1 }}>{tr("Envoi d’e-mails")}</span>{data.mail ? <span className="badge b-g">{tr("Configuré")}</span> : <span className="badge" title={tr("Variables POP_SMTP_HOST, POP_SMTP_USER, POP_SMTP_PASS, POP_SMTP_FROM")}>{tr("Non configuré")}</span>}</div>
+          <Stockage ok={data.stockage} manque={data.stockage_manque} />
           <div className="li"><span style={{ flex: 1 }}>{tr("Comptes")}</span>{data.open_signup ? <span className="badge b-o">{tr("Inscriptions ouvertes à tous (POP_OPEN_SIGNUP=1)")}</span> : <span className="badge">{tr("Créés par l’administrateur")}</span>}</div>
         </div>
       </section>

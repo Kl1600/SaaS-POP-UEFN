@@ -517,6 +517,7 @@ fn api() -> Router<AppState> {
             post(studio3d::refuser),
         )
         .route("/api/admin/overview", get(admin::overview))
+        .route("/api/admin/stockage/test", post(admin::tester_stockage))
         .route(
             "/api/admin/announcement",
             get(announce::current)

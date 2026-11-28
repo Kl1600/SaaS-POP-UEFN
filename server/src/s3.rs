@@ -67,6 +67,79 @@ impl S3 {
     }
 }
 
+/// Message quand le stockage manque (#598) : clair pour l'humain, et l'IA sait qu'il est inutile de réessayer.
+pub const MANQUE: &str = "Les photos et les fichiers ne sont pas encore disponibles sur ce serveur POP : son stockage n'est pas configuré. L'équipe POP est prévenue ; inutile de réessayer.";
+
+/// Dernière fois (secondes Unix) qu'une action a échoué faute de stockage : montrée dans l'administration.
+static DERNIER_MANQUE: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+pub fn dernier_manque() -> Option<i64> {
+    let t = DERNIER_MANQUE.load(std::sync::atomic::Ordering::Relaxed);
+    (t > 0).then_some(t)
+}
+
+/// Le stockage, ou l'erreur claire (#598) ; le manque est journalisé une fois par heure au plus.
+pub fn requis(usage: &str) -> Result<S3, crate::error::AppError> {
+    if let Some(s) = S3::from_env() {
+        return Ok(s);
+    }
+    let now = chrono::Utc::now().timestamp();
+    let avant = DERNIER_MANQUE.swap(now, std::sync::atomic::Ordering::Relaxed);
+    if now - avant >= 3600 {
+        eprintln!("Stockage objet non configuré (POP_S3_*) : {usage} impossible.");
+    }
+    Err(crate::error::bad(MANQUE))
+}
+
+impl S3 {
+    /// Essai complet du stockage (administration, #598) : écrit, relit puis supprime un petit fichier.
+    pub async fn tester(&self) -> Result<(), String> {
+        let cle = format!(
+            "diagnostic/essai-{}.txt",
+            chrono::Utc::now().timestamp_millis()
+        );
+        let contenu = "POP : essai du stockage";
+        let c = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let now = chrono::Utc::now();
+        let r = c
+            .put(self.presign("PUT", &cle, 300, now))
+            .body(contenu)
+            .send()
+            .await
+            .map_err(|e| format!("Envoi impossible : {e}"))?;
+        if !r.status().is_success() {
+            return Err(format!(
+                "Envoi refusé par le stockage (HTTP {}) : vérifiez la clé et le bucket.",
+                r.status().as_u16()
+            ));
+        }
+        let r = c
+            .get(self.presign("GET", &cle, 300, now))
+            .send()
+            .await
+            .map_err(|e| format!("Lecture impossible : {e}"))?;
+        let lu = r.text().await.unwrap_or_default();
+        if lu != contenu {
+            return Err("Le fichier relu ne correspond pas à celui envoyé.".into());
+        }
+        let r = c
+            .delete(self.presign("DELETE", &cle, 300, now))
+            .send()
+            .await
+            .map_err(|e| format!("Suppression impossible : {e}"))?;
+        if !r.status().is_success() {
+            return Err(format!(
+                "Suppression refusée (HTTP {}) : la clé doit pouvoir écrire et supprimer.",
+                r.status().as_u16()
+            ));
+        }
+        Ok(())
+    }
+}
+
 fn uri_encode(s: &str, slash: bool) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -121,6 +194,17 @@ fn presign_raw(
 
 #[cfg(test)]
 mod tests {
+
+    /// #598 : sans POP_S3_*, un message clair (l'IA ne réessaie pas) et le manque est noté pour l'administration.
+    #[test]
+    fn stockage_manquant() {
+        if S3::from_env().is_some() {
+            return;
+        }
+        let e = requis("essai").err().unwrap().to_string();
+        assert!(e.contains("inutile de réessayer"), "{e}");
+        assert!(dernier_manque().is_some());
+    }
     use super::*;
     use chrono::TimeZone;
 

@@ -51,7 +51,7 @@ pub async fn capturer(st: &AppState, mid: i64, uid: i64, shots: &Value) -> Resul
         .enumerate()
         .map(|(i, s)| check_shot(i + 1, s))
         .collect::<Result<Vec<_>, _>>()?;
-    let s3 = S3::from_env().ok_or_else(|| bad("Stockage objet non configuré sur ce serveur POP : les photos ne peuvent pas être rangées."))?;
+    let s3 = crate::s3::requis("photos de l'île")?;
     if st.relays.status(mid) != "connected" {
         return Err(bad(
             "UEFN n’est pas connecté : ouvrez le projet avec le relais POP, puis recommencez.",

@@ -199,3 +199,10 @@ Bloque : rien
 ### 2026-11-28 · #516 · prix annuels Stripe
 - Fait : stripe.rs : variables facultatives STRIPE_PRICE_STARTER_ANNUAL / STRIPE_PRICE_PRO_ANNUAL ; `annual` et `prices_year` dans /api/billing ; checkout accepte `annuel` ; plan_of_price reconnaît les prix annuels.
 - Vérifié : cargo test (148 ok), faux Stripe local.
+
+```
+FAIT | #598 Production : stockage objet (R2) configuré ; diagnostic et message clair | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : config prod faite par benybens (compte Cloudflare perso) : bucket pop-fichiers (CORS pop-uefn.com, règle captures/ supprimées après 30 jours), clé « pop-prod fichiers » limitée au bucket, POP_S3_* dans /opt/pop/.env. Code : s3::requis (message unique « inutile de réessayer », journalisé 1×/h, dernier échec), S3::tester (PUT/GET/DELETE), POST /api/admin/stockage/test, ligne « Stockage des fichiers » + Tester dans l'administration, note dans deploy/env.exemple
+Reste : vérifier en production (Tester dans l'administration, capture_island avec le vrai UEFN)
+```

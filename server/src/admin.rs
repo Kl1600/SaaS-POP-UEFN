@@ -435,6 +435,22 @@ pub async fn mark_registered(st: &AppState, wid: i64, uid: i64) {
 
 // ---------- Administration ----------
 
+/// `POST /api/admin/stockage/test` (#598) : écrit, relit et supprime un fichier d'essai dans le stockage objet.
+pub async fn tester_stockage(State(st): State<AppState>, u: AuthUser) -> ApiResult<Value> {
+    require(&st, &u).await?;
+    let Some(s3) = crate::s3::S3::from_env() else {
+        return Ok(Json(
+            json!({ "ok": false, "message": "Stockage non configuré : variables POP_S3_ENDPOINT, POP_S3_BUCKET, POP_S3_KEY_ID, POP_S3_SECRET." }),
+        ));
+    };
+    Ok(Json(match s3.tester().await {
+        Ok(()) => {
+            json!({ "ok": true, "message": "Le stockage marche : fichier écrit, relu et supprimé." })
+        }
+        Err(e) => json!({ "ok": false, "message": e }),
+    }))
+}
+
 #[derive(Deserialize, Default)]
 pub struct OverviewQ {
     days: Option<i64>,
@@ -485,7 +501,7 @@ pub async fn overview(
     Ok(Json(json!({
         "users": users, "users_7d": users_7d, "active_7d": active_7d, "studios": studios, "maps": maps, "tasks": tasks, "tasks_done_7d": tasks_done_7d,
         "waitlist": { "pending": pending, "approved": approved, "registered": registered }, "ai_tokens_active": tokens, "relays_online": relays,
-        "mail": crate::mail::configured(), "open_signup": std::env::var("POP_OPEN_SIGNUP").map(|v| v == "1").unwrap_or(false),
+        "mail": crate::mail::configured(), "stockage": crate::s3::S3::from_env().is_some(), "stockage_manque": crate::s3::dernier_manque(), "open_signup": std::env::var("POP_OPEN_SIGNUP").map(|v| v == "1").unwrap_or(false),
         "requests_per_day": signups.into_iter().map(|(d, n)| json!({ "day": d, "count": n })).collect::<Vec<_>>(),
         "stats": stats,
     })))

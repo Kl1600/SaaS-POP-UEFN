@@ -571,9 +571,7 @@ pub async fn route_capture(
     Json(b): Json<CaptureIn>,
 ) -> ApiResult<Value> {
     let (mid, _) = acces_passage(&st, &u, rid).await?;
-    let s3 = S3::from_env().ok_or_else(|| {
-        bad("Stockage objet non configuré sur ce serveur POP : pas de capture possible.")
-    })?;
+    let s3 = crate::s3::requis("capture de scénario")?;
     let key = format!(
         "scenarios/{}/{rid}/{}-{}.png",
         mid,
