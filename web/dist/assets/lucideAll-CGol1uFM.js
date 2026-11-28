@@ -1,8 +1,4 @@
-<<<<<<<< HEAD:web/dist/assets/lucideAll-COBR-gDm.js
-import{bl as e,bm as h,bn as y,bo as k,bp as d,bq as p}from"./index-DBwK5J4T.js";/**
-========
-import{bl as e,bm as h,bn as y,bo as k,bp as d,bq as p}from"./index-DRJ6u1nW.js";/**
->>>>>>>> 45e3f89 (#627 : web/dist reconstruit après rebase (Forge 0.3.38)):web/dist/assets/lucideAll-CCRh_h2Q.js
+import{bl as e,bm as h,bn as y,bo as k,bp as d,bq as p}from"./index-USmb8mvz.js";/**
  * @license lucide-react v0.460.0 - ISC
  *
  * This source code is licensed under the ISC license.
