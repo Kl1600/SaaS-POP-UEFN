@@ -1236,13 +1236,10 @@ async fn call_as(
             .fetch_one(&st.db)
             .await?;
             let status = crate::uefn::statut(st, mid).await?;
-            let message = match status {
-                "connected" => "UEFN est ouvert et relié : les actions partent tout de suite.",
-                "closed" => "Le relais tourne mais UEFN est fermé : les actions attendent son ouverture.",
-                "unlinked" => "Aucun projet UEFN n'est relié à cette map : demandez à l'humain de relier son projet (Paramètres → POP Forge → code d'appairage). Les actions UEFN seront mises en attente.",
-                _ => "Le relais de cette map est hors ligne : les actions attendent qu'il revienne.",
-            };
-            Ok(json!({ "status": status, "pending": pending, "message": message }))
+            let device = st.relays.device(mid);
+            let relays = st.relays.relays(mid);
+            let message = message_statut(status, &device, &relays);
+            Ok(json!({ "status": status, "pending": pending, "message": message, "device": device, "relays": relays }))
         }
         "list_actors" => {
             let snap = snapshot(st, mid).await?;
@@ -3792,4 +3789,47 @@ mod tests_decor {
         let v = island_view(&r, &["MaxPlayers".into()]);
         assert_eq!(v["settings"][0]["allowed"], json!(["12", "16"]));
     }
+}
+
+/// Message de `uefn_status` (#603) : l'état, et sur quel PC et pour quel membre la map est reliée. Plusieurs PC
+/// peuvent relier la même map (#439) : sans ce nom, une IA ou un humain croit que « son » relais marche.
+pub(crate) fn message_statut(status: &str, device: &Value, relays: &[Value]) -> String {
+    let chez = |d: &Value| {
+        let pc = d["name"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("PC inconnu");
+        match d["owner"].as_str().filter(|s| !s.is_empty()) {
+            Some(qui) => format!("{pc} ({qui})"),
+            None => pc.to_string(),
+        }
+    };
+    let mut m = match status {
+        "connected" => format!("UEFN est ouvert et relié sur le PC {} : les actions partent tout de suite.", chez(device)),
+        "closed" => format!("Le relais tourne sur le PC {} mais UEFN y est fermé : les actions attendent son ouverture.", chez(device)),
+        "unlinked" => "Aucun projet UEFN n'est relié à cette map : demandez à l'humain de relier son projet (Paramètres → POP Forge → code d'appairage). Les actions UEFN seront mises en attente.".to_string(),
+        _ => "Le relais de cette map est hors ligne : les actions attendent qu'il revienne.".to_string(),
+    };
+    if relays.len() > 1 {
+        let liste: Vec<String> = relays
+            .iter()
+            .map(|r| {
+                format!(
+                    "{} (UEFN {})",
+                    chez(r),
+                    if r["uefn"] == "connected" {
+                        "ouvert"
+                    } else {
+                        "fermé"
+                    }
+                )
+            })
+            .collect();
+        m.push_str(&format!(
+            " {} relais connectés : {}.",
+            relays.len(),
+            liste.join(", ")
+        ));
+    }
+    m
 }
