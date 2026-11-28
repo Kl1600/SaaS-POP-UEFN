@@ -1741,3 +1741,5 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .estim-cmp{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
 .estim-vide{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
 }
+.side .forge-lien{margin-bottom:2px}
+.side .forge-lien:hover{background:rgba(255,255,255,.08)}

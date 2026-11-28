@@ -410,6 +410,8 @@ const EN: Record<string, string> = {
  "Général": "General",
  "Vue d'ensemble": "Overview",
  "Dashboard": "Dashboard",
+  "Installer POP Forge sur ce PC": "Install POP Forge on this PC",
+  "Installer Forge": "Install Forge",
   "{0} à {1}": "{0} to {1}",
   "Revenus de {0} : vrai montant": "{0} earnings: actual amount",
   "Revenus de {0} : estimation": "{0} earnings: estimate",

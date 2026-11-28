@@ -2,6 +2,10 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-28 · #657 · « Installer Forge » dans la barre latérale
+- Fait : bouton OuvrirForge retiré de la barre du haut (reste dans le détail d'une tâche) ; lien « Installer Forge » (marteau) au-dessus de Discord, vers /forge.
+- Vérifié : Playwright (0 marteau en haut, lien /forge, capture).
+
 ### 2026-11-28 · #654 · Rémunérer : revenus estimés automatiquement
 - Fait : money.rs : fourchette() (0,267 $ à 1,00 $ pour 1 000 minutes jouées), route GET /api/maps/{mid}/money/estimate?month= (minutes du mois dans fn_metrics, interroge Epic si la mesure a plus d'1 h ; ensure_island rendu pub(crate)). Money.tsx : carte « Revenus de <mois> » : estimation en dollars, ou vrai montant (revenues) mis en avant avec l'estimation en comparaison ; messages sans code d'île / sans données. Les parts restent calculées sur le vrai montant seulement.
 - Décision de l'humain : pas de lecture de fortnite.gg.
