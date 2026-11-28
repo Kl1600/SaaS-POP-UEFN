@@ -40,8 +40,55 @@ fn lien(s3: &S3, key: &str) -> String {
     s3.presign("GET", key, 3600, chrono::Utc::now())
 }
 
-/// Prend une photo par angle (1 à 6), l'une après l'autre.
-pub async fn capturer(st: &AppState, mid: i64, uid: i64, shots: &Value) -> Result<Value, AppError> {
+/// Largeur maximale des photos rendues à l'IA comme images MCP (#614) : assez pour juger, sans alourdir la conversation.
+pub const LARGEUR_VUE: u32 = 1280;
+
+/// Photo réduite pour l'IA (#614) : JPEG de `LARGEUR_VUE` px de large au plus, proportions gardées.
+pub fn vignette(octets: &[u8]) -> Result<Vec<u8>, String> {
+    let img = image::load_from_memory(octets).map_err(|e| format!("photo illisible : {e}"))?;
+    let img = if img.width() > LARGEUR_VUE {
+        img.resize(LARGEUR_VUE, u32::MAX, image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
+    let mut v = vec![];
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut v, 80)
+        .encode_image(&img.to_rgb8())
+        .map_err(|e| e.to_string())?;
+    Ok(v)
+}
+
+/// Relit une photo dans le stockage et la rend en image MCP (base64), ou une explication si elle n'est pas lisible.
+async fn image_mcp(s3: &S3, key: &str) -> Result<Value, String> {
+    let c = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let r = c
+        .get(lien(s3, key))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !r.status().is_success() {
+        return Err(format!("stockage : HTTP {}", r.status().as_u16()));
+    }
+    let octets = r.bytes().await.map_err(|e| e.to_string())?;
+    let jpeg = vignette(&octets)?;
+    use base64::Engine;
+    Ok(
+        json!({ "type": "image", "data": base64::engine::general_purpose::STANDARD.encode(jpeg), "mimeType": "image/jpeg" }),
+    )
+}
+
+/// Prend une photo par angle (1 à 6), l'une après l'autre. `voir` (#614) : les photos reviennent aussi comme images MCP
+/// (clé `_images`, que la route MCP transforme en blocs `image`), pour que l'IA les regarde directement.
+pub async fn capturer(
+    st: &AppState,
+    mid: i64,
+    uid: i64,
+    shots: &Value,
+    voir: bool,
+) -> Result<Value, AppError> {
     let shots = shots.as_array().cloned().unwrap_or_default();
     if shots.is_empty() || shots.len() > 6 {
         return Err(bad("Photos de l’île : de 1 à 6 angles (shots)."));
@@ -58,6 +105,7 @@ pub async fn capturer(st: &AppState, mid: i64, uid: i64, shots: &Value) -> Resul
         ));
     }
     let mut out = vec![];
+    let mut images = vec![];
     for (loc, rot) in angles {
         let key = format!("captures/{mid}/{}.png", &random_token()[..24]);
         let put = s3.presign("PUT", &key, 900, chrono::Utc::now());
@@ -73,9 +121,22 @@ pub async fn capturer(st: &AppState, mid: i64, uid: i64, shots: &Value) -> Resul
             .bind(uid)
             .fetch_one(&st.db)
             .await?;
-        out.push(json!({ "id": id, "url": lien(&s3, &key), "width": r["width"], "height": r["height"], "location": loc, "rotation": rot }));
+        let mut photo = json!({ "id": id, "url": lien(&s3, &key), "width": r["width"], "height": r["height"], "location": loc, "rotation": rot });
+        if voir {
+            match image_mcp(&s3, &key).await {
+                Ok(i) => images.push(i),
+                Err(e) => {
+                    photo["image"] = json!(format!("photo non jointe ({e}) : ouvrez le lien"))
+                }
+            }
+        }
+        out.push(photo);
     }
-    Ok(json!({ "captures": out }))
+    let mut res = json!({ "captures": out });
+    if voir {
+        res["_images"] = json!(images);
+    }
+    Ok(res)
 }
 
 /// Les 50 dernières photos de la map, avec un lien de lecture.
@@ -107,6 +168,29 @@ pub async fn route_liste(
 mod tests {
     use super::*;
 
+    /// #614 : une photo 1920 × 1080 devient un JPEG de 1280 × 720 ; une plus petite garde sa taille.
+    #[test]
+    fn vignette_pour_l_ia() {
+        let png = |w: u32, h: u32| {
+            let mut v = vec![];
+            image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+                w,
+                h,
+                image::Rgb([40, 160, 60]),
+            ))
+            .write_to(&mut std::io::Cursor::new(&mut v), image::ImageFormat::Png)
+            .unwrap();
+            v
+        };
+        let j = vignette(&png(1920, 1080)).unwrap();
+        assert_eq!(&j[..2], &[0xFF, 0xD8], "JPEG");
+        let i = image::load_from_memory(&j).unwrap();
+        assert_eq!((i.width(), i.height()), (1280, 720));
+        let i = image::load_from_memory(&vignette(&png(800, 600)).unwrap()).unwrap();
+        assert_eq!((i.width(), i.height()), (800, 600));
+        assert!(vignette(b"pas une image").is_err());
+    }
+
     #[tokio::test]
     async fn angles_verifies_avant_tout_envoi() {
         assert!(check_shot(
@@ -127,14 +211,14 @@ mod tests {
         assert!(check_shot(1, &json!({ "location": [0, 0, 0], "rotation": [0, 0] })).is_err());
         let st = crate::test_state().await;
         assert!(
-            capturer(&st, 1, 1, &json!([])).await.is_err(),
+            capturer(&st, 1, 1, &json!([]), false).await.is_err(),
             "au moins un angle"
         );
         let sept: Vec<Value> = (0..7)
             .map(|_| json!({ "location": [0, 0, 0], "rotation": [0, 0, 0] }))
             .collect();
         assert!(
-            capturer(&st, 1, 1, &json!(sept)).await.is_err(),
+            capturer(&st, 1, 1, &json!(sept), false).await.is_err(),
             "six au plus"
         );
         assert!(liste(&st, 1).await.unwrap()["captures"]

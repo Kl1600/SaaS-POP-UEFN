@@ -213,3 +213,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : RelayConn garde appareil + propriétaire ; /api/maps/:id/uefn et uefn/status ajoutent device et relays ; uefn_status nomme le PC (mcp::message_statut) ; Paramètres → POP Forge l'affiche
 Reste : essai avec deux vrais POP Forge
 ```
+
+```
+FAIT | #614 MCP · capture_island : l'IA voit les photos de l'île (images MCP) | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : paramètre voir (faux par défaut) ; avec voir, le serveur relit la photo dans le stockage, la réduit en JPEG 1280 px (captures::vignette) et l'ajoute en bloc MCP image (clé _images retirée du JSON par mcp::separer_images). Sans voir, réponse inchangée. Même route pour /mcp et /sse
+Reste : essai avec le vrai UEFN et une IA (Claude Code ou app Claude)
+```
