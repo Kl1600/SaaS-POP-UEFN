@@ -594,21 +594,39 @@ pub const IMPORT_EXT: &[&str] = &[
 ];
 const IMPORT_MAX: u64 = 200 * 1024 * 1024;
 
+/// GLB / glTF (#563) : prêts, mais acceptés seulement si `POP_IMPORT_GLB=1` sur ce PC, tant que leur import dans UEFN
+/// (Interchange) n'a pas été vérifié (KB/UEFN.md). Sinon, message clair : utilisez FBX.
+const GLB_EXT: &[&str] = &["glb", "gltf"];
+fn glb_active() -> bool {
+    std::env::var("POP_IMPORT_GLB")
+        .map(|v| v.trim() == "1")
+        .unwrap_or(false)
+}
+
+/// Le fichier peut-il être importé ? `Err` avec un message clair sinon.
+fn verifier_extension(nom: &str) -> Result<()> {
+    let e = nom.rsplit('.').next().unwrap_or("").to_lowercase();
+    if nom.contains('.') && IMPORT_EXT.contains(&e.as_str()) {
+        return Ok(());
+    }
+    if nom.contains('.') && GLB_EXT.contains(&e.as_str()) {
+        if glb_active() {
+            return Ok(());
+        }
+        bail!("Import GLB/glTF pas encore activé : son import dans UEFN reste à vérifier. Exportez le modèle en FBX ({nom}).");
+    }
+    bail!(
+        "Type de fichier non importé ({nom}) : {}.",
+        IMPORT_EXT.join(", ")
+    )
+}
+
 /// Fichier à importer : `local_path` (fichier de ce PC) ou `url` du serveur POP lui-même (jamais d'un autre site),
 /// téléchargé dans un dossier temporaire. Rend (chemin, fichier temporaire à effacer après).
 async fn fichier_a_importer(server: &str, a: &Value) -> Result<(PathBuf, bool)> {
-    let ext_ok = |n: &str| {
-        let e = n.rsplit('.').next().unwrap_or("").to_lowercase();
-        n.contains('.') && IMPORT_EXT.contains(&e.as_str())
-    };
     if let Some(p) = a["local_path"].as_str().filter(|p| !p.is_empty()) {
         let path = PathBuf::from(p);
-        if !ext_ok(p) {
-            bail!(
-                "Type de fichier non importé ({p}) : {}.",
-                IMPORT_EXT.join(", ")
-            );
-        }
+        verifier_extension(p)?;
         let m = std::fs::metadata(&path).with_context(|| format!("Fichier introuvable : {p}"))?;
         if !m.is_file() || m.len() > IMPORT_MAX {
             bail!("Fichier absent ou trop gros (200 Mo au plus) : {p}");
@@ -628,12 +646,7 @@ async fn fichier_a_importer(server: &str, a: &Value) -> Result<(PathBuf, bool)> 
         .chars()
         .filter(|c| c.is_alphanumeric() || "._- ".contains(*c))
         .collect();
-    if !ext_ok(&name) {
-        bail!(
-            "Type de fichier non importé ({name}) : {}.",
-            IMPORT_EXT.join(", ")
-        );
-    }
+    verifier_extension(&name)?;
     let r = reqwest::get(url).await.context("POP injoignable")?;
     if !r.status().is_success() {
         bail!("Téléchargement refusé par POP ({}).", r.status());
@@ -1646,5 +1659,24 @@ mod tests_a_part {
         assert!(ordre[1]["error"].as_str().unwrap().contains("vide"));
         assert_eq!(ordre[2]["id"], "lent");
         assert_eq!(ordre[2]["data"]["triangles"], 12);
+    }
+}
+
+#[cfg(test)]
+mod tests_glb {
+    use super::*;
+
+    /// #563 : GLB refusé avec un message clair tant que POP_IMPORT_GLB n'est pas à 1, accepté sinon ; FBX toujours.
+    #[test]
+    fn glb_derriere_un_reglage() {
+        std::env::remove_var("POP_IMPORT_GLB");
+        assert!(verifier_extension("arbre.fbx").is_ok());
+        let e = verifier_extension("arbre.glb").unwrap_err().to_string();
+        assert!(e.contains("FBX"), "{e}");
+        assert!(verifier_extension("arbre.blend").is_err());
+        std::env::set_var("POP_IMPORT_GLB", "1");
+        assert!(verifier_extension("arbre.GLB").is_ok());
+        assert!(verifier_extension("arbre.gltf").is_ok());
+        std::env::remove_var("POP_IMPORT_GLB");
     }
 }
