@@ -10,6 +10,7 @@ export type Reponse =
   | { kind: 'nav'; to: string; text: string }
   | { kind: 'action'; text: string; bouton: string; run: () => Promise<{ text: string; to?: string }> }
   | { kind: 'info'; text: string }
+  | { kind: 'liste'; text: string; items: { label: string; link: string; kind?: string }[] }
 
 /** Minuscules, sans accents ni apostrophes typographiques. */
 export const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’`]/g, "'")
@@ -28,6 +29,8 @@ export function trouveDate(t: string): { date?: string; reste: string } {
     [/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/, m => { const y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : new Date().getFullYear(); const d = new Date(y, +m[2] - 1, +m[1]); if (!m[3] && d < plus(-1)) d.setFullYear(y + 1); return d }],
     [/\bapres[- ]demain\b|\bday after tomorrow\b/, () => plus(2)],
     [/\bdemain\b|\btomorrow\b/, () => plus(1)],
+    [/\bavant[- ]hier\b|\bday before yesterday\b/, () => plus(-2)],
+    [/\bhier\b|\byesterday\b/, () => plus(-1)],
     [/\baujourd'?hui\b|\bce soir\b|\btoday\b|\btonight\b/, () => plus(0)],
     [/\bdans (\d+) jours?\b|\bin (\d+) days?\b/, m => plus(+(m[1] ?? m[2]))],
     [/\bdans (\d+) semaines?\b|\bin (\d+) weeks?\b/, m => plus(7 * +(m[1] ?? m[2]))],
@@ -192,7 +195,40 @@ export async function comprendre(texte: string, ctx: Ctx): Promise<Reponse | nul
     }
   }
 
-  // 5. Aller sur une page de POP.
+  // 5. Lister ou compter les tâches (#569) : « liste moi les tâches », « mes tâches en retard », « combien de tâches bloquées ? ».
+  const compter = /^(combien|how many)\b/.test(t)
+  if (ctx.mapId && /\b(taches?|tasks?)\b/.test(t) && (compter || /\b(liste[rz]?|lister|montre[rz]?|affiche[rz]?|donne[rz]?|quelles?|voir|vois|mes|list|show|which|what|my)\b/.test(t) || /^(taches?|tasks?)\b/.test(t))) {
+    const all: any[] = await api.get(`/api/maps/${ctx.mapId}/tasks`).catch(() => [])
+    const list: any[] = Array.isArray(all) ? all : (all as any)?.tasks ?? []
+    const auj = iso(new Date())
+    let f = list; const quoi: ((un: boolean) => string)[] = []
+    const st = STATUTS.find(([re]) => re.test(t))
+    const ADJ: Record<string, (un: boolean) => string> = { todo: () => tr("à faire"), doing: () => tr("en cours"), blocked: un => un ? tr("bloquée") : tr("bloquées"), done: un => un ? tr("faite") : tr("faites") }
+    if (st) { f = f.filter(x => x.status === st[1]); quoi.push(ADJ[st[1]]) }
+    else f = f.filter(x => x.status !== 'done')
+    if (/\b(en retard|retard|late|overdue)\b/.test(t)) { f = f.filter(x => x.planned_day && x.planned_day < auj && x.status !== 'done'); quoi.push(() => tr("en retard")) }
+    const d = trouveDate(t)
+    if (d.date) { f = f.filter(x => x.planned_day === d.date); const j = jour(d.date); quoi.push(un => un ? tr("prévue {0}", [j]) : tr("prévues {0}", [j])) }
+    if (/\b(mes|my)\b|\b(?:a|pour|to|for) (?:moi|me)\b/.test(t)) { f = f.filter(x => x.assignee_id === ctx.meId); quoi.push(() => tr("à vous")) }
+    else {
+      const m = t.match(/\b(?:de|d'|a|pour|of|for|assigned to)\s*([a-z][a-z'-]+)\b/)
+      const who = m ? (await membres(ctx.studioId)).find(x => norm(x.name).split(/\s+/)[0] === m[1]) : undefined
+      if (who) { f = f.filter(x => x.assignee_id === who.id); quoi.push(() => tr("de {0}", [who.name])) }
+    }
+    const ordre: Record<string, number> = { doing: 0, blocked: 1, todo: 2, done: 3 }
+    f = [...f].sort((a, b) => (ordre[a.status] ?? 9) - (ordre[b.status] ?? 9) || a.number - b.number)
+    const lib = STATUTS.reduce<Record<string, string>>((o, [, k, l]) => ({ ...o, [k]: l() }), {})
+    const un = f.length <= 1
+    const filtre = quoi.length ? ' ' + quoi.map(q => q(un)).join(', ') : ' ' + (un ? tr("ouverte") : tr("ouvertes"))
+    const nb = (k: number) => k === 1 ? tr("1 tâche") : tr("{0} tâches", [String(k)])
+    if (compter) return { kind: 'info', text: f.length ? tr("{0}{1}.", [nb(f.length), filtre]) : tr("Aucune tâche{0}.", [filtre]) }
+    if (!f.length) return { kind: 'info', text: tr("Aucune tâche{0} dans cette map.", [filtre]) }
+    const items = f.slice(0, 12).map(x => ({ label: `#${x.number} ${x.title}${x.assignee_name ? ' · ' + x.assignee_name : ''}${x.planned_day ? ' · ' + new Date(x.planned_day + 'T12:00:00').toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) : ''}`, link: `/taches?t=${x.id}`, kind: lib[x.status] }))
+    if (f.length > 12) items.push({ label: tr("et {0} autres : ouvrir les tâches", [String(f.length - 12)]), link: '/taches', kind: undefined as any })
+    return { kind: 'liste', text: tr("{0}{1} :", [nb(f.length), filtre]), items }
+  }
+
+  // 6. Aller sur une page de POP.
   if (/^(ouvre|ouvrir|va|aller|allons|affiche|montre|emmene|amene|direction|go|open|show|take me)\b/.test(t)) {
     const p = PAGES.find(([re]) => re.test(t))
     if (p) {

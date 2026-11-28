@@ -2,6 +2,10 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-28 · #569 · Léo liste les tâches
+- Fait : leoActions.ts : lister / compter les tâches avec filtres (mes, de <prénom>, en retard, bloquées, en cours, à faire, faites, pour <jour>), accords singulier / pluriel ; « hier », « avant-hier » ; Guide.tsx : curseur dans le champ à l'ouverture et après Confirmer / Annuler ; panneau 470 px.
+- Vérifié : Playwright (7 demandes de liste, focus à l'ouverture, largeur).
+
 ### 2026-11-28 · #566 · barre du haut compacte, lien Discord
 - Fait : barre du haut 73 → 47 px affichés (boutons 28-30 px, pastilles 24 px, fil d'Ariane 15,5 px) ; mégaphone Nouveautés retiré de la barre (reste dans le menu du compte) ; lien Discord (logo en couleur, https://discord.gg/UVhrZKMUE) au-dessus du compte.
 - Piège : .top .plusbtn est hors couche @layer : une règle dans @layer app ne le bat pas, il faut une règle hors couche.

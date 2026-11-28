@@ -64,7 +64,7 @@ function GuideChat({ initial, onNavigate }: { initial?: string; onNavigate?: () 
     // 0. Une demande d'action (« crée une tâche test pour demain », « ouvre le planning »…), comme Siri (#552).
     const r = await comprendre(t, { mapId: map?.id, studioId: studio?.id, meId: me!.user.id }).catch(() => null)
     if (r) {
-      const msg: Msg = r.kind === 'action' ? { who: 'bot', text: r.text, act: r, etat: 'attente' } : { who: 'bot', text: r.text }
+      const msg: Msg = r.kind === 'action' ? { who: 'bot', text: r.text, act: r, etat: 'attente' } : r.kind === 'liste' ? { who: 'bot', text: r.text, items: r.items } : { who: 'bot', text: r.text }
       setMsgs(m => [...m.filter(x => !x.typing), msg])
       if (r.kind === 'nav') { onNavigate?.(); nav(r.to) }
       return
@@ -85,17 +85,19 @@ function GuideChat({ initial, onNavigate }: { initial?: string; onNavigate?: () 
     }
     setMsgs(m => [...m.filter(x => !x.typing), bot])
   }
+  const champ = useRef<HTMLInputElement>(null)
+  const ecrire = () => setTimeout(() => champ.current?.focus(), 0)
   const lancer = async (i: number) => {
     const m = msgs[i]; if (!m.act) return
     setMsgs(l => l.map((x, k) => k === i ? { ...x, etat: 'encours' } : x))
     try {
       const out = await m.act.run()
-      setMsgs(l => [...l.map((x, k) => k === i ? { ...x, etat: 'fait' as const } : x), { who: 'bot', text: out.text, lien: out.to }])
+      setMsgs(l => [...l.map((x, k) => k === i ? { ...x, etat: 'fait' as const } : x), { who: 'bot', text: out.text, lien: out.to }]); ecrire()
     } catch (e: any) {
       setMsgs(l => l.map((x, k) => k === i ? { ...x, etat: 'attente' as const } : x)); toast(e.message, true)
     }
   }
-  const annuler = (i: number) => setMsgs(l => [...l.map((x, k) => k === i ? { ...x, etat: 'annule' as const } : x), { who: 'bot', text: tr("D’accord, je ne fais rien.") }])
+  const annuler = (i: number) => { setMsgs(l => [...l.map((x, k) => k === i ? { ...x, etat: 'annule' as const } : x), { who: 'bot', text: tr("D’accord, je ne fais rien.") }]); ecrire() }
   const pick = (f: Fiche) => setMsgs(m => [...m, { who: 'me', text: f.q }, { who: 'bot', f }])
   useEffect(() => { if (initial) send(initial) }, [initial])
   useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [msgs])
@@ -129,7 +131,7 @@ function GuideChat({ initial, onNavigate }: { initial?: string; onNavigate?: () 
       {suggested(shortPath(loc.pathname)).slice(0, 2).map(f => <button key={f.id} className="chip" onClick={() => pick(f)}>{f.q}</button>)}
     </div>}
     <form className="gask gask-main" onSubmit={e => { e.preventDefault(); send(q) }}>
-      <input className="field" value={q} onChange={e => setQ(e.target.value)} placeholder={tr("Une question ou une demande pour Léo…")} aria-label={tr("Votre question")} />
+      <input ref={champ} className="field" autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={tr("Une question ou une demande pour Léo…")} aria-label={tr("Votre question")} />
       <button className="btn pri" aria-label={tr("Envoyer")}><Send size={16} /></button>
     </form>
   </div>
