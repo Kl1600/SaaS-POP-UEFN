@@ -386,3 +386,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : écran d'ouverture (choisir, créer, gérer), Accueil de la map (feuille de route, tâches), réglage ui_prefs.forge_ouverture ; testé dans le navigateur avec les commandes de Forge simulées
 Reste : rien
 ```
+
+```
+FAIT | #567 Forge · « Faire un retour » : compléter une tâche existante de la map ou en créer une | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : bouton « Faire un retour » (Accueil de la map dans Forge, Dashboard et Tâches du site, composant Retour.tsx) ; POST /api/maps/{id}/retours/analyse (server/src/retours.rs, TF-IDF + cosinus, local) ; ajouter = commentaire « Retour : … » (+ rouvrir), créer = tâche étiquette test, origin « retour »
+Reste : rien. Les tâches n'ont pas de jalon (table milestones sans lien) : le « jalon en cours » du périmètre n'est pas posé
+```

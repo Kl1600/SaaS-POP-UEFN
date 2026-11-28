@@ -59,6 +59,7 @@ mod privstats;
 mod questions;
 mod ranger;
 mod resume;
+mod retours;
 mod roles;
 mod s3;
 mod scenarios;
@@ -564,6 +565,7 @@ fn api() -> Router<AppState> {
             "/api/maps/{mid}/tasks",
             get(tasks::list).post(tasks::create),
         )
+        .route("/api/maps/{mid}/retours/analyse", post(retours::analyse))
         .route("/api/maps/{mid}/people", get(tasks::people))
         .route("/api/maps/{mid}/locks", get(tasks::locks))
         .route(
