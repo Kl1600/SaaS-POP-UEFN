@@ -135,7 +135,8 @@ export default function Forge() {
   }, [])
   // « Prendre la prochaine tâche » (#445) : l'écran Agents s'ouvre avec cette tâche choisie.
   const [tacheCible, setTacheCible] = useState<number | null>(null)
-  // Chaque clic sur « Prendre » (#570) : la page Agents fait démarrer l'IA sur la tâche.
+  // Chaque clic sur « Prendre » (#570) : la page Agents fait démarrer l'IA sur la tâche. Numéro unique (heure du clic, #668) :
+  // la page Agents retient le dernier envoyé, même si Forge est rechargé entre-temps.
   const [demande, setDemande] = useState(0)
   // Questions à boutons des IA (#590) : repère sur « Agents » et notification quand une nouvelle arrive ailleurs.
   const { enAttente: questionsIA } = useQuestionsIA(app.map?.id)
@@ -150,7 +151,7 @@ export default function Forge() {
     if (to.startsWith('forge:')) { const sec = to.slice(6) as Section; if (sec === 'accueil') setVue('map'); setSection(sec); return }
     ouvrirExterne(resolvePath(to, app.map?.id, app.studio?.id))
   }
-  const prendre = (n: number) => { setMission(null); setTacheCible(n); setDemande(d => d + 1); setSection('agents') }
+  const prendre = (n: number) => { setMission(null); setTacheCible(n); setDemande(Date.now()); setSection('agents') }
   // « Faire un retour » (#592) : le retour part à une IA, page Agents, qui le met en forme et crée la tâche.
   const [mission, setMission] = useState<Mission | null>(null)
   const envoyerAIA = (titre: string, consigne: string) => { setTacheCible(null); setMission({ n: Date.now(), titre, consigne }); setSection('agents') }

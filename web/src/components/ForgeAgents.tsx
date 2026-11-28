@@ -60,6 +60,11 @@ const idsParDefaut = (agents: any[]) => agents.filter(a => a.last_used && !a.for
   .sort((x, y) => String(y.last_used).localeCompare(String(x.last_used)))
   .filter((a, i, l) => l.findIndex(b => famille(b) === famille(a)) === i).map(a => a.id)
 
+/** Dernière mission et dernière demande déjà envoyées (#668). Hors du composant : changer d'onglet dans Forge le démonte,
+ * et Forge lui repasse la même mission au retour ; un `useRef` repartirait de zéro et renverrait la consigne. */
+let missionEnvoyee: number | undefined
+let demandeEnvoyee: number | undefined
+
 type Depart = { etat: 'cours' | 'ok' | 'attente' | 'aucune' | 'erreur'; texte: string }
 /** Consigne libre pour une IA (#592), sans tâche : par exemple un retour à formaliser. `n` change à chaque envoi. */
 export type Mission = { n: number; titre: string; consigne: string }
@@ -94,17 +99,15 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
   const porteur = cible ? data?.find(a => a.task?.number === tache) ?? data?.find(a => a.attribuees?.some((x: any) => x.number === tache)) : null
   const [depart, setDepart] = useState<Depart | null>(null)
   const { enAttente: questions, peut: peutRepondre } = useQuestionsIA(mapId)
-  const traitee = useRef<number | undefined>(undefined)
   useEffect(() => { setDepart(null) }, [tache, mission?.n])
-  const missionTraitee = useRef<number | undefined>(undefined)
   useEffect(() => {
-    if (!mission || missionTraitee.current === mission.n || !data || !app.canEdit) return
-    missionTraitee.current = mission.n
+    if (!mission || missionEnvoyee === mission.n || !data || !app.canEdit) return
+    missionEnvoyee = mission.n
     lancerMission(mission, data)
   }, [mission?.n, data])
   useEffect(() => {
-    if (!demande || traitee.current === demande || !data || !cible || !app.canEdit) return
-    traitee.current = demande
+    if (!demande || demandeEnvoyee === demande || !data || !cible || !app.canEdit) return
+    demandeEnvoyee = demande
     demarrer(cible, data)
   }, [demande, data, cible?.id])
   // « Prendre » (#570) : un terminal Claude en direct déjà ouvert reçoit la consigne ; sinon Forge en ouvre un si Claude
