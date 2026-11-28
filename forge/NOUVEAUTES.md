@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.34 · 28/11/2026
+- Agents : « + Terminal » → Claude crée un agent à qui vous parlez tout de suite ; plusieurs agents Claude possibles.
+- Si Claude n'est pas encore sur votre PC, Forge l'installe (installateur officiel d'Anthropic) et ouvre la connexion à votre compte Claude.
+
 ## 0.3.33 · 28/11/2026
 - Aucune nouveauté visible : remise en forme du code du journal (0.3.32).
 

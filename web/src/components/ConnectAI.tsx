@@ -170,11 +170,9 @@ function ConnectPanel({ ai, onClose }: { ai: AccountAI; onClose?: () => void }) 
 const PROMPT_KINDS = ['claude_code', 'codex', 'cursor', 'autre']
 
 /** Le prompt à coller dans l'IA : adresse, clé du compte et commandes par outil. La clé n'est montrée qu'ici, une fois. */
-/** `agent` (#600) : un agent de Forge, avec son propre serveur MCP (`nom`, pour ne pas remplacer la connexion
- * principale) et sa map ; il finit en lisant les messages écrits dans son terminal. */
-export function promptText(url: string, token: string, agent?: { nom: string; map: string }) {
-  const name = agent?.nom ?? (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'pop-local' : 'pop')
-  const texte = tr(`Connecte-toi à POP (mon outil de production de maps Fortnite / UEFN) par son serveur MCP, puis montre-moi mes maps.
+function promptText(url: string, token: string) {
+  const name = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'pop-local' : 'pop'
+  return tr(`Connecte-toi à POP (mon outil de production de maps Fortnite / UEFN) par son serveur MCP, puis montre-moi mes maps.
 
 Adresse du serveur MCP (Streamable HTTP) : {0}
 Clé : {1} (en-tête HTTP « Authorization: Bearer {1} »)
@@ -187,9 +185,6 @@ Clé : {1} (en-tête HTTP « Authorization: Bearer {1} »)
    Si un serveur « {2} » existe déjà, remplace-le.
 2. Si les outils de POP n'apparaissent qu'après un redémarrage, dis-moi exactement quoi faire (par exemple ouvrir une nouvelle session).
 3. Une fois connecté, appelle l'outil list_maps de POP et donne-moi la liste de mes maps.`, [url, token, name])
-  if (!agent) return texte
-  const k = texte.lastIndexOf('\n3. ')
-  return texte.slice(0, k) + '\n3. ' + tr("Une fois connecté, appelle use_map sur ma map « {0} », puis read_messages : je t’écris depuis ton terminal dans POP Forge. Réponds-moi avec send_message, et relis tes messages entre deux actions.", [agent.map])
 }
 
 function PromptBlock({ ai }: { ai: AccountAI }) {

@@ -1,1 +1,1 @@
-{"version": "0.3.33", "date": "2026-11-28", "notes": "· Aucune nouveauté visible : remise en forme du code du journal (0.3.32)."}
+{"version": "0.3.34", "date": "2026-11-28", "notes": "· Agents : « + Terminal » → Claude crée un agent à qui vous parlez tout de suite ; plusieurs agents Claude possibles.\n· Si Claude n'est pas encore sur votre PC, Forge l'installe (installateur officiel d'Anthropic) et ouvre la connexion à votre compte Claude."}

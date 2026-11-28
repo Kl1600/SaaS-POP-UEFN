@@ -4,8 +4,8 @@ import { useApp, useLive, useLoad } from '../state'
 import { tr } from '../i18n/t'
 import { Selecteur } from './Selecteur'
 import { CarteQuestion, useQuestionsIA } from './QuestionsIA'
-import { Check, Copy, ExternalLink, Plus, X } from '../icons'
-import { ConnectAiButton, promptText, useAccountAI } from './ConnectAI'
+import { ExternalLink, Plus, X } from '../icons'
+import { ConnectAiButton, useAccountAI } from './ConnectAI'
 
 // Écran Agents de Forge (#94) : les IA connectées à la map, leur tâche et son étape, leur résumé en français (#321),
 // leur journal d'appels MCP en direct ; attribuer une tâche, passer en lecture seule ou couper un agent.
@@ -39,8 +39,8 @@ export const consigneTache = (map: string, t: { number: number; title: string })
   tr("Tu travailles sur POP, map {0}. Prends la tâche #{1} ({2}) : lis-la avec get_task, passe-la en cours, avance en notant ta progression avec save_progress, puis termine-la. Réponds en français.", [map, t.number, t.title])
 
 /** Ouvre Claude Code en direct sur le PC (#466, #501) avec sa clé d'agent de Forge ; renvoie l'agent. */
-async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke): Promise<number> {
-  const cle = await api.post<{ id: number; token: string }>('/api/me/tokens', { name: 'Claude', kind: 'claude_code', scope: 'write', map: mapId, forge: true })
+async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke, nom = 'Claude'): Promise<number> {
+  const cle = await api.post<{ id: number; token: string }>('/api/me/tokens', { name: nom, kind: 'claude_code', scope: 'write', map: mapId, forge: true })
   try { await invoke('direct_ouvrir', { outil: 'claude_code', token: cle.token, map, agent: cle.id }); return cle.id }
   catch (e) { await api.del(`/api/tokens/${cle.id}`).catch(() => {}); throw e }
 }
@@ -73,18 +73,6 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
   const ia = useAccountAI(false)
   const [connecter, setConnecter] = useState(false)
   useEffect(() => { if (connecter && ia.live.length) setConnecter(false) }, [connecter, ia.live.length])
-  // Clé d'un agent qui attend sa connexion : montrée une seule fois, dans son terminal (jamais gardée ailleurs).
-  const [cles, setCles] = useState<Record<number, string>>({})
-  // Un agent en attente passe en direct à son premier appel : on relit la liste tant qu'il y en a un.
-  const attente = (data ?? []).some(a => !a.last_used && !a.forge && (choisis ?? []).includes(a.id))
-  useEffect(() => { if (!attente) return; const t = setInterval(reload, 3000); return () => clearInterval(t) }, [attente])
-  const nouvelAgent = async (nom: string, kind: string) => {
-    const n = (data ?? []).filter(a => famille(a) === nom).length + 1
-    const r = await api.post<{ id: number; token: string }>('/api/me/tokens', { name: tr("{0} · agent {1}", [nom, n]), kind, scope: 'write', map: mapId })
-    setCles(c => ({ ...c, [r.id]: r.token }))
-    const v = [...(choisis ?? idsParDefaut(data ?? [])), r.id]
-    setChoisis(v); garderOuverts(mapId, v); reload()
-  }
   const liste: any[] = Array.isArray(taches) ? taches : taches?.tasks ?? []
   const ouvertes = liste.filter(t => t.status !== 'done')
   const agir = async (f: () => Promise<any>, ok: string) => { try { const r = await f(); app.toast(r?.message ?? ok); reload(); relireTaches() } catch (e: any) { app.toast(e.message, true) } }
@@ -152,7 +140,7 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
   const sansTerminal = questions.filter(q => !affiches.some(a => a.id === q.agent_id))
   return <div className="term-page">
     <div className="term-haut">
-      {app.canEdit && <PlusTerminal mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.map(a => a.id), id]); reload() }} nouvelAgent={nouvelAgent} iaCompte={ia.live} demanderConnexion={() => setConnecter(true)} />}
+      {app.canEdit && <PlusTerminal mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.map(a => a.id), id]); reload() }} iaCompte={ia.live} numero={data.filter(a => a.forge && famille(a) === 'Claude').length + 1} demanderConnexion={() => setConnecter(true)} />}
       <h1 className="forge-h1" style={{ margin: 0, fontSize: 20 }}>{tr("Agents")}</h1>
       {res?.equipe?.phrase && <span className="muted small">{res.equipe.phrase}</span>}
       <div style={{ flex: 1 }} />
@@ -186,10 +174,7 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
           // 3 terminaux : le dernier prend toute la largeur du bas.
           style={affiches.length === 3 && i === 2 ? { gridColumn: '1 / -1' } : undefined}
           direct={invoke && directs.includes(a.id) ? invoke : undefined}
-          cle={cles[a.id]}
           fermer={() => {
-            // Un agent jamais connecté n'existe que par sa clé : fermer son terminal la retire (#600).
-            if (!a.last_used && !a.forge && !directs.includes(a.id)) api.del(`/api/tokens/${a.id}`).then(reload).catch(() => {})
             if (invoke && directs.includes(a.id)) {
               if (!confirm(tr("Fermer ce terminal arrête {0}. Continuer ?", [a.name]))) return
               // Le terminal fermé, sa clé d'agent de Forge est retirée (#487).
@@ -202,25 +187,8 @@ export function ForgeAgents({ mapId, tache, demande, invoke }: { mapId: number; 
   </div>
 }
 
-/** Nouvel agent pas encore connecté (#600) : le prompt à coller dans l'IA, avec l'adresse MCP et la clé de cet agent.
- * Dès son premier appel à POP avec cette clé, le terminal passe en direct ; écrire dans le terminal, c'est lui écrire. */
-function AttenteAgent({ a, cle }: { a: any; cle?: string }) {
-  const app = useApp()
-  const [copie, setCopie] = useState(false)
-  const texte = cle ? promptText(`${location.origin}/mcp`, cle, { nom: `pop-agent-${a.id}`, map: app.map?.name ?? '' }) : ''
-  const copier = async () => { try { await navigator.clipboard.writeText(texte); setCopie(true) } catch { app.toast(tr("Copie impossible : sélectionnez le texte."), true) } }
-  return <div className="term-corps term-attente">
-    <div className="term-l term-doux">{tr("{0} attend sa connexion à POP.", [a.name])}</div>
-    {cle ? <>
-      <div className="term-l">{tr("Collez ce prompt dans une nouvelle session de {0} : elle se connecte à POP avec la clé de cet agent, puis lit ce que vous écrivez ici.", [famille(a)])}</div>
-      <pre className="term-prompt">{texte}</pre>
-      <div className="row" style={{ gap: 8 }}><button className="btn pri" onClick={copier}>{copie ? <><Check size={15} />{tr("Prompt copié")}</> : <><Copy size={15} />{tr("Copier le prompt")}</>}</button><span className="small muted">{tr("La clé ne sera plus affichée.")}</span></div>
-    </> : <div className="term-l">{tr("La clé de cet agent n’est plus affichée : fermez ce terminal et créez un nouvel agent avec « + Terminal ».")}</div>}
-  </div>
-}
-
 /** Un terminal de la grille : barre (nom, rôle, modes, fenêtre à part, fermer), terminal, attribution. */
-export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, style, direct, cle }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer?: () => void; aPart?: () => void; style?: React.CSSProperties; direct?: Invoke; cle?: string }) {
+export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, style, direct }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer?: () => void; aPart?: () => void; style?: React.CSSProperties; direct?: Invoke }) {
   const app = useApp()
   const mode = a.scope === 'off' ? 'off' : a.scope === 'read' ? 'read' : 'write'
   // Questions à boutons de cet agent (#590), au-dessus de son terminal ; le dernier message écrit est proposé comme réponse.
@@ -249,7 +217,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
       {fermer && <button className="term-bouton" title={tr("Fermer le terminal (l’agent continue)")} aria-label={tr("Fermer le terminal de {0}", [a.name])} onClick={fermer}><X size={14} /></button>}
     </div>
     {questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
-    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} /> : !a.last_used && !a.forge ? <AttenteAgent a={a} cle={cle} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} />}
+    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} />}
     {app.canEdit && <div className="term-pied">
       <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
         options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}
@@ -405,56 +373,70 @@ function Equipe({ mapId }: { mapId: number }) {
 
 /** « + Terminal » (#451, #481), en haut à gauche de la page Agents : une ligne par IA connectée à POP (Claude, Codex…).
  * Seules les IA connectées par l'utilisateur y figurent (#495) ; Claude s'ouvre en direct sur le PC quand c'est possible (#501). */
-/** « + Terminal » (#600) : chaque terminal est un agent ; un clic sur une IA connectée au compte crée un nouvel agent de
- * cette IA (sa clé, son terminal). Aucune IA connectée : on propose d'en connecter une. */
-function PlusTerminal({ iaCompte, mapId, invoke, lance, nouvelAgent, demanderConnexion }: { iaCompte: any[]; mapId: number; invoke?: Invoke; lance: (id: number) => void; nouvelAgent: (nom: string, kind: string) => Promise<void>; demanderConnexion: () => void }) {
+/** « + Terminal » (#600, #607) : chaque terminal est un agent. On choisit l'IA, Forge crée l'agent et on lui parle tout de
+ * suite : Claude tourne sur le PC (Claude Code, compte Claude de l'utilisateur). Claude Code absent : Forge l'installe
+ * (installateur officiel) et ouvre la connexion au compte. Aucune IA : on propose d'en connecter une. */
+function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numero }: { iaCompte: any[]; mapId: number; invoke?: Invoke; lance: (id: number) => void; demanderConnexion: () => void; numero: number }) {
   const app = useApp()
   const [ouvert, setOuvert] = useState(false)
-  const [claudeCode, setClaudeCode] = useState(false)
-  const [occupe, setOccupe] = useState(false)
+  const [claudeCode, setClaudeCode] = useState<boolean | null>(null)
+  const [occupe, setOccupe] = useState<'' | 'demarrage' | 'installation'>('')
   const ref = useRef<HTMLDivElement>(null)
+  const relireOutils = () => invoke?.('outils_ia').then((l: any[]) => setClaudeCode(!!l?.find(o => o.id === 'claude_code' && o.lancable))).catch(() => setClaudeCode(false))
   useEffect(() => {
     if (!ouvert) return
-    invoke?.('outils_ia').then((l: any[]) => setClaudeCode(!!l?.find(o => o.id === 'claude_code' && o.lancable))).catch(() => setClaudeCode(false))
+    relireOutils()
     const f = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOuvert(false) }
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOuvert(false) }
     document.addEventListener('mousedown', f); document.addEventListener('keydown', k)
     return () => { document.removeEventListener('mousedown', f); document.removeEventListener('keydown', k) }
   }, [ouvert])
-  // Une ligne par IA, la plus récemment active d'abord.
-  const familles: { nom: string; agents: any[] }[] = []
-  for (const a of [...iaCompte].sort((x, y) => String(y.last_used).localeCompare(String(x.last_used)))) {
-    const f = familles.find(x => x.nom === famille(a))
-    if (f) f.agents.push(a); else familles.push({ nom: famille(a), agents: [a] })
-  }
+  const vieux = (e: any) => /not allowed|not found|unknown/i.test(String(e?.message ?? e))
+  // IA connectées au compte, une ligne par IA ; Claude y est aussi dès que Claude Code est sur le PC.
+  const familles = [...new Set(iaCompte.map(a => famille(a)))]
+  if (claudeCode && !familles.includes('Claude')) familles.unshift('Claude')
+  familles.sort((x, y) => (x === 'Claude' ? -1 : y === 'Claude' ? 1 : 0))
   const enDirect = async () => {
-    setOccupe(true)
-    try {
-      lance(await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke!))
-    } catch (e: any) {
-      app.toast(/not allowed|not found|unknown/i.test(String(e?.message ?? e)) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour ouvrir un terminal en direct.") : (e?.message ?? String(e)), true)
-    }
-    setOccupe(false)
+    setOccupe('demarrage')
+    // Chaque agent a son nom (« Claude · agent 2 ») : plusieurs agents Claude se distinguent dans la grille.
+    try { lance(await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke!, tr("Claude · agent {0}", [numero]))) }
+    catch (e: any) { app.toast(vieux(e) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour ouvrir un terminal en direct.") : (e?.message ?? String(e)), true) }
+    setOccupe('')
   }
-  const choisir = async (f: { nom: string; agents: any[] }) => {
+  // Installe Claude Code puis ouvre la connexion au compte Claude (une seule fois) ; l'agent se crée ensuite d'un clic.
+  const installer = async () => {
     setOuvert(false)
-    // Claude répond tout de suite (#501) : Forge le lance sur le PC, avec le compte Claude de l'utilisateur, quand Claude
-    // Code est installé. Sinon, un nouvel agent de cette IA, avec sa clé : il démarre quand l'IA s'en sert (#600).
-    if (f.nom === 'Claude' && invoke && claudeCode) return enDirect()
-    setOccupe(true)
-    try { await nouvelAgent(f.nom, f.agents[0].kind) } catch (e: any) { app.toast(e?.message ?? String(e), true) }
-    setOccupe(false)
+    if (!invoke) return app.toast(tr("Ouvrez POP Forge sur votre PC pour connecter Claude."), true)
+    setOccupe('installation')
+    try {
+      await invoke('claude_installer')
+      await invoke('connexion_claude')
+      setClaudeCode(true)
+      app.toast(tr("Claude est installé. Connectez votre compte Claude dans la fenêtre qui s’ouvre, puis « + Terminal » → Claude."))
+    } catch (e: any) { app.toast(vieux(e) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour installer Claude.") : (e?.message ?? String(e)), true) }
+    setOccupe('')
   }
+  const claudePret = !!invoke && !!claudeCode
   return <div ref={ref} style={{ position: 'relative' }}>
-    <button className="btn pri" aria-haspopup="dialog" aria-expanded={ouvert} disabled={occupe} onClick={() => setOuvert(o => !o)}><Plus size={15} strokeWidth={2} />{occupe ? tr("Démarrage…") : tr("Terminal")}</button>
-    {ouvert && <div className="term-menu card" role="dialog" aria-label={tr("Ouvrir un terminal")}>
-      {familles.length ? <div className="stack" style={{ gap: 4 }}>{familles.map(f => <button key={f.nom} className="term-choix" onClick={() => choisir(f)}>
-        <span className="forge-point" style={{ background: f.agents.some(a => actif(a.last_used)) ? 'var(--tg)' : '#6b6b6b' }} aria-hidden="true" />
-        <b style={{ fontWeight: 500 }}>{f.nom}</b>
-        {f.nom === 'Claude' && invoke && claudeCode && <span className="term-direct">{tr("direct")}</span>}
-      </button>)}
-</div> : <div className="stack" style={{ gap: 8 }}><p className="small muted" style={{ margin: 0 }}>{tr("Aucune IA connectée à POP : connectez-en une pour créer un agent.")}</p>
-        <button className="btn pri" onClick={() => { setOuvert(false); demanderConnexion() }}>{tr("Connecter une IA")}</button></div>}
+    <button className="btn pri" aria-haspopup="dialog" aria-expanded={ouvert} disabled={!!occupe} onClick={() => setOuvert(o => !o)}><Plus size={15} strokeWidth={2} />{occupe === 'installation' ? tr("Installation de Claude…") : occupe ? tr("Démarrage…") : tr("Terminal")}</button>
+    {ouvert && <div className="term-menu card" role="dialog" aria-label={tr("Créer un agent")}>
+      <p className="small muted" style={{ margin: '0 0 6px' }}>{tr("Avec quelle IA créer l’agent ?")}</p>
+      {familles.length ? <div className="stack" style={{ gap: 4 }}>{familles.map(nom => nom === 'Claude'
+        ? <button key={nom} className="term-choix" onClick={() => { setOuvert(false); claudePret ? enDirect() : installer() }}>
+          <span className="forge-point" style={{ background: claudePret ? 'var(--tg)' : '#6b6b6b' }} aria-hidden="true" />
+          <b style={{ fontWeight: 500 }}>Claude</b>
+          <span className="term-direct">{claudePret ? tr("direct") : tr("à installer")}</span>
+        </button>
+        : <button key={nom} className="term-choix" disabled title={tr("Bientôt : parler à {0} depuis Forge.", [nom])}>
+          <span className="forge-point" style={{ background: '#6b6b6b' }} aria-hidden="true" />
+          <b style={{ fontWeight: 500 }}>{nom}</b>
+          <span className="term-doux small">{tr("bientôt")}</span>
+        </button>)}
+      </div> : <div className="stack" style={{ gap: 8 }}>
+        <p className="small muted" style={{ margin: 0 }}>{tr("Aucune IA connectée : connectez-en une pour créer un agent.")}</p>
+        <button className="btn pri" onClick={installer}>{tr("Connecter Claude")}</button>
+        <button className="btn" onClick={() => { setOuvert(false); demanderConnexion() }}>{tr("Connecter une autre IA")}</button>
+      </div>}
     </div>}
   </div>
 }
