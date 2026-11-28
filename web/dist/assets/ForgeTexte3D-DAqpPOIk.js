@@ -1,8 +1,8 @@
-<<<<<<<< HEAD:web/dist/assets/ForgeTexte3D-BWcttLg6.js
-import{n as ef,r as en,j as Ze,t as yt,as as tf,q as nf}from"./index-DlM0ufSW.js";/**
+<<<<<<<< HEAD:web/dist/assets/ForgeTexte3D-BofQFOFX.js
+import{n as ef,r as en,j as Ze,t as yt,as as tf,q as nf}from"./index-DBwK5J4T.js";/**
 ========
-import{n as ef,r as en,j as Ze,t as yt,as as tf,q as nf}from"./index-tYfzjR0h.js";/**
->>>>>>>> 54ee4f0 (#627 : erreurs du relais notées ERREUR dans forge.log ; Forge 0.3.37):web/dist/assets/ForgeTexte3D-DowRrjOg.js
+import{n as ef,r as en,j as Ze,t as yt,as as tf,q as nf}from"./index-DRJ6u1nW.js";/**
+>>>>>>>> 45e3f89 (#627 : web/dist reconstruit après rebase (Forge 0.3.38)):web/dist/assets/ForgeTexte3D-DAqpPOIk.js
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT
