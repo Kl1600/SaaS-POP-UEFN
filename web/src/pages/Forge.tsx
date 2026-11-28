@@ -438,6 +438,20 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
       if (n) { window.dispatchEvent(new CustomEvent('pop-forge-maj', { detail: n })); setVerif('') } else setVerif('ajour')
     } catch (e: any) { setVerif(''); app.toast(String(e), true) }
   }
+  // Journal sur le disque (#597) : un Forge plus ancien n'a pas ces commandes.
+  const journalIndisponible = (e: unknown) => /not found|introuvable/i.test(String(e)) ? tr("Mettez Forge à jour pour accéder à son journal.") : String(e)
+  const copierDiagnostic = async (avecJournal: boolean) => {
+    const d = app.map ? await api.get(`/api/maps/${app.map.id}/diagnostic`).catch(() => null) : null
+    const lignes = [`POP Forge ${version ?? '(version inconnue)'} · ${navigator.userAgent}`, `Serveur : ${location.origin}`, `Map : ${app.map?.name ?? '—'}`, ...(d?.problems ?? []).map((p: any) => `- ${p.title}`)]
+    if (avecJournal && invoke) {
+      try {
+        const j = await invoke<string>('journal_dernieres_lignes', { n: 200 })
+        lignes.push('', tr("Journal de Forge (dernières lignes) :"), j || tr("(journal vide)"))
+      } catch (e) { app.toast(journalIndisponible(e), true); return }
+    }
+    const txt = lignes.join('\n')
+    try { await navigator.clipboard.writeText(txt); app.toast(avecJournal ? tr("Diagnostic et journal copiés") : tr("Diagnostic copié")) } catch { app.toast(txt) }
+  }
   const ligne = (label: string, detail: string, action: React.ReactNode) =>
     <div className="li"><span style={{ flex: 1, display: 'flex', flexDirection: 'column', lineHeight: 1.35 }}><span>{label}</span>{detail && <span className="small muted">{detail}</span>}</span>{action}</div>
   return <div className="stack" style={{ gap: 28 }}>
@@ -464,11 +478,11 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
       }}>{tr("Revoir les didacticiels")}</button>)}
       {ligne(tr("Version"), version ? `POP Forge ${version}` : tr("Version inconnue : réinstallez Forge depuis pop-uefn.com/forge"), version && <button className="btn" disabled={verif === 'encours'} onClick={verifier}>{verif === 'encours' ? tr("Vérification…") : tr("Vérifier les mises à jour")}</button>)}
       {verif === 'ajour' && <p className="small" role="status" style={{ margin: '6px 0 0' }}>{tr("Forge est à jour.")}</p>}
-      {ligne(tr("Diagnostic"), tr("État de Forge, du relais et de la map, à coller dans une demande d’aide"), <button className="btn" onClick={async () => {
-        const d = app.map ? await api.get(`/api/maps/${app.map.id}/diagnostic`).catch(() => null) : null
-        const txt = [`POP Forge ${version ?? '(version inconnue)'} · ${navigator.userAgent}`, `Serveur : ${location.origin}`, `Map : ${app.map?.name ?? '—'}`, ...(d?.problems ?? []).map((p: any) => `- ${p.title}`)].join('\n')
-        try { await navigator.clipboard.writeText(txt); app.toast(tr("Diagnostic copié")) } catch { app.toast(txt) }
-      }}>{tr("Copier le diagnostic")}</button>)}
+      {ligne(tr("Diagnostic"), tr("État de Forge, du relais et de la map, à coller dans une demande d’aide. Le journal reste sur votre PC."), <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        <button className="btn" onClick={() => copierDiagnostic(false)}>{tr("Copier le diagnostic")}</button>
+        {invoke && <button className="btn" onClick={() => copierDiagnostic(true)}>{tr("Copier les dernières lignes")}</button>}
+        {invoke && <button className="btn" onClick={() => invoke('journal_ouvrir_dossier').catch(e => app.toast(journalIndisponible(e), true))}>{tr("Ouvrir le dossier des journaux")}</button>}
+      </span>)}
     </section>
     <section>
       <h2 className="forge-h2">{tr("Nouveautés")}</h2>

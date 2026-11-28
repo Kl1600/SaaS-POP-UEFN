@@ -252,7 +252,12 @@ fn cible_de(lien: &str) -> Option<String> {
 
 /// Un lien `pop-forge://` arrive (lancement ou Forge déjà ouvert) : on montre la fenêtre et on va sur la map.
 fn recevoir_lien(app: &AppHandle, lien: &str) {
-    let Some(q) = cible_de(lien) else { return };
+    let Some(q) = cible_de(lien) else {
+        pop_link::journal::erreur("forge", "lien pop-forge:// non reconnu");
+        return;
+    };
+    // Le lien lui-même n'est pas noté : il peut porter un code.
+    pop_link::journal::info("forge", "lien pop-forge:// reçu");
     if let Ok(w) = main_window(app) {
         let _ = w.unminimize();
         let _ = w.show();
@@ -1161,7 +1166,68 @@ fn on_menu(app: &AppHandle, id: &str) {
     }
 }
 
+/// Journal sur le disque (#597) : « Ouvrir le dossier des journaux » dans Réglages → Diagnostic.
+#[tauri::command]
+fn journal_ouvrir_dossier(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let d = pop_link::journal::dossier().ok_or("Le journal de Forge n'a pas pu être ouvert.")?;
+    app.opener()
+        .open_path(d.to_string_lossy(), None::<&str>)
+        .map_err(|e| format!("Dossier impossible à ouvrir : {e}"))
+}
+
+/// Les dernières lignes du journal, ajoutées au diagnostic copié (#597).
+#[tauri::command]
+fn journal_dernieres_lignes(n: Option<usize>) -> String {
+    pop_link::journal::dernieres_lignes(n.unwrap_or(200).min(2000))
+}
+
+/// Version de Windows (« Microsoft Windows [version 10.0.26200.1234] »), pour la ligne de démarrage du journal.
+fn version_windows() -> String {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const SANS_FENETRE: u32 = 0x0800_0000;
+        if let Ok(o) = std::process::Command::new("cmd")
+            .args(["/c", "ver"])
+            .creation_flags(SANS_FENETRE)
+            .output()
+        {
+            let v = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            if !v.is_empty() {
+                return v;
+            }
+        }
+        "Windows (version inconnue)".into()
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::consts::OS.into()
+    }
+}
+
+/// Un plantage Rust laisse une ligne « PANIQUE » (message et endroit) avant que Forge se ferme (#597).
+fn noter_les_plantages() {
+    let avant = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "(message inconnu)".into());
+        let ou = info
+            .location()
+            .map(|l| format!("{}:{}", l.file(), l.line()))
+            .unwrap_or_default();
+        let fil = std::thread::current().name().unwrap_or("?").to_string();
+        pop_link::journal::ecrire("PANIQUE", "forge", &format!("{msg} ({ou}, fil {fil})"));
+        avant(info);
+    }));
+}
+
 fn main() {
+    noter_les_plantages();
     tauri::Builder::default()
         // En premier : un second lancement (clic sur un lien pop-forge://) passe son lien à la fenêtre ouverte.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
@@ -1226,9 +1292,23 @@ fn main() {
             lowmesh_reduire,
             session::jeton_lire,
             session::jeton_ecrire,
-            creation_garder
+            creation_garder,
+            journal_ouvrir_dossier,
+            journal_dernieres_lignes
         ])
         .setup(|app| {
+            // Journal sur le disque (#597) : %LOCALAPPDATA%\app.pop.forge\logs\forge.log.
+            if let Ok(d) = app.path().app_log_dir() {
+                if pop_link::journal::ouvrir(&d).is_ok() {
+                    let v = app.package_info().version.to_string();
+                    std::thread::spawn(move || {
+                        pop_link::journal::info(
+                            "forge",
+                            &format!("démarrage de POP Forge {v} · {}", version_windows()),
+                        )
+                    });
+                }
+            }
             let h = app.handle().clone();
             let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("POP Forge")
@@ -1267,6 +1347,7 @@ fn main() {
         .run(|app, e| {
             // Fermer Forge arrête les outils lancés en direct (#466).
             if let tauri::RunEvent::Exit = e {
+                pop_link::journal::info("forge", "arrêt de POP Forge");
                 app.state::<direct::Directs>().tout_arreter();
             }
         });

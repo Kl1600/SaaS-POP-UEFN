@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.32 · 28/11/2026
+- Forge garde un journal sur votre PC (relais, erreurs, plantages), qui survit à une fermeture ; aucun jeton ni code n'y est écrit.
+- Réglages → Diagnostic : « Ouvrir le dossier des journaux » et « Copier les dernières lignes » pour une demande d'aide.
+
 ## 0.3.31 · 28/11/2026
 - Léo, l'assistant, arrive dans Forge : bouton en bas à droite, récap du jour, tâches, pages et écrans de Forge (« ouvre les agents »), toujours avec votre accord avant d'agir.
 
