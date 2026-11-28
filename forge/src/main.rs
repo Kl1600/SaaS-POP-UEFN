@@ -144,6 +144,8 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .permission("allow-claude-installer")
         .permission("allow-codex-installer")
         .permission("allow-connexion-codex")
+        .permission("allow-cursor-installer")
+        .permission("allow-connexion-cursor")
         .permission("allow-direct-actifs")
         .permission("allow-dictee-etat")
         .permission("allow-dictee-telecharger")
@@ -777,16 +779,40 @@ async fn direct_ouvrir(
     map: String,
     agent: i64,
 ) -> Result<(), String> {
-    if outil != "claude_code" && outil != "codex" {
-        return Err("Le terminal en direct marche avec Claude et Codex pour l'instant.".into());
+    if !matches!(outil.as_str(), "claude_code" | "codex" | "cursor_agent") {
+        return Err(
+            "Le terminal en direct marche avec Claude, Codex et Cursor pour l'instant.".into(),
+        );
     }
     let p = preparer(&app, &outil, &token, &map)?;
     let consigne = agents_locaux::consigne(&map, None, "");
     // Codex (#621) : un tour par message, avec la connexion MCP à POP en `-c` (la clé reste dans POP_TOKEN).
+    // Cursor (#636) : serveur MCP « pop-forge » dans ~/.cursor/mcp.json, la clé lue dans POP_TOKEN.
+    if outil == "cursor_agent" {
+        let f = dirs::home_dir()
+            .ok_or("Dossier de l'utilisateur introuvable.")?
+            .join(".cursor")
+            .join("mcp.json");
+        let texte = direct::mcp_cursor(std::fs::read_to_string(&f).ok().as_deref(), &p.serveur)?;
+        std::fs::create_dir_all(f.parent().unwrap_or(&f)).map_err(|e| e.to_string())?;
+        std::fs::write(&f, texte).map_err(|e| e.to_string())?;
+        direct::ouvrir_codex(
+            &d,
+            agent,
+            direct::Tour::Cursor,
+            &p.exe,
+            vec![],
+            &p.dossier,
+            &token,
+            &consigne,
+        );
+        return Ok(());
+    }
     if outil == "codex" {
         direct::ouvrir_codex(
             &d,
             agent,
+            direct::Tour::Codex,
             &p.exe,
             direct::config_codex(&p.serveur),
             &p.dossier,
@@ -960,6 +986,47 @@ fn connexion_codex() -> Result<(), String> {
         .find(|o| o.id == "codex")
         .ok_or("Codex introuvable.")?;
     let exe = PathBuf::from(o.chemin.ok_or("Codex n'est pas installé sur ce PC.")?);
+    let dossier = dirs::home_dir().ok_or("Dossier de l'utilisateur introuvable.")?;
+    agents_locaux::lancer(&exe, &["login".into()], &dossier, "")
+}
+
+/// Installe Cursor Agent avec l'installateur officiel de Cursor (#636), après le clic de l'utilisateur dans Forge.
+#[tauri::command]
+async fn cursor_installer() -> Result<(), String> {
+    let pret = || {
+        agents_locaux::outils()
+            .iter()
+            .any(|o| o.id == "cursor_agent" && o.lancable)
+    };
+    if pret() {
+        return Ok(());
+    }
+    let sortie = tauri::async_runtime::spawn_blocking(|| {
+        installer_powershell("irm 'https://cursor.com/install?win32=true' | iex")
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if pret() {
+        Ok(())
+    } else {
+        Err(format!(
+            "L'installation de Cursor n'a pas abouti. {}",
+            fin_texte(&sortie, 400)
+        ))
+    }
+}
+
+/// Connexion de Cursor Agent au compte Cursor (#636) : `agent login` dans une console Windows, qui ouvre le navigateur.
+#[tauri::command]
+fn connexion_cursor() -> Result<(), String> {
+    let o = agents_locaux::outils()
+        .into_iter()
+        .find(|o| o.id == "cursor_agent")
+        .ok_or("Cursor introuvable.")?;
+    let exe = PathBuf::from(
+        o.chemin
+            .ok_or("Cursor Agent n'est pas installé sur ce PC.")?,
+    );
     let dossier = dirs::home_dir().ok_or("Dossier de l'utilisateur introuvable.")?;
     agents_locaux::lancer(&exe, &["login".into()], &dossier, "")
 }
@@ -1434,6 +1501,8 @@ fn main() {
             claude_installer,
             codex_installer,
             connexion_codex,
+            cursor_installer,
+            connexion_cursor,
             direct_actifs,
             dictee::dictee_etat,
             dictee::dictee_telecharger,

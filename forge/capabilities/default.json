@@ -32,6 +32,8 @@
     "allow-claude-installer",
     "allow-codex-installer",
     "allow-connexion-codex",
+    "allow-cursor-installer",
+    "allow-connexion-cursor",
     "allow-direct-actifs",
     "allow-dictee-etat",
     "allow-dictee-telecharger",

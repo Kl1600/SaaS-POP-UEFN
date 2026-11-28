@@ -40,13 +40,14 @@ export const consigneTache = (map: string, t: { number: number; title: string })
   tr("Tu travailles sur POP, map {0}. Prends la tâche #{1} ({2}) : lis-la avec get_task, passe-la en cours, avance en notant ta progression avec save_progress, puis termine-la. Réponds en français.", [map, t.number, t.title])
 
 /** IA qu'on fait parler en direct sur le PC (#607, #621) : outil de Forge, commandes d'installation et de connexion. */
-const IA_DIRECTES: Record<string, { outil: string; installer: string; connecter: string; compte: string }> = {
+const IA_DIRECTES: Record<string, { outil: string; installer: string; connecter: string; compte: string; kind?: string }> = {
   Claude: { outil: 'claude_code', installer: 'claude_installer', connecter: 'connexion_claude', compte: 'Claude' },
   Codex: { outil: 'codex', installer: 'codex_installer', connecter: 'connexion_codex', compte: 'ChatGPT' },
+  Cursor: { outil: 'cursor_agent', installer: 'cursor_installer', connecter: 'connexion_cursor', compte: 'Cursor', kind: 'cursor' },
 }
 /** Ouvre une IA en direct sur le PC (#466, #501, #621) avec sa clé d'agent de Forge ; renvoie l'agent. */
-async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke, nom = 'Claude', outil = 'claude_code'): Promise<number> {
-  const cle = await api.post<{ id: number; token: string }>('/api/me/tokens', { name: nom, kind: outil, scope: 'write', map: mapId, forge: true })
+async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke, nom = 'Claude', outil = 'claude_code', kind = outil): Promise<number> {
+  const cle = await api.post<{ id: number; token: string }>('/api/me/tokens', { name: nom, kind, scope: 'write', map: mapId, forge: true })
   try { await invoke('direct_ouvrir', { outil, token: cle.token, map, agent: cle.id }); return cle.id }
   catch (e) { await api.del(`/api/tokens/${cle.id}`).catch(() => {}); throw e }
 }
@@ -479,8 +480,8 @@ function TerminalDirect({ a, invoke, onEnvoi }: { a: any; invoke: Invoke; onEnvo
     } catch (er: any) { app.toast(String(er?.message ?? er), true) }
   }
   const actif = vivant && app.canEdit
-  // Les images collées partent seulement à Claude (#613) ; Codex en direct (#621) ne les prend pas.
-  const imagesOk = nom !== 'Codex'
+  // Les images collées partent seulement à Claude (#613) ; Codex et Cursor en direct (#621, #636) ne les prennent pas.
+  const imagesOk = nom === 'Claude'
   return <div className={'term-direct-zone' + (survol ? ' survol' : '')}
     onDragOver={e => { if (actif && imagesOk && [...e.dataTransfer.items].some(x => x.kind === 'file')) { e.preventDefault(); setSurvol(true) } }}
     onDragLeave={() => setSurvol(false)}
@@ -490,12 +491,12 @@ function TerminalDirect({ a, invoke, onEnvoi }: { a: any; invoke: Invoke; onEnvo
       {lignes.map((l, i) => ligneDirecte(l, i, rep, app.canEdit ? repondre : undefined, nom))}
       {attend && <div className="term-l term-doux"><span className="term-etoile term-pouls">✻</span> {enAttente ? tr("attend votre réponse…") : tr("réfléchit…")}</div>}
       {pasConnecte && <div className="term-l" role="alert" style={{ marginTop: 8 }}>
-        <div>{nom === 'Codex'
-          ? tr("Connectez Codex à Forge, une seule fois : cliquez « Connecter », choisissez votre compte ChatGPT dans le navigateur, puis revenez ici et écrivez de nouveau.")
+        <div>{nom !== 'Claude'
+          ? tr("Connectez {0} à Forge, une seule fois : cliquez « Connecter », choisissez votre compte {1} dans le navigateur, puis revenez ici et écrivez de nouveau.", [nom, IA_DIRECTES[nom]?.compte ?? nom])
           : tr("Connectez Claude à Forge, une seule fois : cliquez « Connecter ». Dans la fenêtre qui s’ouvre, choisissez votre compte Claude (ou tapez /login), autorisez dans le navigateur, puis revenez ici et cliquez « Relancer ».")}</div>
         <div className="row" style={{ gap: 8, marginTop: 6, fontFamily: 'Plus Jakarta Sans, Inter, system-ui, sans-serif' }}>
           <button className="btn pri" onClick={() => invoke(IA_DIRECTES[nom]?.connecter ?? 'connexion_claude').catch((er: any) => app.toast(/not allowed|not found|unknown/i.test(String(er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge).") : String(er), true))}>{tr("Connecter")}</button>
-          {nom !== 'Codex' && <button className="btn" onClick={relancer}>{tr("Relancer")}</button>}
+          {nom === 'Claude' && <button className="btn" onClick={relancer}>{tr("Relancer")}</button>}
         </div>
       </div>}
     </div>
@@ -558,7 +559,7 @@ function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numer
   const enDirect = async (n: string) => {
     setOccupe('demarrage')
     // Chaque agent a son nom (« Claude · agent 2 ») : plusieurs agents de la même IA se distinguent dans la grille.
-    try { lance(await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke!, tr("{0} · agent {1}", [n, numeros[n] ?? 1]), IA_DIRECTES[n].outil)) }
+    try { lance(await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke!, tr("{0} · agent {1}", [n, numeros[n] ?? 1]), IA_DIRECTES[n].outil, IA_DIRECTES[n].kind ?? IA_DIRECTES[n].outil)) }
     catch (e: any) { app.toast(vieux(e) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour ouvrir un terminal en direct.") : (e?.message ?? String(e)), true) }
     setOccupe('')
   }
@@ -595,6 +596,7 @@ function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numer
         <p className="small muted" style={{ margin: 0 }}>{tr("Aucune IA connectée : connectez-en une pour créer un agent.")}</p>
         <button className="btn pri" onClick={() => installer('Claude')}>{tr("Connecter Claude")}</button>
         <button className="btn" onClick={() => installer('Codex')}>{tr("Connecter Codex (ChatGPT)")}</button>
+        <button className="btn" onClick={() => installer('Cursor')}>{tr("Connecter Cursor")}</button>
         <button className="btn" onClick={() => { setOuvert(false); demanderConnexion() }}>{tr("Connecter une autre IA")}</button>
       </div>}
     </div>}

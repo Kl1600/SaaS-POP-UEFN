@@ -28,6 +28,8 @@ fn main() {
             "claude_installer",
             "codex_installer",
             "connexion_codex",
+            "cursor_installer",
+            "connexion_cursor",
             "direct_actifs",
             "dictee_etat",
             "dictee_telecharger",

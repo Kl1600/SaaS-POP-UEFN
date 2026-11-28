@@ -41,9 +41,25 @@ struct Session {
     relance: (std::path::PathBuf, Vec<String>, std::path::PathBuf, String),
 }
 
-/// Agent Codex en direct (#621) : Codex n'a pas de conversation par flux ; chaque message lance
-/// `codex exec --json`, puis `codex exec resume <session>` pour garder le fil.
+/// IA en direct par tours (#621, #636) : sans conversation par flux, chaque message lance l'outil, qui reprend sa
+/// session (`codex exec resume <session>`, `agent --resume <session>`) pour garder le fil.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Tour {
+    Codex,
+    Cursor,
+}
+
+impl Tour {
+    fn nom(self) -> &'static str {
+        match self {
+            Tour::Codex => "Codex",
+            Tour::Cursor => "Cursor",
+        }
+    }
+}
+
 struct SessionCodex {
+    outil: Tour,
     exe: PathBuf,
     /// `-c clé=valeur` de la connexion MCP à POP (la clé passe par POP_TOKEN).
     config: Vec<String>,
@@ -495,9 +511,11 @@ pub fn arguments_codex(config: &[String], session: Option<&str>, message: &str) 
     a
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn ouvrir_codex(
     d: &Directs,
     agent: i64,
+    outil: Tour,
     exe: &Path,
     config: Vec<String>,
     dossier: &Path,
@@ -511,12 +529,13 @@ pub fn ouvrir_codex(
     let lignes = Arc::new(Mutex::new((0usize, Vec::new())));
     ajouter(
         &lignes,
-        serde_json::json!({ "type": "system", "subtype": "init", "model": "codex" }).to_string(),
+        serde_json::json!({ "type": "system", "subtype": "init", "model": outil.nom().to_lowercase() }).to_string(),
     );
-    pop_link::journal::info("terminal", &format!("agent {agent} · codex prêt"));
+    pop_link::journal::info("terminal", &format!("agent {agent} · {} prêt", outil.nom()));
     sessions.insert(
         agent,
         SessionCodex {
+            outil,
             exe: exe.to_path_buf(),
             config,
             dossier: dossier.to_path_buf(),
@@ -536,7 +555,10 @@ fn ecrire_codex(d: &Directs, agent: i64, texte: &str) -> Result<(), String> {
         .ok_or("Ce terminal n'est plus ouvert : rouvrez-le avec « + Terminal ».")?;
     if let Some(t) = s.tour.as_mut() {
         if t.try_wait().ok().flatten().is_none() {
-            return Err("Codex répond encore : attendez la fin de sa réponse.".into());
+            return Err(format!(
+                "{} répond encore : attendez la fin de sa réponse.",
+                s.outil.nom()
+            ));
         }
     }
     let message = match s.consigne.take() {
@@ -544,11 +566,15 @@ fn ecrire_codex(d: &Directs, agent: i64, texte: &str) -> Result<(), String> {
         None => texte.to_string(),
     };
     let id = s.session.lock().unwrap().clone();
-    let args = arguments_codex(&s.config, id.as_deref(), &message);
+    let args = match s.outil {
+        Tour::Codex => arguments_codex(&s.config, id.as_deref(), &message),
+        Tour::Cursor => arguments_cursor(id.as_deref(), &message),
+    };
+    let outil = s.outil;
     let mut p = commande(&s.exe, &args, &s.dossier, &s.token)
         .spawn()
         .map_err(|e| {
-            let m = format!("Lancement de Codex impossible : {e}");
+            let m = format!("Lancement de {} impossible : {e}", s.outil.nom());
             pop_link::journal::erreur("terminal", &format!("agent {agent} · {m}"));
             m
         })?;
@@ -564,7 +590,10 @@ fn ecrire_codex(d: &Directs, agent: i64, texte: &str) -> Result<(), String> {
     let err = std::thread::spawn(move || {
         for l in BufReader::new(erreurs).lines().map_while(Result::ok) {
             if !l.trim().is_empty() {
-                pop_link::journal::info("terminal", &format!("agent {agent} · codex : {l}"));
+                pop_link::journal::info(
+                    "terminal",
+                    &format!("agent {agent} · {} : {l}", outil.nom()),
+                );
                 let mut g = d2.lock().unwrap();
                 g.push(l);
                 if g.len() > 5 {
@@ -579,7 +608,10 @@ fn ecrire_codex(d: &Directs, agent: i64, texte: &str) -> Result<(), String> {
         let mut fini = false;
         for l in BufReader::new(sortie).lines().map_while(Result::ok) {
             let ms = debut.elapsed().as_millis() as u64;
-            let t = traduire_codex(&l, ms);
+            let t = match outil {
+                Tour::Codex => traduire_codex(&l, ms),
+                Tour::Cursor => traduire_cursor(&l),
+            };
             if let Some(id) = t.session {
                 *session.lock().unwrap() = Some(id);
             }
@@ -592,7 +624,7 @@ fn ecrire_codex(d: &Directs, agent: i64, texte: &str) -> Result<(), String> {
         if !fini {
             let detail = derniers.lock().unwrap().join(" · ");
             let texte = if detail.is_empty() {
-                "Codex s'est arrêté sans répondre.".to_string()
+                format!("{} s'est arrêté sans répondre.", outil.nom())
             } else {
                 detail
             };
@@ -608,6 +640,107 @@ fn ecrire_codex(d: &Directs, agent: i64, texte: &str) -> Result<(), String> {
     });
     s.tour = Some(p);
     Ok(())
+}
+
+/// Arguments d'un tour de Cursor Agent (#636) : mode sans fenêtre, flux JSON, dossier et serveurs MCP approuvés.
+pub fn arguments_cursor(session: Option<&str>, message: &str) -> Vec<String> {
+    let mut a: Vec<String> = [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--trust",
+        "--approve-mcps",
+    ]
+    .map(String::from)
+    .to_vec();
+    if let Some(id) = session {
+        a.extend(["--resume".into(), id.into()]);
+    }
+    a.push(message.into());
+    a
+}
+
+/// Ajoute le serveur MCP « pop-forge » à la configuration de Cursor (~/.cursor/mcp.json) sans toucher aux autres
+/// serveurs ; la clé reste dans POP_TOKEN (`${env:POP_TOKEN}`, jamais écrite). Un fichier illisible n'est pas écrasé.
+pub fn mcp_cursor(existant: Option<&str>, serveur: &str) -> Result<String, String> {
+    let mut v: serde_json::Value = match existant.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => serde_json::from_str(t).map_err(|_| {
+            "~/.cursor/mcp.json est illisible : corrigez-le, Forge ne l'écrase pas.".to_string()
+        })?,
+        None => serde_json::json!({}),
+    };
+    let o = v
+        .as_object_mut()
+        .ok_or("~/.cursor/mcp.json n'est pas un objet JSON.")?;
+    let serveurs = o
+        .entry("mcpServers")
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
+        .ok_or("mcpServers n'est pas un objet dans ~/.cursor/mcp.json.")?;
+    serveurs.insert(
+        "pop-forge".into(),
+        serde_json::json!({
+            "url": format!("{}/mcp", serveur.trim_end_matches('/')),
+            "headers": { "Authorization": "Bearer ${env:POP_TOKEN}" }
+        }),
+    );
+    serde_json::to_string_pretty(&v).map_err(|e| e.to_string())
+}
+
+/// Événement de Cursor Agent (`--output-format stream-json`), déjà proche du format de Claude Code : seuls les appels
+/// d'outils (`tool_call`) sont traduits.
+pub fn traduire_cursor(ligne: &str) -> Traduction {
+    use serde_json::{json, Value};
+    let mut t = Traduction {
+        lignes: vec![],
+        session: None,
+        fin: false,
+    };
+    let Ok(v) = serde_json::from_str::<Value>(ligne) else {
+        if !ligne.trim().is_empty() {
+            t.lignes.push(ligne.to_string());
+        }
+        return t;
+    };
+    t.session = v["session_id"].as_str().map(String::from);
+    match v["type"].as_str().unwrap_or("") {
+        "system" | "assistant" => t.lignes.push(ligne.to_string()),
+        "result" => {
+            t.fin = true;
+            t.lignes.push(ligne.to_string());
+        }
+        "tool_call" => {
+            // { "tool_call": { "<genre>ToolCall": { "args": …, "result": … } } } ou { "function": { name, arguments } }
+            let Some((genre, x)) = v["tool_call"].as_object().and_then(|o| o.iter().next()) else {
+                return t;
+            };
+            let nom = x["name"]
+                .as_str()
+                .or(x["args"]["toolName"].as_str())
+                .or(x["args"]["name"].as_str())
+                .map(String::from)
+                .unwrap_or_else(|| genre.trim_end_matches("ToolCall").to_string());
+            if v["subtype"] == "started" {
+                let args = if x["arguments"].is_null() {
+                    x["args"].clone()
+                } else {
+                    x["arguments"].clone()
+                };
+                t.lignes.push(json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "name": nom, "input": args }] } }).to_string());
+            } else if v["subtype"] == "completed" {
+                let r = &x["result"];
+                let erreur = !r["error"].is_null() || !r["failure"].is_null();
+                let contenu = r["success"]["content"]
+                    .as_str()
+                    .map(String::from)
+                    .or_else(|| r["error"]["message"].as_str().map(String::from))
+                    .unwrap_or_else(|| r.to_string());
+                t.lignes.push(json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "is_error": erreur, "content": contenu }] } }).to_string());
+            }
+        }
+        _ => {}
+    }
+    t
 }
 
 /// Lignes du terminal tirées d'un événement de `codex exec --json`, au format du terminal de Claude Code.
@@ -679,6 +812,68 @@ pub fn traduire_codex(ligne: &str, ms: u64) -> Traduction {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cursor_arguments_et_mcp() {
+        let a = super::arguments_cursor(None, "Bonjour");
+        assert_eq!(
+            a,
+            [
+                "-p",
+                "--output-format",
+                "stream-json",
+                "--trust",
+                "--approve-mcps",
+                "Bonjour"
+            ]
+        );
+        let b = super::arguments_cursor(Some("s1"), "Suite");
+        assert_eq!(&b[5..], ["--resume", "s1", "Suite"]);
+        let m = super::mcp_cursor(
+            Some(r#"{"mcpServers":{"autre":{"url":"x"}},"z":1}"#),
+            "https://pop-uefn.com/",
+        )
+        .unwrap();
+        let v: serde_json::Value = serde_json::from_str(&m).unwrap();
+        assert_eq!(v["mcpServers"]["autre"]["url"], "x");
+        assert_eq!(v["z"], 1);
+        assert_eq!(
+            v["mcpServers"]["pop-forge"]["url"],
+            "https://pop-uefn.com/mcp"
+        );
+        assert_eq!(
+            v["mcpServers"]["pop-forge"]["headers"]["Authorization"],
+            "Bearer ${env:POP_TOKEN}"
+        );
+        assert!(!m.contains("pop_"));
+        assert!(super::mcp_cursor(Some("{pas du json"), "https://x").is_err());
+        assert!(super::mcp_cursor(None, "https://x")
+            .unwrap()
+            .contains("pop-forge"));
+    }
+
+    #[test]
+    fn cursor_traduction() {
+        let t = super::traduire_cursor(
+            r#"{"type":"system","subtype":"init","session_id":"s9","model":"auto"}"#,
+        );
+        assert_eq!(t.session.as_deref(), Some("s9"));
+        let t = super::traduire_cursor(
+            r#"{"type":"tool_call","subtype":"started","call_id":"c1","tool_call":{"mcpToolCall":{"args":{"toolName":"list_tasks"}}},"session_id":"s9"}"#,
+        );
+        assert!(t.lignes[0].contains(r#""name":"list_tasks""#) && t.lignes[0].contains("tool_use"));
+        let t = super::traduire_cursor(
+            r#"{"type":"tool_call","subtype":"completed","call_id":"c1","tool_call":{"readToolCall":{"args":{"path":"a"},"result":{"success":{"content":"3 tâches"}}}}}"#,
+        );
+        assert!(t.lignes[0].contains("3 tâches") && t.lignes[0].contains(r#""is_error":false"#));
+        let t = super::traduire_cursor(
+            r#"{"type":"result","subtype":"success","is_error":false,"duration_ms":900,"session_id":"s9"}"#,
+        );
+        assert!(t.fin && t.lignes.len() == 1);
+        assert!(super::traduire_cursor(r#"{"type":"user","message":{}}"#)
+            .lignes
+            .is_empty());
+    }
+
     #[test]
     fn codex_arguments() {
         let c = super::config_codex("https://pop-uefn.com/");
