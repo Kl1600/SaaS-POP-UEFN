@@ -2,6 +2,10 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-28 · #649 · IA finie retirée du studio tout de suite
+- Fait : `fini` (renvoyé par /agents) passé à `iaActive(last_used, fini)` : une IA qui a signalé sa fin quitte la scène et le haut de la liste, et passe dans « Actives récemment ». Côté serveur : voir KB/agents/serveur.md.
+- Vérifié : vrai Forge dans le navigateur + vrais appels MCP (curl) : end_session → « 0 AI connected » au même instant, appel suivant → de retour.
+
 ### 2026-11-28 · #645 · IA « connectées » = actives depuis moins de 10 min
 - Fait : StudioScene.iaActive / IA_ACTIVE_MS (10 min, même seuil que la pause). Scène et résumé : seulement les IA actives. ForgeEquipe : IA actives en haut, puis bloc grisé « Actives récemment » (10 min à 24 h : dernière action, dernier appel, tâche) ; message « Aucune IA ne travaille… » quand aucune n'est active.
 - Piège : POP ne sait pas qu'une session MCP est fermée, il n'a que `api_tokens.last_used`.

@@ -38,18 +38,19 @@ const OUTILS: [Activite, string[]][] = [
   ['dessine', ['list_boards', 'get_board', 'create_board', 'upsert_board_objects', 'delete_board_objects', 'list_pages', 'read_page', 'write_page', 'list_milestones', 'add_milestone']],
 ]
 
-/** Une IA est active (connectée, au travail) si son dernier appel MCP date de moins de 10 min (#645). POP ne sait pas
- *  qu'une session est fermée : il n'a que l'heure du dernier appel. */
+/** Une IA est active (connectée, au travail) si son dernier appel MCP date de moins de 10 min (#645) et qu'elle n'a pas
+ *  signalé sa fin depuis (`fini` : end_session, tâche faite ou libérée, #649). Sans signal, POP n'a que l'heure du
+ *  dernier appel. */
 export const IA_ACTIVE_MS = 10 * 60_000
-export function iaActive(dernier: string | null | undefined, maintenant = Date.now()): boolean {
-  if (!dernier) return false
+export function iaActive(dernier: string | null | undefined, fini?: boolean, maintenant = Date.now()): boolean {
+  if (!dernier || fini) return false
   const t = Date.parse(dernier.replace(' ', 'T') + 'Z')
   return !isNaN(t) && maintenant - t <= IA_ACTIVE_MS
 }
 
 /** Dernier outil MCP d'un agent et heure de son dernier appel → activité (au-delà de 10 min : en pause). */
 export function activiteIA(outil: string | null | undefined, dernier: string | null | undefined, maintenant = Date.now()): Activite {
-  if (dernier && !iaActive(dernier, maintenant) && !isNaN(Date.parse(dernier.replace(' ', 'T') + 'Z'))) return 'pause'
+  if (dernier && !iaActive(dernier, false, maintenant) && !isNaN(Date.parse(dernier.replace(' ', 'T') + 'Z'))) return 'pause'
   for (const [a, l] of OUTILS) if (outil && l.includes(outil)) return a
   return 'planifie'
 }
@@ -287,7 +288,7 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
   if (me && !humains.some(h => h.moi)) humains.unshift({ key: 'u' + me.user.id, nom: me.user.name, uid: me.user.id, activite: 'studio', moi: true })
   // Seulement les IA actives (#645) : une session d'il y a une heure n'est pas « connectée ».
   const ias: Perso[] = (agents ?? [])
-    .filter(a => iaActive(a.last_used))
+    .filter(a => iaActive(a.last_used, a.fini))
     .map(a => ({ key: 'a' + a.id, nom: a.name, activite: activiteIA(a.last_tool, a.last_used), ia: { type: a.kind, owner: a.owner, task: a.task, last_action: a.last_action, last_used: a.last_used } }))
   const tous = [...humains, ...ias]
   const nH = humains.length, nIA = ias.length
