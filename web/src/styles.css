@@ -1624,3 +1624,13 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .app .top .btn.plusbtn svg{width:18px;height:18px}
 .side .discord-lien,.side .discord-lien .lbl{color:rgb(225,225,225)}
 .side .discord-lien:hover,.side .discord-lien:hover .lbl{color:#fff}
+
+@layer app{
+/* #573 : fenêtre « Bienvenue dans … » au centre */
+.tuto.tuto-accueil{left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw / var(--ui-zoom) - 32px));padding:30px 28px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;border-radius:22px;animation:tuto-pop .22s cubic-bezier(.2,.8,.3,1)}
+.tuto-accueil h2{font-size:24px;font-weight:600;letter-spacing:-.02em;margin:14px 0 6px}
+.tuto-accueil p{margin:0 0 10px;color:var(--text2);line-height:1.5}
+.tuto-accueil .tuto-x{position:absolute;top:12px;right:12px}
+@keyframes tuto-pop{from{opacity:0;transform:translate(-50%,-46%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%)}}
+@media (prefers-reduced-motion:reduce){.tuto.tuto-accueil{animation:none}}
+}
