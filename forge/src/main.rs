@@ -128,6 +128,9 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .permission("allow-maj-installer")
         .permission("allow-ignorer")
         .permission("allow-forge-version")
+        // Journal sur le disque (#597, #619) : Réglages → Diagnostic.
+        .permission("allow-journal-ouvrir-dossier")
+        .permission("allow-journal-dernieres-lignes")
         .permission("allow-maj-etat")
         .permission("allow-fenetre-terminal")
         .permission("allow-direct-ouvrir")
