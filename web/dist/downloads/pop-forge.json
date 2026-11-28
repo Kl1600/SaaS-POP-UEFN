@@ -1,1 +1,1 @@
-{"version": "0.3.40", "date": "2026-11-28", "notes": "· Journal de Forge : les échecs du relais (liaison refusée, connexion perdue, commande UEFN en erreur) sont notés ERREUR."}
+{"version": "0.3.41", "date": "2026-11-28", "notes": "· Agents : « + Terminal » → Cursor crée un agent Cursor à qui vous parlez tout de suite, avec votre compte Cursor ; si Cursor Agent manque, Forge l'installe (installateur officiel) et ouvre la connexion."}
