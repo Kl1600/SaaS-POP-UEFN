@@ -6,7 +6,7 @@ import { deconnecter } from '../session'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import NOUVEAUTES from '../../../forge/NOUVEAUTES.md?raw'
 import { useNavigate } from 'react-router-dom'
-import { Bell, Bot, Building2, CalendarDays, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, User, Users, Wrench, X } from '../icons'
+import { AlertTriangle, Bell, Bot, Building2, CalendarDays, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, User, Users, Wrench, X } from '../icons'
 import LangPicker from '../components/LangPicker'
 import { ForgeAgents } from '../components/ForgeAgents'
 import { ForgeEquipe } from '../components/ForgeEquipe'
@@ -224,6 +224,7 @@ export default function Forge() {
       <div className="scroll" id="contenu" tabIndex={-1}>
       <main className={'content forge-contenu' + ((section === 'agents' || section === 'plan') && !reserve ? ' plein' : '')}>
         <MajForge invoke={invoke} />
+        {(section === 'accueil' || section === 'reglages') && <AdresseRelais invoke={invoke} liaison={liaison} relire={lire} />}
         <ForgeDictee invoke={invoke} />
         {!reserve && section !== 'reglages' && <Didacticiel page={'forge-' + section} />}
         {app.map && section !== 'reglages' && !reserve && <Bandeau mapId={app.map.id} etat={etat} aller={setSection} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
@@ -939,6 +940,27 @@ function ForgePro() {
       <button className="btn" onClick={() => app.reload()}>{tr("J’ai changé d’abonnement")}</button>
     </div>
     <p className="small muted" style={{ marginBottom: 0 }}>{tr("Ces écrans se débloquent tout seuls dès que l’abonnement est actif.")}</p>
+  </div>
+}
+
+/** Relais sur une ancienne adresse de POP (#602) : ses liaisons ne joignent pas POP (le serveur refuse l'adresse) et
+ * l'Accueil les cache. Un clic lui donne l'adresse de Forge, sans perdre les liaisons ni leurs jetons. */
+function AdresseRelais({ invoke, liaison, relire }: { invoke: Invoke; liaison: Liaison; relire: () => void }) {
+  const app = useApp()
+  const [occupe, setOccupe] = useState(false)
+  const [erreur, setErreur] = useState('')
+  if (!liaison?.serveur || !(liaison.liens?.length) || memeServeur(liaison.serveur, location.origin)) return null
+  const corriger = async () => {
+    setOccupe(true); setErreur('')
+    try { app.toast(tr(await invoke<string>('corriger_adresse_relais'))); relire() }
+    // Forge d'avant #602 : la commande n'existe pas, la mise à jour de Forge la donne.
+    catch (e: any) { setErreur(String(e?.message ?? e).includes('not allowed') || String(e).includes('not found') ? tr("Mettez d’abord Forge à jour, puis réessayez.") : String(e?.message ?? e)) }
+    finally { setOccupe(false) }
+  }
+  return <div className="warn" role="alert" style={{ marginBottom: 18, flexWrap: 'wrap' }}>
+    <AlertTriangle size={18} strokeWidth={1.5} />
+    <span style={{ flex: 1 }}>{tr("Le relais utilise une ancienne adresse de POP ({0}) : vos projets reliés ne joignent pas POP.", [liaison.serveur])}{erreur && <span className="err small" style={{ display: 'block' }}>{erreur}</span>}</span>
+    <button className="btn pri" disabled={occupe} onClick={corriger}>{occupe ? tr("Correction…") : tr("Utiliser {0}", [location.origin])}</button>
   </div>
 }
 

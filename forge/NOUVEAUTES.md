@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.37 · 28/11/2026
+- Relais sur une ancienne adresse de POP : Forge le dit et le corrige en un clic (« Utiliser … »), sans perdre vos projets reliés.
+- Relais hors ligne : Forge dit pourquoi (ancienne adresse, liaison refusée, réseau) au lieu de « POP injoignable ».
+
 ## 0.3.36 · 28/11/2026
 - Agents : « + Terminal » → Codex crée un agent Codex à qui vous parlez tout de suite, avec votre compte ChatGPT (Codex installé et connecté sur ce PC).
 

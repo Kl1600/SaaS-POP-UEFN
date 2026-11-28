@@ -123,6 +123,7 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .remote(format!("{origin}/*"))
         .permission("allow-projets")
         .permission("allow-etat-relais")
+        .permission("allow-corriger-adresse-relais")
         .permission("allow-relier")
         .permission("allow-maj-verifier")
         .permission("allow-maj-installer")
@@ -520,6 +521,13 @@ async fn choisir_dossier(app: AppHandle) -> Option<String> {
 #[tauri::command]
 fn etat_relais(app: AppHandle) -> String {
     relay::libelle(&app)
+}
+
+/// Le relais vise une ancienne adresse de POP (#602) : il prend celle de Forge, sans perdre ses liaisons.
+#[tauri::command]
+async fn corriger_adresse_relais(app: AppHandle) -> Result<String, String> {
+    let forge = serveur(&app);
+    relay::corriger_adresse(&app, &forge).await
 }
 
 /// Relie un projet UEFN à une map POP avec le code de l'Organiseur, puis redémarre le relais.
@@ -1337,6 +1345,7 @@ fn main() {
             connect,
             projets,
             etat_relais,
+            corriger_adresse_relais,
             relier,
             importer,
             ignorer,

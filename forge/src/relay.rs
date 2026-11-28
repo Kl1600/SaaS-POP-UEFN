@@ -104,14 +104,82 @@ pub fn libelle(app: &AppHandle) -> String {
                 .as_ref()
                 .map(|(h, _)| h.status())
                 .unwrap_or_default();
-            if st.iter().any(|u| u.uefn == "connecté") {
-                "UEFN connecté".into()
-            } else if st.iter().all(|u| u.relay != "connecté") {
-                "relais hors ligne (POP injoignable)".into()
-            } else {
-                "UEFN fermé".into()
-            }
+            libelle_actif(&st)
         }
+    }
+}
+
+/// Voyant d'un relais démarré (#602) : sans liaison, « UEFN non relié » (et non « hors ligne ») ; hors ligne, la
+/// cause de la première liaison en échec dit quoi faire.
+fn libelle_actif(st: &[pop_link::Ui]) -> String {
+    if st.is_empty() {
+        "UEFN non relié".into()
+    } else if st.iter().any(|u| u.uefn == "connecté") {
+        "UEFN connecté".into()
+    } else if st.iter().all(|u| u.relay != "connecté") {
+        match st.iter().map(|u| u.cause.as_str()).find(|c| !c.is_empty()) {
+            Some("certificat") => "relais hors ligne (ancienne adresse de POP ?)".into(),
+            Some("refusee") => "relais hors ligne (liaison refusée : reliez de nouveau)".into(),
+            _ => "relais hors ligne (POP injoignable)".into(),
+        }
+    } else {
+        "UEFN fermé".into()
+    }
+}
+
+/// « Utiliser <adresse de Forge> » (#602) : le relais vise une autre adresse de POP que Forge (ancienne adresse
+/// d'avant pop-uefn.com, IP…). On change seulement `server` dans la configuration du relais, en gardant les
+/// liaisons, leurs jetons et les projets ignorés, puis on redémarre le relais.
+pub async fn corriger_adresse(app: &AppHandle, forge: &str) -> Result<String, String> {
+    let mut c =
+        pop_link::load().map_err(|e| format!("Configuration du relais illisible : {e:#}"))?;
+    c.server = forge.trim_end_matches('/').to_string();
+    pop_link::save(&c).map_err(|e| format!("Configuration non enregistrée : {e:#}"))?;
+    pop_link::journal::info("relais", &format!("adresse de POP corrigée : {}", c.server));
+    demarrer(app).await;
+    Ok(libelle(app))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ui(relay: &str, uefn: &str, cause: &str) -> pop_link::Ui {
+        pop_link::Ui {
+            relay: relay.into(),
+            uefn: uefn.into(),
+            cause: cause.into(),
+            ..Default::default()
+        }
+    }
+
+    /// #602 : le voyant dit la cause d'un relais hors ligne, et rien de relié n'est pas « hors ligne ».
+    #[test]
+    fn voyant() {
+        assert_eq!(libelle_actif(&[]), "UEFN non relié");
+        assert_eq!(
+            libelle_actif(&[
+                ui("hors ligne", "?", "certificat"),
+                ui("hors ligne", "?", "reseau")
+            ]),
+            "relais hors ligne (ancienne adresse de POP ?)"
+        );
+        assert_eq!(
+            libelle_actif(&[ui("hors ligne", "?", "refusee")]),
+            "relais hors ligne (liaison refusée : reliez de nouveau)"
+        );
+        assert_eq!(
+            libelle_actif(&[ui("connexion…", "?", "")]),
+            "relais hors ligne (POP injoignable)"
+        );
+        assert_eq!(libelle_actif(&[ui("connecté", "fermé", "")]), "UEFN fermé");
+        assert_eq!(
+            libelle_actif(&[
+                ui("hors ligne", "?", "certificat"),
+                ui("connecté", "connecté", "")
+            ]),
+            "UEFN connecté"
+        );
     }
 }
 
