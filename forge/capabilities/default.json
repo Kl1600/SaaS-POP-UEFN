@@ -17,6 +17,8 @@
     "allow-maj-installer",
     "allow-ignorer",
     "allow-forge-version",
+    "allow-journal-ouvrir-dossier",
+    "allow-journal-dernieres-lignes",
     "allow-maj-etat",
     "allow-fenetre-terminal",
     "allow-direct-ouvrir",

@@ -13,6 +13,8 @@ fn main() {
             "maj_installer",
             "ignorer",
             "forge_version",
+            "journal_ouvrir_dossier",
+            "journal_dernieres_lignes",
             "maj_etat",
             "fenetre_terminal",
             "direct_ouvrir",

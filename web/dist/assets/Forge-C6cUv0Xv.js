@@ -1,7 +1,10 @@
-import{t as s,n as ee,s as J,a2 as xe,r as u,j as e,Z as Ps,w as Ce,q as X,p as as,ao as Ss,ap as Fs,aq as Es,ar as zs,as as _s,at as Ls,ah as Os,a0 as Oe,au as qs,av as As,aw as Ms,ax as Ue,ay as Ve,az as ve,a1 as qe,aA as Ds,aB as Ws,aC as ns,aD as rs,aE as $s,a4 as Re,V as Us,X as Ie,aF as Rs,aG as Is,aH as Ts,aI as Bs,aJ as is,aK as Vs,aL as Gs,M as ls,aM as Hs,aN as Zs,T as Xs,aO as Qs,C as Ee,aP as os,u as cs,aQ as Js,aR as Ys,B as Ks,U as ds,aS as us,aT as ms,aU as et,aV as st,aW as tt,aX as at,aY as nt,aZ as rt,a_ as it,a$ as lt,b0 as ot,b1 as ct,b2 as je,an as ze,b3 as dt,b4 as ps,b5 as We,b6 as ut,b7 as hs,f as mt,b8 as pt,b9 as ht,ba as gt,bb as Ge,bc as xt,bd as ft,be as jt,ad as gs,bf as He,c as vt,R as bt,bg as Nt,L as yt}from"./index-D85BbvpX.js";import{S as _e,F as kt}from"./ForgeAgents-BNj_R5hi.js";const wt=`# Nouveautés de POP Forge
+import{t as s,n as ee,s as J,a2 as xe,r as u,j as e,Z as Ps,w as Ce,q as X,p as as,ao as Ss,ap as Fs,aq as Es,ar as zs,as as _s,at as Ls,ah as Os,a0 as Oe,au as qs,av as As,aw as Ms,ax as Ue,ay as Ve,az as ve,a1 as qe,aA as Ds,aB as Ws,aC as ns,aD as rs,aE as $s,a4 as Re,V as Us,X as Ie,aF as Rs,aG as Is,aH as Ts,aI as Bs,aJ as is,aK as Vs,aL as Gs,M as ls,aM as Hs,aN as Zs,T as Xs,aO as Qs,C as Ee,aP as os,u as cs,aQ as Js,aR as Ys,B as Ks,U as ds,aS as us,aT as ms,aU as et,aV as st,aW as tt,aX as at,aY as nt,aZ as rt,a_ as it,a$ as lt,b0 as ot,b1 as ct,b2 as je,an as ze,b3 as dt,b4 as ps,b5 as We,b6 as ut,b7 as hs,f as mt,b8 as pt,b9 as ht,ba as gt,bb as Ge,bc as xt,bd as ft,be as jt,ad as gs,bf as He,c as vt,R as bt,bg as Nt,L as yt}from"./index-nTBEz0VU.js";import{S as _e,F as kt}from"./ForgeAgents-DzW1TLeh.js";const wt=`# Nouveautés de POP Forge
 
 Une entrée par version de \`forge/tauri.conf.json\` (#437) : \`## version · date\`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
+
+## 0.3.35 · 28/11/2026
+- Réglages → Diagnostic : « Copier les dernières lignes » et « Ouvrir le dossier des journaux » fonctionnent (ils étaient refusés).
 
 ## 0.3.34 · 28/11/2026
 - Agents : « + Terminal » → Claude crée un agent à qui vous parlez tout de suite ; plusieurs agents Claude possibles.
