@@ -440,3 +440,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : StudioScene (#176) affichée en tête de ForgeEquipe, repliable ; prop `ouvrir` pour que les liens de la bulle passent par ouvrirPOP dans Forge ; postes des sections Forge (agents → tableau, plan/outils/vérifier → maquette, autres → café) ; pastille « IA » traduite ; noms coupés à 9 caractères (postes espacés de 46 px)
 Reste : rien ; la scène n'est toujours pas sur le site (#372)
 ```
+
+```
+EN REVUE | #613 Forge · Terminal Claude : il demande l'autorisation (on répond d'un clic) et on peut lui coller une capture | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : forge/src/direct.rs lance Claude Code avec `--permission-prompt-tool stdio` ; `control_request` can_use_tool gardée, réponse `control_response` (oui / toujours / non) par direct_autoriser ; « toujours » : Forge répond seul pour cet outil jusqu'à la fermeture. Images PNG/JPEG (5 Mo, 5 par message) en blocs `image` ; vignettes dans le fil. Forge 0.3.39
+Piège : sans `--permission-prompt-tool stdio`, Claude Code en `-p` refuse tout outil hors --allowedTools sans rien demander (permission_denials). Compiler forge/ demande libclang : direct.rs testé dans un crate à part, contre le vrai Claude Code 2.1.332
+Reste : critères 2 à 4 avec l'installateur 0.3.39 dans le vrai Forge
+```
