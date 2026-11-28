@@ -2,6 +2,10 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-29 · #670 et #688 · Agents hors ligne qui gardent une tâche
+- Fait : Forge : alerte « <humain> Agent #N ne répond plus (tâche #T) » + « Libérer la tâche » ; page Agents : ligne par agent sans terminal qui tient une tâche (Libérer, Couper) ; Membres : tâche grisée « agent hors ligne · dernier appel il y a X » (#688 : libellé corrigé, ago() dit déjà « il y a »).
+- Vérifié : Forge simulé dans le navigateur (alerte, libération, coupure) ; vrai Forge pas essayé.
+
 ### 2026-11-28 · #657 · « Installer Forge » dans la barre latérale
 - Fait : bouton OuvrirForge retiré de la barre du haut (reste dans le détail d'une tâche) ; lien « Installer Forge » (marteau) au-dessus de Discord, vers /forge.
 - Vérifié : Playwright (0 marteau en haut, lien /forge, capture).

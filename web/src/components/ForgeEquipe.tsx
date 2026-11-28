@@ -101,7 +101,7 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
                   {/* Agent hors ligne qui tient encore la tâche (#670) : grisé, avec depuis quand. */}
                   {parAgents.map(({ t, agent }) => {
                     const absent = !iaActive(agent.last_used, agent.fini)
-                    return <span key={'g' + t.number} style={absent ? { opacity: 0.55 } : undefined}>{lienTache(t)}<span className="small muted"> · {tr("Agent #{0}", [agent.id])}{absent && ' · ' + (agent.last_used ? tr("agent hors ligne depuis {0}", [ago(agent.last_used)]) : tr("agent jamais connecté"))}</span></span>
+                    return <span key={'g' + t.number} style={absent ? { opacity: 0.55 } : undefined}>{lienTache(t)}<span className="small muted"> · {tr("Agent #{0}", [agent.id])}{absent && ' · ' + (agent.last_used ? tr("agent hors ligne · dernier appel {0}", [ago(agent.last_used)]) : tr("agent jamais connecté"))}</span></span>
                   })}
                   {!ts.length && !parAgents.length && <span className="small muted">{tr("Aucune tâche en cours")}</span>}
                 </div>
