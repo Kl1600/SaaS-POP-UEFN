@@ -28,8 +28,7 @@ pub const TYPES: &[&str] = &[
 ];
 
 fn s3() -> Result<S3, AppError> {
-    S3::from_env()
-        .ok_or_else(|| bad("Le stockage des assets n’est pas encore configuré sur ce serveur POP."))
+    crate::s3::requis("assets")
 }
 
 fn mo(var: &str, defaut: i64) -> i64 {

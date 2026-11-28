@@ -521,7 +521,7 @@ async fn lire(s3: &S3, key: &str) -> Result<Vec<u8>, AppError> {
 }
 
 fn stockage() -> Result<S3, AppError> {
-    S3::from_env().ok_or_else(|| bad("Stockage objet non configuré sur ce serveur POP."))
+    crate::s3::requis("miniature")
 }
 
 pub async fn ajouter(

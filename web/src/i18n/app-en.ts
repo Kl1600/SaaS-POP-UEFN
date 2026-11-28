@@ -4403,5 +4403,12 @@ const EN: Record<string, string> = {
  "{0} appareils": "{0} devices",
  "{0} appareils : {1}. Cliquez pour zoomer.": "{0} devices: {1}. Click to zoom in.",
  "Légende des zones": "Zone legend",
+ "Stockage des fichiers (photos, miniatures, assets)": "File storage (photos, thumbnails, assets)",
+ "Variables POP_S3_ENDPOINT, POP_S3_BUCKET, POP_S3_KEY_ID, POP_S3_SECRET": "Variables POP_S3_ENDPOINT, POP_S3_BUCKET, POP_S3_KEY_ID, POP_S3_SECRET",
+ "Essai…": "Testing…",
+ "Dernier échec faute de stockage : {0}": "Last failure for lack of storage: {0}",
+ "Le stockage marche : fichier écrit, relu et supprimé.": "Storage works: file written, read back and deleted.",
+ "Stockage non configuré : variables POP_S3_ENDPOINT, POP_S3_BUCKET, POP_S3_KEY_ID, POP_S3_SECRET.": "Storage not configured: variables POP_S3_ENDPOINT, POP_S3_BUCKET, POP_S3_KEY_ID, POP_S3_SECRET.",
+ "Les photos et les fichiers ne sont pas encore disponibles sur ce serveur POP : son stockage n'est pas configuré. L'équipe POP est prévenue ; inutile de réessayer.": "Photos and files are not available on this POP server yet: its storage is not configured. The POP team has been notified; no need to retry.",
 }
 export default EN
