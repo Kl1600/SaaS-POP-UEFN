@@ -167,10 +167,12 @@ Une branche longue qui mélange plusieurs sujets ne se relit pas, ne se teste pa
 
 ### Vérifier avant `review`
 ```
-cd server && cargo build && cargo test
-cd link && cargo test
+cd server && cargo fmt --check && cargo build && cargo test
+cd link && cargo fmt --check && cargo test
+cd forge && cargo fmt --check        (si forge/ a changé)
 cd web && npx tsc -b && npx vite build
 ```
+`cargo fmt --check` échoue : lancez `cargo fmt` dans le dossier et commitez (le CI le refuse sinon).
 Avec le vrai UEFN : Forge → Réglages → Diagnostic, ou `cargo run --release -- diagnostic` dans `link/` (voir `KB/UEFN.md`). Jamais d'archivage Lore ni d'action
 irréversible sur le projet d'un humain sans son accord explicite : testez sur une copie, remettez tout à l'origine.
 
