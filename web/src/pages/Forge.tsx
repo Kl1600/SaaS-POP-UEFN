@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom'
 import { Bell, Bot, Building2, CalendarDays, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, User, Users, Wrench, X } from '../icons'
 import LangPicker from '../components/LangPicker'
 import { ForgeAgents } from '../components/ForgeAgents'
+import { ForgeEquipe } from '../components/ForgeEquipe'
 import { useQuestionsIA } from '../components/QuestionsIA'
 import { BoutonRetour } from '../components/Retour'
 import { ForgeOutils } from '../components/ForgeMiniature'
@@ -55,11 +56,12 @@ const forgeInvoke = (): Invoke | null => {
   return w.__TAURI__?.core?.invoke ?? w.__TAURI_INTERNALS__?.invoke ?? null
 }
 type Liaison = { projet: string; map: string; serveur: string; liens?: { projet: string; map: string }[]; ignores?: string[] } | null
-type Section = 'accueil' | 'agents' | 'verifier' | 'plan' | 'bibliotheque' | 'outils' | 'reglages'
+type Section = 'accueil' | 'agents' | 'equipe' | 'verifier' | 'plan' | 'bibliotheque' | 'outils' | 'reglages'
 
 const SECTIONS: [Section, string, any][] = [
   ['accueil', tr("Accueil"), Home],
   ['agents', tr("Agents"), Bot],
+  ['equipe', tr("Équipe"), Users],
   ['verifier', tr("Vérifications"), ShieldCheck],
   ['plan', tr("Plan 2D"), Grid3x3],
   ['bibliotheque', tr("Bibliothèque"), Library],
@@ -69,7 +71,7 @@ const SECTIONS: [Section, string, any][] = [
  * repliables dont on peut réordonner les onglets. */
 const GROUPES: [string, string, Section[]][] = [
   ['', '', ['accueil']],
-  ['construire', tr("Construire"), ['agents', 'plan', 'outils']],
+  ['construire', tr("Construire"), ['agents', 'equipe', 'plan', 'outils']],
   ['projet', tr("Projet"), ['verifier', 'bibliotheque']],
 ]
 type NavForge = { order?: Record<string, string[]>; collapsed?: string[] }
@@ -171,6 +173,8 @@ export default function Forge() {
     ? { nom: nomDossier(lienOuvert.projet), mapId: app.me?.studios.flatMap(s => s.maps).find(m => m.name.toLowerCase() === lienOuvert.map.toLowerCase())?.id ?? null }
     : null
   const titre = section === 'reglages' ? tr("Réglages") : SECTIONS.find(s => s[0] === section)?.[1]
+  // Présence (#609) : la section ouverte dans Forge, vue par les autres membres dans leur section Équipe.
+  useEffect(() => { app.send({ t: 'place', place: tr("Forge · {0}", [titre ?? '']), page: 'forge-' + section }) }, [titre, section, app.map?.id])
   // Choisir une map (écran d'ouverture, #537) : elle devient la map de travail ; UEFN s'ouvre sur son projet s'il est fermé.
   const choisirMap = async (mapId: number, nom: string) => {
     app.setMapId(mapId); setVue('map'); setSection('accueil'); setOuverture(false)
@@ -229,6 +233,7 @@ export default function Forge() {
             : <Accueil invoke={invoke} etat={etat} liaison={liaison} relie={relie} relire={lire} pro={pro} aller={setSection} prendre={prendre} retour={app.map ? () => setVue('map') : undefined} />)
           : section === 'reglages' ? <Reglages invoke={invoke} />
           : section === 'agents' ? (app.map ? <ForgeAgents mapId={app.map.id} tache={tacheCible ?? (app.map.id === lien.map ? lien.tache : null)} demande={tacheCible ? demande : undefined} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
+          : section === 'equipe' ? (app.map ? <ForgeEquipe mapId={app.map.id} ouvrir={ouvrirPOP} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'verifier' ? (app.map ? <div className="stack" style={{ gap: 18 }}><ForgeVerifications mapId={app.map.id} ouvrir={ouvrirPOP} /><ForgeScenarios mapId={app.map.id} capturer={() => captureJeu(invoke)} /></div> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'plan' ? (app.map ? <Plan2D /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'bibliotheque' ? <Bibliotheque mapId={app.map?.id ?? null} studioId={app.studio?.id ?? null} />

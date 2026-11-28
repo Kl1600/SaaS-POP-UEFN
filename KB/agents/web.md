@@ -422,3 +422,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : Plan2D.tsx : teinte par zone (id % palette de 10, sans violet, CSS --h), légende, étiquettes nom + dimensions à taille suivant la zone, coupées « … » ou masquées, placées par priorité (sélection, grandes zones, appareils) sans chevauchement, appareils obstacles ; appareils à moins de 26 px regroupés en pastille (clic = zoom) ; chemins gris au lieu d'orange (axes). Rendu seulement
 Reste : rien
 ```
+
+```
+FAIT | #609 Forge · Équipe : qui du studio est connecté, sur quelle tâche il travaille et ce qu'il fait | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : section « Équipe » de Forge (components/ForgeEquipe.tsx, groupe Construire) : membres connectés (présence du WebSocket) avec leur page, leurs tâches « doing » et « Faire signe » ; IA de la map (appel depuis moins de 24 h) avec logo, humain, activité (même table que la scène #176, StudioScene.activiteIA), dernière action, dernier appel et tâche réservée. Forge envoie maintenant sa présence (`place` = « Forge · section », `page` = `forge-<section>`). Pas de changement serveur
+Reste : rien ; StudioScene.tsx n'est plus affiché nulle part (#372), seules ses fonctions d'activité servent encore
+```

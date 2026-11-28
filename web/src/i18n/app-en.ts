@@ -1,6 +1,12 @@
 // Traduction anglaise de l'application. Clé = texte français de l'interface (ou du serveur), valeur = anglais.
 // Généré à partir des textes enveloppés dans tr(...) ; à compléter quand on ajoute des textes.
 const EN: Record<string, string> = {
+ "en ligne": "online",
+ "Forge · {0}": "Forge · {0}",
+ "Aucune tâche en cours": "No task in progress",
+ "Personne d'autre n'est connecté à cette map pour l'instant.": "Nobody else is connected to this map right now.",
+ "Aucune IA n'a travaillé sur cette map depuis 24 h.": "No AI has worked on this map in the last 24 h.",
+ "{0} {1} et {2} IA connectées": "{0} {1} and {2} AI connected",
  "Aucun jalon : planifiez la map pour avoir une feuille de route.": "No milestones: plan the map to get a roadmap.",
  "Aucune map pour l'instant : créez-en une.": "No maps yet: create one.",
  "Aucune map pour l'instant.": "No maps yet.",
