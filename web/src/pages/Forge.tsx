@@ -17,7 +17,7 @@ import { ForgeDictee, RACCOURCIS, raccourci, choisirRaccourci, type Raccourci } 
 import { Selecteur } from '../components/Selecteur'
 import { useApp, studioName, useLive, useLoad } from '../state'
 import { ago, api } from '../api'
-import { tr, tx, txPhrase } from '../i18n/t'
+import { tr, tx, txPhrase, txAction } from '../i18n/t'
 import { codeEtat, libelleEtat } from '../forgeEtat'
 import { ForgeBibliotheque } from '../components/ForgeBibliotheque'
 import { ForgeVerse } from '../components/ForgeVerse'
@@ -953,7 +953,7 @@ function EnCeMoment({ mapId }: { mapId: number }) {
       <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: a.task ? 'var(--tg)' : 'var(--text3)' }} />
       <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.35 }}>
         <span>{a.task ? `#${a.task.number} ${a.task.title}` : tr("Pas de tâche réservée")}</span>
-        <span className="small muted">{a.name}{phraseDe(a.id) ? ' · ' + phraseDe(a.id) : a.last_action ? ' · ' + a.last_action : ''}</span>
+        <span className="small muted">{a.name}{phraseDe(a.id) ? ' · ' + phraseDe(a.id) : a.last_action ? ' · ' + txAction(a.last_action) : ''}</span>
       </span>
       {a.task && <button className="linkbtn" onClick={() => ouvrirPOP(`/map/${mapId}/taches?q=%23${a.task.number}`)}>{tr("Voir dans POP")}</button>}
     </div>)}

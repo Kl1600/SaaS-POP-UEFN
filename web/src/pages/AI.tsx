@@ -5,7 +5,7 @@ import { ago } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { CardHead } from '../components/ui'
 import { ClientLogo, clientName } from '../components/AiTokens'
-import { tr } from '../i18n/t'
+import { tr, txAction } from '../i18n/t'
 
 export function MapAgents() {
   const { map } = useApp()
@@ -19,7 +19,7 @@ export function MapAgents() {
       <div className="list">{data?.map(t => (
         <div key={t.id} className="li" style={{ flexWrap: 'wrap' }}>
           <ClientLogo kind={t.kind} />
-          <span style={{ flex: 1, minWidth: 180 }}>{t.name}<span className="small muted"> · {clientName(t.kind)} · {t.owner}</span>{(t.task || t.last_action) && <span className="small muted" style={{ display: 'block' }}>{t.task ? tr("Tâche #{0} · {1}", [t.task.number, t.task.title]) : ''}{t.task && t.last_action ? ' · ' : ''}{t.last_action ?? ''}</span>}</span>
+          <span style={{ flex: 1, minWidth: 180 }}>{t.name}<span className="small muted"> · {clientName(t.kind)} · {t.owner}</span>{(t.task || t.last_action) && <span className="small muted" style={{ display: 'block' }}>{t.task ? tr("Tâche #{0} · {1}", [t.task.number, t.task.title]) : ''}{t.task && t.last_action ? ' · ' : ''}{txAction(t.last_action)}</span>}</span>
           <span className={'badge ' + (t.last_used ? 'b-g' : '')}>{t.last_used ? tr("Utilisée {0} · {1} appel{2}", [ago(t.last_used), t.calls, t.calls > 1 ? 's' : '']) : tr("Jamais utilisée")}</span>
           <span className="badge">{t.scope === 'read' ? <><Lock size={12} /> {tr("Lecture seule")}</> : <><Unlock size={12} /> {tr("Peut modifier")}</>}</span>
         </div>

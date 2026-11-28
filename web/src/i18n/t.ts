@@ -60,6 +60,13 @@ export function txPhrase(s: string | null | undefined): string {
   return s.split(', ').map(p => tx(p)).join(', ')
 }
 
+/** Libellé d'une action UEFN (server/src/uefn.rs, #673) : dernière action d'un agent, journal des actions. Les
+ *  modifications d'acteurs sont des morceaux joints par « ; », traduits chacun. */
+export function txAction(s: string | null | undefined): string {
+  if (!s || LANG === 'fr') return s ?? ''
+  return s.split(' ; ').map(p => tx(p)).join(' ; ')
+}
+
 /** Change la langue (et recharge la page pour l'appliquer partout). */
 export function setAppLang(code: string) {
   try { localStorage.setItem(KEY, code) } catch { /* rien */ }
