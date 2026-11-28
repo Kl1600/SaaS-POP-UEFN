@@ -156,6 +156,16 @@ pub async fn delete_token(
     u: AuthUser,
     Path(id): Path<i64>,
 ) -> ApiResult<Value> {
+    // Clé retirée (terminal de Forge fermé, IA déconnectée) : sa tâche réservée est libérée avec une note (#670).
+    let a_moi: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM api_tokens WHERE id = ? AND user_id = ?")
+            .bind(id)
+            .bind(u.id)
+            .fetch_optional(&st.db)
+            .await?;
+    if a_moi.is_some() {
+        crate::agents::liberer_par_humain(&st, id, &u.name).await?;
+    }
     sqlx::query("DELETE FROM api_tokens WHERE id = ? AND user_id = ?")
         .bind(id)
         .bind(u.id)

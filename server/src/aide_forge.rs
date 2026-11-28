@@ -14,7 +14,7 @@ pub const PAGES: &[(&str, &str, &str)] = &[
     ("mcp-arrete", "Serveur MCP d'UEFN arrêté", "Dans UEFN : menu Outils → MCP → Start Server. Pour ne plus avoir à le faire, activez « Auto Start Server » dans les réglages du projet (Project Settings → UEFN MCP). Il faut aussi les extensions Python Editor Scripting et UEFN MCP Toolsets. Ensuite, Forge se reconnecte tout seul."),
     ("relais-a-mettre-a-jour", "Relais à mettre à jour", "Le relais de Forge (ou un ancien pop-link.exe) est plus ancien que le serveur POP : certaines actions sont refusées avec « Relais périmé ». Avec Forge : installez la dernière version depuis la page Télécharger POP Forge (pop-uefn.com/forge) puis relancez-le. Avec le relais seul : téléchargez le nouveau pop-link.exe depuis POP → Organiseur → POP Forge, et relancez-le."),
     ("compilation-echec", "Compilation en échec", "L'écran Vérifications de Forge liste chaque erreur de la dernière compilation avec son fichier et sa ligne. Ouvrez le fichier dans l'éditeur Verse de POP ou demandez à une IA de corriger : elle lit les erreurs avec compile_verse. Une erreur « Relais périmé » ou « UEFN non connecté » n'est pas une erreur de code : voir ces pages."),
-    ("agent-muet", "Un agent ne répond plus", "L'agent tient une tâche mais n'a rien appelé depuis longtemps : son IA est peut-être fermée, en attente d'une réponse ou hors connexion. Rouvrez-la, ou écrivez-lui depuis Forge → Agents → Écrire. Si elle ne revient pas, attribuez la tâche à une autre IA (« Attribuer une tâche… ») ou coupez l'agent."),
+    ("agent-muet", "Un agent ne répond plus", "L'agent tient une tâche mais n'a rien appelé depuis longtemps : son IA est peut-être fermée, en attente d'une réponse ou hors connexion. Rouvrez-la, ou écrivez-lui depuis Forge → Agents → Écrire. Si elle ne revient pas, « Libérer la tâche » (sur l'alerte ou dans Forge → Agents) la rend libre avec une note de reprise ; « Couper » arrête aussi l'agent. Sans action, POP la libère seul après 2 h de silence."),
     ("liaison", "Relier une map à son projet UEFN", "Forge → Accueil : chaque map du site a son bouton « Relier ». Forge propose le projet ouvert dans UEFN et ceux trouvés dans Documents ; « Parcourir… » pour un autre dossier. Une map n'est reliée qu'à un projet à la fois."),
     ("abonnement", "Forge et l'abonnement Pro", "Forge est gratuit comme relais UEFN : sans Pro, il relie vos projets et pilote UEFN pour le site et vos IA connectées par MCP. Les écrans de construction (Agents, Vérifications, Bibliothèque, Outils) sont inclus dans l'abonnement Pro, essai gratuit compris ; ils se débloquent seuls quand l'abonnement est actif."),
 ];
@@ -101,20 +101,29 @@ pub async fn diagnostic(st: &AppState, mid: i64, uid: i64) -> Result<Value, AppE
             );
         }
     }
-    let muets: Vec<(String,)> = sqlx::query_as(
-        "SELECT name FROM api_tokens WHERE map_id = ? AND user_id = ? AND task_id IS NOT NULL AND scope <> 'off' AND (last_used IS NULL OR last_used < datetime('now', '-30 minutes'))",
+    // Réservations de plus de 2 h libérées d'abord (#670) : l'alerte ne survit pas à la libération automatique.
+    crate::agents::liberer_silencieux(st).await?;
+    // Seulement une tâche pas encore faite ; nommé comme la scène du studio, « <humain> Agent #id » (#656, #670).
+    let muets: Vec<(i64, String, i64)> = sqlx::query_as(
+        "SELECT a.id, u.name, t.number FROM api_tokens a JOIN users u ON u.id = a.user_id JOIN tasks t ON t.id = a.task_id
+         WHERE a.map_id = ? AND a.user_id = ? AND t.status <> 'done' AND a.scope <> 'off' AND (a.last_used IS NULL OR a.last_used < datetime('now', '-30 minutes'))",
     )
     .bind(mid)
     .bind(uid)
     .fetch_all(&st.db)
     .await?;
-    for (n,) in muets {
+    for (id, owner, _) in &muets {
         ajoute(
             "agent-muet",
-            format!("L'agent « {n} » ne répond plus depuis plus de 30 min"),
+            format!("{owner} Agent #{id} ne répond plus depuis plus de 30 min"),
             "agents",
             "Voir l'agent",
         );
+    }
+    // L'agent en cause, pour « Libérer la tâche » dans Forge.
+    let debut = pb.len() - muets.len();
+    for (p, (id, owner, number)) in pb[debut..].iter_mut().zip(&muets) {
+        p["agent"] = json!({ "id": id, "owner": owner, "task": number });
     }
     Ok(json!({ "problems": pb }))
 }
@@ -172,11 +181,43 @@ mod tests {
         .fetch_one(&st.db)
         .await
         .unwrap();
-        sqlx::query("INSERT INTO api_tokens (user_id, map_id, name, token_hash, task_id, last_used) VALUES (?, ?, 'Claude', 'h', ?, datetime('now', '-2 hours'))").bind(uid).bind(mid).bind(tid).execute(&st.db).await.unwrap();
-        let c = codes(diagnostic(&st, mid, uid).await.unwrap());
+        sqlx::query("INSERT INTO api_tokens (user_id, map_id, name, token_hash, task_id, last_used) VALUES (?, ?, 'Claude', 'h', ?, datetime('now', '-1 hours'))").bind(uid).bind(mid).bind(tid).execute(&st.db).await.unwrap();
+        let d = diagnostic(&st, mid, uid).await.unwrap();
+        let c = codes(d.clone());
         assert!(
             c.contains(&"compilation-echec".to_string()) && c.contains(&"agent-muet".to_string()),
             "{c:?}"
         );
+        // Nommé comme la scène du studio, avec l'agent et sa tâche pour « Libérer la tâche » (#670).
+        let muet = d["problems"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["code"] == "agent-muet")
+            .unwrap()
+            .clone();
+        assert!(
+            muet["title"].as_str().unwrap().starts_with("A Agent #"),
+            "{muet}"
+        );
+        assert_eq!(muet["agent"]["task"], 1);
+        // Tâche faite : plus d'alerte.
+        sqlx::query("UPDATE tasks SET status = 'done' WHERE id = ?")
+            .bind(tid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        assert!(!codes(diagnostic(&st, mid, uid).await.unwrap()).contains(&"agent-muet".into()));
+        // Silencieux depuis plus de 2 h : la réservation est libérée, l'alerte ne revient pas.
+        sqlx::query("UPDATE tasks SET status = 'doing' WHERE id = ?")
+            .bind(tid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE api_tokens SET last_used = datetime('now', '-3 hours')")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        assert!(!codes(diagnostic(&st, mid, uid).await.unwrap()).contains(&"agent-muet".into()));
     }
 }

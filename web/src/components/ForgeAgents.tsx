@@ -5,6 +5,7 @@ import { tr, txPhrase } from '../i18n/t'
 import { Selecteur } from './Selecteur'
 import { CarteQuestion, useQuestionsIA } from './QuestionsIA'
 import { oublierBrouillon } from './Retour'
+import { iaActive, nomAgent } from './StudioScene'
 import { ExternalLink, Plus, X } from '../icons'
 import { ConnectAiButton, useAccountAI } from './ConnectAI'
 import { ClientLogo, clientName } from './AiTokens'
@@ -255,6 +256,16 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
           : <button className="btn pri" onClick={() => demarrer(cible, data)}>{tr("Lancer l'IA sur cette tâche")}</button>}
       </div>}
     </div>}
+    {/* Agents sans terminal qui tiennent encore une tâche (#670) : Forge fermé, IA partie sans release_task. */}
+    {data.filter(a => !affiches.includes(a) && a.task && a.task.status !== 'done' && !iaActive(a.last_used)).map(a => <div key={'h' + a.id} className="card forge-ligne" style={{ padding: '10px 14px' }} role="status">
+      <span className="forge-point" aria-hidden="true" />
+      <span style={{ flex: 1 }}>
+        <b style={{ fontWeight: 500 }}>{nomAgent(a.owner, a.id)}</b>
+        <span className="muted"> · {a.last_used ? tr("hors ligne depuis {0}", [ago(a.last_used)]) : tr("jamais connecté")} · {tr("tient #{0} {1}", [a.task.number, a.task.title])}</span>
+      </span>
+      <button className="btn pri" onClick={() => agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/release`, {}), tr("Tâche #{0} libérée", [a.task.number]))}>{tr("Libérer la tâche")}</button>
+      <button className="btn" onClick={() => confirm(tr("Libérer #{0} et couper « {1} » ? Il ne pourra plus rien faire tant qu’un humain ne l’aura pas réactivé.", [a.task.number, nomAgent(a.owner, a.id)])) && agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/release`, { couper: true }), tr("Agent coupé"))}>{tr("Couper")}</button>
+    </div>)}
     {!data.length ? <p className="muted">{tr("Aucune IA connectée à cette map. Connectez votre IA (Claude Code, Codex, Cursor…) depuis POP : IA connectées, ou lancez-en une avec « + Terminal ».")}</p>
       : !affiches.length ? <p className="muted">{tr("Aucun terminal ouvert : « + Terminal » en ouvre un.")}</p>
       : <div className="term-grille" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
