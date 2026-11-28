@@ -148,7 +148,9 @@ jobs:
             echo "::error::forge/tauri.conf.json est en version $v mais l'installateur publié (web/public/downloads/pop-forge.json) en $p : attendez le commit du workflow « relais Windows »."
             exit 1
           fi
-          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null && git cat-file -e "$BASE:forge/tauri.conf.json" 2>/dev/null; then
+          # Seulement si forge/ ou link/ ont vraiment changé : un changement de ci.yml lance tous les jobs (#665).
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null && git cat-file -e "$BASE:forge/tauri.conf.json" 2>/dev/null \
+            && ! git diff --quiet "$BASE" HEAD -- forge link; then
             vb=$(git show "$BASE:forge/tauri.conf.json" | lire)
             if [ "$v" = "$vb" ]; then
               echo "::error::forge/ ou link/ a changé mais Forge est toujours en version $v : augmentez « version » dans forge/tauri.conf.json, sinon la mise à jour ne sera pas proposée (#79)."
