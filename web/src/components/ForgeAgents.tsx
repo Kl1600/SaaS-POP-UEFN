@@ -49,10 +49,10 @@ const IA_DIRECTES: Record<string, { outil: string; installer: string; connecter:
   // Gemini passe par Antigravity CLI, qui remplace Gemini CLI (#640).
   Gemini: { outil: 'antigravity', installer: 'gemini_installer', connecter: 'connexion_gemini', compte: 'Google', kind: 'gemini' },
 }
-/** Autorisations des terminaux Claude (#663) : « Mode auto » ou « Demander à chaque fois » (par défaut), gardé sur ce
- * PC pour les prochains terminaux. */
+/** Autorisations des terminaux Claude (#663) : « Mode auto » (par défaut depuis #691) ou « Demander à chaque fois »,
+ * gardé sur ce PC pour les prochains terminaux. Seul un « Demander » choisi par l'humain ('0') coupe le mode auto. */
 const CLE_MODE_AUTO = 'pop.forge.claude.auto'
-const lireModeAuto = () => { try { return localStorage.getItem(CLE_MODE_AUTO) === '1' } catch { return false } }
+const lireModeAuto = () => { try { return localStorage.getItem(CLE_MODE_AUTO) !== '0' } catch { return true } }
 const garderModeAuto = (v: boolean) => { try { localStorage.setItem(CLE_MODE_AUTO, v ? '1' : '0') } catch { /* stockage indisponible */ } }
 const PHRASE_MODE_AUTO = "Claude modifie les fichiers et lance les commandes sans vous demander ; il ne vous demande que ce qui lui paraît risqué. Les suppressions dans UEFN attendent toujours votre validation."
 const PHRASE_DEMANDER = "Claude vous demande avant de modifier un fichier ou de lancer une commande."
