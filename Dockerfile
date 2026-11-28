@@ -24,6 +24,8 @@ WORKDIR /app
 COPY --from=server /server/target/release/pop-server /app/pop-server
 COPY --from=server /server/migrations /app/migrations
 COPY --from=web /web/dist /app/web
+# Fichiers de déploiement de cette version (#618) : deployer.sh les installe sur le serveur à chaque déploiement.
+COPY deploy/docker-compose.yml deploy/Caddyfile deploy/litestream.yml deploy/deployer.sh /app/deploy/
 ENV POP_BIND=0.0.0.0 PORT=8080 POP_WEB_DIR=/app/web DATABASE_URL=sqlite:///data/pop.db POP_SECURE_COOKIES=1
 VOLUME /data
 EXPOSE 8080

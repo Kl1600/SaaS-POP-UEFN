@@ -19,3 +19,10 @@ Reste : secrets DISCORD_WEBHOOK_ISSUES et DISCORD_WEBHOOK_DEPLOIEMENTS (proprié
 Bloque : rien
 Piège : sans User-Agent explicite, Discord refuse parfois urllib ; ne jamais afficher l'URL d'un webhook dans un journal
 ```
+
+```
+FAIT | #618 Déploiement : installer à chaque version les fichiers de deploy/, sans toucher au .env | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : Dockerfile copie docker-compose.yml, Caddyfile, litestream.yml, deployer.sh dans /app/deploy ; deployer.sh les extrait (docker create + cp), remplace ceux qui ont changé (ancien en .avant-deploiement), pose deployer.sh.nouveau, liste par nom les variables sans valeur dans le .env. Testé avec docker simulé (3 cas)
+Reste : copier une fois le nouveau deployer.sh sur le serveur (scp), sinon l'ancien script ne synchronise rien
+```
