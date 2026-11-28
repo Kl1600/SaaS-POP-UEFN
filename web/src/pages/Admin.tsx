@@ -592,8 +592,12 @@ const SIGNAL: Record<string, string> = {
 function Learning() {
   const { data } = useLoad<any>('/api/admin/ia')
   if (!data) return null
-  const models = [...data.models].reverse()
-  const last = data.models[0]
+  // Deux modèles par entraînement (#72) : régression logistique et arbres ; « last » est celui utilisé.
+  const parType = (k: string) => [...data.models].reverse().filter((m: any) => (m.kind ?? 'logistique') === k)
+  const models = parType('logistique')
+  const arbres = parType('arbres')
+  const last = data.models.find((m: any) => m.used) ?? data.models[0]
+  const NOM: Record<string, string> = { logistique: tr("Régression logistique"), arbres: tr("Arbres (gradient boosting)") }
   const W = 640, H = 160, P = 28
   const x = (i: number) => P + (models.length < 2 ? (W - 2 * P) / 2 : (i * (W - 2 * P)) / (models.length - 1))
   const yv = (v: number) => H - P - (Math.max(0.5, Math.min(1, v)) - 0.5) * 2 * (H - 2 * P)
@@ -603,6 +607,7 @@ function Learning() {
       <div className="card"><div className="lab">{tr("Maps apprises")}</div><div className="num">{last ? n(last.n) : 0}</div><div className="muted">{last ? tr("dont {0} qui ont percé", [n(last.positives)]) : tr("pas encore assez")}</div></div>
       <div className="card"><div className="lab">{tr("Prédictions gardées")}</div><div className="num">{n(data.predictions)}</div><div className="muted">{tr("{0} déjà vérifiées", [n(data.graded)])}</div></div>
       <div className="card"><div className="lab">{tr("Dernier entraînement")}</div><div className="num" style={{ fontSize: 22 }}>{last ? ago(last.at) : '—'}</div><div className="muted">{tr("chaque jour, automatiquement")}</div></div>
+      <div className="card"><div className="lab">{tr("Modèle utilisé")}</div><div className="num" style={{ fontSize: 22 }}>{last ? NOM[last.kind ?? 'logistique'] : '—'}</div><div className="muted">{tr("le plus précis sur l’avenir au dernier entraînement")}</div></div>
     </div>
     <section className="card">
       <CardHead title={tr("Précision jour après jour")} sub={tr("Chaque jour, l’IA apprend sur les maps les plus anciennes et se teste sur les plus récentes, qu’elle n’a jamais vues. « Percer » = dépasser {0} joueurs par jour pendant les 14 jours de test d’Epic.", [n(data.threshold)])} />
@@ -610,15 +615,17 @@ function Learning() {
         <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', maxWidth: W, height: 'auto' }} role="img" aria-label={tr("Précision de l’IA à chaque entraînement")}>
           {[0.5, 0.75, 1].map(v => <g key={v}><line x1={P} x2={W - P} y1={yv(v)} y2={yv(v)} stroke="var(--border)" /><text x={2} y={yv(v) + 4} fontSize="11" fill="var(--text2)">{Math.round(v * 100)}</text></g>)}
           <polyline fill="none" stroke="var(--text)" strokeWidth="2" points={models.map((m: any, i: number) => `${x(i)},${yv(m.auc ?? 0.5)}`).join(' ')} />
+          {arbres.length > 0 && <polyline fill="none" stroke="var(--text2)" strokeWidth="2" strokeDasharray="5 4" points={arbres.map((m: any, i: number) => `${x(i)},${yv(m.auc ?? 0.5)}`).join(' ')}><title>{NOM.arbres}</title></polyline>}
           {models.map((m: any, i: number) => <circle key={m.id} cx={x(i)} cy={yv(m.auc ?? 0.5)} r="3.5" fill="var(--text)"><title>{`${frDate(m.at)} : ${pct(m.auc)} (${m.n} maps)`}</title></circle>)}
           {models.length > 0 && <><text x={P} y={H - 6} fontSize="11" fill="var(--text2)">{frDate(models[0].at)}</text><text x={W - P} y={H - 6} fontSize="11" fill="var(--text2)" textAnchor="end">{frDate(models[models.length - 1].at)}</text></>}
         </svg>}
+      {arbres.length > 0 && <p className="small muted" style={{ margin: '6px 0 0' }}>{tr("Trait plein : régression logistique · pointillés : arbres. Chaque jour, le plus précis des deux est utilisé.")}</p>}
     </section>
     {(data.signaux?.length > 0 || data.poids?.length > 0) && <section className="card">
       <CardHead title={tr("Signaux utilisés")} sub={tr("Chaque signal n’est gardé que s’il améliore la précision sur l’avenir (base : {0}).", [pct(data.auc_base)])} />
       <div className="grid2">
-        <div><b className="small">{tr("Retenus, avec leur poids")}</b>
-          <table className="tbl"><tbody>{(data.poids ?? []).map((p: any) => <tr key={p.key}><td>{SIGNAL[p.key] ?? p.key}</td><td style={{ textAlign: 'right' }}>{p.weight > 0 ? '+' : ''}{p.weight.toFixed(2)}</td></tr>)}</tbody></table></div>
+        <div><b className="small">{data.kind === 'arbres' ? tr("Utilisés par les arbres, avec leur importance") : tr("Retenus, avec leur poids")}</b>
+          <table className="tbl"><tbody>{(data.poids ?? []).map((p: any) => <tr key={p.key}><td>{SIGNAL[p.key] ?? p.key}</td><td style={{ textAlign: 'right' }}>{data.kind === 'arbres' ? pct(p.weight) : `${p.weight > 0 ? '+' : ''}${p.weight.toFixed(2)}`}</td></tr>)}</tbody></table></div>
         <div><b className="small">{tr("Essayés")}</b>
           <table className="tbl"><tbody>{(data.signaux ?? []).map((c: any) => <tr key={c.key}><td>{SIGNAL[c.key] ?? c.key}</td>
             <td>{c.kept ? <span className="badge b-g">{tr("Retenu")}</span> : <span className="badge" title={c.why}>{tr("Écarté")}</span>}</td>

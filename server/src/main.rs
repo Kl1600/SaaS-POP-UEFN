@@ -17,6 +17,7 @@ mod aide_forge;
 mod analytics;
 mod announce;
 mod apprendre;
+mod arbres;
 mod assets;
 mod auth;
 mod billing;
