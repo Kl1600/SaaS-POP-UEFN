@@ -269,7 +269,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
       <span className="forge-point" aria-hidden="true" />
       <span style={{ flex: 1 }}>
         <b style={{ fontWeight: 500 }}>{nomAgent(a.owner, a.id)}</b>
-        <span className="muted"> · {a.last_used ? tr("hors ligne depuis {0}", [ago(a.last_used)]) : tr("jamais connecté")} · {tr("tient #{0} {1}", [a.task.number, a.task.title])}</span>
+        <span className="muted"> · {a.last_used ? tr("hors ligne · dernier appel {0}", [ago(a.last_used)]) : tr("jamais connecté")} · {tr("tient #{0} {1}", [a.task.number, a.task.title])}</span>
       </span>
       <button className="btn pri" onClick={() => agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/release`, {}), tr("Tâche #{0} libérée", [a.task.number]))}>{tr("Libérer la tâche")}</button>
       <button className="btn" onClick={() => confirm(tr("Libérer #{0} et couper « {1} » ? Il ne pourra plus rien faire tant qu’un humain ne l’aura pas réactivé.", [a.task.number, nomAgent(a.owner, a.id)])) && agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/release`, { couper: true }), tr("Agent coupé"))}>{tr("Couper")}</button>
