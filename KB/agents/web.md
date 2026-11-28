@@ -2,6 +2,10 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-28 · #573 · didacticiel : « Bienvenue dans … » et visite complète
+- Fait : Didacticiel.tsx : fenêtre d'accueil centrée (Léo, « Bienvenue dans <onglet> », nombre d'étapes, Passer / Suivant) via ACCUEIL ; visites complètes des 8 onglets du SaaS (Dashboard 10 étapes…) ; option txt d'une étape (vise une carte par son titre) ; étapes dont la zone manque sautées au départ ; Précédent depuis l'étape 1 revient à l'accueil.
+- Vérifié : Playwright sur les 8 onglets (accueil, toutes les étapes avec zone).
+
 ### 2026-11-28 · #569 · Léo liste les tâches
 - Fait : leoActions.ts : lister / compter les tâches avec filtres (mes, de <prénom>, en retard, bloquées, en cours, à faire, faites, pour <jour>), accords singulier / pluriel ; « hier », « avant-hier » ; Guide.tsx : curseur dans le champ à l'ouverture et après Confirmer / Annuler ; panneau 470 px.
 - Vérifié : Playwright (7 demandes de liste, focus à l'ouverture, largeur).
