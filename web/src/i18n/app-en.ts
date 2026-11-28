@@ -1,6 +1,14 @@
 // Traduction anglaise de l'application. Clé = texte français de l'interface (ou du serveur), valeur = anglais.
 // Généré à partir des textes enveloppés dans tr(...) ; à compléter quand on ajoute des textes.
 const EN: Record<string, string> = {
+ "Il peut lire la map mais pas la modifier.": "It can read the map but not change it.",
+ "lecture seule": "read only",
+ "Le changement s’applique au prochain appel de l’IA, sans la reconnecter.": "The change applies at the AI's next call, without reconnecting it.",
+ "Clé « {0} »": "Key “{0}”",
+ "lancé par Forge": "started by Forge",
+ "clé créée sur le site": "key created on the site",
+ "jamais appelé": "never called",
+ "Un changement de mode s’applique au prochain appel de l’IA.": "A mode change applies at the AI's next call.",
  "Image jointe {0}": "Attached image {0}",
  "1 image jointe": "1 image attached",
  "{0} images jointes": "{0} images attached",

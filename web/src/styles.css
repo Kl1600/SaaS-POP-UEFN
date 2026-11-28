@@ -1411,6 +1411,11 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .term-modes button.on{background:#e8e8e8;color:#0c0c0c}
 .term-modes button:disabled{cursor:default;opacity:.6}
 .term-modes button:focus-visible{outline:2px solid #ED753E;outline-offset:-2px}
+/* Identité de l'agent et lecture seule (#594). */
+.term-modes button.conseil{color:#ED753E;font-weight:700}
+.term-lecture{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:6px;border:1px solid #ED753E;color:#ED753E;font-weight:700}
+.term-identite{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:5px 12px;border-bottom:1px solid #1c1c1c;background:#0f0f0f;font-size:11.5px;color:#cfcfcf;min-width:0}
+.term-identite .term-indice{margin-left:auto}
 .term-corps{max-height:280px;min-height:96px;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:3px;line-height:1.55}
 .term-l{white-space:pre-wrap;word-break:break-word}
 .term-etoile{color:#ED753E}

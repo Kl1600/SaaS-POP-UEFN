@@ -460,3 +460,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : Retour.tsx : « Envoyer à mon IA » (principal) construit consigneRetour (retour, nom, pistes de /retours/analyse) ; Forge → page Agents avec une Mission (ForgeAgents.lancer, factorisé avec « Prendre » #570) ; site → message à l'IA MCP la plus récente. Brouillon gardé (localStorage pop-retour-<map>) jusqu'à ce qu'une IA le reçoive. « Ajouter moi-même à une tâche » = l'ancien rapprochement de #567
 Reste : essai avec le vrai Claude Code (questions et création de la tâche)
 ```
+
+```
+EN REVUE | #594 Agents : passer une IA en « agit » prend effet sans reconnexion, et on reconnaît chaque agent dans Forge | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : serveur (mcp.rs) : en lecture seule, outils d'écriture listés avec la mention « lecture seule pour l'instant », refus qui nomme l'agent et Forge → Agents ; Forge → Agents : ligne d'identité (clé, outil, « lancé par Forge » / « clé créée sur le site », dernier appel), badge « lecture seule », « Agit » mis en avant, indice « au prochain appel ». Décision ajoutée dans DECISIONS.md
+Reste : rien
+```
