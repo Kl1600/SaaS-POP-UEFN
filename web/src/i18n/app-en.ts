@@ -369,6 +369,7 @@ const EN: Record<string, string> = {
  "Général": "General",
  "Vue d'ensemble": "Overview",
  "Dashboard": "Dashboard",
+  "Rejoindre le Discord de POP": "Join the POP Discord",
   "Léo fait ce que vous lui demandez": "Léo does what you ask",
   "« Crée une tâche test pour demain », « ouvre le planning », « marque #12 comme faite », « assigne #8 à Léa »… Léo vous montre ce qu’il va faire et attend votre clic.": "“Create a task test for tomorrow”, “open the planning”, “mark #12 as done”, “assign #8 to Léa”… Léo shows you what he’ll do and waits for your click.",
   "Popy devient Léo": "Popy becomes Léo",

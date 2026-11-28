@@ -2,6 +2,10 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-28 · #566 · barre du haut compacte, lien Discord
+- Fait : barre du haut 73 → 47 px affichés (boutons 28-30 px, pastilles 24 px, fil d'Ariane 15,5 px) ; mégaphone Nouveautés retiré de la barre (reste dans le menu du compte) ; lien Discord (logo en couleur, https://discord.gg/UVhrZKMUE) au-dessus du compte.
+- Piège : .top .plusbtn est hors couche @layer : une règle dans @layer app ne le bat pas, il faut une règle hors couche.
+
 ### 2026-11-28 · #557 · onglet Nouveautés
 - Fait : web/src/nouveautes.ts (liste des changements livrés, plus récent en tête), pages/Nouveautes.tsx (/nouveautes, groupé par jour, Nouveau / Amélioré / Corrigé), bouton mégaphone dans la barre du haut avec un point tant que ui_prefs.news_seen n'est pas la dernière date ; entrée dans le menu du compte.
 - Pour un changement visible : ajouter une entrée en tête de NOUVEAUTES (et sa traduction dans app-en.ts).

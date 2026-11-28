@@ -1604,3 +1604,23 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .nv-up{color:var(--text)}
 .nv-fix{color:var(--text2)}
 }
+
+@layer app{
+/* #566 : barre du haut plus compacte */
+.app .top{padding:9px 22px;gap:8px}
+.app .top .iconbtn{width:31px;height:31px}
+.app .top .iconbtn svg{width:18px;height:18px}
+.app .top .upill{height:27px;font-size:12px;padding:0 10px}
+.app .top .crumb{font-size:15.5px}
+/* #566 : lien vers le Discord de POP, au-dessus du compte */
+.discord-lien{display:flex;align-items:center;gap:12px;height:38px;padding:0 12px;margin-bottom:8px;border-radius:10px;color:rgb(220,220,220);text-decoration:none;font-size:15.5px;transition:background .12s}
+.discord-lien:hover{background:rgba(88,101,242,.14);color:#fff}
+.discord-lien svg{flex:none}
+.app.collapsed .discord-lien{justify-content:center;padding:0}
+}
+
+/* #566 : bouton + compact (hors couche, comme la règle d'origine) */
+.app .top .btn.plusbtn{width:33px;height:33px;min-width:33px;padding:0}
+.app .top .btn.plusbtn svg{width:18px;height:18px}
+.side .discord-lien,.side .discord-lien .lbl{color:rgb(225,225,225)}
+.side .discord-lien:hover,.side .discord-lien:hover .lbl{color:#fff}
