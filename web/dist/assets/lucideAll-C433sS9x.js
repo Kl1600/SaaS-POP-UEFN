@@ -1,8 +1,4 @@
-<<<<<<<< HEAD:web/dist/assets/lucideAll-CocEDJ1I.js
-import{br as e,bs as h,bt as y,bu as k,bv as d,bw as p}from"./index-CtUa_55z.js";/**
-========
-import{bs as e,bt as h,bu as y,bv as k,bw as d,bx as p}from"./index-DRwB9xxl.js";/**
->>>>>>>> 116f607 (#585 : messages du serveur dans la langue de l'interface):web/dist/assets/lucideAll-fpW3LHfQ.js
+import{bs as e,bt as h,bu as y,bv as k,bw as d,bx as p}from"./index-DEj4WIkj.js";/**
  * @license lucide-react v0.460.0 - ISC
  *
  * This source code is licensed under the ISC license.
