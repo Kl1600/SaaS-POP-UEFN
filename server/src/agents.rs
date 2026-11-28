@@ -35,10 +35,11 @@ pub async fn list(
     .await?;
     let orch = crate::orchestre::de_la_map(&st, mid).await?;
     // Agents qui ont signalé leur fin (#649) : end_session, tâche faite ou libérée, sans appel depuis.
-    let finis: Vec<i64> = sqlx::query_scalar("SELECT id FROM api_tokens WHERE map_id = ? AND fini_at IS NOT NULL")
-        .bind(mid)
-        .fetch_all(&st.db)
-        .await?;
+    let finis: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM api_tokens WHERE map_id = ? AND fini_at IS NOT NULL")
+            .bind(mid)
+            .fetch_all(&st.db)
+            .await?;
     let mut out = vec![];
     for r in rows {
         // Étape de la tâche (#298) : écrit, compilé, testé, relu.
@@ -492,11 +493,12 @@ pub async fn terminer(st: &AppState, agent: i64, _mid: Option<i64>) -> Result<Va
 
 /// L'agent passe à « fait » la tâche qu'il avait réservée : il a fini (#649).
 pub async fn fin_si_sa_tache(st: &AppState, agent: i64, tid: i64) -> Result<(), AppError> {
-    let r = sqlx::query("UPDATE api_tokens SET fini_at = datetime('now') WHERE id = ? AND task_id = ?")
-        .bind(agent)
-        .bind(tid)
-        .execute(&st.db)
-        .await?;
+    let r =
+        sqlx::query("UPDATE api_tokens SET fini_at = datetime('now') WHERE id = ? AND task_id = ?")
+            .bind(agent)
+            .bind(tid)
+            .execute(&st.db)
+            .await?;
     if r.rows_affected() > 0 {
         notifier_fin(st, agent).await?;
     }

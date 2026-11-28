@@ -3710,11 +3710,13 @@ mod tests_compte {
         let fini = |m: &Monde, t: &str| {
             let (st, h) = (m.st.clone(), sha256_hex(t));
             async move {
-                sqlx::query_scalar::<_, bool>("SELECT fini_at IS NOT NULL FROM api_tokens WHERE token_hash = ?")
-                    .bind(h)
-                    .fetch_one(&st.db)
-                    .await
-                    .unwrap()
+                sqlx::query_scalar::<_, bool>(
+                    "SELECT fini_at IS NOT NULL FROM api_tokens WHERE token_hash = ?",
+                )
+                .bind(h)
+                .fetch_one(&st.db)
+                .await
+                .unwrap()
             }
         };
         let (err, txt) = mcp_call(&m.st, &t, "claim_task", json!({ "number": 1 })).await;
@@ -3725,35 +3727,69 @@ mod tests_compte {
         assert!(!err, "{txt}");
         assert!(txt.contains("libérée"), "{txt}");
         assert!(fini(&m, &t).await);
-        let tache: Option<i64> = sqlx::query_scalar("SELECT task_id FROM api_tokens WHERE token_hash = ?")
-            .bind(sha256_hex(&t))
-            .fetch_one(&m.st.db)
+        let tache: Option<i64> =
+            sqlx::query_scalar("SELECT task_id FROM api_tokens WHERE token_hash = ?")
+                .bind(sha256_hex(&t))
+                .fetch_one(&m.st.db)
+                .await
+                .unwrap();
+        assert_eq!(tache, None);
+        let u = AuthUser {
+            id: m.uid,
+            email: "ia@a.fr".into(),
+            name: "Yanis".into(),
+            sid: String::new(),
+        };
+        let Json(liste) = crate::agents::list(State(m.st.clone()), u.clone(), Path(m.equipe))
             .await
             .unwrap();
-        assert_eq!(tache, None);
-        let u = AuthUser { id: m.uid, email: "ia@a.fr".into(), name: "Yanis".into(), sid: String::new() };
-        let Json(liste) = crate::agents::list(State(m.st.clone()), u.clone(), Path(m.equipe)).await.unwrap();
         assert_eq!(liste[0]["fini"], true);
         // Il reprend : n'importe quel appel efface la fin.
         mcp_call(&m.st, &t, "list_tasks", json!({})).await;
         assert!(!fini(&m, &t).await);
-        let Json(liste) = crate::agents::list(State(m.st.clone()), u, Path(m.equipe)).await.unwrap();
+        let Json(liste) = crate::agents::list(State(m.st.clone()), u, Path(m.equipe))
+            .await
+            .unwrap();
         assert_eq!(liste[0]["fini"], false);
         // Sa tâche réservée passée à « fait » : fini aussi.
         mcp_call(&m.st, &t, "claim_task", json!({ "number": 1 })).await;
-        let (err, txt) = mcp_call(&m.st, &t, "set_task_status", json!({ "number": 1, "status": "done" })).await;
+        let (err, txt) = mcp_call(
+            &m.st,
+            &t,
+            "set_task_status",
+            json!({ "number": 1, "status": "done" }),
+        )
+        .await;
         assert!(!err, "{txt}");
         assert!(fini(&m, &t).await);
         // release_task : fini aussi.
-        sqlx::query("INSERT INTO tasks (map_id, number, title) VALUES (?, 2, 'Deux')").bind(m.equipe).execute(&m.st.db).await.unwrap();
+        sqlx::query("INSERT INTO tasks (map_id, number, title) VALUES (?, 2, 'Deux')")
+            .bind(m.equipe)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
         mcp_call(&m.st, &t, "claim_task", json!({ "number": 2 })).await;
         assert!(!fini(&m, &t).await);
         mcp_call(&m.st, &t, "release_task", json!({})).await;
         assert!(fini(&m, &t).await);
         // Tous les rôles, et la lecture seule, ont end_session.
-        let (lecteur, _) = agent(&m, m.equipe, "Lecteur", "codex", Some("level_designer"), "-1 minutes").await;
-        assert!(outils_visibles(&m.st, &lecteur).await.contains("end_session"));
-        sqlx::query("UPDATE api_tokens SET scope = 'read' WHERE token_hash = ?").bind(sha256_hex(&lecteur)).execute(&m.st.db).await.unwrap();
+        let (lecteur, _) = agent(
+            &m,
+            m.equipe,
+            "Lecteur",
+            "codex",
+            Some("level_designer"),
+            "-1 minutes",
+        )
+        .await;
+        assert!(outils_visibles(&m.st, &lecteur)
+            .await
+            .contains("end_session"));
+        sqlx::query("UPDATE api_tokens SET scope = 'read' WHERE token_hash = ?")
+            .bind(sha256_hex(&lecteur))
+            .execute(&m.st.db)
+            .await
+            .unwrap();
         let (err, txt) = mcp_call(&m.st, &lecteur, "end_session", json!({})).await;
         assert!(!err, "{txt}");
     }
