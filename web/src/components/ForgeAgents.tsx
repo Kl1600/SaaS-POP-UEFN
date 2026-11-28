@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
-import { tr } from '../i18n/t'
+import { tr, txPhrase } from '../i18n/t'
 import { Selecteur } from './Selecteur'
 import { CarteQuestion, useQuestionsIA } from './QuestionsIA'
 import { oublierBrouillon } from './Retour'
@@ -222,7 +222,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
     <div className="term-haut">
       {app.canEdit && <PlusTerminal mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.map(a => a.id), id]); reload() }} iaCompte={ia.live} numeros={Object.fromEntries(Object.keys(IA_DIRECTES).map(n => [n, data.filter(a => a.forge && famille(a) === n).length + 1]))} demanderConnexion={() => setConnecter(true)} />}
       <h1 className="forge-h1" style={{ margin: 0, fontSize: 20 }}>{tr("Agents")}</h1>
-      {res?.equipe?.phrase && <span className="muted small">{res.equipe.phrase}</span>}
+      {res?.equipe?.phrase && <span className="muted small">{txPhrase(res.equipe.phrase)}</span>}
       <div style={{ flex: 1 }} />
       {data.length > 1 && <Equipe mapId={mapId} />}
     </div>
@@ -361,7 +361,7 @@ export function Terminal({ mapId, a, phrase, onEnvoi }: { mapId: number; a: any;
         ? <>{tr("Tâche #{0}", [a.task.number])} · {a.task.title}{a.task.step ? <span className="term-doux"> · {ETAPES[a.task.step] ?? a.task.step}</span> : null}</>
         : <span className="term-doux">{tr("Pas de tâche réservée")}</span>}</div>
       {a.attribuees?.length > 0 && <div className="term-l term-doux">  {tr("Attribuée(s), pas encore prise(s) : {0}", [a.attribuees.map((x: any) => `#${x.number} ${x.title}`).join(', ')])}</div>}
-      {phrase && <div className="term-l term-doux">  {phrase}</div>}
+      {phrase && <div className="term-l term-doux">  {txPhrase(phrase)}</div>}
       {appels && msgs && lignes.length === 0 && <div className="term-l term-doux">{tr("Aucune activité pour l’instant. Écrivez-lui ci-dessous.")}</div>}
       {lignes.map(l => l.appel
         ? <div key={l.k} className="term-l">
