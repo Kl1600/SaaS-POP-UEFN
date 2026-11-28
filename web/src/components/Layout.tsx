@@ -293,13 +293,13 @@ function VerifyBanner({ email }: { email: string }) {
     <div className="warn" role="status" style={{ margin: '16px 24px 0' }}>
       <MailCheck size={18} />
       <span style={{ flex: 1 }}>
-        <b>Confirmez votre adresse e-mail.</b> Nous avons envoyé un lien à {email}. Tant qu’elle n’est pas confirmée, l’administration de la plateforme reste fermée.
+        <b>{tr("Confirmez votre adresse e-mail.")}</b> {tr("Nous avons envoyé un lien à {0}. Tant qu’elle n’est pas confirmée, l’administration de la plateforme reste fermée.", [email])}
         {msg && <> {msg}</>}
       </span>
       <button className="btn" disabled={busy} onClick={async () => {
         setBusy(true)
-        try { await api.post('/api/me/verify-email/resend'); setMsg('Nouveau lien envoyé.') } catch (e: any) { setMsg(e.message) } finally { setBusy(false) }
-      }}>Renvoyer le lien</button>
+        try { await api.post('/api/me/verify-email/resend'); setMsg(tr("Nouveau lien envoyé.")) } catch (e: any) { setMsg(e.message) } finally { setBusy(false) }
+      }}>{tr("Renvoyer le lien")}</button>
     </div>
   )
 }

@@ -191,11 +191,11 @@ export function VerifyEmail({ token }: { token: string }) {
     <div className="auth app">
       <div className="card stack" style={{ gap: 16 }}>
         <img src="/logo.png" alt="POP" style={{ filter: 'invert(1)' }} />
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 400 }}>Adresse e-mail</h1>
-        {state.ok === undefined && <p className="muted">Vérification en cours…</p>}
-        {state.ok === true && <p>C’est confirmé : <b>{state.email}</b> est bien votre adresse.</p>}
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 400 }}>{tr("Adresse e-mail")}</h1>
+        {state.ok === undefined && <p className="muted">{tr("Vérification en cours…")}</p>}
+        {state.ok === true && <p>{tr("C’est confirmé : {0} est bien votre adresse.", [state.email])}</p>}
         {state.ok === false && <div className="err" role="alert">{state.msg}</div>}
-        {state.ok !== undefined && <a className="btn pri" href="/">Ouvrir POP</a>}
+        {state.ok !== undefined && <a className="btn pri" href="/">{tr("Ouvrir POP")}</a>}
       </div>
     </div>
   )

@@ -142,6 +142,8 @@ Une branche longue qui mélange plusieurs sujets ne se relit pas, ne se teste pa
 
 - **Tout en français** : interface, messages d'erreur, e-mails, issues, KB. Le code et ses identifiants peuvent
   être en anglais ; les commentaires suivent le style existant (français).
+  Chaque texte de l'interface web passe par `tr()` avec son anglais dans `web/src/i18n/app-en.ts` ;
+  `python tools/i18n.py --check` le vérifie (CI).
 - **Style** : inspiré du template Addveo (barre latérale noire, grand panneau blanc arrondi, cartes blanches
   bordées), sobre, noir et blanc, thèmes clair et sombre. **Pas de violet.**
 - **Pas de données de démo ni de simulation** : tout ce qu'on voit est réel et testable.
@@ -170,7 +172,7 @@ Une branche longue qui mélange plusieurs sujets ne se relit pas, ne se teste pa
 cd server && cargo fmt --check && cargo build && cargo test
 cd link && cargo fmt --check && cargo test
 cd forge && cargo fmt --check        (si forge/ a changé)
-cd web && npx tsc -b && npx vite build
+cd web && npx tsc -b && npx vite build && python ../tools/i18n.py --check
 ```
 `cargo fmt --check` échoue : lancez `cargo fmt` dans le dossier et commitez (le CI le refuse sinon).
 Avec le vrai UEFN : Forge → Réglages → Diagnostic, ou `cargo run --release -- diagnostic` dans `link/` (voir `KB/UEFN.md`). Jamais d'archivage Lore ni d'action

@@ -1,8 +1,11 @@
 // Pages légales, visibles avec ou sans compte : mentions légales, confidentialité (RGPD), CGU, CGV, cookies.
 // Les informations sur l'éditeur viennent de l'Administration (onglet « Infos légales »).
+// Interface en anglais (#584) : traduction dans LegalEn.tsx, la version française restant celle qui fait foi.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ArrowLeft } from '../icons'
+import { LANG, tr } from '../i18n/t'
+import { AVERTISSEMENT, CookiesEn, MentionsEn, PrivacyEn, SalesEn, TermsEn } from './LegalEn'
 
 export const LEGAL_PAGES: [string, string][] = [
   ['/mentions-legales', 'Mentions légales'],
@@ -15,8 +18,8 @@ export const isLegalPath = (p: string) => LEGAL_PAGES.some(([x]) => x === p)
 
 /** Liens vers les pages légales (pied de page du site, écrans de connexion, Aide). */
 export function LegalLinks({ className }: { className?: string }) {
-  return <nav className={'legal-links ' + (className ?? '')} aria-label="Informations légales">
-    {LEGAL_PAGES.map(([p, l]) => <Link key={p} to={p}>{l}</Link>)}
+  return <nav className={'legal-links ' + (className ?? '')} aria-label={tr("Informations légales")}>
+    {LEGAL_PAGES.map(([p, l]) => <Link key={p} to={p}>{tr(l)}</Link>)}
   </nav>
 }
 
@@ -38,10 +41,17 @@ export default function Legal() {
   const { pathname } = useLocation()
   const info = useInfo()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
-  const F = (k: string): ReactNode => info?.[k] ? info[k] : <mark className="legal-todo">[à compléter : {LABEL[k] ?? k}]</mark>
+  const F = (k: string): ReactNode => info?.[k] ? info[k] : <mark className="legal-todo">{tr("[à compléter : {0}]", [tr(LABEL[k] ?? k)])}</mark>
   const site = info?.site ?? ''
   const contact = info?.email ? <a href={`mailto:${info.email}`}>{info.email}</a> : F('email')
-  const doc = ({
+  const en = LANG === 'en'
+  const doc = (en ? {
+    '/mentions-legales': <MentionsEn F={F} site={site} contact={contact} />,
+    '/confidentialite': <PrivacyEn F={F} contact={contact} />,
+    '/cgu': <TermsEn F={F} contact={contact} />,
+    '/cgv': <SalesEn F={F} contact={contact} />,
+    '/cookies': <CookiesEn contact={contact} />,
+  } as Record<string, ReactNode> : {
     '/mentions-legales': <Mentions F={F} site={site} contact={contact} />,
     '/confidentialite': <Privacy F={F} contact={contact} />,
     '/cgu': <Terms F={F} contact={contact} />,
@@ -54,14 +64,16 @@ export default function Legal() {
       <LegalLinks />
     </header>
     <main className="legal-doc">
+      {en && <p className="legal-date" role="note">{AVERTISSEMENT}</p>}
       {doc}
-      <p className="legal-date">Dernière mise à jour : {info?.updated || '17 novembre 2026'}.</p>
+      <p className="legal-date">{tr("Dernière mise à jour : {0}.", [info?.updated || tr("17 novembre 2026")])}</p>
     </main>
   </div>
 }
 
 type P = { F: (k: string) => ReactNode; contact: ReactNode; site?: string }
 
+// i18n-fr-debut : version française des pages légales, celle qui fait foi ; la traduction est dans LegalEn.tsx.
 function Mentions({ F, site, contact }: P) {
   return <>
     <h1>Mentions légales</h1>
@@ -203,3 +215,4 @@ function Cookies({ contact }: { contact: ReactNode }) {
     <p>Questions : {contact}.</p>
   </>
 }
+// i18n-fr-fin
