@@ -64,7 +64,7 @@ function GuideChat({ initial, onNavigate, naviguer, forge }: { initial?: string;
     const t = text.trim(); if (!t) return
     setQ(''); setMsgs(m => [...m, { who: 'me', text: t }, { who: 'bot', typing: true }])
     // 0. Une demande d'action (« crée une tâche test pour demain », « ouvre le planning »…), comme Siri (#552).
-    const r = await comprendre(t, { mapId: map?.id, studioId: studio?.id, meId: me!.user.id, forge }).catch(() => null)
+    const r = await comprendre(t, { mapId: map?.id, studioId: studio?.id, meId: me!.user.id, forge, studios: me!.studios }).catch(() => null)
     if (r) {
       const msg: Msg = r.kind === 'action' ? { who: 'bot', text: r.text, act: r, etat: 'attente' } : r.kind === 'liste' ? { who: 'bot', text: r.text, items: r.items } : { who: 'bot', text: r.text }
       setMsgs(m => [...m.filter(x => !x.typing), msg])
