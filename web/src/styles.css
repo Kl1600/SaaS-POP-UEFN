@@ -1392,6 +1392,25 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .term-invite input{all:unset;flex:1;color:#f5f5f5;font-family:inherit;font-size:12.5px}
 .term-invite input::placeholder{color:#6b6b6b}
 .term-invite:focus-within{border-color:#555}
+/* Terminal en direct : demandes d'autorisation et images collées (#613). */
+.term-direct-zone{display:flex;flex-direction:column;flex:1;min-height:0}
+.term-direct-zone.survol .term-corps{outline:2px dashed #ED753E;outline-offset:-4px}
+.term-autorisation{margin:6px 0;padding:8px 10px;border:1px solid #ED753E;border-radius:9px;background:#141414}
+.term-autorisation.fait{border-color:#2e2e2e}
+.term-attention{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#ED753E;color:#0c0c0c;font-weight:700;font-size:11px}
+.term-commande{margin-top:3px;white-space:pre-wrap;word-break:break-all}
+.term-choix-autorisation{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.term-btn{all:unset;padding:4px 10px;border:1px solid #3a3a3a;border-radius:7px;color:#f5f5f5;cursor:pointer;font-size:12px}
+.term-btn:hover{background:#1c1c1c}
+.term-btn.pri{background:#f5f5f5;color:#0c0c0c;border-color:#f5f5f5}
+.term-btn.pri:hover{background:#d4d4d4}
+.term-btn:focus-visible{outline:2px solid #ED753E;outline-offset:1px}
+.term-vignettes{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px;margin-top:4px}
+.term-vignettes img{max-width:120px;max-height:80px;border-radius:6px;border:1px solid #2e2e2e}
+.term-jointes{display:flex;flex-wrap:wrap;gap:6px;margin:0 10px 6px}
+.term-jointe{position:relative;display:inline-flex}
+.term-jointe img{width:64px;height:44px;object-fit:cover;border-radius:6px;border:1px solid #2e2e2e}
+.term-jointe .term-bouton{position:absolute;top:-6px;right:-6px;width:18px;height:18px;background:#1c1c1c;border-radius:50%}
 .term-pied{padding:0 10px 10px;font-family:'Plus Jakarta Sans',Inter,system-ui,sans-serif}
 .assistant-etapes li>svg{flex:none;margin-top:1px}
 .verif-erreurs{margin:8px 0 0;padding-left:18px;font-size:13.5px;color:var(--red)}

@@ -281,13 +281,33 @@ export function Terminal({ mapId, a, phrase, onEnvoi }: { mapId: number; a: any;
 /** Message de Claude Code quand il n'est connecté à aucun compte Claude (#483). */
 const PAS_CONNECTE = /not logged in|please run \/login|invalid api key|authentication/i
 
-/** Une ligne du flux JSON de Claude Code, en ligne de terminal (#466). */
-function ligneDirecte(l: string, i: number, nom = 'Claude'): React.ReactNode {
+/** Ce qu'un outil va faire, en une ligne : la commande, le fichier, sinon ses paramètres. */
+function resumeOutil(input: any): string {
+  const t = input?.command ?? input?.file_path ?? input?.path ?? input?.url ?? input?.pattern ?? JSON.stringify(input ?? {})
+  const s = String(t)
+  return s.length > 240 ? s.slice(0, 240) + '…' : s
+}
+
+/** Réponses déjà données aux demandes d'autorisation (#613) : request_id → décision ; une demande annulée vaut « annulee ». */
+function reponsesDonnees(lignes: string[]): Map<string, string> {
+  const m = new Map<string, string>()
+  for (const l of lignes) {
+    if (!l.includes('"autorisation"') && !l.includes('"control_cancel_request"')) continue
+    try { const v = JSON.parse(l); if (v.type === 'autorisation') m.set(v.request_id, v.decision); else if (v.type === 'control_cancel_request') m.set(v.request_id, 'annulee') } catch { /* ligne brute */ }
+  }
+  return m
+}
+
+/** Une ligne du flux JSON de Claude Code, en ligne de terminal (#466). Une demande d'autorisation sans réponse (#613)
+ * porte ses boutons. */
+function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?: (id: string, decision: string) => void, nom = 'Claude'): React.ReactNode {
   let v: any
   try { v = JSON.parse(l) } catch { return <div key={i} className="term-l term-doux">{l}</div> }
   const court = (x: any, n = 160) => { const t = typeof x === 'string' ? x : JSON.stringify(x); return t.length > n ? t.slice(0, n) + '…' : t }
   switch (v.type) {
-    case 'moi': return <div key={i} className="term-l term-moi">› {v.text}</div>
+    case 'moi': return <div key={i} className="term-l term-moi">› {v.text}
+      {v.images > 0 && <div className="term-vignettes">{(v.vignettes ?? []).map((src: string, j: number) => <img key={j} src={src} alt={tr("Image jointe {0}", [j + 1])} />)}
+        <span className="term-doux">{v.images === 1 ? tr("1 image jointe") : tr("{0} images jointes", [v.images])}</span></div>}</div>
     case 'erreur': return <div key={i} className="term-l term-ko">{v.text}</div>
     case 'fin': return <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} s’est arrêté.", [nom])}</div>
     case 'system': return v.subtype === 'init' ? <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} prêt", [nom])}{v.model ? ` · ${v.model}` : ''}</div> : null
@@ -296,13 +316,71 @@ function ligneDirecte(l: string, i: number, nom = 'Claude'): React.ReactNode {
       : c.type === 'tool_use' ? <div key={j} className="term-l"><span className="term-ok">⏺</span> <b>{String(c.name).replace(/^mcp__pop__/, '')}</b><span className="term-doux">({court(c.input, 100)})</span></div> : null)}</div>
     case 'user': return <div key={i}>{(Array.isArray(v.message?.content) ? v.message.content : []).filter((c: any) => c.type === 'tool_result').map((c: any, j: number) =>
       <div key={j} className={'term-l ' + (c.is_error ? 'term-ko' : 'term-doux')}>  ⎿  {court(Array.isArray(c.content) ? c.content.map((x: any) => x.text ?? '').join(' ') : c.content)}</div>)}</div>
-    case 'result': return <div key={i} className="term-l term-doux">  {v.is_error ? tr("✗ erreur") : '✓'}{v.duration_ms ? ` · ${(v.duration_ms / 1000).toFixed(1)} s` : ''}</div>
+    case 'result': {
+      const refus: string[] = [...new Set<string>((v.permission_denials ?? []).map((d: any) => String(d.tool_name)))]
+      return <div key={i}>
+        {refus.length > 0 && <div className="term-l term-ko">  {tr("Refusé : {0}", [refus.join(', ')])}</div>}
+        <div className="term-l term-doux">  {v.is_error ? tr("✗ erreur") : '✓'}{v.duration_ms ? ` · ${(v.duration_ms / 1000).toFixed(1)} s` : ''}</div>
+      </div>
+    }
+    case 'control_request': {
+      if (v.request?.subtype !== 'can_use_tool') return null
+      const outil = String(v.request.tool_name ?? '').replace(/^mcp__pop__/, '')
+      const d = rep.get(v.request_id)
+      if (d === 'annulee') return null
+      return <div key={i} className={'term-l term-autorisation' + (d ? ' fait' : '')} role={d ? undefined : 'alert'}>
+        <div><span className="term-attention">?</span> {tr("Claude demande à utiliser {0}", [outil])}</div>
+        <div className="term-doux term-commande">{resumeOutil(v.request.input)}</div>
+        {!d && repondre ? <div className="term-choix-autorisation">
+          <button className="term-btn pri" onClick={() => repondre(v.request_id, 'oui')}>{tr("Autoriser")}</button>
+          <button className="term-btn" onClick={() => repondre(v.request_id, 'toujours')} title={tr("Ne plus demander pour {0} tant que ce terminal reste ouvert", [outil])}>{tr("Toujours pour {0}", [outil])}</button>
+          <button className="term-btn" onClick={() => repondre(v.request_id, 'non')}>{tr("Refuser")}</button>
+        </div> : !d ? <div className="term-doux">{tr("En attente d’un membre qui peut modifier la map.")}</div> : null}
+      </div>
+    }
+    case 'autorisation': {
+      const outil = String(v.outil ?? '').replace(/^mcp__pop__/, '')
+      return <div key={i} className={'term-l ' + (v.decision === 'non' ? 'term-ko' : 'term-doux')}>  ⎿  {v.decision === 'non' ? tr("{0} refusé", [outil])
+        : v.auto ? tr("{0} autorisé (toujours pour cette session)", [outil])
+        : v.decision === 'toujours' ? tr("{0} autorisé, sans redemander pour cette session", [outil]) : tr("{0} autorisé", [outil])}</div>
+    }
     default: return null
   }
 }
 
+/** Image collée ou glissée dans le terminal (#613) : PNG ou JPEG, 5 Mo au plus, 5 par message. */
+type ImageJointe = { media_type: string; data: string; vignette: string }
+const MAX_IMAGES = 5
+const MAX_OCTETS = 5 * 1024 * 1024
+
+function lireImage(f: File): Promise<ImageJointe> {
+  return new Promise((ok, ko) => {
+    if (f.type !== 'image/png' && f.type !== 'image/jpeg') return ko(new Error(tr("Format d’image non pris en charge : PNG ou JPEG seulement.")))
+    if (f.size > MAX_OCTETS) return ko(new Error(tr("Image trop lourde : 5 Mo au plus.")))
+    const r = new FileReader()
+    r.onerror = () => ko(new Error(tr("Image illisible.")))
+    r.onload = () => {
+      const url = String(r.result)
+      const data = url.slice(url.indexOf(',') + 1)
+      // Vignette du fil : 160 px de large au plus, en JPEG.
+      const img = new Image()
+      img.onerror = () => ko(new Error(tr("Image illisible.")))
+      img.onload = () => {
+        const k = Math.min(1, 160 / img.width)
+        const c = document.createElement('canvas')
+        c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k))
+        c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height)
+        ok({ media_type: f.type, data, vignette: c.toDataURL('image/jpeg', 0.7) })
+      }
+      img.src = url
+    }
+    r.readAsDataURL(f)
+  })
+}
+
 /** Terminal en direct (#466) : ce qu'on écrit part tout de suite dans Claude Code (tournant dans Forge) ; sa réponse et
- * ses outils s'affichent au fil de l'eau (lecture toutes les 250 ms). */
+ * ses outils s'affichent au fil de l'eau (lecture toutes les 250 ms). Claude demande l'autorisation pour ce qui sort de
+ * POP (fichiers, commandes) et l'on peut lui coller une capture (#613). */
 function TerminalDirect({ a, invoke, onEnvoi }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void }) {
   const app = useApp()
   const nom = famille(a)
@@ -310,6 +388,8 @@ function TerminalDirect({ a, invoke, onEnvoi }: { a: any; invoke: Invoke; onEnvo
   const [vivant, setVivant] = useState(true)
   const [attend, setAttend] = useState(false)
   const [texte, setTexte] = useState('')
+  const [images, setImages] = useState<ImageJointe[]>([])
+  const [survol, setSurvol] = useState(false)
   const pos = useRef(0)
   const corps = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -336,18 +416,48 @@ function TerminalDirect({ a, invoke, onEnvoi }: { a: any; invoke: Invoke; onEnvo
   // Claude Code non connecté (#483) : seulement si rien n'a marché depuis le dernier message d'erreur.
   const derniereErreur = lignes.map(l => PAS_CONNECTE.test(l)).lastIndexOf(true)
   const pasConnecte = derniereErreur >= 0 && !lignes.slice(derniereErreur + 1).some(l => l.includes('"type":"result"') && !l.includes('"is_error":true'))
+  const rep = reponsesDonnees(lignes)
+  const enAttente = lignes.some(l => l.includes('"control_request"') && l.includes('"can_use_tool"') && (() => { try { return !rep.has(JSON.parse(l).request_id) } catch { return false } })())
   const relancer = async () => { try { await invoke('direct_relancer', { agent: a.id }); setVivant(true) } catch (er: any) { app.toast(String(er?.message ?? er), true) } }
+  const repondre = async (id: string, decision: string) => {
+    try { await invoke('direct_autoriser', { agent: a.id, id, decision }) }
+    catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour répondre aux demandes de Claude.") : String(er?.message ?? er), true) }
+  }
+  const joindre = async (fichiers: File[]) => {
+    const imgs = fichiers.filter(f => f.type.startsWith('image/'))
+    if (!imgs.length) return false
+    for (const f of imgs) {
+      try {
+        const j = await lireImage(f)
+        let trop = false
+        setImages(l => { if (l.length >= MAX_IMAGES) { trop = true; return l } return [...l, j] })
+        if (trop) { app.toast(tr("{0} images au plus par message.", [MAX_IMAGES]), true); break }
+      } catch (er: any) { app.toast(er.message, true) }
+    }
+    return true
+  }
   const envoyer = async (e: React.FormEvent) => {
     e.preventDefault()
     const t = texte.trim()
-    if (!t) return
-    try { await invoke('direct_ecrire', { agent: a.id, texte: t }); onEnvoi?.(t); setTexte(''); setAttend(true) } catch (er: any) { app.toast(String(er?.message ?? er), true) }
+    if (!t && !images.length) return
+    try {
+      await invoke('direct_ecrire', images.length
+        ? { agent: a.id, texte: t, images: images.map(({ media_type, data }) => ({ media_type, data })), vignettes: images.map(i => i.vignette) }
+        : { agent: a.id, texte: t })
+      onEnvoi?.(t); setTexte(''); setImages([]); setAttend(true)
+    } catch (er: any) { app.toast(String(er?.message ?? er), true) }
   }
-  return <>
+  const actif = vivant && app.canEdit
+  // Les images collées partent seulement à Claude (#613) ; Codex en direct (#621) ne les prend pas.
+  const imagesOk = nom !== 'Codex'
+  return <div className={'term-direct-zone' + (survol ? ' survol' : '')}
+    onDragOver={e => { if (actif && imagesOk && [...e.dataTransfer.items].some(x => x.kind === 'file')) { e.preventDefault(); setSurvol(true) } }}
+    onDragLeave={() => setSurvol(false)}
+    onDrop={e => { setSurvol(false); if (!actif || !imagesOk) return; e.preventDefault(); joindre([...e.dataTransfer.files]) }}>
     <div className="term-corps" ref={corps} role="log" aria-live="polite" aria-label={tr("Terminal en direct de {0}", [a.name])}>
       {!lignes.length && <div className="term-l term-doux"><span className="term-etoile">✻</span> {tr("Démarrage de {0}… Écrivez-lui ci-dessous.", [nom])}</div>}
-      {lignes.map((l, i) => ligneDirecte(l, i, nom))}
-      {attend && <div className="term-l term-doux"><span className="term-etoile term-pouls">✻</span> {tr("réfléchit…")}</div>}
+      {lignes.map((l, i) => ligneDirecte(l, i, rep, app.canEdit ? repondre : undefined, nom))}
+      {attend && <div className="term-l term-doux"><span className="term-etoile term-pouls">✻</span> {enAttente ? tr("attend votre réponse…") : tr("réfléchit…")}</div>}
       {pasConnecte && <div className="term-l" role="alert" style={{ marginTop: 8 }}>
         <div>{nom === 'Codex'
           ? tr("Connectez Codex à Forge, une seule fois : cliquez « Connecter », choisissez votre compte ChatGPT dans le navigateur, puis revenez ici et écrivez de nouveau.")
@@ -358,11 +468,19 @@ function TerminalDirect({ a, invoke, onEnvoi }: { a: any; invoke: Invoke; onEnvo
         </div>
       </div>}
     </div>
+    {images.length > 0 && <div className="term-jointes" aria-label={tr("Images jointes au prochain message")}>
+      {images.map((im, j) => <span key={j} className="term-jointe">
+        <img src={im.vignette} alt={tr("Image jointe {0}", [j + 1])} />
+        <button type="button" className="term-bouton" aria-label={tr("Retirer l’image {0}", [j + 1])} onClick={() => setImages(l => l.filter((_, k) => k !== j))}><X size={12} /></button>
+      </span>)}
+    </div>}
     <form className="term-invite" onSubmit={envoyer}>
       <span aria-hidden="true">›</span>
-      <input value={texte} maxLength={8000} onChange={e => setTexte(e.target.value)} placeholder={vivant ? tr("Écrire à {0}…", [a.name]) : tr("{0} s’est arrêté : rouvrez-le avec « + Terminal ».", [nom])} aria-label={tr("Message à {0}", [a.name])} disabled={!vivant || !app.canEdit} />
+      <input value={texte} maxLength={8000} onChange={e => setTexte(e.target.value)}
+        onPaste={e => { const f = [...e.clipboardData.files]; if (imagesOk && f.some(x => x.type.startsWith('image/'))) { e.preventDefault(); joindre(f) } }}
+        placeholder={vivant ? (imagesOk ? tr("Écrire à {0}… (Ctrl+V pour coller une capture)", [a.name]) : tr("Écrire à {0}…", [a.name])) : tr("{0} s’est arrêté : rouvrez-le avec « + Terminal ».", [nom])} aria-label={tr("Message à {0}", [a.name])} disabled={!actif} />
     </form>
-  </>
+  </div>
 }
 
 /** Message à toutes ses IA de la map (#381). */
