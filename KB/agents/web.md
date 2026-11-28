@@ -479,3 +479,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : ForgeAgents : une tâche qui passe à « Faite » alors qu'un agent la portait (a.task ou attribuees) → carte « Tâche #N finie » dans son terminal : Prendre la suivante (guide, sinon première tâche libre ; direct_ecrire ou message + assign), Continuer à discuter (focus du champ), Fermer le terminal (direct seulement : direct_fermer + clé Forge retirée). consigneTache demande de résumer et de ne pas enchaîner seul
 Reste : essai avec le vrai Claude Code
 ```
+
+```
+FAIT | #588 Forge · Section « Documentation » : les pages de la map sans ouvrir le site | 28/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : Pages.tsx pilotable sans routeur (NavPagesCtx : page ouverte + aller(chemin)) ; Forge : section « Documentation » (catégorie Projet), /forge?map=…&page=…, clic sur un lien /map/N/pages/P intercepté dans Forge, Accueil de la map : 4 dernières pages modifiées (tree renvoie updated_at). Autres liens des pages (tableau blanc) ouverts sur le site
+Reste : un lien pop-forge:// vers une page demanderait un changement de Forge (Rust) ; l'arbre ne se met pas à jour au renommage (comme sur le site : l'enregistrement émet « page », pas « pages »)
+```

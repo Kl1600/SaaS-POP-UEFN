@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   GripVertical, Plus, Star, FileText, Copy, Trash2, Type, Heading1, Heading2, Heading3, List, ListOrdered, CheckSquare, ChevronRight, ChevronDown, MoreHorizontal,
@@ -27,6 +27,17 @@ const INSERT: [string, string, string, any][] = [
   ['divider', tr("Séparateur"), tr("Ligne horizontale"), Minus],
 ]
 
+/** Navigation des pages (#588) : sur le site, l'adresse ; dans POP Forge, la section Documentation fournit la page
+ * ouverte et le moyen d'en changer, sans quitter Forge. Les autres liens (tableau blanc…) gardent leur chemin du site. */
+type NavPages = { pid?: string; aller: (chemin: string) => void }
+export const NavPagesCtx = createContext<NavPages | null>(null)
+function usePagesNav(): NavPages {
+  const ctx = useContext(NavPagesCtx)
+  const nav = useNav()
+  const { pid } = useParams()
+  return ctx ?? { pid, aller: nav }
+}
+
 function newBlock(type: string): Block {
   const b: Block = { id: uid(), type, text: '' }
   if (type === 'table') b.rows = [['', '', ''], ['', '', '']]
@@ -45,6 +56,7 @@ const safeHref = (u: string) => /^(https?:\/\/|mailto:|\/(?!\/))/i.test(u) ? u :
 /** Texte d'un bloc avec sa mise en forme Markdown (affichage seulement). */
 export function Inline({ text }: { text: string }) {
   const navigate = useNavigate()
+  const ctx = useContext(NavPagesCtx)
   const out: React.ReactNode[] = []
   let last = 0
   INLINE.lastIndex = 0
@@ -58,7 +70,7 @@ export function Inline({ text }: { text: string }) {
       const href = safeHref(url ?? '')
       out.push(href
         ? <a key={i} href={href} target={href.startsWith('/') ? undefined : '_blank'} rel="noopener noreferrer"
-            onClick={e => { if (href.startsWith('/')) { e.preventDefault(); navigate(href) } }}>{label}</a>
+            onClick={e => { if (href.startsWith('/')) { e.preventDefault(); if (ctx) ctx.aller(href); else navigate(href) } }}>{label}</a>
         : s)
     } else out.push(<em key={i}>{s.slice(1, -1)}</em>)
     last = i + s.length
@@ -127,8 +139,8 @@ export function BlockView({ b }: { b: Block }) {
 }
 
 export default function Pages() {
-  const { pid } = useParams()
-  const nav = useNav()
+  const { pid, aller: nav } = usePagesNav()
+  const dansForge = !!useContext(NavPagesCtx)
   const { map, canEdit, toast, role } = useApp()
   const canDelete = ['owner', 'admin', 'member'].includes(role)
   const [menu, setMenu] = useState<number | null>(null)
@@ -207,9 +219,10 @@ export default function Pages() {
     </>
   }
 
+  const Cadre = dansForge ? 'div' : 'main'
   return (
-    <main className="content">
-      <PageHead title={tr("Pages")} help={tr("Docs, règles et bases de données de la map, modifiés à plusieurs en temps réel.")}>
+    <Cadre className={dansForge ? 'forge-pages' : 'content'}>
+      <PageHead title={dansForge ? tr("Documentation") : tr("Pages")} help={tr("Docs, règles et bases de données de la map, modifiés à plusieurs en temps réel.")}>
         {canEdit && <div style={{ position: 'relative' }}>
           <button className="btn" onClick={() => setTplOpen(o => !o)}>{tr("Modèles UEFN")}</button>
           {tplOpen && <div className="menu" style={{ right: 0, top: 48 }}>{templates?.map(t => <button key={t.key} onClick={() => create(t.key)}><span className="sico">{t.icon}</span>{t.title}</button>)}</div>}
@@ -242,13 +255,13 @@ export default function Pages() {
         </nav>
         {id ? <Editor key={id} id={id} tree={tree ?? []} onNewChild={() => create(undefined, id)} onTree={reloadTree} /> : <div className="card"><Empty text={tr("Créez votre première page.")} /></div>}
       </div>
-    </main>
+    </Cadre>
   )
 }
 
 function Editor({ id, tree, onNewChild, onTree }: { id: number; tree: any[]; onNewChild: () => void; onTree?: () => void }) {
   const app = useApp()
-  const nav = useNav()
+  const nav = usePagesNav().aller
   const [page, setPage] = useState<any>(null)
   const [iconOpen, setIconOpen] = useState(false)
   const [blocks, setBlocks] = useState<Block[]>([])
@@ -580,7 +593,7 @@ function Share({ page, setPage }: { page: any; setPage: (p: any) => void }) {
 
 function Trash() {
   const { map, role, toast } = useApp()
-  const nav = useNav()
+  const nav = usePagesNav().aller
   const [open, setOpen] = useState(false)
   const { data, reload } = useLoad<any>(map && open ? `/api/maps/${map.id}/trash` : null, [map?.id, open])
   useLive(['pages', 'boards'], () => open && reload())
