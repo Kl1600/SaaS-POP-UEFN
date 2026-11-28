@@ -11,6 +11,11 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 - Décision de l'humain : pas de lecture de fortnite.gg.
 - Vérifié : cargo test (165 ok) ; Playwright sur 4 cas (estimation, vrai montant, sans code, sans données).
 
+### 2026-11-28 · #660 · « Aucune tâche en cours » alors que mon agent travaille
+- Fait : ForgeEquipe : ma ligne Membres ajoute les tâches tenues par mes agents (réservées via claim_task = api_tokens.task_id, ou attribuées = tasks.agent_id, champ `attribuees` de /agents), « · Agent #id » ; ligne d'agent et bulle de la scène : « Attribuée : #n » quand rien n'est réservé ; une tâche réservée déjà faite n'est plus affichée.
+- Piège : claim_task ne passe pas la tâche « en cours » et ne l'assigne pas à l'humain : seule l'API /agents dit qui la tient.
+- Vérifié : vrai Forge dans le navigateur + vrais appels MCP (claim_task, set_task_status done), mise à jour en direct.
+
 ### 2026-11-28 · #656 · agents « <humain> Agent #id » avec le logo de leur IA
 - Fait : AiLogo.logoSvg (SVG brut, ids suffixés) posé dans la tête des IA de la scène ; étiquette sur deux lignes (humain / « Agent #id ») ; StudioScene.nomAgent pour la bulle et la liste Équipe (nom du jeton en complément). PLACES recalculées pour l'étiquette à deux lignes, et sans place cachée derrière la table de la maquette.
 - Vérifié : vrai Forge dans le navigateur, 4 agents (Claude Code, Codex, Cursor, Claude) au tableau, thèmes clair et sombre, bulle.

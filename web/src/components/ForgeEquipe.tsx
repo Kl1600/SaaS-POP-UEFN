@@ -39,6 +39,13 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
   const recentes = (agents ?? []).filter(a => a.last_used && Date.now() - date(a.last_used).getTime() < JOUR)
   const ias = recentes.filter(a => iaActive(a.last_used, a.fini))
   const passees = recentes.filter(a => !iaActive(a.last_used, a.fini))
+  // Tâches que mes agents tiennent (#660) : réservées (claim_task) ou attribuées, pas encore faites. /agents ne renvoie
+  // que mes agents : les IA des autres membres restent invisibles.
+  const reservee = (a: any): Tache | null => a.task && a.task.status !== 'done' ? a.task : null
+  const deMesAgents: { t: Tache; agent: any }[] = []
+  for (const a of agents ?? []) for (const t of [reservee(a), ...(a.attribuees ?? [])]) {
+    if (t && !deMesAgents.some(x => x.t.number === t.number)) deMesAgents.push({ t, agent: a })
+  }
 
   const signe = async (uid: number) => {
     try { await api.post(`/api/maps/${mapId}/ping`, { uid }); app.toast(tr("Signe envoyé")) } catch (e: any) { app.toast(e.message, true) }
@@ -60,7 +67,11 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
           <div className="small muted">
             {passee ? (a.last_action ?? tr("Aucune action UEFN")) : LIBELLE[act] + (a.last_action ? ` · ${a.last_action}` : '')} · {tr("dernier appel {0}", [ago(a.last_used)])}
           </div>
-          <div className="equipe-taches">{a.task ? lienTache(a.task) : <span className="small muted">{tr("Aucune tâche réservée")}</span>}</div>
+          <div className="equipe-taches">
+            {reservee(a) ? lienTache(reservee(a)!)
+              : a.attribuees?.length ? <><span className="small muted">{tr("Attribuée :")}</span> {a.attribuees.map(lienTache)}</>
+              : <span className="small muted">{tr("Aucune tâche réservée")}</span>}
+          </div>
         </div>
       </div>
     )
@@ -75,6 +86,7 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
         <h3 className="equipe-titre">{tr("Membres")}</h3>
         {humains.map(h => {
           const ts = enCours(h.uid)
+          const parAgents = h.uid === moi ? deMesAgents.filter(x => !ts.some(t => t.number === x.t.number)) : []
           const forge = h.page?.startsWith('forge-')
           return (
             <div key={'u' + h.uid} className="equipe-ligne">
@@ -84,7 +96,11 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
                 <div className="small muted">
                   {forge ? h.place : LIBELLE[activiteHumaine(h.page)] + (h.place ? ` · ${h.place}` : '')}
                 </div>
-                <div className="equipe-taches">{ts.length ? ts.map(lienTache) : <span className="small muted">{tr("Aucune tâche en cours")}</span>}</div>
+                <div className="equipe-taches">
+                  {ts.map(lienTache)}
+                  {parAgents.map(({ t, agent }) => <span key={'g' + t.number}>{lienTache(t)}<span className="small muted"> · {tr("Agent #{0}", [agent.id])}</span></span>)}
+                  {!ts.length && !parAgents.length && <span className="small muted">{tr("Aucune tâche en cours")}</span>}
+                </div>
               </div>
               {h.uid !== moi && <button className="btn" onClick={() => signe(h.uid)}>{tr("Faire signe")}</button>}
             </div>

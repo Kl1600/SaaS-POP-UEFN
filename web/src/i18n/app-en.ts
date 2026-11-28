@@ -4377,6 +4377,7 @@ const EN: Record<string, string> = {
  "Maquette du niveau": "Level model",
  "Café": "Coffee",
  "Aussi à ce poste": "Also at this spot",
+ "Attribuée :": "Assigned:",
  "{0} Agent #{1}": "{0} Agent #{1}",
  "Agent #{0}": "Agent #{0}",
  "Actives récemment": "Recently active",
