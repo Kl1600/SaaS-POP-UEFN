@@ -20,6 +20,9 @@ export function activiteHumaine(page?: string): Activite {
     case 'tableau': return 'dessine'
     case 'uefn': case 'organiseur': return 'construit'
     case 'lancer': case 'remunerer': return 'pilote'
+    // Sections de POP Forge (#609, #624)
+    case 'forge-agents': return 'planifie'
+    case 'forge-plan': case 'forge-outils': case 'forge-verifier': return 'construit'
     default: return 'studio'
   }
 }
@@ -64,9 +67,11 @@ type Perso = { key: string; nom: string; activite: Activite; ia?: { type: string
 
 const initiales = (n: string) => n.split(/\s+/).map(x => x[0] ?? '').join('').slice(0, 2).toUpperCase()
 
-export default function StudioScene({ mapId }: { mapId: number }) {
+/** `ouvrir` : dans Forge, ouvre une page de POP comme le reste de Forge (#624) ; sur le site, navigation normale. */
+export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?: (chemin: string) => void }) {
   const { presence, me, toast } = useApp() as any
-  const nav = useNav()
+  const navSite = useNav()
+  const nav = (chemin: string) => ouvrir ? ouvrir(chemin) : navSite(chemin)
   const { data: agents, reload } = useLoad<any[]>(`/api/maps/${mapId}/agents`, [mapId])
   useLive(['agent', 'ai', 'tasks'], reload)
   useEffect(() => { const i = setInterval(reload, 10_000); return () => clearInterval(i) }, [reload])
@@ -144,8 +149,8 @@ export default function StudioScene({ mapId }: { mapId: number }) {
                   {p.activite === 'compile' && <rect x="-12" y="-36" width="24" height="3" rx="1.5" className="scene-progres" />}
                   {p.activite === 'pause' && <path d="M14 -24 q3 -4 0 -8 q-3 -4 0 -8" className="scene-vapeur" />}
                 </g>
-                <text x="0" y="30" className="scene-nom">{p.nom.length > 14 ? p.nom.slice(0, 13) + '…' : p.nom}</text>
-                {p.ia && <g transform="translate(9 -30)"><rect x="0" y="0" width="16" height="10" rx="5" className="scene-pastille" /><text x="8" y="7.5" className="scene-pastille-t">IA</text></g>}
+                <text x="0" y="30" className="scene-nom">{p.nom.length > 9 ? p.nom.slice(0, 8) + '…' : p.nom}</text>
+                {p.ia && <g transform="translate(9 -30)"><rect x="0" y="0" width="16" height="10" rx="5" className="scene-pastille" /><text x="8" y="7.5" className="scene-pastille-t">{tr("IA")}</text></g>}
               </g>
             ))}
           </svg>

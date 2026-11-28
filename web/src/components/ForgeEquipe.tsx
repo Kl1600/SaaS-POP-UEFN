@@ -2,12 +2,12 @@ import { useEffect } from 'react'
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { tr } from '../i18n/t'
-import { activiteHumaine, activiteIA } from './StudioScene'
+import StudioScene, { activiteHumaine, activiteIA } from './StudioScene'
 import { AiLogo } from './AiLogo'
 
 // Section Équipe de Forge (#609) : qui est connecté à la map, humains (présence du WebSocket) et IA (dernier outil
 // MCP), sur quelle tâche chacun travaille et ce qu'il fait. Même correspondance d'activités que la scène du studio
-// (#176), en liste sobre. Aucune donnée inventée : seulement les vraies présences et les vrais agents de la map.
+// (#176), en liste sobre, sous la scène du studio (#624). Aucune donnée inventée : seulement les vraies présences et les vrais agents de la map.
 
 const LIBELLE: Record<string, string> = {
   code: tr("code"), compile: tr("compile"), teste: tr("teste en jeu"), construit: tr("construit le niveau"), envoie: tr("envoie dans Lore"),
@@ -48,9 +48,7 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
   const nH = humains.length, nIA = ias.length
   return (
     <div className="stack" style={{ gap: 18 }}>
-      <p className="muted" style={{ margin: 0 }}>
-        {tr("{0} {1} et {2} IA connectées", [nH, nH > 1 ? tr("personnes") : tr("personne"), nIA])}
-      </p>
+      <StudioScene mapId={mapId} ouvrir={ouvrir} />
       <section className="card equipe">
         <h3 className="equipe-titre">{tr("Membres")}</h3>
         {humains.map(h => {

@@ -1,4 +1,4 @@
-import{n as ef,r as en,j as Ze,t as yt,ar as tf,q as nf}from"./index-nTBEz0VU.js";/**
+import{n as ef,r as en,j as Ze,t as yt,as as tf,q as nf}from"./index-DKmLY3rX.js";/**
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT
