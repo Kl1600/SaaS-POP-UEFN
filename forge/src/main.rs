@@ -146,6 +146,8 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .permission("allow-connexion-codex")
         .permission("allow-cursor-installer")
         .permission("allow-connexion-cursor")
+        .permission("allow-gemini-installer")
+        .permission("allow-connexion-gemini")
         .permission("allow-direct-actifs")
         .permission("allow-dictee-etat")
         .permission("allow-dictee-telecharger")
@@ -779,15 +781,41 @@ async fn direct_ouvrir(
     map: String,
     agent: i64,
 ) -> Result<(), String> {
-    if !matches!(outil.as_str(), "claude_code" | "codex" | "cursor_agent") {
-        return Err(
-            "Le terminal en direct marche avec Claude, Codex et Cursor pour l'instant.".into(),
-        );
+    if !matches!(
+        outil.as_str(),
+        "claude_code" | "codex" | "cursor_agent" | "antigravity"
+    ) {
+        return Err("Ce terminal en direct n'existe pas encore pour cette IA.".into());
     }
     let p = preparer(&app, &outil, &token, &map)?;
     let consigne = agents_locaux::consigne(&map, None, "");
     // Codex (#621) : un tour par message, avec la connexion MCP à POP en `-c` (la clé reste dans POP_TOKEN).
     // Cursor (#636) : serveur MCP « pop-forge » dans ~/.cursor/mcp.json, la clé lue dans POP_TOKEN.
+    // Gemini (#640) : serveur « pop-forge » (adresse seule, connexion par OAuth) et outils de POP autorisés.
+    if outil == "antigravity" {
+        let g = dirs::home_dir()
+            .ok_or("Dossier de l'utilisateur introuvable.")?
+            .join(".gemini");
+        let mcp = g.join("config").join("mcp_config.json");
+        let texte = direct::mcp_gemini(std::fs::read_to_string(&mcp).ok().as_deref(), &p.serveur)?;
+        let reglages = g.join("antigravity-cli").join("settings.json");
+        let r = direct::reglages_gemini(std::fs::read_to_string(&reglages).ok().as_deref())?;
+        for (f, t) in [(&mcp, texte), (&reglages, r)] {
+            std::fs::create_dir_all(f.parent().unwrap_or(f)).map_err(|e| e.to_string())?;
+            std::fs::write(f, t).map_err(|e| e.to_string())?;
+        }
+        direct::ouvrir_codex(
+            &d,
+            agent,
+            direct::Tour::Gemini,
+            &p.exe,
+            vec![],
+            &p.dossier,
+            &token,
+            &consigne,
+        );
+        return Ok(());
+    }
     if outil == "cursor_agent" {
         let f = dirs::home_dir()
             .ok_or("Dossier de l'utilisateur introuvable.")?
@@ -1029,6 +1057,48 @@ fn connexion_cursor() -> Result<(), String> {
     );
     let dossier = dirs::home_dir().ok_or("Dossier de l'utilisateur introuvable.")?;
     agents_locaux::lancer(&exe, &["login".into()], &dossier, "")
+}
+
+/// Installe Gemini (Antigravity CLI, #640) avec l'installateur officiel de Google, après le clic de l'utilisateur.
+#[tauri::command]
+async fn gemini_installer() -> Result<(), String> {
+    let pret = || {
+        agents_locaux::outils()
+            .iter()
+            .any(|o| o.id == "antigravity" && o.lancable)
+    };
+    if pret() {
+        return Ok(());
+    }
+    let sortie = tauri::async_runtime::spawn_blocking(|| {
+        installer_powershell("irm https://antigravity.google/cli/install.ps1 | iex")
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if pret() {
+        Ok(())
+    } else {
+        Err(format!(
+            "L'installation de Gemini n'a pas abouti. {}",
+            fin_texte(&sortie, 400)
+        ))
+    }
+}
+
+/// Connexion de Gemini au compte Google (#640) : `agy` s'ouvre dans une console Windows et propose la connexion dans
+/// le navigateur ; Forge ne voit jamais les identifiants.
+#[tauri::command]
+fn connexion_gemini() -> Result<(), String> {
+    let o = agents_locaux::outils()
+        .into_iter()
+        .find(|o| o.id == "antigravity")
+        .ok_or("Gemini introuvable.")?;
+    let exe = PathBuf::from(
+        o.chemin
+            .ok_or("Gemini (Antigravity CLI) n'est pas installé sur ce PC.")?,
+    );
+    let dossier = dirs::home_dir().ok_or("Dossier de l'utilisateur introuvable.")?;
+    agents_locaux::lancer(&exe, &[], &dossier, "")
 }
 
 /// Les `n` derniers caractères d'un texte (sortie d'un installateur).
@@ -1503,6 +1573,8 @@ fn main() {
             connexion_codex,
             cursor_installer,
             connexion_cursor,
+            gemini_installer,
+            connexion_gemini,
             direct_actifs,
             dictee::dictee_etat,
             dictee::dictee_telecharger,

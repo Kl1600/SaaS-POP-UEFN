@@ -47,6 +47,7 @@ struct Session {
 pub enum Tour {
     Codex,
     Cursor,
+    Gemini,
 }
 
 impl Tour {
@@ -54,6 +55,7 @@ impl Tour {
         match self {
             Tour::Codex => "Codex",
             Tour::Cursor => "Cursor",
+            Tour::Gemini => "Gemini",
         }
     }
 }
@@ -569,6 +571,7 @@ fn ecrire_codex(d: &Directs, agent: i64, texte: &str) -> Result<(), String> {
     let args = match s.outil {
         Tour::Codex => arguments_codex(&s.config, id.as_deref(), &message),
         Tour::Cursor => arguments_cursor(id.as_deref(), &message),
+        Tour::Gemini => arguments_gemini(id.as_deref(), &message),
     };
     let outil = s.outil;
     let mut p = commande(&s.exe, &args, &s.dossier, &s.token)
@@ -606,11 +609,13 @@ fn ecrire_codex(d: &Directs, agent: i64, texte: &str) -> Result<(), String> {
     let debut = std::time::Instant::now();
     std::thread::spawn(move || {
         let mut fini = false;
+        let mut texte_gemini = String::new();
         for l in BufReader::new(sortie).lines().map_while(Result::ok) {
             let ms = debut.elapsed().as_millis() as u64;
             let t = match outil {
                 Tour::Codex => traduire_codex(&l, ms),
                 Tour::Cursor => traduire_cursor(&l),
+                Tour::Gemini => traduire_gemini(&l, &mut texte_gemini),
             };
             if let Some(id) = t.session {
                 *session.lock().unwrap() = Some(id);
@@ -658,6 +663,139 @@ pub fn arguments_cursor(session: Option<&str>, message: &str) -> Vec<String> {
     }
     a.push(message.into());
     a
+}
+
+/// Arguments d'un tour de Gemini (Antigravity CLI, #640) : sans fenêtre, flux JSON, reprise de la conversation.
+pub fn arguments_gemini(session: Option<&str>, message: &str) -> Vec<String> {
+    let mut a: Vec<String> = vec!["--output-format".into(), "stream-json".into()];
+    if let Some(id) = session {
+        a.extend(["--conversation".into(), id.into()]);
+    }
+    a.extend(["-p".into(), message.into()]);
+    a
+}
+
+/// Lit un fichier JSON de configuration (absent ou vide : objet vide) ; un fichier illisible n'est jamais écrasé.
+fn objet_json(existant: Option<&str>, nom: &str) -> Result<serde_json::Value, String> {
+    let v: serde_json::Value = match existant.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => serde_json::from_str(t)
+            .map_err(|_| format!("{nom} est illisible : corrigez-le, Forge ne l'écrase pas."))?,
+        None => serde_json::json!({}),
+    };
+    if v.is_object() {
+        Ok(v)
+    } else {
+        Err(format!("{nom} n'est pas un objet JSON."))
+    }
+}
+
+/// Serveur MCP « pop-forge » pour Gemini (~/.gemini/config/mcp_config.json) : l'adresse seule, agy se connecte à POP
+/// par OAuth (aucune clé dans le fichier). Les autres serveurs ne bougent pas.
+pub fn mcp_gemini(existant: Option<&str>, serveur: &str) -> Result<String, String> {
+    let mut v = objet_json(existant, "mcp_config.json")?;
+    let serveurs = v
+        .as_object_mut()
+        .and_then(|o| {
+            o.entry("mcpServers")
+                .or_insert_with(|| serde_json::json!({}))
+                .as_object_mut()
+        })
+        .ok_or("mcpServers n'est pas un objet dans mcp_config.json.")?;
+    serveurs.insert(
+        "pop-forge".into(),
+        serde_json::json!({ "serverUrl": format!("{}/mcp", serveur.trim_end_matches('/')) }),
+    );
+    serde_json::to_string_pretty(&v).map_err(|e| e.to_string())
+}
+
+/// Autorise les outils de POP sans question en mode sans fenêtre (`mcp(pop-forge/*)` dans permissions.allow de
+/// ~/.gemini/antigravity-cli/settings.json) ; le reste des réglages ne bouge pas.
+pub fn reglages_gemini(existant: Option<&str>) -> Result<String, String> {
+    let mut v = objet_json(existant, "settings.json")?;
+    let permissions = v
+        .as_object_mut()
+        .and_then(|o| {
+            o.entry("permissions")
+                .or_insert_with(|| serde_json::json!({}))
+                .as_object_mut()
+        })
+        .ok_or("permissions n'est pas un objet dans settings.json.")?;
+    let allow = permissions
+        .entry("allow")
+        .or_insert_with(|| serde_json::json!([]))
+        .as_array_mut()
+        .ok_or("permissions.allow n'est pas une liste dans settings.json.")?;
+    let regle = serde_json::json!("mcp(pop-forge/*)");
+    if !allow.contains(&regle) {
+        allow.push(regle);
+    }
+    serde_json::to_string_pretty(&v).map_err(|e| e.to_string())
+}
+
+/// Événement de Gemini (`agy --output-format stream-json`) : le texte arrive par morceaux (`text_delta`), rassemblés
+/// jusqu'à la fin de l'étape ; un outil s'affiche à la fin de son étape, avec son résultat.
+pub fn traduire_gemini(ligne: &str, texte: &mut String) -> Traduction {
+    use serde_json::{json, Value};
+    let mut t = Traduction {
+        lignes: vec![],
+        session: None,
+        fin: false,
+    };
+    let Ok(v) = serde_json::from_str::<Value>(ligne) else {
+        return t;
+    };
+    let u = &v["step_update"];
+    t.session = v["conversation_id"]
+        .as_str()
+        .or(u["conversation_id"].as_str())
+        .or(v["result"]["conversation_id"].as_str())
+        .map(String::from);
+    match v["event"].as_str().unwrap_or("") {
+        "step_update" => match u["step_type"].as_str().unwrap_or("") {
+            "agent_response" => {
+                texte.push_str(u["text_delta"].as_str().unwrap_or_default());
+                if u["state"] == "DONE" && !texte.trim().is_empty() {
+                    t.lignes.push(json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": std::mem::take(texte) }] } }).to_string());
+                }
+            }
+            "tool" if u["state"] == "DONE" => {
+                let i = &u["tool_info"];
+                let nom = i["name"]
+                    .as_str()
+                    .or(u["tool_name"].as_str())
+                    .unwrap_or("outil");
+                t.lignes.push(json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "name": nom, "input": i["parameters"].clone() }] } }).to_string());
+                let erreur = !i["error"].is_null();
+                let contenu = if erreur {
+                    i["error"]["message"]
+                        .as_str()
+                        .unwrap_or("erreur")
+                        .to_string()
+                } else {
+                    i["output"]
+                        .as_str()
+                        .map(String::from)
+                        .unwrap_or_else(|| i["output"].to_string())
+                };
+                t.lignes.push(json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "is_error": erreur, "content": contenu }] } }).to_string());
+            }
+            _ => {}
+        },
+        "result" => {
+            t.fin = true;
+            let r = &v["result"];
+            let ms = (r["duration_seconds"].as_f64().unwrap_or(0.0) * 1000.0) as u64;
+            let ok = r["status"] == "SUCCESS";
+            if !ok {
+                let m = r["error"].as_str().unwrap_or("Gemini a échoué.");
+                t.lignes.push(json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": m }] } }).to_string());
+            }
+            t.lignes
+                .push(json!({ "type": "result", "is_error": !ok, "duration_ms": ms }).to_string());
+        }
+        _ => {}
+    }
+    t
 }
 
 /// Ajoute le serveur MCP « pop-forge » à la configuration de Cursor (~/.cursor/mcp.json) sans toucher aux autres
@@ -812,6 +950,76 @@ pub fn traduire_codex(ligne: &str, ms: u64) -> Traduction {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gemini_arguments_et_config() {
+        assert_eq!(
+            super::arguments_gemini(None, "Bonjour"),
+            ["--output-format", "stream-json", "-p", "Bonjour"]
+        );
+        assert_eq!(
+            &super::arguments_gemini(Some("c1"), "Suite")[2..],
+            ["--conversation", "c1", "-p", "Suite"]
+        );
+        let m = super::mcp_gemini(
+            Some(r#"{"mcpServers":{"autre":{"command":"x"}}}"#),
+            "https://pop-uefn.com/",
+        )
+        .unwrap();
+        let v: serde_json::Value = serde_json::from_str(&m).unwrap();
+        assert_eq!(v["mcpServers"]["autre"]["command"], "x");
+        assert_eq!(
+            v["mcpServers"]["pop-forge"]["serverUrl"],
+            "https://pop-uefn.com/mcp"
+        );
+        assert!(!m.contains("pop_") && !m.contains("Authorization"));
+        let r = super::reglages_gemini(Some(
+            r#"{"theme":"sombre","permissions":{"allow":["command(git)"]}}"#,
+        ))
+        .unwrap();
+        let w: serde_json::Value = serde_json::from_str(&r).unwrap();
+        assert_eq!(w["theme"], "sombre");
+        assert_eq!(
+            w["permissions"]["allow"],
+            serde_json::json!(["command(git)", "mcp(pop-forge/*)"])
+        );
+        assert_eq!(super::reglages_gemini(Some(&r)).unwrap(), r);
+        assert!(super::mcp_gemini(Some("{oups"), "https://x").is_err());
+    }
+
+    #[test]
+    fn gemini_traduction() {
+        let mut texte = String::new();
+        let t = super::traduire_gemini(
+            r#"{"event":"init","conversation_id":"g1","init":{}}"#,
+            &mut texte,
+        );
+        assert_eq!(t.session.as_deref(), Some("g1"));
+        let d = |x: &str, e: &str| {
+            format!(
+                r#"{{"event":"step_update","step_update":{{"conversation_id":"g1","step_index":2,"state":"{e}","step_type":"agent_response","text_delta":"{x}"}}}}"#
+            )
+        };
+        assert!(super::traduire_gemini(&d("Bon", "ACTIVE"), &mut texte)
+            .lignes
+            .is_empty());
+        let t = super::traduire_gemini(&d("jour", "DONE"), &mut texte);
+        assert!(t.lignes[0].contains(r#""text":"Bonjour""#) && texte.is_empty());
+        let t = super::traduire_gemini(
+            r#"{"event":"step_update","step_update":{"conversation_id":"g1","step_index":4,"state":"DONE","step_type":"tool","tool_name":"list_tasks","tool_info":{"name":"list_tasks","parameters":{},"output":"3 tâches"}}}"#,
+            &mut texte,
+        );
+        assert!(t.lignes[0].contains("list_tasks") && t.lignes[1].contains("3 tâches"));
+        let t = super::traduire_gemini(
+            r#"{"event":"result","result":{"conversation_id":"g1","status":"ERROR","error":"authentication required","duration_seconds":1.5}}"#,
+            &mut texte,
+        );
+        assert!(
+            t.fin
+                && t.lignes[0].contains("authentication required")
+                && t.lignes[1].contains(r#""duration_ms":1500"#)
+        );
+    }
+
     #[test]
     fn cursor_arguments_et_mcp() {
         let a = super::arguments_cursor(None, "Bonjour");

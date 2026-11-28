@@ -71,6 +71,13 @@ pub fn outils() -> Vec<Outil> {
                 .or_else(|| chercher("agent.cmd", &d, 3))
         })
     });
+    // Gemini (Antigravity CLI, #640) : commande `agy`, sous %LOCALAPPDATA%\agy\bin (ou %LOCALAPPDATA%\Antigravity).
+    let agy = trouver(&["agy.exe", "agy.cmd"], &[]).or_else(|| {
+        ["agy", "Antigravity"]
+            .iter()
+            .filter_map(|n| env_dir("LOCALAPPDATA", n))
+            .find_map(|d| chercher("agy.exe", &d, 3))
+    });
     let absent = |n: &str| Some(format!("{n} n'est pas installé sur ce PC."));
     vec![
         Outil {
@@ -105,6 +112,17 @@ pub fn outils() -> Vec<Outil> {
                 None
             },
             chemin: cursor.map(|p| p.to_string_lossy().into()),
+        },
+        Outil {
+            id: "antigravity",
+            nom: "Gemini (Antigravity CLI)",
+            lancable: agy.is_some(),
+            raison: if agy.is_none() {
+                absent("Gemini (Antigravity CLI)")
+            } else {
+                None
+            },
+            chemin: agy.map(|p| p.to_string_lossy().into()),
         },
     ]
 }
