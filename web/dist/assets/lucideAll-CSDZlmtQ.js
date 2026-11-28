@@ -1,8 +1,4 @@
-<<<<<<<< HEAD:web/dist/assets/lucideAll-BKrHFMl6.js
-import{bs as e,bt as h,bu as y,bv as k,bw as d,bx as p}from"./index-C3we2r1V.js";/**
-========
-import{bt as e,bu as h,bv as y,bw as k,bx as d,by as p}from"./index-2VMSkrkH.js";/**
->>>>>>>> 6c51231 (#673 : libellés des actions UEFN dans la langue de l'interface):web/dist/assets/lucideAll-CZmBvBeW.js
+import{bt as e,bu as h,bv as y,bw as k,bx as d,by as p}from"./index-Bcz4-1Tt.js";/**
  * @license lucide-react v0.460.0 - ISC
  *
  * This source code is licensed under the ISC license.
