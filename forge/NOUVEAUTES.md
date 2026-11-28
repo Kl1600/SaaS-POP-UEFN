@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.41 · 28/11/2026
+- Agents : « + Terminal » → Cursor crée un agent Cursor à qui vous parlez tout de suite, avec votre compte Cursor ; si Cursor Agent manque, Forge l'installe (installateur officiel) et ouvre la connexion.
+
 ## 0.3.40 · 28/11/2026
 - Journal de Forge : les échecs du relais (liaison refusée, connexion perdue, commande UEFN en erreur) sont notés ERREUR.
 

@@ -62,6 +62,15 @@ pub fn outils() -> Vec<Outil> {
     // Installateur officiel (#621) : Codex rangé sous %USERPROFILE%\.codex ; npm : %APPDATA%\npm.
     let codex = trouver(&["codex.exe", "codex.cmd"], &npm)
         .or_else(|| env_dir("USERPROFILE", ".codex").and_then(|d| chercher("codex.exe", &d, 5)));
+    // Cursor Agent (#636) : installateur officiel sous %LOCALAPPDATA%\cursor-agent, commande `agent` ou `cursor-agent`.
+    let cursor = trouver(&["cursor-agent.exe", "cursor-agent.cmd"], &[]).or_else(|| {
+        env_dir("LOCALAPPDATA", "cursor-agent").and_then(|d| {
+            chercher("cursor-agent.exe", &d, 3)
+                .or_else(|| chercher("agent.exe", &d, 3))
+                .or_else(|| chercher("cursor-agent.cmd", &d, 3))
+                .or_else(|| chercher("agent.cmd", &d, 3))
+        })
+    });
     let absent = |n: &str| Some(format!("{n} n'est pas installé sur ce PC."));
     vec![
         Outil {
@@ -85,6 +94,17 @@ pub fn outils() -> Vec<Outil> {
                 None
             },
             chemin: codex.map(|p| p.to_string_lossy().into()),
+        },
+        Outil {
+            id: "cursor_agent",
+            nom: "Cursor Agent",
+            lancable: cursor.is_some(),
+            raison: if cursor.is_none() {
+                absent("Cursor Agent")
+            } else {
+                None
+            },
+            chemin: cursor.map(|p| p.to_string_lossy().into()),
         },
     ]
 }
