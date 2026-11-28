@@ -139,6 +139,7 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .permission("allow-direct-lire")
         .permission("allow-direct-fermer")
         .permission("allow-direct-relancer")
+        .permission("allow-direct-autoriser")
         .permission("allow-connexion-claude")
         .permission("allow-claude-installer")
         .permission("allow-codex-installer")
@@ -809,12 +810,26 @@ fn direct_ecrire(
     d: tauri::State<'_, direct::Directs>,
     agent: i64,
     texte: String,
+    images: Option<Vec<direct::Image>>,
+    vignettes: Option<Vec<String>>,
 ) -> Result<(), String> {
     let t = texte.trim();
-    if t.is_empty() || t.len() > 8000 {
+    let images = images.unwrap_or_default();
+    if (t.is_empty() && images.is_empty()) || t.len() > 8000 {
         return Err("Message vide ou trop long.".into());
     }
-    direct::ecrire(&d, agent, t)
+    direct::ecrire(&d, agent, t, &images, &vignettes.unwrap_or_default())
+}
+
+/// Réponse de l'humain à une demande d'autorisation de Claude Code (#613) : `oui`, `toujours` ou `non`.
+#[tauri::command]
+fn direct_autoriser(
+    d: tauri::State<'_, direct::Directs>,
+    agent: i64,
+    id: String,
+    decision: String,
+) -> Result<(), String> {
+    direct::autoriser(&d, agent, &id, &decision)
 }
 
 #[tauri::command]
@@ -1414,6 +1429,7 @@ fn main() {
             direct_lire,
             direct_fermer,
             direct_relancer,
+            direct_autoriser,
             connexion_claude,
             claude_installer,
             codex_installer,

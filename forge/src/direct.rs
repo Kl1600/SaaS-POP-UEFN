@@ -2,8 +2,12 @@
 //! l'utilisateur), en mode conversation par flux JSON. Ce qu'on écrit dans le terminal de l'agent part tout de suite
 //! dans son entrée ; ce qu'il répond et les outils qu'il appelle s'affichent au fil de l'eau. Aucune fenêtre de
 //! console ; la clé POP passe par `POP_TOKEN` (jamais dans un fichier). Fermer le terminal ou Forge arrête l'outil.
-use serde::Serialize;
-use std::collections::HashMap;
+//! Autorisations (#613) : Claude Code envoie une `control_request` `can_use_tool` (protocole de contrôle du flux JSON,
+//! `--permission-prompt-tool stdio`) ; le terminal l'affiche et l'humain répond Autoriser, Toujours ou Refuser.
+use base64::Engine;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -12,10 +16,27 @@ use std::sync::{Arc, Mutex};
 /// Lignes gardées par terminal (les plus anciennes partent).
 const MAX_LIGNES: usize = 3000;
 
+/// Images collées : 5 au plus par message, 5 Mo chacune, PNG ou JPEG.
+const MAX_IMAGES: usize = 5;
+const MAX_OCTETS_IMAGE: usize = 5 * 1024 * 1024;
+/// Vignette d'une image dans le fil (data URL réduite par l'interface).
+const MAX_VIGNETTE: usize = 60_000;
+
+type Lignes = Arc<Mutex<(usize, Vec<String>)>>;
+
+/// Demandes d'autorisation de Claude Code (#613) : celles qui attendent l'humain, et les outils autorisés
+/// « toujours » pour cette session (Forge répond alors tout seul).
+#[derive(Default)]
+struct Demandes {
+    attente: HashMap<String, Value>,
+    toujours: HashSet<String>,
+}
+
 struct Session {
-    entree: ChildStdin,
+    entree: Arc<Mutex<ChildStdin>>,
     process: Child,
-    lignes: Arc<Mutex<(usize, Vec<String>)>>,
+    lignes: Lignes,
+    demandes: Arc<Mutex<Demandes>>,
     /// Pour relancer l'outil à l'identique (#483) : exécutable, arguments, dossier, clé.
     relance: (std::path::PathBuf, Vec<String>, std::path::PathBuf, String),
 }
@@ -56,7 +77,8 @@ impl Directs {
 }
 
 /// Arguments de Claude Code en mode conversation par flux : la consigne de départ en invite système, les outils POP
-/// autorisés (serveur MCP « pop »), le reste demande l'autorisation habituelle de Claude Code.
+/// autorisés (serveur MCP « pop ») ; pour le reste, Claude Code demande l'autorisation à Forge par le flux (#613) : sans
+/// `--permission-prompt-tool stdio`, il la refusait sans rien demander.
 pub fn arguments_claude(config: &Path, consigne: &str) -> Vec<String> {
     vec![
         "-p".into(),
@@ -69,18 +91,133 @@ pub fn arguments_claude(config: &Path, consigne: &str) -> Vec<String> {
         config.to_string_lossy().into(),
         "--allowedTools".into(),
         "mcp__pop".into(),
+        "--permission-prompt-tool".into(),
+        "stdio".into(),
         "--append-system-prompt".into(),
         consigne.into(),
     ]
 }
 
-/// Message de l'humain au format d'entrée de Claude Code.
-pub fn message(texte: &str) -> String {
-    serde_json::json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": texte }] } })
+/// Image collée dans le terminal (#613), en base64 sans préfixe `data:`.
+#[derive(Deserialize, Clone)]
+pub struct Image {
+    pub media_type: String,
+    pub data: String,
+}
+
+/// Vérifie une image : PNG ou JPEG (type et contenu), 5 Mo au plus.
+fn verifier_image(i: &Image) -> Result<(), String> {
+    let octets = base64::engine::general_purpose::STANDARD
+        .decode(i.data.as_bytes())
+        .map_err(|_| "Image illisible.".to_string())?;
+    if octets.len() > MAX_OCTETS_IMAGE {
+        return Err("Image trop lourde : 5 Mo au plus.".into());
+    }
+    let ok = match i.media_type.as_str() {
+        "image/png" => octets.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "image/jpeg" => octets.starts_with(&[0xFF, 0xD8, 0xFF]),
+        _ => false,
+    };
+    if !ok {
+        return Err("Format d'image non pris en charge : PNG ou JPEG seulement.".into());
+    }
+    Ok(())
+}
+
+/// Message de l'humain au format d'entrée de Claude Code : les images d'abord, puis le texte.
+pub fn message(texte: &str, images: &[Image]) -> Result<String, String> {
+    if images.len() > MAX_IMAGES {
+        return Err(format!("{MAX_IMAGES} images au plus par message."));
+    }
+    let mut contenu = vec![];
+    for i in images {
+        verifier_image(i)?;
+        contenu.push(serde_json::json!({ "type": "image", "source": { "type": "base64", "media_type": i.media_type, "data": i.data } }));
+    }
+    if !texte.is_empty() {
+        contenu.push(serde_json::json!({ "type": "text", "text": texte }));
+    }
+    if contenu.is_empty() {
+        return Err("Message vide.".into());
+    }
+    Ok(
+        serde_json::json!({ "type": "user", "message": { "role": "user", "content": contenu } })
+            .to_string(),
+    )
+}
+
+/// Réponse de Forge à une demande d'autorisation : `oui`, `toujours` (avec les règles proposées par Claude Code pour
+/// la session) ou `non`.
+pub fn reponse(id: &str, demande: &Value, decision: &str) -> Result<String, String> {
+    let r = match decision {
+        "oui" | "toujours" => {
+            let mut r = serde_json::json!({ "behavior": "allow", "updatedInput": demande.get("input").cloned().unwrap_or(Value::Object(Default::default())) });
+            if decision == "toujours" {
+                if let Some(s) = demande
+                    .get("permission_suggestions")
+                    .filter(|s| s.is_array())
+                {
+                    r["updatedPermissions"] = s.clone();
+                }
+            }
+            r
+        }
+        "non" => {
+            serde_json::json!({ "behavior": "deny", "message": "Refusé par l'humain dans Forge." })
+        }
+        _ => return Err("Décision inconnue.".into()),
+    };
+    Ok(serde_json::json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": r } }).to_string())
+}
+
+fn envoyer(entree: &Mutex<ChildStdin>, ligne: &str) -> Result<(), String> {
+    let mut e = entree.lock().unwrap();
+    writeln!(e, "{ligne}")
+        .and_then(|_| e.flush())
+        .map_err(|_| "L'outil s'est arrêté : rouvrez-le avec « + Terminal ».".to_string())
+}
+
+/// Ligne affichée quand une demande a reçu sa réponse.
+fn ligne_autorisation(id: &str, outil: &str, decision: &str, auto: bool) -> String {
+    serde_json::json!({ "type": "autorisation", "request_id": id, "outil": outil, "decision": decision, "auto": auto })
         .to_string()
 }
 
-fn ajouter(l: &Arc<Mutex<(usize, Vec<String>)>>, ligne: String) {
+/// Une ligne de Claude Code : une demande d'autorisation est gardée (ou acceptée tout de suite si l'outil est
+/// autorisé « toujours ») ; une demande annulée est oubliée. Rend la ligne à afficher.
+fn traiter(ligne: String, demandes: &Mutex<Demandes>, entree: &Mutex<ChildStdin>) -> String {
+    let Ok(v) = serde_json::from_str::<Value>(&ligne) else {
+        return ligne;
+    };
+    match v["type"].as_str() {
+        Some("control_request") if v["request"]["subtype"] == "can_use_tool" => {
+            let id = v["request_id"].as_str().unwrap_or_default().to_string();
+            let outil = v["request"]["tool_name"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            let mut d = demandes.lock().unwrap();
+            if d.toujours.contains(&outil) {
+                if let Ok(r) = reponse(&id, &v["request"], "oui") {
+                    if envoyer(entree, &r).is_ok() {
+                        return ligne_autorisation(&id, &outil, "toujours", true);
+                    }
+                }
+            }
+            d.attente.insert(id, v["request"].clone());
+            ligne
+        }
+        Some("control_cancel_request") => {
+            if let Some(id) = v["request_id"].as_str() {
+                demandes.lock().unwrap().attente.remove(id);
+            }
+            ligne
+        }
+        _ => ligne,
+    }
+}
+
+fn ajouter(l: &Lignes, ligne: String) {
     let mut g = l.lock().unwrap();
     g.1.push(ligne);
     if g.1.len() > MAX_LIGNES {
@@ -143,14 +280,17 @@ pub fn ouvrir(
         m
     })?;
     pop_link::journal::info("terminal", &format!("agent {agent} · {outil} lancé"));
-    let lignes = Arc::new(Mutex::new((0usize, Vec::new())));
+    let lignes: Lignes = Arc::new(Mutex::new((0usize, Vec::new())));
+    let demandes = Arc::new(Mutex::new(Demandes::default()));
     let sortie = p.stdout.take().ok_or("Sortie indisponible.")?;
     let erreurs = p.stderr.take().ok_or("Sortie d'erreur indisponible.")?;
+    let entree = Arc::new(Mutex::new(p.stdin.take().ok_or("Entrée indisponible.")?));
     let l1 = lignes.clone();
+    let (d1, e1) = (demandes.clone(), entree.clone());
     std::thread::spawn(move || {
         for l in BufReader::new(sortie).lines().map_while(Result::ok) {
             if !l.trim().is_empty() {
-                ajouter(&l1, l);
+                ajouter(&l1, traiter(l, &d1, &e1));
             }
         }
         pop_link::journal::info("terminal", &format!("agent {agent} · outil arrêté"));
@@ -168,7 +308,6 @@ pub fn ouvrir(
             }
         }
     });
-    let entree = p.stdin.take().ok_or("Entrée indisponible.")?;
     // Une relance garde les lignes déjà affichées.
     if let Some(ancienne) = sessions.remove(&agent) {
         let (debut, l) = ancienne.lignes.lock().unwrap().clone();
@@ -188,6 +327,7 @@ pub fn ouvrir(
             entree,
             process: p,
             lignes,
+            demandes,
             relance,
         },
     );
@@ -212,22 +352,68 @@ pub fn relancer(d: &Directs, agent: i64) -> Result<(), String> {
     ouvrir(d, agent, &r.0, &r.1, &r.2, &r.3)
 }
 
-pub fn ecrire(d: &Directs, agent: i64, texte: &str) -> Result<(), String> {
+/// Écrit à l'agent : du texte et, au besoin, des images collées (#613) ; `vignettes` (data URL réduites) ne servent
+/// qu'à l'affichage dans le fil.
+pub fn ecrire(
+    d: &Directs,
+    agent: i64,
+    texte: &str,
+    images: &[Image],
+    vignettes: &[String],
+) -> Result<(), String> {
     if d.1.lock().unwrap().contains_key(&agent) {
+        if !images.is_empty() {
+            return Err("Les images collées marchent avec Claude pour l'instant.".into());
+        }
         return ecrire_codex(d, agent, texte);
     }
     let mut sessions = d.0.lock().unwrap();
     let s = sessions
         .get_mut(&agent)
         .ok_or("Ce terminal n'est plus ouvert : rouvrez-le avec « + Terminal ».")?;
-    let ligne = message(texte);
-    writeln!(s.entree, "{ligne}")
-        .and_then(|_| s.entree.flush())
-        .map_err(|_| "L'outil s'est arrêté : rouvrez-le avec « + Terminal ».".to_string())?;
+    let ligne = message(texte, images)?;
+    envoyer(&s.entree, &ligne)?;
+    let vignettes: Vec<&String> = vignettes
+        .iter()
+        .filter(|v| v.starts_with("data:image/") && v.len() <= MAX_VIGNETTE)
+        .take(MAX_IMAGES)
+        .collect();
     ajouter(
         &s.lignes,
-        serde_json::json!({ "type": "moi", "text": texte }).to_string(),
+        serde_json::json!({ "type": "moi", "text": texte, "images": images.len(), "vignettes": vignettes }).to_string(),
     );
+    Ok(())
+}
+
+/// Réponse de l'humain à une demande d'autorisation (#613) : `oui`, `toujours` (cet outil, jusqu'à la fermeture du
+/// terminal) ou `non`.
+pub fn autoriser(d: &Directs, agent: i64, id: &str, decision: &str) -> Result<(), String> {
+    let mut sessions = d.0.lock().unwrap();
+    let s = sessions
+        .get_mut(&agent)
+        .ok_or("Ce terminal n'est plus ouvert : rouvrez-le avec « + Terminal ».")?;
+    let mut dem = s.demandes.lock().unwrap();
+    let demande = dem
+        .attente
+        .get(id)
+        .cloned()
+        .ok_or("Cette demande n'attend plus de réponse.")?;
+    let r = reponse(id, &demande, decision)?;
+    envoyer(&s.entree, &r)?;
+    dem.attente.remove(id);
+    let outil = demande["tool_name"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if decision == "toujours" {
+        dem.toujours.insert(outil.clone());
+    }
+    drop(dem);
+    pop_link::journal::info(
+        "terminal",
+        &format!("agent {agent} · autorisation {outil} : {decision}"),
+    );
+    ajouter(&s.lignes, ligne_autorisation(id, &outil, decision, false));
     Ok(())
 }
 
@@ -553,9 +739,13 @@ mod tests {
 
     use super::*;
 
+    fn b64(o: &[u8]) -> String {
+        base64::engine::general_purpose::STANDARD.encode(o)
+    }
+
     #[test]
     fn message_et_arguments() {
-        let m: serde_json::Value = serde_json::from_str(&message("dis \"bonjour\"")).unwrap();
+        let m: Value = serde_json::from_str(&message("dis \"bonjour\"", &[]).unwrap()).unwrap();
         assert_eq!(m["type"], "user");
         assert_eq!(m["message"]["content"][0]["text"], "dis \"bonjour\"");
         let a = arguments_claude(Path::new("c.json"), "Consigne");
@@ -564,6 +754,120 @@ mod tests {
         assert_eq!(a[pos("--output-format") + 1], "stream-json");
         assert_eq!(a[pos("--mcp-config") + 1], "c.json");
         assert_eq!(a[pos("--append-system-prompt") + 1], "Consigne");
+        // #613 : sans cette option, Claude Code refuse tout outil hors POP sans rien demander.
+        assert_eq!(a[pos("--permission-prompt-tool") + 1], "stdio");
+    }
+
+    /// #613 : les images passent avant le texte ; format, contenu, taille et nombre vérifiés.
+    #[test]
+    fn images() {
+        let png = Image {
+            media_type: "image/png".into(),
+            data: b64(b"\x89PNG\r\n\x1a\nxxxx"),
+        };
+        let m: Value =
+            serde_json::from_str(&message("regarde", std::slice::from_ref(&png)).unwrap()).unwrap();
+        let c = &m["message"]["content"];
+        assert_eq!(c[0]["type"], "image");
+        assert_eq!(c[0]["source"]["media_type"], "image/png");
+        assert_eq!(c[1]["text"], "regarde");
+        // Image seule : pas de bloc texte vide.
+        let m: Value =
+            serde_json::from_str(&message("", std::slice::from_ref(&png)).unwrap()).unwrap();
+        assert_eq!(m["message"]["content"].as_array().unwrap().len(), 1);
+        assert!(message("", &[]).is_err());
+        let jpeg = Image {
+            media_type: "image/jpeg".into(),
+            data: b64(&[0xFF, 0xD8, 0xFF, 0xE0]),
+        };
+        assert!(message("", &[jpeg]).is_ok());
+        // Un GIF, ou un PNG annoncé qui n'en est pas un : refusé.
+        let gif = Image {
+            media_type: "image/gif".into(),
+            data: b64(b"GIF89a"),
+        };
+        assert!(message("", &[gif]).unwrap_err().contains("PNG ou JPEG"));
+        let faux = Image {
+            media_type: "image/png".into(),
+            data: b64(b"pas une image"),
+        };
+        assert!(message("", &[faux]).is_err());
+        let mut gros = b"\x89PNG\r\n\x1a\n".to_vec();
+        gros.resize(MAX_OCTETS_IMAGE + 1, 0);
+        let gros = Image {
+            media_type: "image/png".into(),
+            data: b64(&gros),
+        };
+        assert!(message("", &[gros]).unwrap_err().contains("5 Mo"));
+        assert!(message("", &vec![png; MAX_IMAGES + 1]).is_err());
+    }
+
+    /// #613 : réponses au format du protocole de contrôle de Claude Code.
+    #[test]
+    fn reponses() {
+        let dem = serde_json::json!({ "subtype": "can_use_tool", "tool_name": "Write", "input": { "file_path": "a.txt" },
+            "permission_suggestions": [{ "type": "setMode", "mode": "acceptEdits", "destination": "session" }] });
+        let r: Value = serde_json::from_str(&reponse("r1", &dem, "oui").unwrap()).unwrap();
+        assert_eq!(r["type"], "control_response");
+        assert_eq!(r["response"]["request_id"], "r1");
+        assert_eq!(r["response"]["response"]["behavior"], "allow");
+        assert_eq!(
+            r["response"]["response"]["updatedInput"]["file_path"],
+            "a.txt"
+        );
+        assert!(r["response"]["response"]
+            .get("updatedPermissions")
+            .is_none());
+        let r: Value = serde_json::from_str(&reponse("r1", &dem, "toujours").unwrap()).unwrap();
+        assert_eq!(
+            r["response"]["response"]["updatedPermissions"][0]["mode"],
+            "acceptEdits"
+        );
+        let r: Value = serde_json::from_str(&reponse("r1", &dem, "non").unwrap()).unwrap();
+        assert_eq!(r["response"]["response"]["behavior"], "deny");
+        assert!(reponse("r1", &dem, "peut-être").is_err());
+    }
+
+    /// Un faux Claude Code (script shell) qui demande deux fois l'autorisation pour Write puis recopie ses réponses :
+    /// l'humain répond « toujours » à la première, Forge répond tout seul à la seconde.
+    #[cfg(unix)]
+    #[test]
+    fn autorisations() {
+        let d = Directs::default();
+        let script = r#"for i in 1 2; do echo "{\"type\":\"control_request\",\"request_id\":\"r$i\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"Write\",\"input\":{}}}"; read rep; echo "$rep"; done; sleep 5"#;
+        ouvrir(
+            &d,
+            8,
+            Path::new("/bin/sh"),
+            &["-c".into(), script.into()],
+            Path::new("/tmp"),
+            "pop_x",
+        )
+        .unwrap();
+        let attendre = |n: &str| {
+            for _ in 0..100 {
+                let l = lire(&d, 8, 0).unwrap().lignes;
+                if l.iter().any(|x| x.contains(n)) {
+                    return l;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            panic!("{n} absent : {:?}", lire(&d, 8, 0).unwrap().lignes)
+        };
+        attendre("\"r1\"");
+        assert!(autoriser(&d, 8, "inconnue", "oui").is_err());
+        autoriser(&d, 8, "r1", "toujours").unwrap();
+        // La seconde demande est acceptée sans l'humain, et le faux outil a bien reçu deux réponses « allow ».
+        let l = attendre("\"auto\":true");
+        assert_eq!(
+            l.iter()
+                .filter(|x| x.contains("control_response") && x.contains("allow"))
+                .count(),
+            2,
+            "{l:?}"
+        );
+        assert!(autoriser(&d, 8, "r1", "oui").is_err(), "déjà répondue");
+        fermer(&d, 8);
     }
 
     /// Un faux outil (cat sous Unix) : ce qu'on écrit ressort, dans l'ordre, et la session s'arrête à la fermeture.
@@ -580,7 +884,7 @@ mod tests {
             "pop_x",
         )
         .unwrap();
-        ecrire(&d, 7, "bonjour").unwrap();
+        ecrire(&d, 7, "bonjour", &[], &[]).unwrap();
         let mut l = vec![];
         for _ in 0..50 {
             l = lire(&d, 7, 0).unwrap().lignes;

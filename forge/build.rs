@@ -23,6 +23,7 @@ fn main() {
             "direct_lire",
             "direct_fermer",
             "direct_relancer",
+            "direct_autoriser",
             "connexion_claude",
             "claude_installer",
             "codex_installer",
