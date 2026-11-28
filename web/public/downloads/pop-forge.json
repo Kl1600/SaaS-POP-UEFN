@@ -1,1 +1,1 @@
-{"version": "0.3.29", "date": "2026-11-28", "notes": "· Import GLB/glTF préparé (désactivé tant qu'il n'est pas vérifié dans UEFN) ; en attendant, un message clair conseille le FBX."}
+{"version": "0.3.30", "date": "2026-11-28", "notes": "· Barre du haut plus compacte, comme sur le site.\n· Lien vers le Discord de POP en bas de la barre latérale (il s'ouvre dans votre navigateur).\n· Didacticiels : une fenêtre « Bienvenue dans … » avant la visite, et une visite qui présente toutes les parties de chaque écran."}
