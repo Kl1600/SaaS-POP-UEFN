@@ -25,6 +25,8 @@ fn main() {
             "direct_relancer",
             "connexion_claude",
             "claude_installer",
+            "codex_installer",
+            "connexion_codex",
             "direct_actifs",
             "dictee_etat",
             "dictee_telecharger",

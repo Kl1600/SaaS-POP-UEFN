@@ -29,6 +29,8 @@
     "allow-direct-relancer",
     "allow-connexion-claude",
     "allow-claude-installer",
+    "allow-codex-installer",
+    "allow-connexion-codex",
     "allow-direct-actifs",
     "allow-dictee-etat",
     "allow-dictee-telecharger",

@@ -1,1 +1,1 @@
-{"version": "0.3.37", "date": "2026-11-28", "notes": "· Relais sur une ancienne adresse de POP : Forge le dit et le corrige en un clic (« Utiliser … »), sans perdre vos projets reliés.\n· Relais hors ligne : Forge dit pourquoi (ancienne adresse, liaison refusée, réseau) au lieu de « POP injoignable »."}
+{"version": "0.3.38", "date": "2026-11-28", "notes": "· Si Codex n'est pas encore sur votre PC, Forge l'installe (installateur officiel d'OpenAI) et ouvre la connexion à votre compte ChatGPT ; « Connecter Codex (ChatGPT) » quand aucune IA n'est connectée."}

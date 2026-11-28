@@ -25,6 +25,22 @@ fn trouver(noms: &[&str], autres: &[PathBuf]) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
+/// Cherche un fichier dans un dossier et ses sous-dossiers, sur `profondeur` niveaux au plus.
+fn chercher(nom: &str, dossier: &std::path::Path, profondeur: u8) -> Option<PathBuf> {
+    let p = dossier.join(nom);
+    if p.is_file() {
+        return Some(p);
+    }
+    if profondeur == 0 {
+        return None;
+    }
+    std::fs::read_dir(dossier)
+        .ok()?
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .find_map(|e| chercher(nom, &e.path(), profondeur - 1))
+}
+
 fn env_dir(var: &str, suite: &str) -> Option<PathBuf> {
     std::env::var_os(var).map(|v| PathBuf::from(v).join(suite))
 }
@@ -43,7 +59,9 @@ pub fn outils() -> Vec<Outil> {
         ]
         .concat(),
     );
-    let codex = trouver(&["codex.exe", "codex.cmd"], &npm);
+    // Installateur officiel (#621) : Codex rangé sous %USERPROFILE%\.codex ; npm : %APPDATA%\npm.
+    let codex = trouver(&["codex.exe", "codex.cmd"], &npm)
+        .or_else(|| env_dir("USERPROFILE", ".codex").and_then(|d| chercher("codex.exe", &d, 5)));
     let absent = |n: &str| Some(format!("{n} n'est pas installé sur ce PC."));
     vec![
         Outil {
@@ -214,6 +232,18 @@ pub fn lancer(_: &Path, _: &[String], _: &Path, _: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codex_installe_trouve() {
+        // L'installateur officiel range Codex sous %USERPROFILE%\.codex\packages\standalone\<version> (#623).
+        let racine = std::env::temp_dir().join(format!("pop-codex-{}", std::process::id()));
+        let d = racine.join("packages").join("standalone").join("0.170.0");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("codex.exe"), b"x").unwrap();
+        assert_eq!(chercher("codex.exe", &racine, 5), Some(d.join("codex.exe")));
+        assert_eq!(chercher("codex.exe", &racine, 1), None);
+        let _ = std::fs::remove_dir_all(&racine);
+    }
 
     #[test]
     fn consigne_sans_caracteres_dangereux() {

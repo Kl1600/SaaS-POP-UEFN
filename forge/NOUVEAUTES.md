@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.38 · 28/11/2026
+- Si Codex n'est pas encore sur votre PC, Forge l'installe (installateur officiel d'OpenAI) et ouvre la connexion à votre compte ChatGPT ; « Connecter Codex (ChatGPT) » quand aucune IA n'est connectée.
+
 ## 0.3.37 · 28/11/2026
 - Relais sur une ancienne adresse de POP : Forge le dit et le corrige en un clic (« Utiliser … »), sans perdre vos projets reliés.
 - Relais hors ligne : Forge dit pourquoi (ancienne adresse, liaison refusée, réseau) au lieu de « POP injoignable ».
