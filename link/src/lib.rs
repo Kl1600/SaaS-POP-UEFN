@@ -806,7 +806,11 @@ pub fn start(cfg: Config) -> Result<Handle> {
     }
     journal::info(
         "relais",
-        &format!("démarrage : {} projet(s) relié(s) à {}", links.len(), cfg.server),
+        &format!(
+            "démarrage : {} projet(s) relié(s) à {}",
+            links.len(),
+            cfg.server
+        ),
     );
     let h = Handle {
         uis: Default::default(),

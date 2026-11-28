@@ -80,7 +80,9 @@ pub async fn demarrer(app: &AppHandle) {
             "relais",
             "port 47800 déjà pris : relais ouvert dans pop-link.exe",
         ),
-        Etat::Erreur(e) => pop_link::journal::erreur("relais", &format!("démarrage impossible : {e}")),
+        Etat::Erreur(e) => {
+            pop_link::journal::erreur("relais", &format!("démarrage impossible : {e}"))
+        }
         Etat::Actif => {}
     }
     *r.etat.lock().unwrap() = etat;

@@ -52,7 +52,9 @@ pub fn forge_version(app: AppHandle) -> String {
 /// « Vérifier les mises à jour » (#437) : comme `maj_verifier`, mais distingue « à jour » (`None`) d'une erreur.
 #[tauri::command]
 pub async fn maj_etat(app: AppHandle) -> Result<Option<Nouvelle>, String> {
-    let trouve = chercher(&app).await.inspect_err(|e| pop_link::journal::erreur("maj", e))?;
+    let trouve = chercher(&app)
+        .await
+        .inspect_err(|e| pop_link::journal::erreur("maj", e))?;
     Ok(trouve.map(|u| Nouvelle {
         version: u.version.clone(),
         notes: u.body.clone(),

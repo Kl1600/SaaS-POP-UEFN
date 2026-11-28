@@ -62,7 +62,13 @@ impl Journal {
     }
 
     /// Écrit une ligne (secrets masqués, retours à la ligne aplatis), après une rotation si besoin.
-    pub fn ecrire(&self, horodatage: &str, niveau: &str, source: &str, msg: &str) -> std::io::Result<()> {
+    pub fn ecrire(
+        &self,
+        horodatage: &str,
+        niveau: &str,
+        source: &str,
+        msg: &str,
+    ) -> std::io::Result<()> {
         let msg = masquer(msg, &self.secrets).replace(['\r', '\n'], " ⏎ ");
         let ligne = format!("{horodatage} {niveau:<5} {source:<8} {msg}\n");
         let taille = fs::metadata(self.chemin(0)).map(|m| m.len()).unwrap_or(0);
@@ -112,7 +118,9 @@ fn fin_du_fichier(p: &Path, max: u64) -> Option<String> {
     f.read_to_end(&mut b).ok()?;
     let txt = String::from_utf8_lossy(&b).to_string();
     Some(if depart > 0 {
-        txt.split_once('\n').map(|(_, r)| r.to_string()).unwrap_or_default()
+        txt.split_once('\n')
+            .map(|(_, r)| r.to_string())
+            .unwrap_or_default()
     } else {
         txt
     })
@@ -210,7 +218,9 @@ pub fn erreur(source: &str, msg: &str) {
 /// Les `n` dernières lignes du journal (vide s'il n'est pas ouvert).
 pub fn dernieres_lignes(n: usize) -> String {
     let g = global().lock().unwrap_or_else(|e| e.into_inner());
-    g.as_ref().map(|j| j.dernieres_lignes(n)).unwrap_or_default()
+    g.as_ref()
+        .map(|j| j.dernieres_lignes(n))
+        .unwrap_or_default()
 }
 
 /// Date et heure locales, « 2026-11-28 14:03:12 ».
@@ -271,7 +281,13 @@ mod tests {
         let d = dossier_test("lire");
         let j = Journal::new(&d, TAILLE_MAX).unwrap();
         for i in 0..5 {
-            j.ecrire("2026-11-28 10:00:00", "INFO", "relais", &format!("action {i}")).unwrap();
+            j.ecrire(
+                "2026-11-28 10:00:00",
+                "INFO",
+                "relais",
+                &format!("action {i}"),
+            )
+            .unwrap();
         }
         let fin = j.dernieres_lignes(2);
         assert_eq!(fin.lines().count(), 2);
@@ -279,7 +295,8 @@ mod tests {
         assert!(fin.contains("INFO  relais   action 3"));
         // Un nouveau journal sur le même dossier (Forge relancé) ajoute à la suite.
         let j2 = Journal::new(&d, TAILLE_MAX).unwrap();
-        j2.ecrire("2026-11-28 10:01:00", "INFO", "forge", "redémarrage").unwrap();
+        j2.ecrire("2026-11-28 10:01:00", "INFO", "forge", "redémarrage")
+            .unwrap();
         let tout = j2.dernieres_lignes(100);
         assert!(tout.contains("action 0") && tout.ends_with("redémarrage"));
         let _ = fs::remove_dir_all(&d);
@@ -291,7 +308,13 @@ mod tests {
         let j = Journal::new(&d, 5_000).unwrap();
         let long = "x".repeat(400);
         for i in 0..200 {
-            j.ecrire("2026-11-28 10:00:00", "INFO", "relais", &format!("{i} {long}")).unwrap();
+            j.ecrire(
+                "2026-11-28 10:00:00",
+                "INFO",
+                "relais",
+                &format!("{i} {long}"),
+            )
+            .unwrap();
         }
         let fichiers: Vec<String> = fs::read_dir(&d)
             .unwrap()
@@ -301,10 +324,18 @@ mod tests {
         assert_eq!(fichiers.len(), FICHIERS, "{fichiers:?}");
         assert!(d.join("forge.1.log").exists() && d.join("forge.2.log").exists());
         for f in &fichiers {
-            assert!(fs::metadata(d.join(f)).unwrap().len() <= 5_000, "{f} trop gros");
+            assert!(
+                fs::metadata(d.join(f)).unwrap().len() <= 5_000,
+                "{f} trop gros"
+            );
         }
         // Les dernières lignes restent lisibles, la plus récente en dernier.
-        assert!(j.dernieres_lignes(3).lines().last().unwrap().contains(" 199 "));
+        assert!(j
+            .dernieres_lignes(3)
+            .lines()
+            .last()
+            .unwrap()
+            .contains(" 199 "));
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -315,7 +346,8 @@ mod tests {
         let j = Journal::new(&d, TAILLE_MAX).unwrap();
         let ligne = "y".repeat(1000);
         for _ in 0..5_300 {
-            j.ecrire("2026-11-28 10:00:00", "INFO", "test", &ligne).unwrap();
+            j.ecrire("2026-11-28 10:00:00", "INFO", "test", &ligne)
+                .unwrap();
         }
         assert!(d.join("forge.1.log").exists());
         assert!(fs::metadata(d.join(NOM)).unwrap().len() < TAILLE_MAX);
@@ -329,12 +361,24 @@ mod tests {
         let mut j = Journal::new(&d, TAILLE_MAX).unwrap();
         let jeton = "3f9a0c1e7b2d4a6f8e0c2b4d6f8a0c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a";
         j.secret("K7Q2M9XA");
-        j.ecrire("t", "INFO", "relais", "appairage avec le code K7Q2M9XA").unwrap();
-        j.ecrire("t", "INFO", "relais", &format!("connexion wss://pop-uefn.com/api/relay/ws?token={jeton}")).unwrap();
-        j.ecrire("t", "ERREUR", "relais", "Authorization: Bearer abcdefgh").unwrap();
-        j.ecrire("t", "INFO", "relais", &format!("{{\"token\":\"{jeton}\"}}")).unwrap();
+        j.ecrire("t", "INFO", "relais", "appairage avec le code K7Q2M9XA")
+            .unwrap();
+        j.ecrire(
+            "t",
+            "INFO",
+            "relais",
+            &format!("connexion wss://pop-uefn.com/api/relay/ws?token={jeton}"),
+        )
+        .unwrap();
+        j.ecrire("t", "ERREUR", "relais", "Authorization: Bearer abcdefgh")
+            .unwrap();
+        j.ecrire("t", "INFO", "relais", &format!("{{\"token\":\"{jeton}\"}}"))
+            .unwrap();
         let txt = fs::read_to_string(d.join(NOM)).unwrap();
-        assert!(!txt.contains("K7Q2M9XA") && !txt.contains(jeton) && !txt.contains("abcdefgh"), "{txt}");
+        assert!(
+            !txt.contains("K7Q2M9XA") && !txt.contains(jeton) && !txt.contains("abcdefgh"),
+            "{txt}"
+        );
         assert_eq!(txt.matches(MASQUE).count(), 4, "{txt}");
         let _ = fs::remove_dir_all(&d);
     }
@@ -350,14 +394,19 @@ mod tests {
         ] {
             assert_eq!(masquer(t, &s), t);
         }
-        assert_eq!(masquer("Bearer abc", &s), "Bearer abc", "trop court pour un jeton");
+        assert_eq!(
+            masquer("Bearer abc", &s),
+            "Bearer abc",
+            "trop court pour un jeton"
+        );
     }
 
     #[test]
     fn retours_a_la_ligne_aplatis() {
         let d = dossier_test("lignes");
         let j = Journal::new(&d, TAILLE_MAX).unwrap();
-        j.ecrire("t", "PANIQUE", "forge", "ligne 1\nligne 2").unwrap();
+        j.ecrire("t", "PANIQUE", "forge", "ligne 1\nligne 2")
+            .unwrap();
         assert_eq!(j.dernieres_lignes(10).lines().count(), 1);
         let _ = fs::remove_dir_all(&d);
     }
