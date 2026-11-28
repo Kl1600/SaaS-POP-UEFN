@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { tr } from '../i18n/t'
-import StudioScene, { activiteHumaine, activiteIA, iaActive } from './StudioScene'
+import StudioScene, { activiteHumaine, activiteIA, iaActive, nomAgent } from './StudioScene'
 import { AiLogo } from './AiLogo'
 
 // Section Équipe de Forge (#609) : qui est connecté à la map, humains (présence du WebSocket) et IA (dernier outil
@@ -54,8 +54,8 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
         <span className={'equipe-avatar' + (passee ? ' pause' : '')}><AiLogo kind={a.kind} size={20} />{!passee && <i className="equipe-point" title={tr("en ligne")} />}</span>
         <div className="equipe-corps">
           <div>
-            <b style={{ fontWeight: 500 }}>{a.name}</b> <span className="equipe-pastille">{tr("IA")}</span>
-            <span className="small muted"> · {tr("de {0}", [a.owner])}</span>
+            <b style={{ fontWeight: 500 }}>{nomAgent(a.owner, a.id)}</b> <span className="equipe-pastille">{tr("IA")}</span>
+            <span className="small muted"> · {a.name}</span>
           </div>
           <div className="small muted">
             {passee ? (a.last_action ?? tr("Aucune action UEFN")) : LIBELLE[act] + (a.last_action ? ` · ${a.last_action}` : '')} · {tr("dernier appel {0}", [ago(a.last_used)])}

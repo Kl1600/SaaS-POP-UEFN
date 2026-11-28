@@ -1262,6 +1262,8 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .sc-init{font-size:9px;fill:var(--text);text-anchor:middle;font-weight:600;pointer-events:none}
 .sc-nom{font-size:10px;fill:var(--text);text-anchor:middle;font-weight:500;paint-order:stroke;stroke:var(--sc-halo);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 .sc-nom.moi{fill:var(--sc-accent)}
+.sc-nom-agent{font-size:9px;font-weight:400;fill:var(--text2)}
+.sc-logo{color:var(--text);pointer-events:none}
 .sc-pastille{fill:var(--sc-accent)}
 .sc-pastille-t{font-size:7px;fill:#fff;text-anchor:middle;font-weight:700}
 .sc-plus{fill:var(--sc-tete);stroke:var(--sc-corps);stroke-width:1.5;stroke-dasharray:3 2.5}

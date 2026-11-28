@@ -11,6 +11,10 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 - Décision de l'humain : pas de lecture de fortnite.gg.
 - Vérifié : cargo test (165 ok) ; Playwright sur 4 cas (estimation, vrai montant, sans code, sans données).
 
+### 2026-11-28 · #656 · agents « <humain> Agent #id » avec le logo de leur IA
+- Fait : AiLogo.logoSvg (SVG brut, ids suffixés) posé dans la tête des IA de la scène ; étiquette sur deux lignes (humain / « Agent #id ») ; StudioScene.nomAgent pour la bulle et la liste Équipe (nom du jeton en complément). PLACES recalculées pour l'étiquette à deux lignes, et sans place cachée derrière la table de la maquette.
+- Vérifié : vrai Forge dans le navigateur, 4 agents (Claude Code, Codex, Cursor, Claude) au tableau, thèmes clair et sombre, bulle.
+
 ### 2026-11-28 · #649 · IA finie retirée du studio tout de suite
 - Fait : `fini` (renvoyé par /agents) passé à `iaActive(last_used, fini)` : une IA qui a signalé sa fin quitte la scène et le haut de la liste, et passe dans « Actives récemment ». Côté serveur : voir KB/agents/serveur.md.
 - Vérifié : vrai Forge dans le navigateur + vrais appels MCP (curl) : end_session → « 0 AI connected » au même instant, appel suivant → de retour.
