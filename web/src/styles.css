@@ -1726,6 +1726,9 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .equipe-titre+.equipe-ligne{border-top:0}
 .equipe-avatar{position:relative;flex:0 0 36px;height:36px;border-radius:50%;border:1px solid var(--border);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:500}
 .equipe-avatar.pause{opacity:.5}
+.equipe-sous-titre{margin:14px 0 2px;font-size:12px;font-weight:500;color:var(--text3);text-transform:uppercase;letter-spacing:.06em}
+.equipe-sous-titre+.equipe-ligne{border-top:0}
+.equipe-ligne.passee .equipe-corps{opacity:.6}
 .equipe-point{position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:var(--tg);border:2px solid var(--surface)}
 .equipe-corps{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .equipe-taches{display:flex;flex-wrap:wrap;gap:4px 12px}

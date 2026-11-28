@@ -2,6 +2,11 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-28 · #645 · IA « connectées » = actives depuis moins de 10 min
+- Fait : StudioScene.iaActive / IA_ACTIVE_MS (10 min, même seuil que la pause). Scène et résumé : seulement les IA actives. ForgeEquipe : IA actives en haut, puis bloc grisé « Actives récemment » (10 min à 24 h : dernière action, dernier appel, tâche) ; message « Aucune IA ne travaille… » quand aucune n'est active.
+- Piège : POP ne sait pas qu'une session MCP est fermée, il n'a que `api_tokens.last_used`.
+- Vérifié : vrai Forge dans le navigateur, base locale avec des last_used à −2 min, −3 h, −5 h, −30 h, puis basculés en direct.
+
 ### 2026-11-28 · #635 · scène du studio redessinée
 - Fait : StudioScene.tsx en SVG maison (pas d'assets externes, choix de benybens) : projection axonométrique « en bandeau » (`iso`, constantes XX/XY/YX/YY/ZZ), pavés ombrés 3 faces (`Pave`), murs, sol en dalles, mobilier des 6 postes, tri du peintre (`prof`). Places fixes par poste (`PLACES`) calculées hors ligne sans chevauchement personnage/nom ni sortie du cadre ; au-delà, la dernière place devient « +N » (bulle avec la liste). Couleurs `--sc-*` sur `.scene` et `.app.dark .scene`. `ScenePiece` = le dessin seul, testable sans données.
 - Piège : un meuble ajouté ou une projection changée oblige à recalculer `PLACES` (boîtes : personnage 26 × 57 px, nom 46 × 12 px).
