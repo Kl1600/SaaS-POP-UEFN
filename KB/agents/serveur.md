@@ -3,6 +3,13 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #73 Recherche : source fiable et autorisée des rangées Discover ? | 28/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : KB/RECHERCHE-DISCOVER.md : aucune source autorisée ; service interne interdit ; fortnite.gg à demander
+Reste : décision de l'équipe (fortnite.gg)
+Bloque : rien
+```
+```
 FAIT | #649 Agents : outil end_session, fin signalée → retirée du studio tout de suite | 28/11
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : migration 0072 api_tokens.fini_at ; outil MCP end_session (COMMUNS de roles.rs et READ_TOOLS, sans map) → agents::terminer (libère la tâche réservée non faite, fini_at = now) ; release_task et set_task_status done sur sa propre tâche réservée notent aussi fini_at ; chaque appel MCP remet fini_at à NULL ; /agents renvoie `fini` ; consignes MCP : « quand votre humain valide…, appelez end_session ». Test mcp::tests_compte::fin_de_session_signalee
