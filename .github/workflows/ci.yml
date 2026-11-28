@@ -230,6 +230,9 @@ jobs:
         working-directory: web
       - run: npx vite build
         working-directory: web
+      # Traductions (#584) : aucun texte de l'interface sans anglais, aucun français écrit en dur.
+      - name: traductions complètes
+        run: python3 tools/i18n.py --check
       # web/dist est versionné pour lancer POP sans Node : il doit correspondre aux sources.
       - name: web/dist correspond aux sources
         run: |
