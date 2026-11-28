@@ -38,12 +38,18 @@ const OUTILS: [Activite, string[]][] = [
   ['dessine', ['list_boards', 'get_board', 'create_board', 'upsert_board_objects', 'delete_board_objects', 'list_pages', 'read_page', 'write_page', 'list_milestones', 'add_milestone']],
 ]
 
+/** Une IA est active (connectée, au travail) si son dernier appel MCP date de moins de 10 min (#645). POP ne sait pas
+ *  qu'une session est fermée : il n'a que l'heure du dernier appel. */
+export const IA_ACTIVE_MS = 10 * 60_000
+export function iaActive(dernier: string | null | undefined, maintenant = Date.now()): boolean {
+  if (!dernier) return false
+  const t = Date.parse(dernier.replace(' ', 'T') + 'Z')
+  return !isNaN(t) && maintenant - t <= IA_ACTIVE_MS
+}
+
 /** Dernier outil MCP d'un agent et heure de son dernier appel → activité (au-delà de 10 min : en pause). */
 export function activiteIA(outil: string | null | undefined, dernier: string | null | undefined, maintenant = Date.now()): Activite {
-  if (dernier) {
-    const t = Date.parse(dernier.replace(' ', 'T') + 'Z')
-    if (!isNaN(t) && maintenant - t > 10 * 60_000) return 'pause'
-  }
+  if (dernier && !iaActive(dernier, maintenant) && !isNaN(Date.parse(dernier.replace(' ', 'T') + 'Z'))) return 'pause'
   for (const [a, l] of OUTILS) if (outil && l.includes(outil)) return a
   return 'planifie'
 }
@@ -279,9 +285,9 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
 
   const humains: Perso[] = (presence ?? []).map((p: any) => ({ key: 'u' + p.uid, nom: p.name, uid: p.uid, place: p.place, activite: activiteHumaine(p.page), moi: p.uid === me?.user.id }))
   if (me && !humains.some(h => h.moi)) humains.unshift({ key: 'u' + me.user.id, nom: me.user.name, uid: me.user.id, activite: 'studio', moi: true })
-  const jour = 24 * 3600_000
+  // Seulement les IA actives (#645) : une session d'il y a une heure n'est pas « connectée ».
   const ias: Perso[] = (agents ?? [])
-    .filter(a => a.last_used && Date.now() - Date.parse(a.last_used.replace(' ', 'T') + 'Z') < jour)
+    .filter(a => iaActive(a.last_used))
     .map(a => ({ key: 'a' + a.id, nom: a.name, activite: activiteIA(a.last_tool, a.last_used), ia: { type: a.kind, owner: a.owner, task: a.task, last_action: a.last_action, last_used: a.last_used } }))
   const tous = [...humains, ...ias]
   const nH = humains.length, nIA = ias.length

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { tr } from '../i18n/t'
-import StudioScene, { activiteHumaine, activiteIA } from './StudioScene'
+import StudioScene, { activiteHumaine, activiteIA, iaActive } from './StudioScene'
 import { AiLogo } from './AiLogo'
 
 // Section Équipe de Forge (#609) : qui est connecté à la map, humains (présence du WebSocket) et IA (dernier outil
@@ -35,7 +35,10 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
   const humains = (app.presence ?? []).filter(p => !vus.has(p.uid) && vus.add(p.uid))
   if (app.me && !humains.some(h => h.uid === moi)) humains.unshift({ uid: app.me.user.id, name: app.me.user.name, place: '', page: '' })
   humains.sort((a, b) => (a.uid === moi ? -1 : b.uid === moi ? 1 : a.name.localeCompare(b.name)))
-  const ias = (agents ?? []).filter(a => a.last_used && Date.now() - date(a.last_used).getTime() < JOUR)
+  // Actives : appel MCP depuis moins de 10 min ; « actives récemment » : de 10 min à 24 h, à part et grisées (#645).
+  const recentes = (agents ?? []).filter(a => a.last_used && Date.now() - date(a.last_used).getTime() < JOUR)
+  const ias = recentes.filter(a => iaActive(a.last_used))
+  const passees = recentes.filter(a => !iaActive(a.last_used))
 
   const signe = async (uid: number) => {
     try { await api.post(`/api/maps/${mapId}/ping`, { uid }); app.toast(tr("Signe envoyé")) } catch (e: any) { app.toast(e.message, true) }
@@ -43,6 +46,25 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
   const lienTache = (t: Tache) => (
     <button key={t.number} className="linkbtn small" onClick={() => ouvrir(`/taches?q=%23${t.number}`)}>#{t.number} {t.title}</button>
   )
+
+  const ligneIA = (a: any, passee: boolean) => {
+    const act = activiteIA(a.last_tool, a.last_used)
+    return (
+      <div key={'a' + a.id} className={'equipe-ligne' + (passee ? ' passee' : '')}>
+        <span className={'equipe-avatar' + (passee ? ' pause' : '')}><AiLogo kind={a.kind} size={20} />{!passee && <i className="equipe-point" title={tr("en ligne")} />}</span>
+        <div className="equipe-corps">
+          <div>
+            <b style={{ fontWeight: 500 }}>{a.name}</b> <span className="equipe-pastille">{tr("IA")}</span>
+            <span className="small muted"> · {tr("de {0}", [a.owner])}</span>
+          </div>
+          <div className="small muted">
+            {passee ? (a.last_action ?? tr("Aucune action UEFN")) : LIBELLE[act] + (a.last_action ? ` · ${a.last_action}` : '')} · {tr("dernier appel {0}", [ago(a.last_used)])}
+          </div>
+          <div className="equipe-taches">{a.task ? lienTache(a.task) : <span className="small muted">{tr("Aucune tâche réservée")}</span>}</div>
+        </div>
+      </div>
+    )
+  }
 
   if (!agents || !taches) return null
   const nH = humains.length, nIA = ias.length
@@ -72,25 +94,12 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
       </section>
       <section className="card equipe">
         <h3 className="equipe-titre">{tr("IA")}</h3>
-        {ias.map(a => {
-          const act = activiteIA(a.last_tool, a.last_used)
-          return (
-            <div key={'a' + a.id} className="equipe-ligne">
-              <span className={'equipe-avatar' + (act === 'pause' ? ' pause' : '')}><AiLogo kind={a.kind} size={20} />{act !== 'pause' && <i className="equipe-point" title={tr("en ligne")} />}</span>
-              <div className="equipe-corps">
-                <div>
-                  <b style={{ fontWeight: 500 }}>{a.name}</b> <span className="equipe-pastille">{tr("IA")}</span>
-                  <span className="small muted"> · {tr("de {0}", [a.owner])}</span>
-                </div>
-                <div className="small muted">
-                  {LIBELLE[act]}{a.last_action ? ` · ${a.last_action}` : ''} · {tr("dernier appel {0}", [ago(a.last_used)])}
-                </div>
-                <div className="equipe-taches">{a.task ? lienTache(a.task) : <span className="small muted">{tr("Aucune tâche réservée")}</span>}</div>
-              </div>
-            </div>
-          )
-        })}
-        {nIA === 0 && <p className="small muted" style={{ margin: 0 }}>{tr("Aucune IA n'a travaillé sur cette map depuis 24 h.")}</p>}
+        {ias.map(a => ligneIA(a, false))}
+        {nIA === 0 && <p className="small muted" style={{ margin: 0 }}>{passees.length ? tr("Aucune IA ne travaille sur cette map en ce moment.") : tr("Aucune IA n'a travaillé sur cette map depuis 24 h.")}</p>}
+        {passees.length > 0 && <>
+          <h4 className="equipe-sous-titre">{tr("Actives récemment")}</h4>
+          {passees.map(a => ligneIA(a, true))}
+        </>}
       </section>
     </div>
   )
