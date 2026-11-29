@@ -1,1 +1,1 @@
-{"version": "0.3.59", "date": "2026-11-29", "notes": "· Bibliothèque : l’envoi d’un asset passe par POP (plus de « Failed to fetch ») ; on peut envoyer un dossier entier (mesh et textures) avec un titre.\n· « Ajouter au projet » d’un asset en dossier importe tous ses fichiers dans UEFN."}
+{"version": "0.3.60", "date": "2026-11-29", "notes": "Nouvelle version de POP Forge."}
