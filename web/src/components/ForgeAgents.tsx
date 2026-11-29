@@ -125,16 +125,26 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
    * l'IA connectée par MCP la plus récente (message lu à sa prochaine action). `numero` : tâche à lui attribuer. */
   const lancer = async (consigne: string, agents: any[], numero?: number): Promise<{ mode: 'direct' | 'message' | 'aucune'; nom?: string }> => {
     const vivants: number[] = invoke ? await invoke('direct_actifs').catch(() => []) ?? [] : []
-    let id: number | undefined = agents.find(a => vivants.includes(a.id))?.id
+    const enDirect = agents.find(a => vivants.includes(a.id))
+    let id: number | undefined = enDirect?.id
+    let nom = enDirect ? famille(enDirect) : 'Claude'
+    // Aucun agent en direct (#720) : Forge en ouvre un avec une IA installée sur ce PC (Claude, Codex, Cursor, Gemini),
+    // comme « + Terminal », au lieu de confier la tâche à une IA qui ne lit ses messages qu'à sa prochaine action.
     if (!id && invoke) {
       const outils: any[] = await invoke('outils_ia').catch(() => []) ?? []
-      if (outils.find(o => o.id === 'claude_code' && o.lancable)) id = await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke)
+      const choix = Object.entries(IA_DIRECTES).find(([, c]) => outils.find(o => o.id === c.outil && o.lancable))
+      if (choix) {
+        const [n, c] = choix
+        nom = n
+        const rang = agents.filter(a => a.forge && famille(a) === n).length + 1
+        id = await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke, tr("{0} · agent {1}", [n, rang]), c.outil, c.kind ?? c.outil)
+      }
     }
     if (id && invoke) {
       if (numero) await api.post(`/api/maps/${mapId}/agents/${id}/assign`, { number: numero }).catch(() => {})
       await invoke('direct_ecrire', { agent: id, texte: consigne })
       relireDirects(); montrer(id); reload(); relireTaches()
-      return { mode: 'direct', nom: 'Claude' }
+      return { mode: 'direct', nom }
     }
     const ia = agents.filter(a => a.last_used && !a.forge).sort((x, y) => String(y.last_used).localeCompare(String(x.last_used)))[0]
     if (ia) {
@@ -150,21 +160,26 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
     try {
       const r = await lancer(m.consigne, agents)
       if (r.mode !== 'aucune') oublierBrouillon(mapId)
-      setDepart(r.mode === 'direct' ? { etat: 'ok', texte: tr("Claude a reçu votre retour : il le met en forme et vous pose ses questions ici.") }
-        : r.mode === 'message' ? { etat: 'attente', texte: tr("Retour envoyé à {0} : il s'en occupera à sa prochaine action. Pour qu'une IA démarre tout de suite, installez Claude Code sur ce PC.", [r.nom]) }
+      setDepart(r.mode === 'direct' ? { etat: 'ok', texte: tr("{0} a reçu votre retour : il le met en forme et vous pose ses questions ici.", [r.nom ?? 'Claude']) }
+        : r.mode === 'message' ? { etat: 'attente', texte: tr("Aucune IA installée sur ce PC pour répondre en direct : retour envoyé à {0}, qui s'en occupera à sa prochaine action. Installez Claude, Codex, Cursor ou Gemini depuis « + Terminal » pour un agent en direct.", [r.nom]) }
         : { etat: 'aucune', texte: tr("Aucune IA connectée à cette map : connectez-en une, puis renvoyez votre retour (il est gardé dans la fenêtre).") })
     } catch (e: any) { setDepart({ etat: 'erreur', texte: String(e?.message ?? e) }) }
   }
   const demarrer = async (t: any, agents: any[]) => {
     if (t.status === 'done') return
     const deja = agents.find(a => a.task?.number === t.number) ?? agents.find(a => a.attribuees?.some((x: any) => x.number === t.number))
-    if (deja) { montrer(deja.id, famille(deja)); setDepart({ etat: 'ok', texte: tr("Déjà prise par {0} : son terminal est ci-dessous.", [deja.name]) }); return }
+    const vivants: number[] = invoke ? await invoke('direct_actifs').catch(() => []) ?? [] : []
+    // Tenue par un agent en direct (ou, hors de Forge, par n'importe quel agent) : on montre son terminal.
+    if (deja && (vivants.includes(deja.id) || !invoke)) { montrer(deja.id, famille(deja)); setDepart({ etat: 'ok', texte: tr("Déjà prise par {0} : son terminal est ci-dessous.", [deja.name]) }); return }
+    // Tenue par un agent qui ne répond pas en direct (#720) : la tâche est libérée (note de reprise), puis confiée à un
+    // agent en direct.
+    if (deja) await api.post(`/api/maps/${mapId}/agents/${deja.id}/release`, {}).catch(() => {})
     const consigne = consigneTache(app.map?.name ?? '', t)
     setDepart({ etat: 'cours', texte: tr("Démarrage de l'IA…") })
     try {
       const r = await lancer(consigne, agents, t.number)
-      setDepart(r.mode === 'direct' ? { etat: 'ok', texte: tr("Claude a commencé la tâche #{0}. Vous pouvez lui écrire dans son terminal.", [t.number]) }
-        : r.mode === 'message' ? { etat: 'attente', texte: tr("Tâche confiée à {0} : il la commencera à sa prochaine action. Pour qu'une IA démarre tout de suite, installez Claude Code sur ce PC.", [r.nom]) }
+      setDepart(r.mode === 'direct' ? { etat: 'ok', texte: tr("{0} a commencé la tâche #{1}. Vous pouvez lui écrire dans son terminal.", [r.nom ?? 'Claude', t.number]) }
+        : r.mode === 'message' ? { etat: 'attente', texte: tr("Aucune IA installée sur ce PC pour répondre en direct : tâche confiée à {0}, qui la commencera à sa prochaine action. Installez Claude, Codex, Cursor ou Gemini depuis « + Terminal » pour un agent en direct.", [r.nom]) }
         : { etat: 'aucune', texte: tr("Aucune IA connectée à cette map : connectez-en une pour qu'elle prenne la tâche.") })
     } catch (e: any) { setDepart({ etat: 'erreur', texte: String(e?.message ?? e) }) }
   }
