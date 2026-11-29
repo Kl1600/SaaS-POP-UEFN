@@ -77,6 +77,23 @@ concernée ; corrigez une ligne fausse en le disant.
 - L'éditeur de code (Monaco) de POP ne reçoit pas la saisie quand le navigateur qui l'affiche est caché : pour un
   test piloté, garder la page visible.
 
+## Lancer la session de test par un agent (#803, **pas encore vérifié sur le vrai UEFN**)
+
+- Constaté le 29/11/2026 (Kl1600, GrassCutter, Forge 0.3.49) : `write_file`, `compile`, `actor_update`, `save_level`
+  puis `StartSession` ; environ 95 s plus tard UEFN coupe la connexion (`os error 10054`) puis se ferme. Sur TestPopHub
+  (petit projet, 21/11) le même appel avait marché en 1 min 40.
+- `StartSession` est un outil **synchrone** du `SessionToolset` : la requête MCP reste ouverte pendant tout le lancement
+  et l'éditeur est occupé. Hypothèse (non vérifiée) : une autre requête au même moment fait tomber UEFN. Avant #803,
+  pendant ce temps, Forge continuait d'envoyer des `ping` et, avec plusieurs projets reliés, le script Python de
+  détection du projet ouvert (toutes les 15 s) ; le client HTTP coupait aussi toute requête à 180 s.
+- Façon de faire du relais depuis #803 : `GetSessionStatus` d'abord (`Connected` → rien n'est relancé) ; un seul
+  lancement à la fois ; **aucune autre requête** de Forge vers UEFN pendant le lancement et 10 s après (tous projets
+  reliés) ; délai de 290 s pour `StartSession` (le serveur attend 300 s) ; si la connexion tombe, l'erreur dit
+  qu'UEFN s'est fermé pendant le lancement.
+- Pas d'API Python connue pour lancer la session en différé (commande « Lancer la session » de l'éditeur) : on reste
+  sur `StartSession`. Si UEFN plante encore : lancer la session à la main depuis UEFN sur la même map pour savoir si
+  le plantage vient de la map ou de l'appel par MCP, et noter le résultat ici.
+
 ## Archivage Lore (testé le 18/11/2026, projet TestPopHub, #4)
 
 - `CheckIn { description }` enregistre tout puis archive **toutes** les modifications en attente en une révision ;

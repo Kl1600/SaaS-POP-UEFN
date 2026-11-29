@@ -3,6 +3,14 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #803 Relais : lancer une session de test UEFN par un agent (start_session) fait planter UEFN | 29/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : start_session jamais deux fois, aucune requête vers UEFN pendant le lancement, délai 290 s, message si UEFN tombe
+Reste : test avec le vrai UEFN (GrassCutter)
+Bloque : rien
+```
+
+```
 EN COURS | #81 Forge F7 · Relais et serveur : poser un appareil classique | 21/11 01:30
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : action actor_spawn (asset ou modèle du niveau), MCP place_device, annulation par IA soumise à validation
