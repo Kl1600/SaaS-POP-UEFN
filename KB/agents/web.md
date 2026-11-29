@@ -550,3 +550,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : ForgeAgents : PosteAgent (icône + bulle, classes .postes/.poste/.bulle aux couleurs du thème) remplace la grille de Fenetre ; Terminal et TerminalDirect ont un mode `conversation` (texte seul, autorisations en attente seulement) et TerminalDirect remonte `onEtat` (réfléchit, autorisation, vivant) ; la bulle reste montée quand elle est fermée (la lecture en direct continue) ; question ou autorisation → badge et bulle ouverte. Tout agent en direct a son icône. Fenetre reste pour /forge/terminal (fenêtre à part)
 Reste : essai dans le vrai POP Forge (testé avec un pont Tauri simulé) ; le message renvoyé par ask_user (server/src/mcp.rs) parle encore du « terminal »
 ```
+
+```
+FAIT | #755 Forge · Agents : bulle de BD au-dessus de l'agent, ce qu'il fait sous sa tête, discussion au clic | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : design choisi par l'humain sur maquette (variante B parmi 4). PosteAgent : `.poste` en display:contents dans `.postes` (têtes en rangée, discussions `.tiroir` en dessous, order:1) ; bulle `.bd` au-dessus de la tête (question ask_user, demandes d'autorisation remontées par TerminalDirect `onEtat.demandes`, carte « tâche finie », sinon dernière phrase 8 s, sinon « … ») ; étiquette sous la tête avec ce que fait l'agent : `phraseOutil()` traduit le nom de l'outil (PHRASES_OUTILS, à compléter quand POP ajoute un outil MCP). Agent MCP : `Terminal` remonte `onActivite` (dernier appel < 60 s) et `onPhrase`. Cause des « sauts de ligne » : un message assistant sans texte rendait un <div> vide en mode conversation.
+Reste : essai dans le vrai POP Forge (pont Tauri simulé) ; captures et schémas montrés par l'agent : #758 puis #759
+```
