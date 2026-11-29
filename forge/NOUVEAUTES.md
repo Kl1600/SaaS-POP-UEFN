@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.44 · 29/11/2026
+- Dictée vocale bien plus rapide : la transcription utilise la carte graphique (NVIDIA, AMD ou Intel) et ne refait plus les phrases déjà transcrites. Toujours sur votre PC : aucun son ne part sur Internet.
+
 ## 0.3.43 · 28/11/2026
 - Terminal Claude : « Mode auto », au choix dans « + Terminal » ou dans l'en-tête du terminal. Claude modifie les fichiers et lance les commandes sans vous demander à chaque fois ; il ne demande que ce qui lui paraît risqué, et les suppressions dans UEFN attendent toujours votre validation.
 
