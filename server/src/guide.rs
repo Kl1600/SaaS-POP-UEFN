@@ -370,18 +370,8 @@ pub async fn guide(
         .filter(|t| !cl.finition_avant(t).is_empty())
         .collect();
     if !vieilles.is_empty() {
-        let nums = vieilles
-            .iter()
-            .take(3)
-            .map(|t| format!("#{}", t.number))
-            .collect::<Vec<_>>()
-            .join(", ");
-        points.push(json!({ "tone": "warn", "text": tf!(
-            en,
-            "{} : en retard, mais à faire après le level design et le code encore ouverts. Sa date vient sans doute d’un ancien planning : replanifiez-la.",
-            "{}: late, but due after the level design and code still open. Its date probably comes from an old plan: reschedule it.",
-            nums
-        ) }));
+        let n: Vec<i64> = vieilles.iter().map(|t| t.number).collect();
+        points.push(json!({ "tone": "warn", "text": phrase_vieilles(en, &n) }));
     }
 
     let hour = now.hour();
@@ -651,6 +641,17 @@ impl<'a> Classement<'a> {
             why.push(ls(en, "prête à démarrer", "ready to start"))
         }
         (score, why)
+    }
+}
+
+/// #750 : tâches « en retard » dont la date vient sans doute d'un ancien planning, au singulier ou au pluriel.
+fn phrase_vieilles(en: bool, n: &[i64]) -> String {
+    let l = nums(n, 3);
+    match (en, n.len() > 1) {
+        (false, false) => format!("{l} : en retard, mais à faire après le level design et le code encore ouverts. Sa date vient sans doute d’un ancien planning : replanifiez-la."),
+        (false, true) => format!("{l} : en retard, mais à faire après le level design et le code encore ouverts. Leurs dates viennent sans doute d’un ancien planning : replanifiez-les."),
+        (true, false) => format!("{l}: late, but due after the level design and code still open. Its date probably comes from an old plan: reschedule it."),
+        (true, true) => format!("{l}: late, but due after the level design and code still open. Their dates probably come from an old plan: reschedule them."),
     }
 }
 
@@ -1292,6 +1293,21 @@ mod tests {
             .collect();
         v.sort_by(|a, b| b.0.cmp(&a.0));
         v.into_iter().map(|x| (x.1, x.2)).collect()
+    }
+
+    /// #750 : la phrase sur les dates d'un ancien planning suit le nombre de tâches.
+    #[test]
+    fn phrase_des_vieilles_dates_au_pluriel() {
+        assert!(phrase_vieilles(false, &[19]).starts_with("#19 : en retard"));
+        assert!(phrase_vieilles(false, &[19])
+            .ends_with("Sa date vient sans doute d’un ancien planning : replanifiez-la."));
+        assert!(phrase_vieilles(false, &[19, 21]).starts_with("#19, #21 : en retard"));
+        assert!(phrase_vieilles(false, &[19, 21])
+            .ends_with("Leurs dates viennent sans doute d’un ancien planning : replanifiez-les."));
+        assert!(phrase_vieilles(true, &[19]).ends_with("reschedule it."));
+        assert!(phrase_vieilles(true, &[19, 21])
+            .ends_with("Their dates probably come from an old plan: reschedule them."));
+        assert!(phrase_vieilles(false, &[1, 2, 3, 4]).starts_with("#1, #2, #3, … :"));
     }
 
     /// Critère 1 : une chaîne de 3 tâches passe devant un retard de 4 jours qui en débloque 1.
