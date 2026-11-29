@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
-import { tr, txPhrase } from '../i18n/t'
+import { LOCALE, tr, txPhrase } from '../i18n/t'
+import { CONSO_VIDE, type Conso, detail, jetonsDe, resume, suivreConso } from './jetons'
 import { Selecteur } from './Selecteur'
 import { CarteQuestion, useQuestionsIA } from './QuestionsIA'
 import { oublierBrouillon } from './Retour'
@@ -335,6 +336,8 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
   const [dernier, setDernier] = useState('')
   // Mode d'autorisation de Claude en direct (#663), lu dans son terminal ; le changer relance Claude.
   const [auto, setAuto] = useState<boolean | undefined>(undefined)
+  // Jetons de la session (#724), tenus par son terminal en direct.
+  const [conso, setConso] = useState<Conso>(CONSO_VIDE)
   const changerAuto = async (v: boolean) => {
     if (!direct) return
     try { await direct('direct_mode', { agent: a.id, auto: v }); garderModeAuto(v); setAuto(v) }
@@ -372,6 +375,12 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
       <span className="term-doux">· {clientName(a.kind ?? 'autre')}</span>
       <span className="term-doux">· {a.forge ? tr("lancé par Forge") : tr("clé créée sur le site")}</span>
       <span className="term-doux">· {a.last_used ? tr("dernier appel {0}", [ago(a.last_used)]) : tr("jamais appelé")}</span>
+      {!direct
+        ? <span className="term-doux" title={tr("Lancé hors de Forge : POP ne voit pas ses jetons. Regardez-les dans l’app de l’IA.")}>· {tr("jetons non communiqués")}</span>
+        : conso.tours > 0 && <span className="term-jetons" tabIndex={0} aria-label={tr("Jetons de la session")}
+          title={(conso.sans < conso.tours ? tr("Session ({0} tour(s)) :", [conso.tours]) + '\n' + detail(conso, famille(a)) : '') + (conso.sans ? (conso.sans < conso.tours ? '\n' : '') + tr("{0} tour(s) sans jetons communiqués.", [conso.sans]) : '')}>
+          · {tr("Session : {0}", [conso.sans < conso.tours ? resume(conso) : tr("jetons non communiqués")])}
+        </span>}
       {app.canEdit && <span className="term-doux term-indice">{tr("Un changement de mode s’applique au prochain appel de l’IA.")}</span>}
     </div>
     {questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
@@ -383,7 +392,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
         {direct && <button className="btn" onClick={() => finir('fermer')}>{tr("Fermer le terminal")}</button>}
       </div>}
     </div>}
-    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} />}
+    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} />}
     {app.canEdit && <div className="term-pied">
       <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
         options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}
@@ -485,7 +494,14 @@ function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?:
       const refus: string[] = [...new Set<string>((v.permission_denials ?? []).map((d: any) => String(d.tool_name)))]
       return <div key={i}>
         {refus.length > 0 && <div className="term-l term-ko">  {tr("Refusé : {0}", [refus.join(', ')])}</div>}
-        <div className="term-l term-doux">  {v.is_error ? tr("✗ erreur") : '✓'}{v.duration_ms ? ` · ${(v.duration_ms / 1000).toFixed(1)} s` : ''}</div>
+        {(() => {
+          // Jetons du tour (#724) : format court, détail exact au survol ; rien d'estimé si l'outil ne les donne pas.
+          const j = jetonsDe(v)
+          return <div className="term-l term-doux" tabIndex={0} title={j ? detail(j, nom) : tr("{0} ne communique pas ses jetons à Forge.", [nom])}>
+            {'  '}{v.is_error ? tr("✗ erreur") : '✓'}{v.duration_ms ? ` · ${(v.duration_ms / 1000).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s` : ''}
+            {' · '}{j ? resume(j) : tr("jetons non communiqués")}
+          </div>
+        })()}
       </div>
     }
     case 'control_request': {
@@ -546,7 +562,7 @@ function lireImage(f: File): Promise<ImageJointe> {
 /** Terminal en direct (#466) : ce qu'on écrit part tout de suite dans Claude Code (tournant dans Forge) ; sa réponse et
  * ses outils s'affichent au fil de l'eau (lecture toutes les 250 ms). Claude demande l'autorisation pour ce qui sort de
  * POP (fichiers, commandes) et l'on peut lui coller une capture (#613). */
-export function TerminalDirect({ a, invoke, onEnvoi, onMode }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void; onMode?: (auto: boolean) => void }) {
+export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void; onMode?: (auto: boolean) => void; onConso?: (c: Conso) => void }) {
   const app = useApp()
   const nom = famille(a)
   const [lignes, setLignes] = useState<string[]>([])
@@ -559,6 +575,10 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode }: { a: any; invoke:
   const corps = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let fini = false
+    // Jetons de la session (#724), comptés au fil des lignes lues (pas sur `lignes`, tronqué à 1500).
+    const suivre = suivreConso()
+    let conso = CONSO_VIDE
+    onConso?.(conso)
     const lire = async () => {
       try {
         const r = await invoke('direct_lire', { agent: a.id, depuis: pos.current })
@@ -566,7 +586,10 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode }: { a: any; invoke:
         pos.current = r.suite; setVivant(r.vivant)
         if (typeof r.auto === 'boolean') onMode?.(r.auto)
         if (r.lignes.length) {
-          setLignes(l => [...l, ...r.lignes].slice(-1500))
+          const avant = conso
+          const lues = (r.lignes as string[]).map(x => { const [l, c] = suivre(x, conso); conso = c; return l })
+          if (conso !== avant) onConso?.(conso)
+          setLignes(l => [...l, ...lues].slice(-1500))
           // Une consigne envoyée par « Prendre » (#570) arrive comme un message de l'humain : Claude réfléchit.
           for (const x of r.lignes as string[]) {
             if (x.includes('"type":"moi"')) setAttend(true)
