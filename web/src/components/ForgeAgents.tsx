@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { LOCALE, tr, txPhrase } from '../i18n/t'
@@ -7,7 +7,7 @@ import { Selecteur } from './Selecteur'
 import { CarteQuestion, useQuestionsIA } from './QuestionsIA'
 import { oublierBrouillon } from './Retour'
 import { iaActive, nomAgent } from './StudioScene'
-import { ChevronDown, ExternalLink, LogOut, Plus, X } from '../icons'
+import { ExternalLink, Loader2, LogOut, Plus, X } from '../icons'
 import { ConnectAiButton, useAccountAI } from './ConnectAI'
 import { ClientLogo, clientName } from './AiTokens'
 import { ModeAgent, modeAgent } from './ModeAgent'
@@ -310,7 +310,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
     </div>)}
     {!data.length ? <p className="muted">{tr("Aucune IA connectée à cette map. Connectez votre IA (Claude Code, Codex, Cursor…) depuis POP : IA connectées, ou lancez-en une avec « + Agent ».")}</p>
       : !affiches.length ? <p className="muted">{tr("Aucun agent affiché : « + Agent » en crée un.")}</p>
-      : <div className="postes" role="list" aria-label={tr("Agents de la map")}>
+      : <div className="postes" role="group" aria-label={tr("Agents de la map")}>
         {affiches.map(a => <PosteAgent key={a.id} mapId={mapId} a={a} phrase={res?.agents?.find((x: any) => x.id === a.id)?.phrase}
           cible={porteur?.id === a.id} ouvertes={ouvertes} agir={agir} fin={fins[a.id]} finir={c => finir(a, c)}
           ouvert={bulles.includes(a.id)} basculer={v => basculer(a.id, v)}
@@ -405,9 +405,10 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
   </div>
 }
 
-/** Un agent sur la page Agents (#739) : son icône (logo de l'IA, état, ce qu'il fait) et sa bulle de dialogue, la
- * conversation seule. Une question ou une demande d'autorisation ouvre la bulle d'elle-même ; le terminal complet reste
- * dans la fenêtre à part. La bulle fermée reste montée : la conversation en direct continue d'être lue. */
+/** Un agent sur la page Agents (#739, #755, variante « bulle de BD ») : son icône (logo de l'IA, état), une étiquette sous
+ * la tête qui dit ce qu'il fait (icône qui tourne pendant le travail) et, au-dessus de la tête, une bulle avec sa dernière
+ * phrase (8 s), sa question ou sa demande d'autorisation (jusqu'à la réponse). Un clic sur l'icône ouvre toute la
+ * discussion sous la rangée ; fermée, elle reste montée : la conversation en direct continue d'être lue. */
 function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, direct, fin, finir, ouvert, basculer }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer: () => void; aPart: () => void; direct?: Invoke
   fin?: { number: number; title: string }; finir: (choix: 'suivante' | 'discuter' | 'fermer') => void; ouvert: boolean; basculer: (v: boolean) => void }) {
   const app = useApp()
@@ -418,16 +419,38 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
   const [auto, setAuto] = useState<boolean | undefined>(undefined)
   const [conso, setConso] = useState<Conso>(CONSO_VIDE)
   const [etat, setEtat] = useState<EtatDirect>({ attend: false, autorisation: false, vivant: true })
-  const bulle = useRef<HTMLDivElement>(null)
-  const appel = questions.length > 0 || (!!direct && etat.autorisation)
-  // Une question, une autorisation ou une tâche finie : la bulle s'ouvre d'elle-même.
-  useEffect(() => { if (appel || fin) basculer(true) }, [appel, !!fin])
-  // Ouverte, la conversation descend à son dernier message.
-  useEffect(() => { if (ouvert) requestAnimationFrame(() => { const c = bulle.current?.querySelector('.term-corps'); if (c) c.scrollTop = c.scrollHeight }) }, [ouvert])
+  // Agent connecté par MCP (#755) : ce qu'il fait d'après son dernier appel, et sa dernière réponse.
+  const [activiteMcp, setActiviteMcp] = useState('')
+  const [phraseMcp, setPhraseMcp] = useState<{ cle: string; texte: string } | null>(null)
+  const tiroir = useRef<HTMLDivElement>(null)
+  const demandes = direct ? etat.demandes ?? [] : []
+  const appel = questions.length > 0 || demandes.length > 0
+  // Sa dernière phrase reste 8 secondes au-dessus de sa tête ; elle reste dans la discussion.
+  const derniere = direct ? etat.phrase : phraseMcp
+  const [montree, setMontree] = useState('')
+  useEffect(() => {
+    if (!derniere) return
+    const cle = derniere.cle
+    setMontree(cle)
+    const t = setTimeout(() => setMontree(m => m === cle ? '' : m), 8000)
+    return () => clearTimeout(t)
+  }, [derniere?.cle])
+  // Ouverte, la discussion vient à l'écran (elle s'ouvre sous la rangée d'agents) et descend à son dernier message.
+  useEffect(() => {
+    if (!ouvert) return
+    requestAnimationFrame(() => {
+      const c = tiroir.current?.querySelector('.term-corps'); if (c) c.scrollTop = c.scrollHeight
+      tiroir.current?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    })
+  }, [ouvert])
   const changerAuto = async (v: boolean) => {
     if (!direct) return
     try { await direct('direct_mode', { agent: a.id, auto: v }); garderModeAuto(v); setAuto(v) }
     catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour choisir le mode auto.") : String(er?.message ?? er), true) }
+  }
+  const autoriser = async (id: string, decision: string) => {
+    try { await direct?.('direct_autoriser', { agent: a.id, id, decision }) }
+    catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour répondre aux demandes de Claude.") : String(er?.message ?? er), true) }
   }
   const transmettre = (q: { id: number; question: string }, rep: string) => {
     const texte = tr("Réponse à ta question n° {0} (« {1} ») : {2}", [q.id, q.question, rep])
@@ -437,27 +460,54 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
   }
   const nom = / · agent \d+$/.test(a.name ?? '') ? a.name : famille(a)
   const point = mode === 'off' ? 'var(--red)' : direct ? (etat.vivant ? 'var(--tg)' : 'var(--text3)') : actif(a.last_used) ? 'var(--tg)' : 'var(--text3)'
-  const activite = appel ? (questions.length ? tr("pose une question") : tr("attend votre autorisation"))
+  const travaille = !appel && (direct ? etat.vivant && etat.attend : !!activiteMcp)
+  const activite = appel ? (questions.length ? tr("vous pose une question") : tr("attend votre autorisation"))
     : direct && !etat.vivant ? tr("arrêté")
-    : direct && etat.attend ? tr("réfléchit…")
+    : travaille ? (direct ? etat.activite ?? tr("réfléchit…") : activiteMcp)
     : a.task && a.task.status !== 'done' ? tr("#{0} {1}", [a.task.number, a.task.title])
     : phrase ? txPhrase(phrase)
     : mode === 'off' ? tr("coupé")
     : tr("en attente d’une consigne")
-  return <div id={`agent-${a.id}`} role="listitem" className={'poste' + (ouvert ? ' ouvert' : '') + (appel ? ' appel' : '') + (cible ? ' forge-cible' : '')}>
-    <button className="poste-icone" aria-expanded={ouvert} aria-controls={`bulle-${a.id}`} onClick={() => basculer(!ouvert)}
-      aria-label={tr("{0} : {1}. Ouvrir ou fermer sa conversation.", [nom, activite])}>
-      <span className="poste-avatar">
-        <ClientLogo kind={a.kind ?? 'autre'} size={28} />
-        <span className="poste-point" style={{ background: point }} aria-hidden="true" />
-        {appel && <span className="poste-badge" aria-hidden="true">?</span>}
-      </span>
-      <b className="poste-nom" title={a.name}>{nom}</b>
-      <span className="poste-activite">{activite}</span>
-    </button>
-    <div id={`bulle-${a.id}`} ref={bulle} className="bulle" hidden={!ouvert} role="dialog" aria-label={tr("Conversation avec {0}", [nom])}>
+  const bulleBd = appel || fin ? <div className="bd" role="alert" aria-label={tr("{0} vous attend", [nom])}>
+      {questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
+      {demandes.map(d => <div key={d.id} className="bd-demande">
+        <b>{tr("Claude demande à utiliser {0}", [d.outil])}</b>
+        <div className="bd-commande">{d.commande}</div>
+        {app.canEdit ? <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <button className="btn pri" onClick={() => autoriser(d.id, 'oui')}>{tr("Autoriser")}</button>
+          <button className="btn" onClick={() => autoriser(d.id, 'toujours')} title={tr("Ne plus demander pour {0} tant que ce terminal reste ouvert", [d.outil])}>{tr("Toujours pour {0}", [d.outil])}</button>
+          <button className="btn" onClick={() => autoriser(d.id, 'non')}>{tr("Refuser")}</button>
+        </div> : <div className="muted small">{tr("En attente d’un membre qui peut modifier la map.")}</div>}
+      </div>)}
+      {!appel && fin && <div className="stack" style={{ gap: 8 }} aria-label={tr("Tâche #{0} finie", [fin.number])}>
+        <b>{tr("Tâche #{0} « {1} » finie.", [fin.number, fin.title])}</b>
+        {app.canEdit && <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <button className="btn pri" onClick={() => finir('suivante')}>{tr("Prendre la tâche suivante")}</button>
+          <button className="btn" onClick={() => finir('discuter')}>{tr("Continuer à discuter")}</button>
+          {direct && <button className="btn" onClick={() => finir('fermer')}>{tr("Arrêter l’agent")}</button>}
+        </div>}
+      </div>}
+    </div>
+    : derniere && montree === derniere.cle ? <button className="bd bd-phrase" onClick={() => basculer(true)} title={tr("Voir toute la discussion")}>{derniere.texte}</button>
+    : travaille ? <div className="bd bd-mini" aria-hidden="true">…</div>
+    : null
+  return <div id={`agent-${a.id}`} className={'poste' + (ouvert ? ' ouvert' : '') + (appel ? ' appel' : '') + (cible ? ' forge-cible' : '')}>
+    <div className="perso">
+      <div className="bd-zone" aria-live="polite">{bulleBd}</div>
+      <button className="poste-icone" aria-expanded={ouvert} aria-controls={`discussion-${a.id}`} onClick={() => basculer(!ouvert)}
+        aria-label={tr("{0} : {1}. Ouvrir ou fermer sa discussion.", [nom, activite])}>
+        <span className="poste-avatar">
+          <ClientLogo kind={a.kind ?? 'autre'} size={30} />
+          <span className="poste-point" style={{ background: point }} aria-hidden="true" />
+          {appel && <span className="poste-badge" aria-hidden="true">?</span>}
+        </span>
+        <b className="poste-nom" title={a.name}>{nom}</b>
+      </button>
+      <span className="poste-etiquette" title={activite}>{travaille && <Loader2 size={13} className="spin" aria-hidden="true" />}<span>{activite}</span></span>
+    </div>
+    <div id={`discussion-${a.id}`} ref={tiroir} className="bulle tiroir" hidden={!ouvert} role="region" aria-label={tr("Discussion avec {0}", [nom])}>
       <div className="bulle-haut">
-        <span className="bulle-titre">{a.forge ? tr("POP Forge") : tr("hors de Forge")}{a.orchestrator ? ' · ' + tr("Orchestrateur") : a.role === 'relecteur' ? ' · ' + ROLES.relecteur : ''}</span>
+        <span className="bulle-titre"><b style={{ fontWeight: 600, color: 'var(--text)' }}>{nom}</b> · {a.forge ? tr("POP Forge") : tr("hors de Forge")}{a.orchestrator ? ' · ' + tr("Orchestrateur") : a.role === 'relecteur' ? ' · ' + ROLES.relecteur : ''}</span>
         <div style={{ flex: 1 }} />
         {direct && auto !== undefined && <div className="term-modes" role="group" aria-label={tr("Autorisations de {0}", [a.name])}>
           {([[false, tr("Demander")], [true, tr("Mode auto")]] as const).map(([v, l]) => <button key={l} className={auto === v ? 'on' : ''} aria-pressed={auto === v} disabled={!app.canEdit}
@@ -467,19 +517,10 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
         <ModeAgent mapId={mapId} a={a} agir={agir} />
         <button className="term-bouton" title={tr("Voir le terminal complet dans une fenêtre à part")} aria-label={tr("Ouvrir le terminal de {0} dans une fenêtre à part", [a.name])} onClick={aPart}><ExternalLink size={14} /></button>
         <button className="term-bouton" title={direct ? tr("Arrêter l’agent") : tr("Retirer de la page (l’agent continue)")} aria-label={direct ? tr("Arrêter {0}", [a.name]) : tr("Retirer {0} de la page", [a.name])} onClick={fermer}><LogOut size={14} /></button>
-        <button className="term-bouton" title={tr("Réduire")} aria-label={tr("Réduire la conversation de {0}", [a.name])} onClick={() => basculer(false)}><ChevronDown size={14} /></button>
+        <button className="term-bouton" title={tr("Fermer la discussion")} aria-label={tr("Fermer la discussion avec {0}", [a.name])} onClick={() => basculer(false)}><X size={14} /></button>
       </div>
-      {questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
-      {fin && <div className="forge-question" role="status" aria-label={tr("Tâche #{0} finie", [fin.number])}>
-        <div className="forge-question-texte">{tr("Tâche #{0} « {1} » finie.", [fin.number, fin.title])}</div>
-        {app.canEdit && <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <button className="btn pri" onClick={() => finir('suivante')}>{tr("Prendre la tâche suivante")}</button>
-          <button className="btn" onClick={() => finir('discuter')}>{tr("Continuer à discuter")}</button>
-          {direct && <button className="btn" onClick={() => finir('fermer')}>{tr("Arrêter l’agent")}</button>}
-        </div>}
-      </div>}
       {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} onEtat={setEtat} conversation />
-        : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} conversation />}
+        : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} onActivite={setActiviteMcp} onPhrase={setPhraseMcp} conversation />}
       <div className="bulle-pied">
         {app.canEdit && <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
           options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}
@@ -495,7 +536,9 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
 /** Mini-terminal d'un agent (#432), au style de Claude Code : sa tâche, ses appels d'outils (⏺ outil, ⎿ détail) et
  * la discussion (#381), en direct ; l'invite « › » écrit à l'agent, qui lit avec read_messages et répond avec
  * send_message. */
-export function Terminal({ mapId, a, phrase, onEnvoi, conversation }: { mapId: number; a: any; phrase?: string; onEnvoi?: (t: string) => void; conversation?: boolean }) {
+export function Terminal({ mapId, a, phrase, onEnvoi, conversation, onActivite, onPhrase }: { mapId: number; a: any; phrase?: string; onEnvoi?: (t: string) => void; conversation?: boolean
+  /** Page Agents (#755) : ce que fait l'agent, et sa dernière phrase (pour la bulle au-dessus de sa tête). */
+  onActivite?: (t: string) => void; onPhrase?: (p: { cle: string; texte: string } | null) => void }) {
   const app = useApp()
   const { data: appels, reload: relireAppels } = useLoad<any[]>(`/api/maps/${mapId}/agents/activity?agent=${a.id}`, [mapId, a.id])
   const { data: msgs, reload: relireMsgs } = useLoad<any[]>(`/api/maps/${mapId}/agents/${a.id}/messages`, [mapId, a.id])
@@ -510,11 +553,22 @@ export function Terminal({ mapId, a, phrase, onEnvoi, conversation }: { mapId: n
     ...(msgs ?? []).slice(-30).map(m => ({ at: m.at, k: 'm' + m.id, msg: m })),
   ].map((l, i) => ({ ...l, i })).sort((x, y) => String(x.at).localeCompare(String(y.at)) || x.i - y.i)
   useEffect(() => { const c = corps.current; if (c) c.scrollTop = c.scrollHeight }, [lignes.length])
+  // Agent connecté par MCP (#755) : il travaille si son dernier appel date de moins d'une minute et suit sa dernière réponse.
+  const [, setTic] = useState(0)
+  useEffect(() => { if (!conversation) return; const t = setInterval(() => setTic(x => x + 1), 10000); return () => clearInterval(t) }, [conversation])
+  const ia = [...(msgs ?? [])].reverse().find(m => m.from === 'ia')
+  const dernierAppel = appels?.[0]
+  const travaille = !!conversation && !!dernierAppel && Date.now() - new Date(String(dernierAppel.at).replace(' ', 'T') + 'Z').getTime() < 60000
+    && (!ia || String(dernierAppel.at) >= String(ia.at))
+  const activite = travaille ? phraseOutil(String(dernierAppel.tool ?? '')) : ''
+  useEffect(() => { onActivite?.(activite) }, [activite])
+  useEffect(() => { onPhrase?.(ia ? { cle: 'm' + ia.id, texte: ia.body } : null) }, [ia?.id])
   const envoyer = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!texte.trim()) return
     try { await api.post(`/api/maps/${mapId}/agents/${a.id}/messages`, { body: texte }); onEnvoi?.(texte.trim()); setTexte(''); relireMsgs() } catch (er: any) { app.toast(er.message, true) }
   }
+  const ligneMoi = (m: any) => <div key={'m' + m.id} className="term-l term-moi">{conversation ? '' : '› '}{m.body}<span className="term-doux"> · {m.team ? tr("à toute l’équipe") + ' · ' : ''}{m.read ? tr("lu") : tr("pas encore lu")}</span></div>
   return <>
     <div className="term-corps" ref={corps} role="log" aria-label={conversation ? tr("Conversation avec {0}", [a.name]) : tr("Terminal de {0}", [a.name])}>
       {!conversation && <><div className="term-l"><span className="term-etoile">✻</span> {a.task
@@ -530,7 +584,8 @@ export function Terminal({ mapId, a, phrase, onEnvoi, conversation }: { mapId: n
           </div>
         : l.msg.from === 'ia'
           ? <div key={l.k} className={'term-l' + (conversation ? ' term-ia' : '')}>{!conversation && <><span className="term-ia">⏺</span> </>}{l.msg.body}<span className="term-doux"> · {ago(l.msg.at)}</span></div>
-          : <div key={l.k} className="term-l term-moi">{conversation ? '' : '› '}{l.msg.body}<span className="term-doux"> · {l.msg.team ? tr("à toute l’équipe") + ' · ' : ''}{l.msg.read ? tr("lu") : tr("pas encore lu")}</span></div>)}
+          : ligneMoi(l.msg))}
+      {travaille && <AuTravail texte={activite} />}
     </div>
     <form className="term-invite" onSubmit={envoyer}>
       {!conversation && <span aria-hidden="true">›</span>}
@@ -541,6 +596,46 @@ export function Terminal({ mapId, a, phrase, onEnvoi, conversation }: { mapId: n
 
 /** Message de Claude Code quand il n'est connecté à aucun compte Claude (#483). */
 const PAS_CONNECTE = /not logged in|please run \/login|invalid api key|authentication/i
+
+/** Ce que fait un agent, d'après l'outil qu'il appelle (#755) : une phrase courte pour sa bulle et son icône. */
+const PHRASES_OUTILS: Record<string, string> = {
+  get_task: tr("lit sa tâche"), list_tasks: tr("regarde les tâches"), next_task: tr("choisit une tâche"), claim_task: tr("prend une tâche"),
+  set_task_status: tr("met à jour sa tâche"), save_progress: tr("note sa progression"), comment_task: tr("commente une tâche"),
+  create_task: tr("crée une tâche"), plan_tasks: tr("découpe le travail en tâches"), assign_task: tr("attribue une tâche"),
+  place_mesh: tr("place des objets dans UEFN"), place_device: tr("place un appareil dans UEFN"), place_configured_device: tr("place un appareil dans UEFN"),
+  scatter_props: tr("dispose des décors dans UEFN"), blockout: tr("monte le blockout dans UEFN"), update_actors: tr("modifie des acteurs dans UEFN"),
+  duplicate_actors: tr("duplique des acteurs dans UEFN"), delete_actors: tr("demande à supprimer des acteurs"), list_actors: tr("regarde le niveau UEFN"),
+  get_actor: tr("regarde un acteur dans UEFN"), check_level: tr("vérifie le niveau"), save_level: tr("enregistre le niveau"), import_asset: tr("importe un fichier dans UEFN"),
+  capture_island: tr("prend une capture de l’île"), uefn_status: tr("vérifie UEFN"), write_verse_file: tr("écrit du code Verse"),
+  read_verse_file: tr("lit du code Verse"), list_verse_files: tr("regarde les fichiers Verse"), compile_verse: tr("compile le code Verse"),
+  lore_checkin: tr("enregistre son travail dans Lore"), ask_user: tr("vous pose une question"), read_messages: tr("lit vos messages"),
+  send_message: tr("vous écrit"), get_skill: tr("lit une compétence"), list_skills: tr("regarde les compétences"), read_page: tr("lit la documentation"),
+  write_page: tr("écrit la documentation"), search_devices: tr("cherche un appareil"), search_library: tr("cherche dans la bibliothèque"),
+  Bash: tr("lance une commande"), shell: tr("lance une commande"), exec_command: tr("lance une commande"), Read: tr("lit un fichier"),
+  Edit: tr("modifie un fichier"), MultiEdit: tr("modifie un fichier"), apply_patch: tr("modifie un fichier"), Write: tr("écrit un fichier"),
+  Grep: tr("cherche dans les fichiers"), Glob: tr("cherche des fichiers"), WebFetch: tr("lit une page web"), WebSearch: tr("cherche sur le web"),
+  TodoWrite: tr("organise son travail"), Task: tr("confie une partie à un sous-agent"), Agent: tr("confie une partie à un sous-agent"),
+}
+export const phraseOutil = (outil: string) => { const n = outil.startsWith('mcp__') ? outil.split('__').pop() ?? outil : outil; return PHRASES_OUTILS[n] ?? tr("utilise {0}", [n]) }
+
+/** Où en est la conversation d'un agent en direct (#755) : sa dernière phrase, ce qu'il fait depuis votre dernier message. */
+function etatConversation(lignes: string[]) {
+  let moi = -1, texte = '', iTexte = -1, outil = '', iOutil = -1
+  lignes.forEach((l, i) => {
+    if (!l.startsWith('{')) return
+    let v: any
+    try { v = JSON.parse(l) } catch { return }
+    if (v.type === 'moi') moi = i
+    else if (v.type === 'assistant') for (const c of v.message?.content ?? []) {
+      if (c.type === 'text' && c.text?.trim() && !PAS_CONNECTE.test(c.text)) { texte = c.text.trim(); iTexte = i }
+      else if (c.type === 'tool_use') { outil = String(c.name ?? ''); iOutil = i }
+    }
+  })
+  return { texte, iTexte, activite: outil && iOutil > moi && iOutil >= iTexte ? phraseOutil(outil) : '' }
+}
+
+/** L'agent travaille (#755) : une icône qui tourne et ce qu'il fait. */
+const AuTravail = ({ texte }: { texte: string }) => <div className="bulle-travail" role="status"><Loader2 size={15} className="spin" aria-hidden="true" /><span>{texte}</span></div>
 
 /** Ce qu'un outil va faire, en une ligne : la commande, le fichier, sinon ses paramètres. */
 function resumeOutil(input: any): string {
@@ -567,6 +662,8 @@ function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?:
   // Bulle de la page Agents (#739) : la conversation seule, sans les outils ni leurs résultats.
   if (conv && (v.type === 'user' || v.type === 'autorisation' || v.type === 'system' || (v.type === 'mode' && !v.refus) || (v.type === 'result' && !v.is_error))) return null
   if (conv && v.type === 'result') return <div key={i} className="term-l term-ko">{tr("✗ erreur")}</div>
+  // Un message de l'IA qui n'a que des outils ne laisse pas de ligne vide (#755).
+  if (conv && v.type === 'assistant' && !(v.message?.content ?? []).some((c: any) => c.type === 'text' && c.text?.trim())) return null
   if (conv && v.type === 'assistant') return <div key={i}>{(v.message?.content ?? []).filter((c: any) => c.type === 'text' && c.text?.trim()).map((c: any, j: number) =>
     <div key={j} className={'term-l term-ia' + (PAS_CONNECTE.test(c.text) ? ' term-ko' : '')}>{PAS_CONNECTE.test(c.text) ? tr("{0} n’est pas encore connecté à Forge.", [nom]) : c.text}</div>)}</div>
   const court = (x: any, n = 160) => { const t = typeof x === 'string' ? x : JSON.stringify(x); return t.length > n ? t.slice(0, n) + '…' : t }
@@ -659,10 +756,13 @@ function lireImage(f: File): Promise<ImageJointe> {
 /** Terminal en direct (#466) : ce qu'on écrit part tout de suite dans Claude Code (tournant dans Forge) ; sa réponse et
  * ses outils s'affichent au fil de l'eau (lecture toutes les 250 ms). Claude demande l'autorisation pour ce qui sort de
  * POP (fichiers, commandes) et l'on peut lui coller une capture (#613). */
-/** État d'un agent en direct, pour son icône (#739) : il réfléchit, il attend une autorisation, il tourne encore. */
-export type EtatDirect = { attend: boolean; autorisation: boolean; vivant: boolean }
+/** Demande d'autorisation sans réponse (#613), montrée dans la bulle au-dessus de l'agent (#755). */
+export type Demande = { id: string; outil: string; commande: string }
+/** État d'un agent en direct, pour son icône (#739) et sa bulle (#755) : il réfléchit (et ce qu'il fait), il attend une
+ * autorisation, il tourne encore, sa dernière phrase. */
+export type EtatDirect = { attend: boolean; autorisation: boolean; vivant: boolean; activite?: string; phrase?: { cle: string; texte: string } | null; demandes?: Demande[] }
 export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversation, onEtat }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void; onMode?: (auto: boolean) => void; onConso?: (c: Conso) => void
-  /** Bulle de la page Agents (#739) : la conversation seule, sans les outils. */
+  /** Discussion de la page Agents (#739) : la conversation seule, sans les outils. */
   conversation?: boolean; onEtat?: (e: EtatDirect) => void }) {
   const app = useApp()
   const nom = famille(a)
@@ -707,8 +807,17 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
   const derniereErreur = lignes.map(l => PAS_CONNECTE.test(l)).lastIndexOf(true)
   const pasConnecte = derniereErreur >= 0 && !lignes.slice(derniereErreur + 1).some(l => l.includes('"type":"result"') && !l.includes('"is_error":true'))
   const rep = reponsesDonnees(lignes)
-  const enAttente = lignes.some(l => l.includes('"control_request"') && l.includes('"can_use_tool"') && (() => { try { return !rep.has(JSON.parse(l).request_id) } catch { return false } })())
-  useEffect(() => { onEtat?.({ attend, autorisation: enAttente, vivant }) }, [attend, enAttente, vivant])
+  const demandes: Demande[] = useMemo(() => lignes.flatMap(l => {
+    if (!l.includes('"control_request"') || !l.includes('"can_use_tool"')) return []
+    try { const v = JSON.parse(l); return rep.has(v.request_id) ? [] : [{ id: String(v.request_id), outil: String(v.request.tool_name ?? '').replace(/^mcp__pop__/, ''), commande: resumeOutil(v.request.input) }] } catch { return [] }
+  }), [lignes])
+  const enAttente = demandes.length > 0
+  const conv = useMemo(() => conversation ? etatConversation(lignes) : null, [conversation, lignes])
+  const activite = conv?.activite || tr("réfléchit…")
+  const clePhrase = conv?.texte ? 'd' + conv.iTexte : ''
+  useEffect(() => {
+    onEtat?.({ attend, autorisation: enAttente, vivant, activite: attend ? activite : undefined, phrase: conv?.texte ? { cle: clePhrase, texte: conv.texte } : null, demandes })
+  }, [attend, demandes.map(d => d.id).join(','), vivant, activite, clePhrase])
   const relancer = async () => { try { await invoke('direct_relancer', { agent: a.id }); setVivant(true) } catch (er: any) { app.toast(String(er?.message ?? er), true) } }
   const repondre = async (id: string, decision: string) => {
     try { await invoke('direct_autoriser', { agent: a.id, id, decision }) }
@@ -748,7 +857,8 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
     <div className="term-corps" ref={corps} role="log" aria-live="polite" aria-label={conversation ? tr("Conversation avec {0}", [a.name]) : tr("Terminal en direct de {0}", [a.name])}>
       {!lignes.length && <div className="term-l term-doux"><span className="term-etoile">✻</span> {tr("Démarrage de {0}… Écrivez-lui ci-dessous.", [nom])}</div>}
       {lignes.map((l, i) => ligneDirecte(l, i, rep, app.canEdit ? repondre : undefined, nom, conversation))}
-      {attend && <div className="term-l term-doux"><span className="term-etoile term-pouls">✻</span> {enAttente ? tr("attend votre réponse…") : tr("réfléchit…")}</div>}
+      {attend && !enAttente && conversation && <AuTravail texte={activite} />}
+      {attend && (enAttente || !conversation) && <div className="term-l term-doux"><span className="term-etoile term-pouls">✻</span> {enAttente ? tr("attend votre réponse…") : tr("réfléchit…")}</div>}
       {pasConnecte && <div className="term-l" role="alert" style={{ marginTop: 8 }}>
         <div>{nom !== 'Claude'
           ? tr("Connectez {0} à Forge, une seule fois : cliquez « Connecter », choisissez votre compte {1} dans le navigateur, puis revenez ici et écrivez de nouveau.", [nom, IA_DIRECTES[nom]?.compte ?? nom])
