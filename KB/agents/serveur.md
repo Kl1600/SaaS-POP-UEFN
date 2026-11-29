@@ -275,4 +275,8 @@ FAIT | #729 Miniature : une demande reprend la tâche miniature ouverte, et atte
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : miniature::demander reprend la tâche origin « miniature » pas faite (consigne et titre à jour, demande en commentaire, événement) ; level design ouvert (tag carte) = refus sans ordre ; ordre « attendre » relie la tâche par ordre::changer sans prévenir l'IA, « quand_meme » comme avant. GET miniatures : level_design. ForgeMiniature : choix Attendre / Faire quand même
 Reste : essai dans Forge ; doublons déjà créés à fermer à la main
+FAIT | #735 Tâches : suggestions qui suivent le chemin critique et les phases du projet | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : guide.rs, Classement (pur, testé) : +25 par tâche ouverte qui attend, même indirectement (max 12, parcours protégé des cycles) ; retard plafonné à 45 (30 + 3/jour, 5 jours max) ; retour +70 ; tâche test ou publication (tag test, titre « Publication », lot « …publication… ») −100 tant que des tâches carte/code ouvertes ne l'attendent pas, raison « à faire après le level design et le code ». Raisons triées par poids. Léo signale une date « en retard » qui vient sans doute d'un ancien planning. guide::rangs range les tâches attribuées d'un agent (next_task). T : origin et lot en sqlx(default) (ask ne les lit pas)
+Reste : sur GrassCutter, poser #19 → #42 et #34 → #44 (set_task_deps, après déploiement de #731)
 ```

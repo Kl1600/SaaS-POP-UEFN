@@ -40,7 +40,11 @@ struct T {
     assignee: Option<String>,
     planned_day: Option<String>,
     since: Option<String>,
+    // `default` : `ask` ne lit pas ces colonnes.
+    #[sqlx(default)]
     origin: Option<String>,
+    #[sqlx(default)]
+    lot: String,
 }
 
 fn day(s: &Option<String>) -> Option<NaiveDate> {
@@ -100,11 +104,10 @@ pub async fn guide(
     let me = ctx.user.id;
     let now = chrono::Utc::now().with_timezone(&chrono_tz::Europe::Paris);
     let today = now.date_naive();
-    let tomorrow = today.succ_opt().unwrap_or(today);
 
     let tasks: Vec<T> = sqlx::query_as(
         "SELECT t.id, t.number, t.title, t.tag, t.status, t.assignee_id, u.name AS assignee, t.planned_day,
-                (SELECT MAX(e.at) FROM task_events e WHERE e.task_id = t.id) AS since, t.origin
+                (SELECT MAX(e.at) FROM task_events e WHERE e.task_id = t.id) AS since, t.origin, t.lot
          FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id WHERE t.map_id = ? AND t.status != 'done'",
     ).bind(mid).fetch_all(&st.db).await?;
     let deps: Vec<(i64, i64, String)> = sqlx::query_as(
@@ -344,91 +347,42 @@ pub async fn guide(
 
     // ---------- Suggestions ----------
     let md = milestone.as_ref().and_then(|m| day(&Some(m.1.clone())));
+    let cl = Classement::new(&tasks, &deps, today, md, en);
     let mut cands: Vec<(i64, Value)> = vec![];
     for t in &tasks {
-        let free = t.assignee_id.is_none() || t.assignee_id == Some(me);
-        if !free || t.status == "blocked" {
+        if !prenable(t, me, waiting.contains_key(&t.id)) {
             continue;
         }
-        if t.status == "doing" && t.assignee_id != Some(me) {
-            continue;
-        }
-        if waiting.contains_key(&t.id) {
-            continue;
-        }
-        let pd = day(&t.planned_day);
-        let mut score: i64 = 0;
-        let mut why: Vec<String> = vec![];
-        if t.status == "doing" {
-            score += 100;
-            why.push(ls(
-                en,
-                "déjà commencée : finissez-la d’abord",
-                "already started: finish it first",
-            ))
-        }
-        if let Some(d) = pd {
-            if d < today {
-                score += 60 + (today - d).num_days().min(10) * 3;
-                why.push(tf!(
-                    en,
-                    "en retard de {}",
-                    "{} late",
-                    jours(en, (today - d).num_days())
-                ))
-            } else if d == today {
-                score += 45;
-                why.push(ls(en, "prévue aujourd’hui", "due today"))
-            } else if d == tomorrow {
-                score += 20;
-                why.push(ls(en, "prévue demain", "due tomorrow"))
-            } else {
-                score -= (d - today).num_days().min(15)
-            }
-            if let Some(m) = md {
-                if d <= m && d >= today {
-                    score += 15;
-                    why.push(ls(
-                        en,
-                        "compte pour le prochain objectif",
-                        "counts for the next milestone",
-                    ))
-                }
-            }
-        }
-        let un = *unlocks.get(&t.id).unwrap_or(&0);
-        if un > 0 {
-            score += 18 * un;
-            why.push(if en {
-                format!("unblocks {}", plural(un, "other task", "other tasks"))
-            } else {
-                format!("débloque {}", plural(un, "autre tâche", "autres tâches"))
-            })
-        }
-        // #731 : un retour (bug, régression, test raté) passe avant la finition.
-        if crate::ordre::est_retour(&t.title, t.origin.as_deref()) {
-            score += 70;
-            why.push(ls(
-                en,
-                "retour à traiter avant la finition",
-                "feedback to handle before polishing",
-            ))
-        }
-        if t.assignee_id == Some(me) {
-            score += 10
-        } else {
-            why.push(ls(en, "personne ne l’a prise", "nobody has taken it"))
-        }
-        if why.is_empty() {
-            why.push(ls(en, "prête à démarrer", "ready to start"))
-        }
+        let (score, why) = cl.noter(t, Some(me));
         cands.push((score, json!({
             "id": t.id, "number": t.number, "title": t.title, "tag": t.tag, "status": t.status, "mine": t.assignee_id == Some(me),
             "planned_day": t.planned_day, "why": why, "action": if t.status == "doing" { "continue" } else { "take" },
         })));
     }
+    // Tri stable : à score égal, l'ordre des numéros.
     cands.sort_by(|a, b| b.0.cmp(&a.0));
     let suggestions: Vec<Value> = cands.into_iter().take(5).map(|c| c.1).collect();
+    // #735 : une tâche de test ou de publication « en retard » alors que le level design n'est pas fini : sa date
+    // vient sans doute d'un ancien planning.
+    let vieilles: Vec<&T> = tasks
+        .iter()
+        .filter(|t| day(&t.planned_day).map(|d| d < today).unwrap_or(false))
+        .filter(|t| !cl.finition_avant(t).is_empty())
+        .collect();
+    if !vieilles.is_empty() {
+        let nums = vieilles
+            .iter()
+            .take(3)
+            .map(|t| format!("#{}", t.number))
+            .collect::<Vec<_>>()
+            .join(", ");
+        points.push(json!({ "tone": "warn", "text": tf!(
+            en,
+            "{} : en retard, mais à faire après le level design et le code encore ouverts. Sa date vient sans doute d’un ancien planning : replanifiez-la.",
+            "{}: late, but due after the level design and code still open. Its date probably comes from an old plan: reschedule it.",
+            nums
+        ) }));
+    }
 
     let hour = now.hour();
     let hello = if en {
@@ -473,6 +427,269 @@ pub async fn guide(
         "name": "Léo", "headline": headline, "points": points, "suggestions": suggestions, "pace": pace,
         "counts": { "today": my_today.len(), "late": my_late.len(), "doing": my_doing.len(), "blocked": blocked.len(), "team_late": team_late.len() },
     })))
+}
+
+// ---------- Ordre des tâches (#735) ----------
+
+/// Un retour (bug, régression, test raté) : passe avant la finition (#731).
+const RETOUR: i64 = 70;
+/// Par tâche ouverte qui attend celle-ci, même indirectement (chemin critique). Deux tâches débloquées pèsent
+/// plus que le plus gros retard.
+const PAR_TACHE_DEBLOQUEE: i64 = 25;
+/// Au plus 12 tâches comptées : une très longue chaîne ne doit pas tout écraser.
+const CASCADE_MAX: usize = 12;
+/// Une tâche de test ou de publication alors que le level design ou le code de la map ne sont pas finis.
+const FINITION_AVANT: i64 = 100;
+
+/// Points d'un retard : plafonnés à 45, sous un retour (70) et sous une chaîne de 2 tâches (50), mais toujours
+/// au-dessus d'une tâche sans date ni dépendance (0). Une date dépassée vient souvent d'un ancien planning.
+fn points_retard(jours: i64) -> i64 {
+    30 + jours.clamp(1, 5) * 3
+}
+
+fn nums(v: &[i64], max: usize) -> String {
+    let mut s = v
+        .iter()
+        .take(max)
+        .map(|n| format!("#{n}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if v.len() > max {
+        s.push_str(", …")
+    }
+    s
+}
+
+/// Ce qui classe les tâches prenables d'une map, sans requête (testé seul). Ordre des phases :
+/// conception → level design (`carte`) et code → test → publication.
+struct Classement<'a> {
+    tasks: &'a [T],
+    /// id → numéros des tâches ouvertes qui l'attendent, même indirectement.
+    cascade: HashMap<i64, Vec<i64>>,
+    today: NaiveDate,
+    md: Option<NaiveDate>,
+    en: bool,
+}
+
+impl<'a> Classement<'a> {
+    /// `deps` : (tâche, dépendance, statut de la dépendance), comme dans `guide`.
+    fn new(
+        tasks: &'a [T],
+        deps: &[(i64, i64, String)],
+        today: NaiveDate,
+        md: Option<NaiveDate>,
+        en: bool,
+    ) -> Self {
+        let ouvertes: HashMap<i64, i64> = tasks
+            .iter()
+            .filter(|t| t.status != "done")
+            .map(|t| (t.id, t.number))
+            .collect();
+        let mut attendue_par: HashMap<i64, Vec<i64>> = HashMap::new();
+        for (tid, on, s) in deps {
+            if s != "done" && ouvertes.contains_key(tid) {
+                attendue_par.entry(*on).or_default().push(*tid);
+            }
+        }
+        let mut cascade = HashMap::new();
+        for t in tasks {
+            // Parcours en largeur ; `vu` empêche de boucler sur des dépendances en cycle.
+            let mut vu = std::collections::HashSet::from([t.id]);
+            let mut file = std::collections::VecDeque::from([t.id]);
+            let mut out = vec![];
+            while let Some(id) = file.pop_front() {
+                for n in attendue_par.get(&id).into_iter().flatten() {
+                    if vu.insert(*n) {
+                        out.push(ouvertes[n]);
+                        file.push_back(*n);
+                    }
+                }
+            }
+            out.sort();
+            cascade.insert(t.id, out);
+        }
+        Self {
+            tasks,
+            cascade,
+            today,
+            md,
+            en,
+        }
+    }
+
+    /// Tâche de fin de projet : test ou publication (et pas un retour à traiter).
+    fn finale(t: &T) -> bool {
+        let titre = t.title.trim_start().to_lowercase();
+        let lot = t.lot.to_lowercase();
+        !crate::ordre::est_retour(&t.title, t.origin.as_deref())
+            && (t.tag == "test"
+                || titre.starts_with("publication")
+                || titre.starts_with("publish")
+                || lot.contains("publication"))
+    }
+
+    /// Pour une tâche de test ou de publication : les tâches de level design et de code encore ouvertes, sauf
+    /// celles qui l'attendent elle-même. Vide pour les autres tâches.
+    fn finition_avant(&self, t: &T) -> Vec<i64> {
+        if t.status == "done" || !Self::finale(t) {
+            return vec![];
+        }
+        let apres = self.cascade.get(&t.id).cloned().unwrap_or_default();
+        let mut v: Vec<i64> = self
+            .tasks
+            .iter()
+            .filter(|o| o.id != t.id && o.status != "done")
+            .filter(|o| o.tag == "carte" || o.tag == "code")
+            .filter(|o| !Self::finale(o) && !apres.contains(&o.number))
+            .map(|o| o.number)
+            .collect();
+        v.sort();
+        v
+    }
+
+    /// Score et raisons, de celle qui pèse le plus à celle qui pèse le moins. `me` : la personne qui demande.
+    fn noter(&self, t: &T, me: Option<i64>) -> (i64, Vec<String>) {
+        let en = self.en;
+        // Points sans raison affichée (date lointaine, tâche à soi).
+        let mut bonus = 0;
+        let mut why: Vec<(i64, String)> = vec![];
+        let mut add = |p: i64, w: String| why.push((p, w));
+        if t.status == "doing" {
+            add(
+                100,
+                ls(
+                    en,
+                    "déjà commencée : finissez-la d’abord",
+                    "already started: finish it first",
+                ),
+            )
+        }
+        if let Some(d) = day(&t.planned_day) {
+            if d < self.today {
+                let j = (self.today - d).num_days();
+                add(
+                    points_retard(j),
+                    tf!(en, "en retard de {}", "{} late", jours(en, j)),
+                )
+            } else if d == self.today {
+                add(45, ls(en, "prévue aujourd’hui", "due today"))
+            } else if d == self.today.succ_opt().unwrap_or(self.today) {
+                add(20, ls(en, "prévue demain", "due tomorrow"))
+            } else {
+                bonus -= (d - self.today).num_days().min(15)
+            }
+            if let Some(m) = self.md {
+                if d <= m && d >= self.today {
+                    add(
+                        15,
+                        ls(
+                            en,
+                            "compte pour le prochain objectif",
+                            "counts for the next milestone",
+                        ),
+                    )
+                }
+            }
+        }
+        let apres = self.cascade.get(&t.id).cloned().unwrap_or_default();
+        if !apres.is_empty() {
+            let n = apres.len().min(CASCADE_MAX) as i64;
+            add(
+                PAR_TACHE_DEBLOQUEE * n,
+                if apres.len() == 1 {
+                    tf!(en, "débloque {}", "unblocks {}", nums(&apres, 1))
+                } else {
+                    tf!(
+                        en,
+                        "débloque {} en cascade ({})",
+                        "unblocks {} down the chain ({})",
+                        taches(en, apres.len() as i64),
+                        nums(&apres, 4)
+                    )
+                },
+            )
+        }
+        // #731 : un retour (bug, régression, test raté) passe avant la finition.
+        if crate::ordre::est_retour(&t.title, t.origin.as_deref()) {
+            add(
+                RETOUR,
+                ls(
+                    en,
+                    "retour à traiter avant la finition",
+                    "feedback to handle before polishing",
+                ),
+            )
+        }
+        let avant = self.finition_avant(t);
+        if !avant.is_empty() {
+            add(
+                -FINITION_AVANT,
+                tf!(
+                    en,
+                    "à faire après le level design et le code : {} {} ({})",
+                    "due after the level design and code: {} {} ({})",
+                    taches(en, avant.len() as i64),
+                    match (en, avant.len()) {
+                        (true, _) => "left",
+                        (false, 1) => "reste",
+                        _ => "restent",
+                    },
+                    nums(&avant, 4)
+                ),
+            )
+        }
+        if me.is_some() && t.assignee_id == me {
+            bonus += 10
+        } else if t.assignee_id.is_none() {
+            add(0, ls(en, "personne ne l’a prise", "nobody has taken it"))
+        }
+        let score = bonus + why.iter().map(|w| w.0).sum::<i64>();
+        // Tri stable : à poids égal, l'ordre d'ajout.
+        why.sort_by_key(|w| std::cmp::Reverse(w.0.abs()));
+        let mut why: Vec<String> = why.into_iter().map(|w| w.1).collect();
+        if why.is_empty() {
+            why.push(ls(en, "prête à démarrer", "ready to start"))
+        }
+        (score, why)
+    }
+}
+
+/// Peut être proposée à `me` : libre ou à lui, pas bloquée, pas commencée par un autre, n'attend rien.
+fn prenable(t: &T, me: i64, attend: bool) -> bool {
+    let libre = t.assignee_id.is_none() || t.assignee_id == Some(me);
+    libre && t.status != "blocked" && !(t.status == "doing" && t.assignee_id != Some(me)) && !attend
+}
+
+/// Score de chaque tâche ouverte de la map (numéro → score), comme dans les suggestions de Léo mais sans tenir
+/// compte de qui demande. Sert à ranger les tâches attribuées à un agent (`next_task`).
+pub async fn rangs(st: &AppState, mid: i64) -> Result<HashMap<i64, i64>, crate::error::AppError> {
+    let today = chrono::Utc::now()
+        .with_timezone(&chrono_tz::Europe::Paris)
+        .date_naive();
+    let tasks: Vec<T> = sqlx::query_as(
+        "SELECT t.id, t.number, t.title, t.tag, t.status, t.assignee_id, NULL AS assignee, t.planned_day, NULL AS since, t.origin, t.lot
+         FROM tasks t WHERE t.map_id = ? AND t.status != 'done'",
+    )
+    .bind(mid)
+    .fetch_all(&st.db)
+    .await?;
+    let deps: Vec<(i64, i64, String)> = sqlx::query_as(
+        "SELECT d.task_id, d.depends_on, o.status FROM task_deps d JOIN tasks o ON o.id = d.depends_on JOIN tasks t ON t.id = d.task_id WHERE t.map_id = ?",
+    )
+    .bind(mid)
+    .fetch_all(&st.db)
+    .await?;
+    let md: Option<String> = sqlx::query_scalar(
+        "SELECT date FROM milestones WHERE map_id = ? AND date >= date('now') ORDER BY date LIMIT 1",
+    )
+    .bind(mid)
+    .fetch_optional(&st.db)
+    .await?;
+    let cl = Classement::new(&tasks, &deps, today, day(&md), false);
+    Ok(tasks
+        .iter()
+        .map(|t| (t.number, cl.noter(t, None).0))
+        .collect())
 }
 
 // ---------- Questions sur les données de la map ----------
@@ -1021,4 +1238,211 @@ pub async fn ask(
         );
     }
     Ok(Json(json!({ "answer": null })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn t(number: i64, title: &str, tag: &str, status: &str, planned: Option<&str>) -> T {
+        T {
+            id: number * 10,
+            number,
+            title: title.into(),
+            tag: tag.into(),
+            status: status.into(),
+            assignee_id: None,
+            assignee: None,
+            planned_day: planned.map(Into::into),
+            since: None,
+            origin: None,
+            lot: String::new(),
+        }
+    }
+    fn jour(s: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+    }
+    /// (tâche, dépendance) en numéros → (id, id, statut de la dépendance), comme la requête de `guide`.
+    fn liens(tasks: &[T], d: &[(i64, i64)]) -> Vec<(i64, i64, String)> {
+        d.iter()
+            .map(|(a, b)| {
+                let s = tasks
+                    .iter()
+                    .find(|t| t.number == *b)
+                    .unwrap()
+                    .status
+                    .clone();
+                (a * 10, b * 10, s)
+            })
+            .collect()
+    }
+    /// Les numéros proposés à `me`, dans l'ordre, comme dans `guide`.
+    fn ordre(tasks: &[T], d: &[(i64, i64)], today: &str, me: i64) -> Vec<(i64, Vec<String>)> {
+        let deps = liens(tasks, d);
+        let cl = Classement::new(tasks, &deps, jour(today), None, false);
+        let attend: std::collections::HashSet<i64> =
+            deps.iter().filter(|d| d.2 != "done").map(|d| d.0).collect();
+        let mut v: Vec<(i64, i64, Vec<String>)> = tasks
+            .iter()
+            .filter(|t| t.status != "done" && prenable(t, me, attend.contains(&t.id)))
+            .map(|t| {
+                let (s, w) = cl.noter(t, Some(me));
+                (s, t.number, w)
+            })
+            .collect();
+        v.sort_by(|a, b| b.0.cmp(&a.0));
+        v.into_iter().map(|x| (x.1, x.2)).collect()
+    }
+
+    /// Critère 1 : une chaîne de 3 tâches passe devant un retard de 4 jours qui en débloque 1.
+    #[test]
+    fn le_chemin_critique_passe_devant_le_retard() {
+        let tasks = vec![
+            t(1, "Réaligner les terrains", "conception", "todo", None),
+            t(2, "Ambiance", "conception", "todo", None),
+            t(3, "Décor", "conception", "todo", None),
+            t(4, "Rangement", "conception", "todo", None),
+            t(
+                5,
+                "Fiche d'équilibrage",
+                "conception",
+                "todo",
+                Some("2026-11-25"),
+            ),
+            t(6, "Suite de la fiche", "conception", "todo", None),
+        ];
+        let o = ordre(&tasks, &[(2, 1), (3, 2), (4, 3), (6, 5)], "2026-11-29", 99);
+        assert_eq!(o[0].0, 1, "{o:?}");
+        assert_eq!(o[1].0, 5, "{o:?}");
+        assert_eq!(o[0].1[0], "débloque 3 tâches en cascade (#2, #3, #4)");
+        assert!(
+            o[1].1.contains(&"en retard de 4 jours".to_string()),
+            "{o:?}"
+        );
+    }
+
+    /// Critère 2 : un test passe derrière le level design ouvert, puis retrouve son rang une fois le level design fini.
+    #[test]
+    fn les_tests_attendent_la_fin_du_level_design() {
+        let mut tasks = vec![
+            t(
+                1,
+                "Test : partie à plusieurs",
+                "test",
+                "todo",
+                Some("2026-11-25"),
+            ),
+            t(2, "Décor du Parc", "carte", "todo", None),
+            t(3, "Quêtes du jour", "code", "todo", None),
+        ];
+        let o = ordre(&tasks, &[], "2026-11-29", 99);
+        assert_eq!(o.iter().map(|x| x.0).collect::<Vec<_>>(), vec![2, 3, 1]);
+        assert_eq!(
+            o[2].1[0],
+            "à faire après le level design et le code : 2 tâches restent (#2, #3)"
+        );
+        tasks[1].status = "done".into();
+        tasks[2].status = "done".into();
+        let o = ordre(&tasks, &[], "2026-11-29", 99);
+        assert_eq!(o[0].0, 1);
+        assert!(!o[0].1.iter().any(|w| w.starts_with("à faire après")));
+        // Une tâche de publication (titre ou lot) aussi ; un test « bug » non.
+        let mut p = t(4, "Publication : miniature", "conception", "todo", None);
+        assert!(Classement::finale(&p));
+        p.title = "Soumission à Epic".into();
+        p.lot = "Tests et publication".into();
+        assert!(Classement::finale(&p));
+        assert!(!Classement::finale(&t(
+            5,
+            "Bug: le test plante",
+            "test",
+            "todo",
+            None
+        )));
+    }
+
+    /// Critère 3 : un retour passe devant une tâche en retard de 10 jours.
+    #[test]
+    fn un_retour_passe_devant_un_gros_retard() {
+        let tasks = vec![
+            t(
+                1,
+                "Visuels des terrains",
+                "carte",
+                "todo",
+                Some("2026-11-19"),
+            ),
+            t(2, "Bug: on ne coupe plus l'herbe", "code", "todo", None),
+        ];
+        let o = ordre(&tasks, &[], "2026-11-29", 99);
+        assert_eq!(o[0].0, 2, "{o:?}");
+    }
+
+    /// Critère 4 : des dépendances en boucle ne font ni planter ni boucler le calcul.
+    #[test]
+    fn des_dependances_en_boucle_ne_bloquent_pas() {
+        let tasks = vec![
+            t(1, "A", "carte", "todo", None),
+            t(2, "B", "carte", "todo", None),
+            t(3, "C", "carte", "todo", None),
+            t(4, "Test final", "test", "todo", None),
+        ];
+        let deps = liens(&tasks, &[(1, 2), (2, 3), (3, 1), (4, 1)]);
+        let cl = Classement::new(&tasks, &deps, jour("2026-11-29"), None, false);
+        assert_eq!(cl.cascade[&10], vec![2, 3, 4]);
+        assert_eq!(cl.finition_avant(&tasks[3]), vec![1, 2, 3]);
+        let _ = cl.noter(&tasks[0], None);
+    }
+
+    /// Critère 5 : la vraie map GrassCutter du 29/11/2026 (tâches ouvertes, dépendances enregistrées, sans les
+    /// liens #19 → #42 et #34 → #44 qui manquaient) : #19 n'est plus en tête, #43 passe en premier.
+    #[test]
+    fn grasscutter_du_29_novembre() {
+        let (benybens, kl, maalty) = (1, 2, 3);
+        let mut tasks = vec![
+            t(19, "Test : partie à plusieurs (coopératif et classement)", "test", "todo", Some("2026-11-25")),
+            t(16, "Quêtes du jour et récompense quotidienne", "code", "doing", Some("2026-11-26")),
+            t(21, "Publication : miniature, description, soumission à Epic", "conception", "todo", Some("2026-11-26")),
+            t(24, "Miniature de la map", "conception", "doing", Some("2026-11-29")),
+            t(25, "Miniature de la map", "conception", "todo", None),
+            t(34, "Level design : test du parcours (temps vente ↔ terrains, lisibilité nouveau joueur)", "test", "blocked", None),
+            t(35, "Level design : ambiance (ciel, lumière, brouillard) et thème de chaque terrain", "carte", "todo", None),
+            t(36, "Level design : décor de la place centrale", "carte", "todo", None),
+            t(37, "Level design : décor du terrain Jardin", "carte", "todo", None),
+            t(38, "Level design : décor du terrain Parc", "carte", "todo", None),
+            t(39, "Level design : décor du terrain Stade", "carte", "todo", None),
+            t(40, "Level design : décor du terrain Golf", "carte", "todo", None),
+            t(41, "Level design : décor du terrain ChampGeant", "carte", "todo", None),
+            t(42, "Level design : rangement du niveau et vérification des performances", "carte", "todo", None),
+            t(43, "Bug: players can no longer cut grass (regression after the last push)", "code", "todo", None),
+            t(44, "Level design: realign all terrains and the central square with the 2D plan (#26)", "carte", "todo", None),
+            t(45, "Miniature de la map", "conception", "todo", None),
+            t(46, "Miniature de la map", "conception", "todo", None),
+        ];
+        tasks[0].lot = "Tests et publication".into();
+        tasks[0].origin = Some("ia".into());
+        tasks[1].assignee_id = Some(maalty);
+        tasks[3].assignee_id = Some(kl);
+        let mut d = vec![(21, 19), (35, 34)];
+        for n in 36..=41 {
+            d.push((n, 35));
+            d.push((42, n));
+        }
+        let o = ordre(&tasks, &d, "2026-11-29", benybens);
+        let rang = |n: i64| o.iter().position(|x| x.0 == n).unwrap();
+        assert_eq!(o[0].0, 43, "{o:?}");
+        assert!(rang(19) > rang(44), "{o:?}");
+        assert!(
+            o[rang(19)].1[0].starts_with("à faire après le level design"),
+            "{o:?}"
+        );
+        // Avec le lien #34 → #44 posé (set_task_deps), #44 passe devant tout : elle débloque 9 tâches.
+        d.push((34, 44));
+        let o = ordre(&tasks, &d, "2026-11-29", benybens);
+        assert_eq!(o[0].0, 44, "{o:?}");
+        assert!(
+            o[0].1[0].starts_with("débloque 9 tâches en cascade (#34, #35, #36, #37, …)"),
+            "{o:?}"
+        );
+    }
 }
