@@ -272,3 +272,17 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
 - `a.modify()` avant le changement marque le paquet (1 paquet modifié) ; `save_packages` le réécrit alors sur le disque.
   Le relais (`PY_PATCH`, `PY_POSER`, `PY_MESH`) appelle `modify()` sur l'acteur et son composant racine.
 - Règle pour tout script Python qui change un acteur existant : `modify()` d'abord.
+
+## Révision Lore et fichiers réservés de la map (#786, **vérifié avec le vrai UEFN le 29/11/2026**, projet GrassCutter)
+
+- `ValkyrieEditor.ValkyrieRevisionControl` · `GetRevisionControlStatus` (sans argument) rend `activeProvider` (`Lore`),
+  `bConnected`, `bHasChangesToCheckIn`, **`bHasChangesToSync`** (une révision plus récente existe : le projet est en
+  retard), `branch` et `revision` (64 caractères hexadécimaux). Avec des changements en attente, `revision` est locale :
+  on ne compare donc les révisions de deux PC que sans changement en attente ; le retard se lit avec `bHasChangesToSync`.
+- Le même toolset a `SyncToRevision { revision }` (enregistre tout puis synchronise, sans confirmation) : POP ne
+  l'appelle pas tout seul.
+- Pas de `SourceControlToolset` dans la liste des toolsets : les réservations se lisent en Python.
+  `SourceControl.query_file_states` sur le niveau et tous les fichiers d'acteurs externes : 1 142 fichiers en 1 s.
+  Le niveau réservé apparaît comme `…/Content/GrassCutter.umap`, `checked_out_other` = pseudo Lore (`0KL0_`).
+- POP n'a pas l'heure de début d'une réservation : il note l'heure où un relais l'a vue pour la première fois
+  (`lore_reservations`). Le relais relève l'état toutes les 30 s.

@@ -290,6 +290,8 @@ struct Link {
     scan: files::Scanner,
     uefn: bool,
     last_actors: String,
+    /// Dernier état Lore envoyé à POP (#786) : révision, retard, fichiers réservés.
+    last_lore: String,
     ui: Shared,
 }
 
@@ -615,6 +617,14 @@ impl Link {
                     self.mcp.checkin(&msg).await?;
                     return Ok(out);
                 };
+                // Même refus avec une commande imposée (#786), quand UEFN dit que le projet est en retard.
+                if self.uefn {
+                    if let Ok(Some(s)) = self.mcp.lore_status().await {
+                        if s["behind"].as_bool() == Some(true) {
+                            bail!("{}", mcpdriver::MSG_EN_RETARD);
+                        }
+                    }
+                }
                 let parts: Vec<String> = cmd
                     .split_whitespace()
                     .map(|w| {
@@ -927,6 +937,7 @@ impl Handle {
             cfg: c,
             uefn: false,
             last_actors: String::new(),
+            last_lore: String::new(),
             ui,
         };
         self.tasks.lock().unwrap().push(tokio::spawn(async move {
@@ -1149,6 +1160,12 @@ async fn session(link: &mut Link) -> Result<()> {
                         }
                         Err(e) => if link.last_actors.is_empty() { log_erreur(&link.ui, "acteurs", &format!("lecture impossible : {e:#}")); link.last_actors = "[]".into(); },
                     }
+                }
+                // État Lore toutes les 30 s (#786) : POP compare les PC reliés à la même map.
+                if n % 15 == 1 {
+                    let lore = if link.uefn { link.mcp.lore_state().await.unwrap_or(None) } else { None };
+                    let s = json!(lore).to_string();
+                    if s != link.last_lore { link.last_lore = s; tx.send(json!({ "t": "lore", "lore": lore }))?; }
                 }
             }
         }

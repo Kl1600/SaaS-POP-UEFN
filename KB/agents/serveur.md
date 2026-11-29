@@ -308,3 +308,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : envoi en morceaux (PUT /api/assets/{id}/files/{n}?offset=, 8 Mo) puis dépôt S3 par POP ; migration 0078 (assets.title, asset_files) ; search_library rend aussi les assets (type asset, asset_id) ; import d'un dossier par le relais (Forge 0.3.59)
 Reste : tester l'envoi et l'import dans Forge et UEFN
 ```
+
+```
+EN COURS | #786 UEFN : prévenir quand deux PC travaillent sur la même map sans être sur la même révision Lore | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : relais → message « lore » toutes les 30 s (révision, retard, fichiers réservés), refus du check-in en retard ; serveur : table lore_reservations (0079), alertes_lore (state, uefn_status, diagnostic Forge) ; bandeau Lore du site
+Reste : critères UEFN à deux PC (KL)
+```

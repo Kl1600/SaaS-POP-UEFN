@@ -1381,8 +1381,13 @@ async fn call_as(
             let status = crate::uefn::statut(st, mid).await?;
             let device = st.relays.device(mid);
             let relays = st.relays.relays(mid);
-            let message = message_statut(status, &device, &relays);
-            Ok(json!({ "status": status, "pending": pending, "message": message, "device": device, "relays": relays }))
+            let mut message = message_statut(status, &device, &relays);
+            // #786 : PC pas sur la même révision Lore, fichiers réservés depuis longtemps.
+            let alertes = crate::uefn::lore_alertes(st, mid).await?;
+            for a in alertes.iter().filter(|a| a["level"] == "warn") {
+                message.push_str(&format!(" ⚠ {}", a["text"].as_str().unwrap_or("")));
+            }
+            Ok(json!({ "status": status, "pending": pending, "message": message, "device": device, "relays": relays, "lore_alerts": alertes }))
         }
         "list_actors" => {
             let snap = snapshot(st, mid).await?;

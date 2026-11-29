@@ -12,9 +12,9 @@ import { Avatar } from './ui'
 import { NewTaskModal } from '../pages/Tasks'
 import { GuideDrawer } from './Guide'
 // Onglets de la barre latérale : icônes choisies par l'humain (#508).
-import { CalendarDays as LCalendar, KanbanSquare as LKanban, FileText as LPage, Rocket as LRocket, Presentation as LBoard } from 'lucide-react'
+import { CalendarDays as LCalendar, KanbanSquare as LKanban, FileText as LPage, Rocket as LRocket, Presentation as LBoard, GitBranch } from 'lucide-react'
 import { Sparkles, MailCheck, ShieldCheck, Megaphone, AlertTriangle, X } from '../icons'
-import { useUefnStatus, STATUS_LABEL, chezQui, listeRelais } from '../uefnState'
+import { useUefnStatus, STATUS_LABEL, chezQui, listeRelais, type AlerteLore } from '../uefnState'
 import { tr, tx, LOCALE } from '../i18n/t'
 import { MapSwitcher, CreateHost, openCreate } from './MapSwitcher'
 import { Tooltips } from './Tooltip'
@@ -259,7 +259,7 @@ export default function Layout() {
           <button className="iconbtn" aria-label={app.dark ? tr("Passer en mode clair") : tr("Passer en mode sombre")} data-tip={app.dark ? tr("Mode clair") : tr("Mode sombre")} onClick={app.toggleDark}>{app.dark ? <Sun size={20} strokeWidth={1.5} /> : <Moon size={20} strokeWidth={1.5} />}</button>
           <CreateMenu onTask={app.map && app.canEdit ? () => setNewTask(true) : undefined} />
         </header>
-        <div className="scroll" id="contenu" tabIndex={-1}>{app.me?.announcement && <Announcement a={app.me.announcement} />}{app.me?.email_verified === false && <VerifyBanner email={app.me.user.email} />}<Outlet /></div>
+        <div className="scroll" id="contenu" tabIndex={-1}>{app.me?.announcement && <Announcement a={app.me.announcement} />}{app.me?.email_verified === false && <VerifyBanner email={app.me.user.email} />}{app.map && <LoreBanner alerts={uefn.lore_alerts} />}<Outlet /></div>
       </div>
       {app.map && <button className="popy-fab" aria-label={tr("Léo, assistant intégré")} data-tip={tr("Léo, votre assistant")} onClick={() => setGuide({})}><LeoVisage size={56} /></button>}
       {guide && <GuideDrawer key={guide.ask ?? 'day'} ask={guide.ask} onClose={() => setGuide(false)} />}
@@ -280,6 +280,21 @@ function Announcement({ a }: { a: { id: number; text: string; level: string } })
       {a.level === 'important' ? <AlertTriangle size={18} /> : <Megaphone size={18} />}
       <span style={{ flex: 1, overflowWrap: 'anywhere' }}>{a.text}</span>
       <button className="iconbtn" aria-label={tr("Fermer l’annonce")} onClick={() => { setClosed(true); api.post(`/api/announcement/${a.id}/dismiss`).catch(() => {}) }}><X size={18} strokeWidth={1.5} /></button>
+    </div>
+  )
+}
+
+/** Lore entre plusieurs PC (#786) : « 2 PC sur cette map », PC pas à la dernière révision, fichier réservé depuis plus
+ *  de 2 h. Les textes viennent du serveur. Seulement s'il y a quelque chose à faire, ou plusieurs PC. */
+function LoreBanner({ alerts }: { alerts: AlerteLore[] }) {
+  if (!alerts.length) return null
+  const warn = alerts.some(a => a.level === 'warn')
+  return (
+    <div className={warn ? 'warn' : 'warn announce'} role={warn ? 'alert' : 'status'} style={{ margin: '16px 24px 0' }}>
+      {warn ? <AlertTriangle size={18} /> : <GitBranch size={18} />}
+      <span style={{ flex: 1, overflowWrap: 'anywhere' }}>
+        <b>{tr("Lore")}</b>{alerts.map((a, i) => <span key={i} style={{ display: 'block' }}>{a.text}</span>)}
+      </span>
     </div>
   )
 }
