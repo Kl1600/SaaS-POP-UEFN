@@ -44,7 +44,7 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }:
   if (!data) return null
   const direct = !!invoke && !!installes?.length
   const ia = direct ? (choix.ia && installes!.includes(choix.ia) ? choix.ia : installes![0]) : ''
-  const demander = async (base: number | undefined, idee: string, exemples: string[] = []): Promise<boolean> => {
+  const demander = async (base: number | undefined, idee: string, exemples: string[] = [], photos = false): Promise<boolean> => {
     setOccupe(true)
     if (direct) try {
       // L'agent en direct de cette IA s'il tourne encore, sinon un nouveau (« Codex · miniature »).
@@ -55,12 +55,12 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }:
       }
       const c: Choix = { ia, agent: id, agentIa: ia }
       garderChoix(mapId, c); setChoix(c); setVivant(true)
-      const r = await api.post(`/api/maps/${mapId}/miniatures/demandes`, { idee, base, exemples, agent: id })
+      const r = await api.post(`/api/maps/${mapId}/miniatures/demandes`, { idee, base, exemples, agent: id, photos })
       await invoke!('direct_ecrire', { agent: id, texte: r.texte })
       setModif(null); reload(); setOccupe(false); return true
     } catch (e: any) { app.toast(/not allowed|not found|unknown/i.test(String(e?.message ?? e)) ? tr("Mettez Forge à jour (pop-uefn.com/forge).") : (e?.message ?? String(e)), true); setOccupe(false); return false }
     try {
-      const r = await api.post(`/api/maps/${mapId}/miniatures/demandes`, { idee, base, exemples })
+      const r = await api.post(`/api/maps/${mapId}/miniatures/demandes`, { idee, base, exemples, photos })
       app.toast(tr("{0} fait la miniature (tâche #{1}).", [r.agent, r.task]))
       setModif(null); reload(); setOccupe(false); return true
     } catch (e: any) { app.toast(e.message, true) }
@@ -99,7 +99,7 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }:
       </div>
       {agentIa && <div className="term"><TerminalDirect a={{ id: choix.agent, name: nomAgent(agentIa), kind: IA_DIRECTES[agentIa]?.kind ?? IA_DIRECTES[agentIa]?.outil }} invoke={invoke!} /></div>}
       <Composer occupe={occupe} base={modif !== null ? derniere : undefined} annulerBase={() => setModif(null)}
-        envoyer={(texte, exemples) => demander(modif !== null && derniere ? derniere.id : undefined, texte, exemples)} />
+        envoyer={(texte, exemples, photos) => demander(modif !== null && derniere ? derniere.id : undefined, texte, exemples, photos)} />
     </> : !data.ia ? <div className="card stack" style={{ padding: 20, gap: 10 }} role="status">
       <b>{tr("Aucune IA connectée à cette map")}</b>
       <span className="muted">{tr("Cet outil parle à votre IA : lancez-en une depuis Agents → + Terminal, ou connectez la vôtre (POP → IA connectées), puis revenez ici.")}</span>
@@ -107,7 +107,7 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }:
     </div> : <>
       <Discussion mapId={mapId} aid={data.ia.id} nom={data.ia.name} />
       <Composer occupe={occupe} base={modif !== null ? derniere : undefined} annulerBase={() => setModif(null)}
-        envoyer={(texte, exemples) => demander(modif !== null && derniere ? derniere.id : undefined, texte, exemples)} />
+        envoyer={(texte, exemples, photos) => demander(modif !== null && derniere ? derniere.id : undefined, texte, exemples, photos)} />
     </>}
     {data.en_cours.length > 0 && <p className="small" role="status" style={{ margin: 0 }}>{tr("En cours : tâche #{0}{1}. La miniature s'affichera ici dès que votre IA l'aura rendue.", [data.en_cours[0].task, data.en_cours[0].idea ? ` (« ${data.en_cours[0].idea} »)` : ''])}</p>}
     {derniere && <div className="stack" style={{ gap: 10 }}>
@@ -147,10 +147,12 @@ export function Discussion({ mapId, aid, nom, canal = 'miniature', vide }: { map
 }
 
 /** Zone d'envoi (#468) : texte et jusqu'à 4 images d'exemple ; « Modifier » ajoute la miniature de départ. */
-function Composer({ occupe, base, annulerBase, envoyer }: { occupe: boolean; base?: Mini; annulerBase: () => void; envoyer: (texte: string, exemples: string[]) => Promise<boolean> }) {
+function Composer({ occupe, base, annulerBase, envoyer }: { occupe: boolean; base?: Mini; annulerBase: () => void; envoyer: (texte: string, exemples: string[], photos: boolean) => Promise<boolean> }) {
   const app = useApp()
   const [texte, setTexte] = useState('')
   const [images, setImages] = useState<{ nom: string; data: string }[]>([])
+  // Photos de l'île (#719) : facultatives, au choix de l'humain ; sinon l'IA fabrique un fond inspiré de la map.
+  const [photos, setPhotos] = useState(false)
   const fichier = useRef<HTMLInputElement>(null)
   const ajouter = async (l: FileList | null) => {
     const f = Array.from(l ?? []).filter(x => /^image\/(png|jpeg)$/.test(x.type))
@@ -160,7 +162,7 @@ function Composer({ occupe, base, annulerBase, envoyer }: { occupe: boolean; bas
   const go = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!texte.trim() && !images.length) return
-    if (await envoyer(texte.trim(), images.map(i => i.data))) { setTexte(''); setImages([]) }
+    if (await envoyer(texte.trim(), images.map(i => i.data), photos)) { setTexte(''); setImages([]) }
   }
   return <form className="card stack" style={{ padding: 12, gap: 8 }} onSubmit={go}>
     {base && <div className="row small" style={{ gap: 8, alignItems: 'center' }}>
@@ -178,6 +180,8 @@ function Composer({ occupe, base, annulerBase, envoyer }: { occupe: boolean; bas
     <div className="row" style={{ gap: 8, alignItems: 'center' }}>
       <input ref={fichier} type="file" accept="image/png,image/jpeg" multiple hidden onChange={e => { ajouter(e.target.files); e.target.value = '' }} />
       <button type="button" className="btn" disabled={images.length >= 4} onClick={() => fichier.current?.click()}><Paperclip size={15} strokeWidth={1.6} />{tr("Exemples ({0}/4)", [images.length])}</button>
+      <label className="row small" style={{ gap: 6, alignItems: 'center' }} title={tr("Sans photos, l’IA fabrique un fond inspiré de la map et des exemples de la bibliothèque.")}>
+        <input type="checkbox" checked={photos} onChange={e => setPhotos(e.target.checked)} />{tr("Photos de l’île (UEFN ouvert)")}</label>
       <div style={{ flex: 1 }} />
       <button className="btn pri" disabled={occupe || (!texte.trim() && !images.length)}><ImagePlus size={16} strokeWidth={1.6} />{base ? tr("Envoyer la modification") : tr("Générer une miniature")}</button>
     </div>
