@@ -24,7 +24,7 @@ pub async fn list(
     retirer_cles_jamais_connectees(&st, mid).await?;
     let rows: Vec<(i64, String, String, String, String, Option<String>, i64, Option<i64>, Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>, Option<String>, Option<String>, bool)> = sqlx::query_as(
         "SELECT a.id, a.name, a.kind, u.name, a.scope, a.last_used, a.calls, t.number, t.title, t.status, a.task_since,
-                (SELECT x.summary FROM uefn_actions x WHERE x.agent_id = a.id ORDER BY x.id DESC LIMIT 1), a.task_id, a.role,
+                NULL, a.task_id, a.role,
                 (SELECT c.tool FROM agent_calls c WHERE c.agent_id = a.id ORDER BY c.id DESC LIMIT 1), a.forge
          FROM api_tokens a JOIN users u ON u.id = a.user_id LEFT JOIN tasks t ON t.id = a.task_id
          WHERE a.map_id = ? AND a.user_id = ? ORDER BY a.last_used IS NULL, a.last_used DESC, a.id DESC",
@@ -47,6 +47,13 @@ pub async fn list(
             Some(tid) => etape(&st, r.0, tid).await?,
             None => None,
         };
+        // Dernière action UEFN et son heure (#701) : la fiche dit depuis quand, au lieu de la montrer comme récente.
+        let action: Option<(String, String)> = sqlx::query_as(
+            "SELECT summary, at FROM uefn_actions WHERE agent_id = ? ORDER BY id DESC LIMIT 1",
+        )
+        .bind(r.0)
+        .fetch_optional(&st.db)
+        .await?;
         // Tâches attribuées et pas encore prises (#95) : l'agent les reçoit avec next_task.
         let attribuees: Vec<(i64, String)> = sqlx::query_as(
             "SELECT number, title FROM tasks WHERE map_id = ? AND agent_id = ? AND status <> 'done' AND id IS NOT ? ORDER BY number LIMIT 10",
@@ -59,7 +66,7 @@ pub async fn list(
         out.push(json!({
             "id": r.0, "name": r.1, "kind": r.2, "owner": r.3, "scope": r.4, "last_used": r.5, "calls": r.6,
             "task": r.7.map(|n| json!({ "number": n, "title": r.8, "status": r.9, "since": r.10, "step": step })),
-            "last_action": r.11, "role": r.13, "orchestrator": Some(r.0) == orch, "last_tool": r.14, "forge": r.15, "fini": finis.contains(&r.0),
+            "last_action": action.as_ref().map(|a| &a.0), "last_action_at": action.as_ref().map(|a| &a.1), "role": r.13, "orchestrator": Some(r.0) == orch, "last_tool": r.14, "forge": r.15, "fini": finis.contains(&r.0),
             "attribuees": attribuees.into_iter().map(|(n, ti)| json!({ "number": n, "title": ti })).collect::<Vec<_>>(),
         }));
     }
@@ -670,6 +677,36 @@ mod tests {
             a,
             b,
         }
+    }
+
+    /// #701 : la route des agents donne l'heure de la dernière action UEFN (null sans action) et refuse hors du studio.
+    #[tokio::test]
+    async fn derniere_action_datee() {
+        let m = monde().await;
+        sqlx::query("INSERT INTO uefn_actions (map_id, action, args, summary, agent_id, at) VALUES (?, 'place', '{}', 'Archivage Lore', ?, datetime('now', '-3 days'))")
+            .bind(m.mid).bind(m.a).execute(&m.st.db).await.unwrap();
+        let Json(l) = list(State(m.st.clone()), m.humain.clone(), Path(m.mid))
+            .await
+            .unwrap();
+        let fiche = |id: i64| {
+            l.as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["id"] == id)
+                .cloned()
+                .unwrap()
+        };
+        assert_eq!(fiche(m.a)["last_action"], "Archivage Lore");
+        assert!(fiche(m.a)["last_action_at"].as_str().is_some());
+        assert!(fiche(m.b)["last_action_at"].is_null());
+        let dehors: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash) VALUES ('x@a.fr', 'X', 'x') RETURNING id").fetch_one(&m.st.db).await.unwrap();
+        let x = AuthUser {
+            id: dehors,
+            email: "x@a.fr".into(),
+            name: "X".into(),
+            sid: String::new(),
+        };
+        assert!(list(State(m.st.clone()), x, Path(m.mid)).await.is_err());
     }
 
     /// #114 : note de reprise rendue à l'agent qui reprend ; réservation silencieuse libérée après 2 h, avec une note.
