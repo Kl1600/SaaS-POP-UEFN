@@ -82,8 +82,21 @@ struct SessionCodex {
     /// Consigne de départ, jointe au premier message.
     consigne: Option<String>,
     session: Arc<Mutex<Option<String>>>,
+    /// Jetons cumulés de la conversation Codex au dernier tour (#733).
+    cumul: Arc<Mutex<CumulCodex>>,
     tour: Option<Child>,
     lignes: Arc<Mutex<(usize, Vec<String>)>>,
+}
+
+/// Jetons de toute la conversation Codex (#733) : `codex exec resume` donne dans `turn.completed` le total depuis le
+/// début de la conversation, pas celui du tour (vérifié le 29/11 avec codex-cli 0.166 : entrée 14 650 puis 29 320,
+/// sortie 6 puis 13). Le tour est la différence avec le cumul du tour d'avant.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct CumulCodex {
+    entree: u64,
+    cache_lu: u64,
+    cache_ecrit: u64,
+    sortie: u64,
 }
 
 #[derive(Default)]
@@ -669,6 +682,7 @@ pub fn ouvrir_codex(
             token: token.to_string(),
             consigne: Some(consigne.to_string()),
             session: Arc::new(Mutex::new(None)),
+            cumul: Arc::new(Mutex::new(CumulCodex::default())),
             tour: None,
             lignes,
         },
@@ -693,6 +707,10 @@ fn ecrire_codex(d: &Directs, agent: i64, texte: &str) -> Result<(), String> {
         None => texte.to_string(),
     };
     let id = s.session.lock().unwrap().clone();
+    // Nouvelle conversation : son cumul de jetons part de zéro.
+    if id.is_none() {
+        *s.cumul.lock().unwrap() = CumulCodex::default();
+    }
     let args = match s.outil {
         Tour::Codex => arguments_codex(&s.config, id.as_deref(), &message),
         Tour::Cursor => arguments_cursor(id.as_deref(), &message),
@@ -730,7 +748,7 @@ fn ecrire_codex(d: &Directs, agent: i64, texte: &str) -> Result<(), String> {
             }
         }
     });
-    let (lignes, session) = (s.lignes.clone(), s.session.clone());
+    let (lignes, session, cumul) = (s.lignes.clone(), s.session.clone(), s.cumul.clone());
     let debut = std::time::Instant::now();
     std::thread::spawn(move || {
         let mut fini = false;
@@ -738,7 +756,7 @@ fn ecrire_codex(d: &Directs, agent: i64, texte: &str) -> Result<(), String> {
         for l in BufReader::new(sortie).lines().map_while(Result::ok) {
             let ms = debut.elapsed().as_millis() as u64;
             let t = match outil {
-                Tour::Codex => traduire_codex(&l, ms),
+                Tour::Codex => traduire_codex(&l, ms, &mut cumul.lock().unwrap()),
                 Tour::Cursor => traduire_cursor(&l),
                 Tour::Gemini => traduire_gemini(&l, &mut texte_gemini),
             };
@@ -1014,7 +1032,40 @@ pub struct Traduction {
     pub fin: bool,
 }
 
-pub fn traduire_codex(ligne: &str, ms: u64) -> Traduction {
+/// Jetons du tour au format de Claude Code (`usage` de sa ligne `result`), tirés du cumul de Codex (#733). Codex compte
+/// le cache dans `input_tokens` : l'entrée affichée est ce qui reste hors cache. Pas de coût : Codex n'en donne pas.
+/// `None` si Codex n'a pas donné ses jetons (le terminal affiche alors « jetons non communiqués »).
+fn jetons_du_tour(u: &serde_json::Value, cumul: &mut CumulCodex) -> Option<serde_json::Value> {
+    let n = |k: &str| u[k].as_u64();
+    let c = CumulCodex {
+        entree: n("input_tokens")?,
+        cache_lu: n("cached_input_tokens").unwrap_or(0),
+        cache_ecrit: n("cache_write_input_tokens").unwrap_or(0),
+        sortie: n("output_tokens")?,
+    };
+    let p = *cumul;
+    // Un cumul qui baisse : la conversation est repartie de zéro (nouvelle conversation, historique compacté) ; le
+    // tour compte alors en entier.
+    let p = if c.entree >= p.entree
+        && c.cache_lu >= p.cache_lu
+        && c.cache_ecrit >= p.cache_ecrit
+        && c.sortie >= p.sortie
+    {
+        p
+    } else {
+        CumulCodex::default()
+    };
+    *cumul = c;
+    let (cache_lu, cache_ecrit) = (c.cache_lu - p.cache_lu, c.cache_ecrit - p.cache_ecrit);
+    Some(serde_json::json!({
+        "input_tokens": (c.entree - p.entree).saturating_sub(cache_lu + cache_ecrit),
+        "cache_read_input_tokens": cache_lu,
+        "cache_creation_input_tokens": cache_ecrit,
+        "output_tokens": c.sortie - p.sortie,
+    }))
+}
+
+pub fn traduire_codex(ligne: &str, ms: u64, cumul: &mut CumulCodex) -> Traduction {
     use serde_json::{json, Value};
     let mut t = Traduction {
         lignes: vec![],
@@ -1060,7 +1111,11 @@ pub fn traduire_codex(ligne: &str, ms: u64) -> Traduction {
         },
         "turn.completed" => {
             t.fin = true;
-            t.lignes.push(json!({ "type": "result", "is_error": false, "duration_ms": ms }).to_string());
+            let mut r = json!({ "type": "result", "is_error": false, "duration_ms": ms });
+            if let Some(u) = jetons_du_tour(&v["usage"], cumul) {
+                r["usage"] = u;
+            }
+            t.lignes.push(r.to_string());
         }
         "turn.failed" | "error" => {
             t.fin = true;
@@ -1232,9 +1287,11 @@ mod tests {
 
     #[test]
     fn codex_traduction() {
-        let t = super::traduire_codex(r#"{"type":"thread.started","thread_id":"th_9"}"#, 0);
+        let mut c = super::CumulCodex::default();
+        let mut tr = |l: &str, ms: u64| super::traduire_codex(l, ms, &mut c);
+        let t = tr(r#"{"type":"thread.started","thread_id":"th_9"}"#, 0);
         assert_eq!(t.session.as_deref(), Some("th_9"));
-        let t = super::traduire_codex(
+        let t = tr(
             r#"{"type":"item.completed","item":{"id":"i3","type":"agent_message","text":"Prêt."}}"#,
             0,
         );
@@ -1242,19 +1299,21 @@ mod tests {
             t.lignes[0].contains(r#""text":"Prêt.""#)
                 && t.lignes[0].contains(r#""type":"assistant""#)
         );
-        let t = super::traduire_codex(
+        let t = tr(
             r#"{"type":"item.started","item":{"id":"i1","type":"mcp_tool_call","server":"pop","tool":"list_tasks","arguments":{}}}"#,
             0,
         );
         assert!(t.lignes[0].contains("mcp__pop__list_tasks"));
-        let t = super::traduire_codex(
+        let t = tr(
             r#"{"type":"item.completed","item":{"id":"i1","type":"mcp_tool_call","server":"pop","tool":"list_tasks","status":"completed","result":{"content":[{"type":"text","text":"3 tâches"}]}}}"#,
             0,
         );
         assert!(t.lignes[0].contains("3 tâches") && t.lignes[0].contains(r#""is_error":false"#));
-        let t = super::traduire_codex(r#"{"type":"turn.completed","usage":{}}"#, 1200);
+        // Sans jetons : pas d'usage, le terminal affiche « jetons non communiqués ».
+        let t = tr(r#"{"type":"turn.completed","usage":{}}"#, 1200);
         assert!(t.fin && t.lignes[0].contains(r#""duration_ms":1200"#));
-        let t = super::traduire_codex(
+        assert!(!t.lignes[0].contains("usage"));
+        let t = tr(
             r#"{"type":"turn.failed","error":{"message":"Not logged in"}}"#,
             5,
         );
@@ -1262,6 +1321,44 @@ mod tests {
             t.fin
                 && t.lignes[0].contains("Not logged in")
                 && t.lignes[1].contains(r#""is_error":true"#)
+        );
+    }
+
+    /// #733 : vraies lignes de codex-cli 0.166 (29/11), deux tours de la même conversation (`exec` puis `exec resume`) :
+    /// Codex donne le cumul de la conversation, Forge en tire les jetons du tour au format de Claude Code.
+    #[test]
+    fn codex_jetons_du_tour() {
+        let usage = |t: &super::Traduction| -> serde_json::Value {
+            serde_json::from_str::<serde_json::Value>(&t.lignes[0]).unwrap()["usage"].clone()
+        };
+        let mut c = super::CumulCodex::default();
+        let t = super::traduire_codex(
+            r#"{"type":"turn.completed","usage":{"input_tokens":14650,"cached_input_tokens":11520,"cache_write_input_tokens":0,"output_tokens":6,"reasoning_output_tokens":0}}"#,
+            900,
+            &mut c,
+        );
+        assert_eq!(
+            usage(&t),
+            serde_json::json!({ "input_tokens": 3130, "cache_read_input_tokens": 11520, "cache_creation_input_tokens": 0, "output_tokens": 6 })
+        );
+        let t = super::traduire_codex(
+            r#"{"type":"turn.completed","usage":{"input_tokens":29320,"cached_input_tokens":25984,"cache_write_input_tokens":0,"output_tokens":13,"reasoning_output_tokens":0}}"#,
+            800,
+            &mut c,
+        );
+        assert_eq!(
+            usage(&t),
+            serde_json::json!({ "input_tokens": 206, "cache_read_input_tokens": 14464, "cache_creation_input_tokens": 0, "output_tokens": 7 })
+        );
+        // Conversation repartie de zéro (cumul plus petit) : le tour compte en entier.
+        let t = super::traduire_codex(
+            r#"{"type":"turn.completed","usage":{"input_tokens":5000,"cached_input_tokens":1000,"cache_write_input_tokens":200,"output_tokens":4}}"#,
+            700,
+            &mut c,
+        );
+        assert_eq!(
+            usage(&t),
+            serde_json::json!({ "input_tokens": 3800, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 200, "output_tokens": 4 })
         );
     }
 

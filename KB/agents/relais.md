@@ -3,14 +3,6 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
-FAIT | #148 MCP · Construire le décor d'une map | 23/11 22:30
-Owner : benybens | Sur la tâche : Claude Code, pour benybens
-Fait : place_mesh (mesh_spawn), get/set_island_settings, mesh importé en Verse par Scene Graph (KB/UEFN.md)
-Reste : rien ; pas de make_prop (prop BuildingProp absent du digest)
-Bloque : rien
-```
-
-```
 EN COURS | #81 Forge F7 · Relais et serveur : poser un appareil classique | 21/11 01:30
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : action actor_spawn (asset ou modèle du niveau), MCP place_device, annulation par IA soumise à validation
@@ -55,14 +47,6 @@ INFO | PR #1 pop-link : piloter le vrai UEFN via ses toolsets MCP | 17/11 03:00
 Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : toolsets + call_tool, options, compilation, suppression annulable (T3D), testés sur VaultRush
 Reste : tester CheckIn, PushChanges en session, réglages @editable
-Bloque : rien
-```
-
-```
-FAIT | #158 Relais : pop-link.exe téléchargeable périmé | 22/11 17:00
-Owner : benybens | Sur la tâche : Claude Code, pour benybens
-Fait : exe recompilé (url 2.5.9), PROTO=2 = RELAY_PROTO serveur, « relais périmé » dans POP, CI refuse link/ sans exe ; testé avec le vrai UEFN
-Reste : rien
 Bloque : rien
 ```
 
@@ -186,4 +170,11 @@ FAIT | #667 Forge · Blockout en couleurs : place_mesh accepte une couleur et un
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : color (13 rôles ou #RRGGBB) → MI_Blockout_<nom> dans /<projet>/POP/Blockout, réutilisée ; skills/blockout.md ; Forge 0.3.50 ; couleur vérifiée dans le vrai UEFN (PY_MESH lancé par execute_python)
 Piège : un message de commit qui commence par « #667 » perd cette ligne quand git ouvre un éditeur (rebase) : git -c core.commentChar=';'
+```
+
+```
+FAIT | #733 Forge · Agents : jetons de Codex et Gemini (Forge les jette en traduisant leur flux) | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : direct.rs jetons_du_tour : `codex exec resume` donne dans turn.completed le CUMUL de la conversation (codex-cli 0.166 : 14 650 puis 29 320) ; CumulCodex par agent → usage du tour (entrée hors cache) dans result ; Forge 0.3.51
+Reste : Gemini (#745), agy absent ici, rien relevé
 ```

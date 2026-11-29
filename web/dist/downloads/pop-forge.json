@@ -1,1 +1,1 @@
-{"version": "0.3.50", "date": "2026-11-29", "notes": "· Blockout en couleurs : les IA posent des blocs colorés selon leur rôle (sol, murs, chemins, couvertures, équipes, objectifs, danger…) au lieu de blocs tout blancs."}
+{"version": "0.3.51", "date": "2026-11-29", "notes": "· Agents : les jetons de Codex s’affichent à la fin de chaque tour et dans le total de la session, comme ceux de Claude."}
