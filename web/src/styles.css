@@ -1533,9 +1533,6 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .term-page{display:flex;flex-direction:column;gap:12px;flex:1 1 0;min-height:420px}
 .term-haut{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .term-haut .forge-ligne{flex:0 1 460px}
-.term-grille{flex:1;min-height:0;display:grid;gap:10px}
-.term-grille .term{display:flex;flex-direction:column;min-height:0;min-width:0}
-.term-grille .term-corps{flex:1;max-height:none;min-height:60px}
 .term-coupe{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
 .term-bouton{all:unset;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;color:#a3a3a3;cursor:pointer}
 .term-bouton:hover{background:#1c1c1c;color:#f5f5f5}
@@ -1546,6 +1543,58 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .term-seul-fond{height:100vh;background:#0c0c0c}
 .term-seul-fond .term{display:flex;flex-direction:column;min-height:0}
 .term-seul-fond .term-corps{flex:1;max-height:none}
+
+/* Page Agents (#739) : une icône par agent et sa bulle de dialogue, la conversation seule, aux couleurs du thème. */
+.postes{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;align-content:flex-start}
+.poste{display:flex;flex-direction:column;align-items:center;width:156px;min-width:0}
+.poste.ouvert{width:min(460px,100%)}
+.poste.forge-cible .poste-avatar{box-shadow:0 0 0 2px var(--text)}
+.poste-icone{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:4px;width:156px;padding:10px 8px;border-radius:14px;cursor:pointer;text-align:center;color:var(--text)}
+.poste-icone:hover{background:var(--hover)}
+.poste-icone:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.poste-avatar{position:relative;display:flex;align-items:center;justify-content:center;width:60px;height:60px;border-radius:50%;border:1px solid var(--border);background:var(--surface)}
+.poste-point{position:absolute;right:2px;bottom:2px;width:12px;height:12px;border-radius:50%;border:2px solid var(--surface)}
+.poste-badge{position:absolute;top:-4px;right:-4px;display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--text);color:var(--bg);font-weight:700;font-size:13px;animation:poste-pouls 1.6s ease-in-out infinite}
+.poste.appel .poste-avatar{border-color:var(--text)}
+@keyframes poste-pouls{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+.poste-nom{font-weight:600;font-size:13.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.poste-activite{font-size:12px;color:var(--text2);max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
+.poste.appel .poste-activite{color:var(--text);font-weight:600}
+.bulle{position:relative;box-sizing:border-box;width:100%;margin-top:10px;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 10px 30px rgba(0,0,0,.08);font-family:'Plus Jakarta Sans',Inter,system-ui,sans-serif;font-size:13.5px}
+.bulle[hidden]{display:none}
+.bulle::before{content:'';position:absolute;top:-7px;left:50%;width:12px;height:12px;background:var(--surface);border-left:1px solid var(--border);border-top:1px solid var(--border);transform:translateX(-50%) rotate(45deg)}
+.bulle-haut{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--border)}
+.bulle-titre{font-size:12px;color:var(--text2)}
+.bulle .term-bouton{color:var(--text2)}
+.bulle .term-bouton:hover{background:var(--hover);color:var(--text)}
+.bulle .term-bouton:focus-visible,.bulle .term-modes button:focus-visible{outline:2px solid var(--text)}
+.bulle .term-modes{border-color:var(--border)}
+.bulle .term-modes button{color:var(--text2)}
+.bulle .term-modes button:hover:not(:disabled){color:var(--text);background:var(--hover)}
+.bulle .term-modes button.on{background:var(--text);color:var(--bg)}
+.bulle .forge-question{margin:10px 10px 0}
+.bulle .term-direct-zone{flex:none}
+.bulle .term-corps{max-height:360px;min-height:80px;gap:8px;padding:12px;line-height:1.5}
+.bulle .term-doux{color:var(--text2)}
+.bulle .term-ia{color:var(--text)}
+.bulle .term-l.term-moi{align-self:flex-end;max-width:85%;padding:7px 11px;border-radius:14px 14px 4px 14px;background:var(--hover);color:var(--text)}
+.bulle .term-l.term-ia{align-self:flex-start;max-width:92%}
+.bulle .term-ko{color:var(--tr)}
+.bulle .term-etoile{color:var(--text2)}
+.bulle .term-autorisation{background:var(--hover);border-color:var(--text);color:var(--text)}
+.bulle .term-attention{background:var(--text);color:var(--bg)}
+.bulle .term-btn{border-color:var(--border);color:var(--text)}
+.bulle .term-btn:hover{background:var(--hover)}
+.bulle .term-btn.pri{background:var(--text);color:var(--bg);border-color:var(--text)}
+.bulle .term-btn.pri:hover{opacity:.85;background:var(--text)}
+.bulle .term-invite{margin:0 10px 10px;border-color:var(--border);background:var(--bg)}
+.bulle .term-invite input{color:var(--text);font-family:inherit;font-size:13.5px}
+.bulle .term-invite input::placeholder{color:var(--text3)}
+.bulle .term-invite:focus-within{border-color:var(--text2)}
+.bulle .term-vignettes img,.bulle .term-jointe img{border-color:var(--border)}
+.bulle-pied{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 10px 10px}
+.bulle-pied > :first-child{flex:1;min-width:180px}
+@media (prefers-reduced-motion: reduce) { .poste-badge { animation: none; } }
 
 /* Contenu de Forge (#456) : largeur et marges relatives à la fenêtre ; Agents et Plan 2D prennent toute la page. */
 .forge-contenu{width:100%;box-sizing:border-box;max-width:1600px;margin:0 auto;padding:clamp(16px,3vh,40px) clamp(16px,3vw,48px)}

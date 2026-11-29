@@ -7,7 +7,7 @@ import { Selecteur } from './Selecteur'
 import { CarteQuestion, useQuestionsIA } from './QuestionsIA'
 import { oublierBrouillon } from './Retour'
 import { iaActive, nomAgent } from './StudioScene'
-import { ExternalLink, Plus, X } from '../icons'
+import { ChevronDown, ExternalLink, LogOut, Plus, X } from '../icons'
 import { ConnectAiButton, useAccountAI } from './ConnectAI'
 import { ClientLogo, clientName } from './AiTokens'
 import { ModeAgent, modeAgent } from './ModeAgent'
@@ -29,14 +29,6 @@ type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<any>
 const cleOuverts = (mapId: number) => `pop-forge-terminaux-${mapId}`
 const lireOuverts = (mapId: number): number[] | null => { try { const v = JSON.parse(localStorage.getItem(cleOuverts(mapId)) ?? 'null'); return Array.isArray(v) ? v : null } catch { return null } }
 const garderOuverts = (mapId: number, v: number[]) => { try { localStorage.setItem(cleOuverts(mapId), JSON.stringify(v)) } catch { /* stockage indisponible */ } }
-
-/** Grille qui remplit la page : 1 = plein, 2 = moitiés, 3-4 = quarts, au-delà colonnes × lignes. */
-export function grille(n: number): { cols: number; rows: number } {
-  if (n <= 1) return { cols: 1, rows: 1 }
-  if (n === 2) return { cols: 2, rows: 1 }
-  const cols = Math.ceil(Math.sqrt(n))
-  return { cols, rows: Math.ceil(n / cols) }
-}
 
 /** Consigne envoyée à l'IA quand on clique sur « Prendre » (#570), la même que celle des agents lancés par Forge. */
 export const consigneTache = (map: string, t: { number: number; title: string }) =>
@@ -110,12 +102,17 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
   // #738 : « Prise par » seulement pour l'agent qui tient la tâche ; attribuée seulement, on dit ce qu'il fait d'abord.
   const attendues: number[] = (cible?.deps ?? []).filter((n: number) => liste.find(t => t.number === n)?.status !== 'done')
   const phrasePorteur = !porteur ? ''
-    : porteur.task?.number === tache ? tr("Prise par {0} : son terminal est ci-dessous.", [porteur.name])
-    : porteur.task?.number && attendues.length ? tr("#{0} attend {1} : {2} fait d'abord #{3}, puis la reprendra. Son terminal est ci-dessous.", [tache, attendues.map(n => '#' + n).join(', '), porteur.name, porteur.task.number])
-    : porteur.task?.number ? tr("Attribuée à {0}, qui finit d'abord #{1}. Son terminal est ci-dessous.", [porteur.name, porteur.task.number])
+    : porteur.task?.number === tache ? tr("Prise par {0} : sa conversation est ci-dessous.", [porteur.name])
+    : porteur.task?.number && attendues.length ? tr("#{0} attend {1} : {2} fait d'abord #{3}, puis la reprendra. Sa conversation est ci-dessous.", [tache, attendues.map(n => '#' + n).join(', '), porteur.name, porteur.task.number])
+    : porteur.task?.number ? tr("Attribuée à {0}, qui finit d'abord #{1}. Sa conversation est ci-dessous.", [porteur.name, porteur.task.number])
     : attendues.length ? tr("Attribuée à {0}. #{1} attend {2} : elle sera prise ensuite.", [porteur.name, tache, attendues.map(n => '#' + n).join(', ')])
-    : tr("Attribuée à {0}, qui la prendra à sa prochaine action. Son terminal est ci-dessous.", [porteur.name])
+    : tr("Attribuée à {0}, qui la prendra à sa prochaine action. Sa conversation est ci-dessous.", [porteur.name])
   const [depart, setDepart] = useState<Depart | null>(null)
+  // Bulles de dialogue ouvertes (#739) : un agent qui reçoit une consigne ou pose une question ouvre la sienne.
+  const [bulles, setBulles] = useState<number[]>([])
+  const basculer = (id: number, v: boolean) => setBulles(l => v ? (l.includes(id) ? l : [...l, id]) : l.filter(x => x !== id))
+  // L'agent de la tâche ouverte depuis le site : sa bulle s'ouvre (on peut ensuite la réduire).
+  useEffect(() => { if (porteur) basculer(porteur.id, true) }, [porteur?.id])
   const { enAttente: questions, peut: peutRepondre } = useQuestionsIA(mapId)
   useEffect(() => { setDepart(null) }, [tache, mission?.n])
   useEffect(() => {
@@ -170,7 +167,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
       const r = await lancer(m.consigne, agents)
       if (r.mode !== 'aucune') oublierBrouillon(mapId)
       setDepart(r.mode === 'direct' ? { etat: 'ok', texte: tr("{0} a reçu votre retour : il le met en forme et vous pose ses questions ici.", [r.nom ?? 'Claude']) }
-        : r.mode === 'message' ? { etat: 'attente', texte: tr("Aucune IA installée sur ce PC pour répondre en direct : retour envoyé à {0}, qui s'en occupera à sa prochaine action. Installez Claude, Codex, Cursor ou Gemini depuis « + Terminal » pour un agent en direct.", [r.nom]) }
+        : r.mode === 'message' ? { etat: 'attente', texte: tr("Aucune IA installée sur ce PC pour répondre en direct : retour envoyé à {0}, qui s'en occupera à sa prochaine action. Installez Claude, Codex, Cursor ou Gemini depuis « + Agent » pour un agent en direct.", [r.nom]) }
         : { etat: 'aucune', texte: tr("Aucune IA connectée à cette map : connectez-en une, puis renvoyez votre retour (il est gardé dans la fenêtre).") })
     } catch (e: any) { setDepart({ etat: 'erreur', texte: String(e?.message ?? e) }) }
   }
@@ -179,7 +176,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
     const deja = agents.find(a => a.task?.number === t.number) ?? agents.find(a => a.attribuees?.some((x: any) => x.number === t.number))
     const vivants: number[] = invoke ? await invoke('direct_actifs').catch(() => []) ?? [] : []
     // Tenue par un agent en direct (ou, hors de Forge, par n'importe quel agent) : on montre son terminal.
-    if (deja && (vivants.includes(deja.id) || !invoke)) { montrer(deja.id, famille(deja)); setDepart({ etat: 'ok', texte: tr("Déjà prise par {0} : son terminal est ci-dessous.", [deja.name]) }); return }
+    if (deja && (vivants.includes(deja.id) || !invoke)) { montrer(deja.id, famille(deja)); setDepart({ etat: 'ok', texte: tr("Déjà prise par {0} : sa conversation est ci-dessous.", [deja.name]) }); return }
     // Tenue par un agent qui ne répond pas en direct (#720) : la tâche est libérée (note de reprise), puis confiée à un
     // agent en direct.
     if (deja) await api.post(`/api/maps/${mapId}/agents/${deja.id}/release`, {}).catch(() => {})
@@ -187,8 +184,8 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
     setDepart({ etat: 'cours', texte: tr("Démarrage de l'IA…") })
     try {
       const r = await lancer(consigne, agents, t.number)
-      setDepart(r.mode === 'direct' ? { etat: 'ok', texte: tr("{0} a commencé la tâche #{1}. Vous pouvez lui écrire dans son terminal.", [r.nom ?? 'Claude', t.number]) }
-        : r.mode === 'message' ? { etat: 'attente', texte: tr("Aucune IA installée sur ce PC pour répondre en direct : tâche confiée à {0}, qui la commencera à sa prochaine action. Installez Claude, Codex, Cursor ou Gemini depuis « + Terminal » pour un agent en direct.", [r.nom]) }
+      setDepart(r.mode === 'direct' ? { etat: 'ok', texte: tr("{0} a commencé la tâche #{1}. Vous pouvez lui écrire dans sa bulle.", [r.nom ?? 'Claude', t.number]) }
+        : r.mode === 'message' ? { etat: 'attente', texte: tr("Aucune IA installée sur ce PC pour répondre en direct : tâche confiée à {0}, qui la commencera à sa prochaine action. Installez Claude, Codex, Cursor ou Gemini depuis « + Agent » pour un agent en direct.", [r.nom]) }
         : { etat: 'aucune', texte: tr("Aucune IA connectée à cette map : connectez-en une pour qu'elle prenne la tâche.") })
     } catch (e: any) { setDepart({ etat: 'erreur', texte: String(e?.message ?? e) }) }
   }
@@ -219,7 +216,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
     const fin = fins[a.id]
     setFins(f => { const n = { ...f }; delete n[a.id]; return n })
     const enDirect = !!invoke && directs.includes(a.id)
-    if (choix === 'discuter') { setTimeout(() => document.querySelector<HTMLInputElement>(`#agent-${a.id} .term-invite input`)?.focus(), 50); return }
+    if (choix === 'discuter') { basculer(a.id, true); setTimeout(() => document.querySelector<HTMLInputElement>(`#agent-${a.id} .term-invite input`)?.focus(), 50); return }
     if (choix === 'fermer') {
       if (enDirect) invoke!('direct_fermer', { agent: a.id }).finally(() => { relireDirects(); if (a.forge) api.del(`/api/tokens/${a.id}`).then(reload).catch(() => {}) })
       fermer(a.id); return
@@ -241,24 +238,24 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
   const montrer = (id: number, fam = 'Claude') => {
     const l = data ?? []
     const v = [...(choisis ?? idsParDefaut(l)).filter(x => x !== id && famille(l.find(y => y.id === x) ?? {}) !== fam), id]
-    setChoisis(v); garderOuverts(mapId, v)
+    setChoisis(v); garderOuverts(mapId, v); basculer(id, true)
   }
   if (!data) return null
   // Par défaut, un terminal par IA (#481) : la plus récemment active de chaque famille (Claude, Codex…).
-  const ids = (choisis ?? idsParDefaut(data)).filter(id => !data.find(a => a.id === id)?.forge || directs.includes(id))
+  // Chaque agent en direct dans Forge a son icône (#739) : on voit toujours quand il pose une question.
+  const ids = [...new Set([...(choisis ?? idsParDefaut(data)), ...directs])].filter(id => !data.find(a => a.id === id)?.forge || directs.includes(id))
   // L'agent de la tâche ouverte depuis le site est toujours affiché.
   const affiches = data.filter(a => ids.includes(a.id) || a.id === porteur?.id)
   const changer = (v: number[]) => { setChoisis(v); garderOuverts(mapId, v) }
-  const ouvrir = (id: number) => changer([...affiches.map(a => a.id).filter(x => x !== id), id])
+  const ouvrir = (id: number) => { changer([...affiches.map(a => a.id).filter(x => x !== id), id]); basculer(id, true) }
   const fermer = (id: number) => changer(affiches.map(a => a.id).filter(x => x !== id))
 
-  const { cols, rows } = grille(affiches.length)
   // Hors de Forge et sans fenêtre : connecté en ce moment, ou réglé autrement que « Agit » (pour pouvoir le rétablir).
   const horsForge = data.filter(a => !a.forge && !affiches.includes(a) && (iaActive(a.last_used, a.fini) || a.scope === 'read' || a.scope === 'off'))
   const sansTerminal = questions.filter(q => !affiches.some(a => a.id === q.agent_id))
   return <div className="term-page">
     <div className="term-haut">
-      {app.canEdit && <PlusTerminal mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.map(a => a.id), id]); reload() }} iaCompte={ia.live} numeros={Object.fromEntries(Object.keys(IA_DIRECTES).map(n => [n, data.filter(a => a.forge && famille(a) === n).length + 1]))} demanderConnexion={() => setConnecter(true)} />}
+      {app.canEdit && <PlusTerminal mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.map(a => a.id), id]); basculer(id, true); reload() }} iaCompte={ia.live} numeros={Object.fromEntries(Object.keys(IA_DIRECTES).map(n => [n, data.filter(a => a.forge && famille(a) === n).length + 1]))} demanderConnexion={() => setConnecter(true)} />}
       <h1 className="forge-h1" style={{ margin: 0, fontSize: 20 }}>{tr("Agents")}</h1>
       {res?.equipe?.phrase && <span className="muted small">{txPhrase(res.equipe.phrase)}</span>}
       <div style={{ flex: 1 }} />
@@ -311,18 +308,17 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
       <ModeAgent mapId={mapId} a={a} agir={agir} />
       <button className="btn" onClick={() => ouvrir(a.id)}>{tr("Ouvrir sa fenêtre")}</button>
     </div>)}
-    {!data.length ? <p className="muted">{tr("Aucune IA connectée à cette map. Connectez votre IA (Claude Code, Codex, Cursor…) depuis POP : IA connectées, ou lancez-en une avec « + Terminal ».")}</p>
-      : !affiches.length ? <p className="muted">{tr("Aucun terminal ouvert : « + Terminal » en ouvre un.")}</p>
-      : <div className="term-grille" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
-        {affiches.map((a, i) => <Fenetre key={a.id} mapId={mapId} a={a} phrase={res?.agents?.find((x: any) => x.id === a.id)?.phrase}
+    {!data.length ? <p className="muted">{tr("Aucune IA connectée à cette map. Connectez votre IA (Claude Code, Codex, Cursor…) depuis POP : IA connectées, ou lancez-en une avec « + Agent ».")}</p>
+      : !affiches.length ? <p className="muted">{tr("Aucun agent affiché : « + Agent » en crée un.")}</p>
+      : <div className="postes" role="list" aria-label={tr("Agents de la map")}>
+        {affiches.map(a => <PosteAgent key={a.id} mapId={mapId} a={a} phrase={res?.agents?.find((x: any) => x.id === a.id)?.phrase}
           cible={porteur?.id === a.id} ouvertes={ouvertes} agir={agir} fin={fins[a.id]} finir={c => finir(a, c)}
-          // 3 terminaux : le dernier prend toute la largeur du bas.
-          style={affiches.length === 3 && i === 2 ? { gridColumn: '1 / -1' } : undefined}
+          ouvert={bulles.includes(a.id)} basculer={v => basculer(a.id, v)}
           direct={invoke && directs.includes(a.id) ? invoke : undefined}
           fermer={() => {
             if (invoke && directs.includes(a.id)) {
-              if (!confirm(tr("Fermer ce terminal arrête {0}. Continuer ?", [a.name]))) return
-              // Le terminal fermé, sa clé d'agent de Forge est retirée (#487).
+              if (!confirm(tr("Arrêter {0} ? Sa conversation se ferme.", [a.name]))) return
+              // L'agent arrêté, sa clé d'agent de Forge est retirée (#487).
               invoke('direct_fermer', { agent: a.id }).finally(() => { relireDirects(); if (a.forge) api.del(`/api/tokens/${a.id}`).then(reload).catch(() => {}) })
             }
             fermer(a.id)
@@ -409,10 +405,97 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
   </div>
 }
 
+/** Un agent sur la page Agents (#739) : son icône (logo de l'IA, état, ce qu'il fait) et sa bulle de dialogue, la
+ * conversation seule. Une question ou une demande d'autorisation ouvre la bulle d'elle-même ; le terminal complet reste
+ * dans la fenêtre à part. La bulle fermée reste montée : la conversation en direct continue d'être lue. */
+function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, direct, fin, finir, ouvert, basculer }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer: () => void; aPart: () => void; direct?: Invoke
+  fin?: { number: number; title: string }; finir: (choix: 'suivante' | 'discuter' | 'fermer') => void; ouvert: boolean; basculer: (v: boolean) => void }) {
+  const app = useApp()
+  const mode = modeAgent(a.scope)
+  const { enAttente, peut } = useQuestionsIA(mapId)
+  const questions = enAttente.filter(q => q.agent_id === a.id)
+  const [dernier, setDernier] = useState('')
+  const [auto, setAuto] = useState<boolean | undefined>(undefined)
+  const [conso, setConso] = useState<Conso>(CONSO_VIDE)
+  const [etat, setEtat] = useState<EtatDirect>({ attend: false, autorisation: false, vivant: true })
+  const bulle = useRef<HTMLDivElement>(null)
+  const appel = questions.length > 0 || (!!direct && etat.autorisation)
+  // Une question, une autorisation ou une tâche finie : la bulle s'ouvre d'elle-même.
+  useEffect(() => { if (appel || fin) basculer(true) }, [appel, !!fin])
+  // Ouverte, la conversation descend à son dernier message.
+  useEffect(() => { if (ouvert) requestAnimationFrame(() => { const c = bulle.current?.querySelector('.term-corps'); if (c) c.scrollTop = c.scrollHeight }) }, [ouvert])
+  const changerAuto = async (v: boolean) => {
+    if (!direct) return
+    try { await direct('direct_mode', { agent: a.id, auto: v }); garderModeAuto(v); setAuto(v) }
+    catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour choisir le mode auto.") : String(er?.message ?? er), true) }
+  }
+  const transmettre = (q: { id: number; question: string }, rep: string) => {
+    const texte = tr("Réponse à ta question n° {0} (« {1} ») : {2}", [q.id, q.question, rep])
+    const envoi = direct ? direct('direct_ecrire', { agent: a.id, texte }) : api.post(`/api/maps/${mapId}/agents/${a.id}/messages`, { body: texte })
+    Promise.resolve(envoi).catch(() => {})
+    setDernier('')
+  }
+  const nom = / · agent \d+$/.test(a.name ?? '') ? a.name : famille(a)
+  const point = mode === 'off' ? 'var(--red)' : direct ? (etat.vivant ? 'var(--tg)' : 'var(--text3)') : actif(a.last_used) ? 'var(--tg)' : 'var(--text3)'
+  const activite = appel ? (questions.length ? tr("pose une question") : tr("attend votre autorisation"))
+    : direct && !etat.vivant ? tr("arrêté")
+    : direct && etat.attend ? tr("réfléchit…")
+    : a.task && a.task.status !== 'done' ? tr("#{0} {1}", [a.task.number, a.task.title])
+    : phrase ? txPhrase(phrase)
+    : mode === 'off' ? tr("coupé")
+    : tr("en attente d’une consigne")
+  return <div id={`agent-${a.id}`} role="listitem" className={'poste' + (ouvert ? ' ouvert' : '') + (appel ? ' appel' : '') + (cible ? ' forge-cible' : '')}>
+    <button className="poste-icone" aria-expanded={ouvert} aria-controls={`bulle-${a.id}`} onClick={() => basculer(!ouvert)}
+      aria-label={tr("{0} : {1}. Ouvrir ou fermer sa conversation.", [nom, activite])}>
+      <span className="poste-avatar">
+        <ClientLogo kind={a.kind ?? 'autre'} size={28} />
+        <span className="poste-point" style={{ background: point }} aria-hidden="true" />
+        {appel && <span className="poste-badge" aria-hidden="true">?</span>}
+      </span>
+      <b className="poste-nom" title={a.name}>{nom}</b>
+      <span className="poste-activite">{activite}</span>
+    </button>
+    <div id={`bulle-${a.id}`} ref={bulle} className="bulle" hidden={!ouvert} role="dialog" aria-label={tr("Conversation avec {0}", [nom])}>
+      <div className="bulle-haut">
+        <span className="bulle-titre">{a.forge ? tr("POP Forge") : tr("hors de Forge")}{a.orchestrator ? ' · ' + tr("Orchestrateur") : a.role === 'relecteur' ? ' · ' + ROLES.relecteur : ''}</span>
+        <div style={{ flex: 1 }} />
+        {direct && auto !== undefined && <div className="term-modes" role="group" aria-label={tr("Autorisations de {0}", [a.name])}>
+          {([[false, tr("Demander")], [true, tr("Mode auto")]] as const).map(([v, l]) => <button key={l} className={auto === v ? 'on' : ''} aria-pressed={auto === v} disabled={!app.canEdit}
+            title={tr(v ? PHRASE_MODE_AUTO : PHRASE_DEMANDER) + (auto === v ? '' : ' ' + tr("Claude redémarre en gardant la conversation."))}
+            onClick={() => auto !== v && changerAuto(v)}>{l}</button>)}
+        </div>}
+        <ModeAgent mapId={mapId} a={a} agir={agir} />
+        <button className="term-bouton" title={tr("Voir le terminal complet dans une fenêtre à part")} aria-label={tr("Ouvrir le terminal de {0} dans une fenêtre à part", [a.name])} onClick={aPart}><ExternalLink size={14} /></button>
+        <button className="term-bouton" title={direct ? tr("Arrêter l’agent") : tr("Retirer de la page (l’agent continue)")} aria-label={direct ? tr("Arrêter {0}", [a.name]) : tr("Retirer {0} de la page", [a.name])} onClick={fermer}><LogOut size={14} /></button>
+        <button className="term-bouton" title={tr("Réduire")} aria-label={tr("Réduire la conversation de {0}", [a.name])} onClick={() => basculer(false)}><ChevronDown size={14} /></button>
+      </div>
+      {questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
+      {fin && <div className="forge-question" role="status" aria-label={tr("Tâche #{0} finie", [fin.number])}>
+        <div className="forge-question-texte">{tr("Tâche #{0} « {1} » finie.", [fin.number, fin.title])}</div>
+        {app.canEdit && <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <button className="btn pri" onClick={() => finir('suivante')}>{tr("Prendre la tâche suivante")}</button>
+          <button className="btn" onClick={() => finir('discuter')}>{tr("Continuer à discuter")}</button>
+          {direct && <button className="btn" onClick={() => finir('fermer')}>{tr("Arrêter l’agent")}</button>}
+        </div>}
+      </div>}
+      {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} onEtat={setEtat} conversation />
+        : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} conversation />}
+      <div className="bulle-pied">
+        {app.canEdit && <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
+          options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}
+          onChange={v => agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/assign`, { number: Number(v) }), tr("Tâche attribuée"))} />}
+        <span className="muted small" title={direct && conso.sans < conso.tours ? detail(conso, famille(a)) : undefined}>
+          {!direct || !conso.tours ? (direct ? '' : tr("jetons non communiqués")) : tr("Session : {0}", [conso.sans < conso.tours ? resume(conso) : tr("jetons non communiqués")])}
+        </span>
+      </div>
+    </div>
+  </div>
+}
+
 /** Mini-terminal d'un agent (#432), au style de Claude Code : sa tâche, ses appels d'outils (⏺ outil, ⎿ détail) et
  * la discussion (#381), en direct ; l'invite « › » écrit à l'agent, qui lit avec read_messages et répond avec
  * send_message. */
-export function Terminal({ mapId, a, phrase, onEnvoi }: { mapId: number; a: any; phrase?: string; onEnvoi?: (t: string) => void }) {
+export function Terminal({ mapId, a, phrase, onEnvoi, conversation }: { mapId: number; a: any; phrase?: string; onEnvoi?: (t: string) => void; conversation?: boolean }) {
   const app = useApp()
   const { data: appels, reload: relireAppels } = useLoad<any[]>(`/api/maps/${mapId}/agents/activity?agent=${a.id}`, [mapId, a.id])
   const { data: msgs, reload: relireMsgs } = useLoad<any[]>(`/api/maps/${mapId}/agents/${a.id}/messages`, [mapId, a.id])
@@ -423,7 +506,7 @@ export function Terminal({ mapId, a, phrase, onEnvoi }: { mapId: number; a: any;
   // Une seule chronologie, du plus ancien au plus récent : appels et messages.
   const lignes: { at: string; k: string; appel?: any; msg?: any }[] = [
     // L'activité arrive du plus récent au plus ancien : on la remet dans l'ordre d'un terminal.
-    ...(appels ?? []).slice(0, 30).reverse().map(c => ({ at: c.at, k: 'c' + c.id, appel: c })),
+    ...(conversation ? [] : (appels ?? []).slice(0, 30).reverse().map(c => ({ at: c.at, k: 'c' + c.id, appel: c }))),
     ...(msgs ?? []).slice(-30).map(m => ({ at: m.at, k: 'm' + m.id, msg: m })),
   ].map((l, i) => ({ ...l, i })).sort((x, y) => String(x.at).localeCompare(String(y.at)) || x.i - y.i)
   useEffect(() => { const c = corps.current; if (c) c.scrollTop = c.scrollHeight }, [lignes.length])
@@ -433,24 +516,24 @@ export function Terminal({ mapId, a, phrase, onEnvoi }: { mapId: number; a: any;
     try { await api.post(`/api/maps/${mapId}/agents/${a.id}/messages`, { body: texte }); onEnvoi?.(texte.trim()); setTexte(''); relireMsgs() } catch (er: any) { app.toast(er.message, true) }
   }
   return <>
-    <div className="term-corps" ref={corps} role="log" aria-label={tr("Terminal de {0}", [a.name])}>
-      <div className="term-l"><span className="term-etoile">✻</span> {a.task
+    <div className="term-corps" ref={corps} role="log" aria-label={conversation ? tr("Conversation avec {0}", [a.name]) : tr("Terminal de {0}", [a.name])}>
+      {!conversation && <><div className="term-l"><span className="term-etoile">✻</span> {a.task
         ? <>{tr("Tâche #{0}", [a.task.number])} · {a.task.title}{a.task.step ? <span className="term-doux"> · {ETAPES[a.task.step] ?? a.task.step}</span> : null}</>
         : <span className="term-doux">{tr("Pas de tâche réservée")}</span>}</div>
       {a.attribuees?.length > 0 && <div className="term-l term-doux">  {tr("Attribuée(s), pas encore prise(s) : {0}", [a.attribuees.map((x: any) => `#${x.number} ${x.title}`).join(', ')])}</div>}
-      {phrase && <div className="term-l term-doux">  {txPhrase(phrase)}</div>}
-      {appels && msgs && lignes.length === 0 && <div className="term-l term-doux">{tr("Aucune activité pour l’instant. Écrivez-lui ci-dessous.")}</div>}
+      {phrase && <div className="term-l term-doux">  {txPhrase(phrase)}</div>}</>}
+      {appels && msgs && lignes.length === 0 && <div className="term-l term-doux">{conversation ? tr("Aucun message pour l’instant. Écrivez-lui ci-dessous.") : tr("Aucune activité pour l’instant. Écrivez-lui ci-dessous.")}</div>}
       {lignes.map(l => l.appel
         ? <div key={l.k} className="term-l">
             <span className={l.appel.ok ? 'term-ok' : 'term-ko'} aria-label={l.appel.ok ? tr("réussi") : tr("en erreur")}>⏺</span> <b>{l.appel.tool}</b>{l.appel.task ? <span className="term-doux"> #{l.appel.task}</span> : null}<span className="term-doux"> · {ago(l.appel.at)}</span>
             {l.appel.detail && <div className="term-l term-doux">  ⎿  {l.appel.detail}</div>}
           </div>
         : l.msg.from === 'ia'
-          ? <div key={l.k} className="term-l"><span className="term-ia">⏺</span> {l.msg.body}<span className="term-doux"> · {ago(l.msg.at)}</span></div>
-          : <div key={l.k} className="term-l term-moi">› {l.msg.body}<span className="term-doux"> · {l.msg.team ? tr("à toute l’équipe") + ' · ' : ''}{l.msg.read ? tr("lu") : tr("pas encore lu")}</span></div>)}
+          ? <div key={l.k} className={'term-l' + (conversation ? ' term-ia' : '')}>{!conversation && <><span className="term-ia">⏺</span> </>}{l.msg.body}<span className="term-doux"> · {ago(l.msg.at)}</span></div>
+          : <div key={l.k} className="term-l term-moi">{conversation ? '' : '› '}{l.msg.body}<span className="term-doux"> · {l.msg.team ? tr("à toute l’équipe") + ' · ' : ''}{l.msg.read ? tr("lu") : tr("pas encore lu")}</span></div>)}
     </div>
     <form className="term-invite" onSubmit={envoyer}>
-      <span aria-hidden="true">›</span>
+      {!conversation && <span aria-hidden="true">›</span>}
       <input value={texte} maxLength={4000} onChange={e => setTexte(e.target.value)} placeholder={tr("Écrire à {0}…", [a.name])} aria-label={tr("Message à {0}", [a.name])} disabled={!app.canEdit} />
     </form>
   </>
@@ -478,12 +561,17 @@ function reponsesDonnees(lignes: string[]): Map<string, string> {
 
 /** Une ligne du flux JSON de Claude Code, en ligne de terminal (#466). Une demande d'autorisation sans réponse (#613)
  * porte ses boutons. */
-function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?: (id: string, decision: string) => void, nom = 'Claude'): React.ReactNode {
+function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?: (id: string, decision: string) => void, nom = 'Claude', conv = false): React.ReactNode {
   let v: any
-  try { v = JSON.parse(l) } catch { return <div key={i} className="term-l term-doux">{l}</div> }
+  try { v = JSON.parse(l) } catch { return conv ? null : <div key={i} className="term-l term-doux">{l}</div> }
+  // Bulle de la page Agents (#739) : la conversation seule, sans les outils ni leurs résultats.
+  if (conv && (v.type === 'user' || v.type === 'autorisation' || v.type === 'system' || (v.type === 'mode' && !v.refus) || (v.type === 'result' && !v.is_error))) return null
+  if (conv && v.type === 'result') return <div key={i} className="term-l term-ko">{tr("✗ erreur")}</div>
+  if (conv && v.type === 'assistant') return <div key={i}>{(v.message?.content ?? []).filter((c: any) => c.type === 'text' && c.text?.trim()).map((c: any, j: number) =>
+    <div key={j} className={'term-l term-ia' + (PAS_CONNECTE.test(c.text) ? ' term-ko' : '')}>{PAS_CONNECTE.test(c.text) ? tr("{0} n’est pas encore connecté à Forge.", [nom]) : c.text}</div>)}</div>
   const court = (x: any, n = 160) => { const t = typeof x === 'string' ? x : JSON.stringify(x); return t.length > n ? t.slice(0, n) + '…' : t }
   switch (v.type) {
-    case 'moi': return <div key={i} className="term-l term-moi">› {v.text}
+    case 'moi': return <div key={i} className="term-l term-moi">{conv ? '' : '› '}{v.text}
       {v.images > 0 && <div className="term-vignettes">{(v.vignettes ?? []).map((src: string, j: number) => <img key={j} src={src} alt={tr("Image jointe {0}", [j + 1])} />)}
         <span className="term-doux">{v.images === 1 ? tr("1 image jointe") : tr("{0} images jointes", [v.images])}</span></div>}</div>
     case 'erreur': return <div key={i} className="term-l term-ko">{v.text}</div>
@@ -516,7 +604,8 @@ function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?:
       if (v.request?.subtype !== 'can_use_tool') return null
       const outil = String(v.request.tool_name ?? '').replace(/^mcp__pop__/, '')
       const d = rep.get(v.request_id)
-      if (d === 'annulee') return null
+      // Dans la bulle (#739), une demande déjà réglée disparaît : le terminal complet la garde.
+      if (d === 'annulee' || (conv && d)) return null
       return <div key={i} className={'term-l term-autorisation' + (d ? ' fait' : '')} role={d ? undefined : 'alert'}>
         <div><span className="term-attention">?</span> {tr("Claude demande à utiliser {0}", [outil])}</div>
         <div className="term-doux term-commande">{resumeOutil(v.request.input)}</div>
@@ -570,7 +659,11 @@ function lireImage(f: File): Promise<ImageJointe> {
 /** Terminal en direct (#466) : ce qu'on écrit part tout de suite dans Claude Code (tournant dans Forge) ; sa réponse et
  * ses outils s'affichent au fil de l'eau (lecture toutes les 250 ms). Claude demande l'autorisation pour ce qui sort de
  * POP (fichiers, commandes) et l'on peut lui coller une capture (#613). */
-export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void; onMode?: (auto: boolean) => void; onConso?: (c: Conso) => void }) {
+/** État d'un agent en direct, pour son icône (#739) : il réfléchit, il attend une autorisation, il tourne encore. */
+export type EtatDirect = { attend: boolean; autorisation: boolean; vivant: boolean }
+export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversation, onEtat }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void; onMode?: (auto: boolean) => void; onConso?: (c: Conso) => void
+  /** Bulle de la page Agents (#739) : la conversation seule, sans les outils. */
+  conversation?: boolean; onEtat?: (e: EtatDirect) => void }) {
   const app = useApp()
   const nom = famille(a)
   const [lignes, setLignes] = useState<string[]>([])
@@ -615,6 +708,7 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso }: { a: any
   const pasConnecte = derniereErreur >= 0 && !lignes.slice(derniereErreur + 1).some(l => l.includes('"type":"result"') && !l.includes('"is_error":true'))
   const rep = reponsesDonnees(lignes)
   const enAttente = lignes.some(l => l.includes('"control_request"') && l.includes('"can_use_tool"') && (() => { try { return !rep.has(JSON.parse(l).request_id) } catch { return false } })())
+  useEffect(() => { onEtat?.({ attend, autorisation: enAttente, vivant }) }, [attend, enAttente, vivant])
   const relancer = async () => { try { await invoke('direct_relancer', { agent: a.id }); setVivant(true) } catch (er: any) { app.toast(String(er?.message ?? er), true) } }
   const repondre = async (id: string, decision: string) => {
     try { await invoke('direct_autoriser', { agent: a.id, id, decision }) }
@@ -651,9 +745,9 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso }: { a: any
     onDragOver={e => { if (actif && imagesOk && [...e.dataTransfer.items].some(x => x.kind === 'file')) { e.preventDefault(); setSurvol(true) } }}
     onDragLeave={() => setSurvol(false)}
     onDrop={e => { setSurvol(false); if (!actif || !imagesOk) return; e.preventDefault(); joindre([...e.dataTransfer.files]) }}>
-    <div className="term-corps" ref={corps} role="log" aria-live="polite" aria-label={tr("Terminal en direct de {0}", [a.name])}>
+    <div className="term-corps" ref={corps} role="log" aria-live="polite" aria-label={conversation ? tr("Conversation avec {0}", [a.name]) : tr("Terminal en direct de {0}", [a.name])}>
       {!lignes.length && <div className="term-l term-doux"><span className="term-etoile">✻</span> {tr("Démarrage de {0}… Écrivez-lui ci-dessous.", [nom])}</div>}
-      {lignes.map((l, i) => ligneDirecte(l, i, rep, app.canEdit ? repondre : undefined, nom))}
+      {lignes.map((l, i) => ligneDirecte(l, i, rep, app.canEdit ? repondre : undefined, nom, conversation))}
       {attend && <div className="term-l term-doux"><span className="term-etoile term-pouls">✻</span> {enAttente ? tr("attend votre réponse…") : tr("réfléchit…")}</div>}
       {pasConnecte && <div className="term-l" role="alert" style={{ marginTop: 8 }}>
         <div>{nom !== 'Claude'
@@ -672,10 +766,10 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso }: { a: any
       </span>)}
     </div>}
     <form className="term-invite" onSubmit={envoyer}>
-      <span aria-hidden="true">›</span>
+      {!conversation && <span aria-hidden="true">›</span>}
       <input value={texte} maxLength={8000} onChange={e => setTexte(e.target.value)}
         onPaste={e => { const f = [...e.clipboardData.files]; if (imagesOk && f.some(x => x.type.startsWith('image/'))) { e.preventDefault(); joindre(f) } }}
-        placeholder={vivant ? (imagesOk ? tr("Écrire à {0}… (Ctrl+V pour coller une capture)", [a.name]) : tr("Écrire à {0}…", [a.name])) : tr("{0} s’est arrêté : rouvrez-le avec « + Terminal ».", [nom])} aria-label={tr("Message à {0}", [a.name])} disabled={!actif} />
+        placeholder={vivant ? (imagesOk ? tr("Écrire à {0}… (Ctrl+V pour coller une capture)", [a.name]) : tr("Écrire à {0}…", [a.name])) : tr("{0} s’est arrêté : rouvrez-le avec « + Agent ».", [nom])} aria-label={tr("Message à {0}", [a.name])} disabled={!actif} />
     </form>
   </div>
 }
@@ -741,12 +835,12 @@ function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numer
       await invoke(c.installer)
       await invoke(c.connecter)
       setInstalles(x => ({ ...x, [n]: true }))
-      app.toast(tr("{0} est installé. Connectez votre compte {1} dans la fenêtre qui s’ouvre, puis « + Terminal » → {0}.", [n, c.compte]))
+      app.toast(tr("{0} est installé. Connectez votre compte {1} dans la fenêtre qui s’ouvre, puis « + Agent » → {0}.", [n, c.compte]))
     } catch (e: any) { app.toast(vieux(e) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour installer {0}.", [n]) : (e?.message ?? String(e)), true) }
     setOccupe('')
   }
   return <div ref={ref} style={{ position: 'relative' }}>
-    <button className="btn pri" aria-haspopup="dialog" aria-expanded={ouvert} disabled={!!occupe} onClick={() => setOuvert(o => !o)}><Plus size={15} strokeWidth={2} />{occupe === 'demarrage' ? tr("Démarrage…") : occupe ? tr("Installation de {0}…", [occupe]) : tr("Terminal")}</button>
+    <button className="btn pri" aria-haspopup="dialog" aria-expanded={ouvert} disabled={!!occupe} onClick={() => setOuvert(o => !o)}><Plus size={15} strokeWidth={2} />{occupe === 'demarrage' ? tr("Démarrage…") : occupe ? tr("Installation de {0}…", [occupe]) : tr("Agent")}</button>
     {ouvert && <div className="term-menu card" role="dialog" aria-label={tr("Créer un agent")}>
       <p className="small muted" style={{ margin: '0 0 6px' }}>{tr("Avec quelle IA créer l’agent ?")}</p>
       {familles.length ? <div className="stack" style={{ gap: 4 }}>{familles.map(n => IA_DIRECTES[n]
