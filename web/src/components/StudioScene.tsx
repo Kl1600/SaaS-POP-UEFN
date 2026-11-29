@@ -10,6 +10,7 @@ import { useApp, useLive, useLoad } from '../state'
 import { tr, txAction } from '../i18n/t'
 import { useNav } from '../routes'
 import { AiLogo, logoSvg } from './AiLogo'
+import { ModeAgent } from './ModeAgent'
 
 type Activite = 'code' | 'compile' | 'teste' | 'construit' | 'envoie' | 'planifie' | 'dessine' | 'pilote' | 'pause' | 'studio' | 'attend' | 'travaille'
 
@@ -240,7 +241,7 @@ function Piece() {
   </g>
 }
 
-type Perso = { key: string; nom: string; activite: Activite; ia?: { id: number; type: string; jeton: string; owner: string; task?: any; attribuees?: any[]; last_action?: string; last_action_at?: string; last_used?: string; last_tool?: string; forge?: boolean }; uid?: number; place?: string; moi?: boolean }
+type Perso = { key: string; nom: string; activite: Activite; ia?: { id: number; type: string; jeton: string; owner: string; task?: any; attribuees?: any[]; last_action?: string; last_action_at?: string; last_used?: string; last_tool?: string; forge?: boolean; scope?: string }; uid?: number; place?: string; moi?: boolean }
 type Pose = Perso & { sx: number; sy: number; p: number; assis?: boolean }
 type Plus = { poste: Poste; sx: number; sy: number; p: number; autres: Perso[] }
 
@@ -311,7 +312,7 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
   // Seulement les IA actives (#645) : une session d'il y a une heure n'est pas « connectée ».
   const ias: Perso[] = (agents ?? [])
     .filter(a => iaActive(a.last_used, a.fini))
-    .map(a => ({ key: 'a' + a.id, nom: nomAgent(a.owner, a.id), activite: activiteIA(a.last_tool, a.last_used), ia: { id: a.id, type: a.kind, jeton: a.name, owner: a.owner, task: a.task && a.task.status !== 'done' ? a.task : null, attribuees: a.attribuees, last_action: a.last_action, last_action_at: a.last_action_at, last_used: a.last_used, last_tool: a.last_tool, forge: !!a.forge } }))
+    .map(a => ({ key: 'a' + a.id, nom: nomAgent(a.owner, a.id), activite: activiteIA(a.last_tool, a.last_used), ia: { id: a.id, type: a.kind, jeton: a.name, owner: a.owner, task: a.task && a.task.status !== 'done' ? a.task : null, attribuees: a.attribuees, last_action: a.last_action, last_action_at: a.last_action_at, last_used: a.last_used, last_tool: a.last_tool, forge: !!a.forge, scope: a.scope } }))
   const tous = [...humains, ...ias]
   const nH = humains.length, nIA = ias.length
   const resume = tr("{0} {1} et {2} {3} connectées", [nH, nH > 1 ? tr("personnes") : tr("personne"), nIA, nIA > 1 ? tr("IA") : tr("IA")])
@@ -328,7 +329,7 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
         <span className="small muted">{resume}</span>
       </button>
       {!replie && <>
-        <ScenePiece tous={tous} resume={resume} nav={nav} signe={signe} enlever={enlever} />
+        <ScenePiece tous={tous} resume={resume} nav={nav} signe={signe} enlever={enlever} mapId={mapId} relire={reload} />
         {tous.length === 1 && <p className="small muted" style={{ margin: '8px 0 0' }}>{tr("Vous êtes seul sur la map pour l'instant. Connectez une IA pour la voir travailler ici.")} <button className="linkbtn small" onClick={() => nav('/parametres?onglet=ia')}>{tr("Connecter une IA")}</button></p>}
       </>}
     </section>
@@ -336,7 +337,9 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
 }
 
 /** La pièce et ses personnages (sans chargement de données : `tous` vient de la scène). */
-export function ScenePiece({ tous, resume, nav, signe, enlever }: { tous: Perso[]; resume: string; nav: (chemin: string) => void; signe: (uid: number) => void; enlever?: (ia: NonNullable<Perso['ia']>, couper: boolean) => Promise<boolean> }) {
+export function ScenePiece({ tous, resume, nav, signe, enlever, mapId, relire }: { tous: Perso[]; resume: string; nav: (chemin: string) => void; signe: (uid: number) => void; enlever?: (ia: NonNullable<Perso['ia']>, couper: boolean) => Promise<boolean>
+  /** Pour changer le mode d'un de ses agents depuis sa fiche (#723). */
+  mapId?: number; relire?: () => void }) {
   const [ouvert, setOuvert] = useState<string | null>(null)
   // Retirer ou couper un de ses agents depuis la salle (#693).
   const [retrait, setRetrait] = useState(false)
@@ -392,6 +395,7 @@ export function ScenePiece({ tous, resume, nav, signe, enlever }: { tous: Perso[
           {choisi.ia.last_tool && choisi.ia.last_used && <div className="small">{tr("Dernier outil : {0} · {1}", [choisi.ia.last_tool, ago(choisi.ia.last_used)])}</div>}
           {choisi.ia.last_action && <div className={'small' + (!choisi.ia.last_action_at || ancienne(choisi.ia.last_action_at) ? ' muted' : '')}>
             {choisi.ia.last_action_at ? tr("Dernière action UEFN : {0} · {1}", [txAction(choisi.ia.last_action), ago(choisi.ia.last_action_at)]) : tr("Dernière action UEFN : {0}", [txAction(choisi.ia.last_action)])}</div>}
+          {mapId && <div style={{ marginTop: 4 }}><ModeAgent mapId={mapId} a={{ id: choisi.ia.id, name: choisi.nom, scope: choisi.ia.scope }} apres={relire} /></div>}
         </> : !choisi.moi && choisi.uid && <button className="btn" style={{ marginTop: 6 }} onClick={() => signe(choisi.uid!)}>{tr("Faire signe")}</button>}
         {choisi.ia && retrait && <div className="small" style={{ borderTop: '1px solid var(--border)', paddingTop: 6, marginTop: 4, display: 'grid', gap: 6 }}>
           <span className="muted">{tr("Retirer : il sort de la salle et sa tâche non faite est libérée ; il revient à son prochain appel. Couper : il ne peut plus rien faire tant que vous ne l’avez pas réactivé.")}</span>

@@ -524,3 +524,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : ForgeAgents lireModeAuto : sans choix gardé (pop.forge.claude.auto absent ou stockage indisponible) → mode auto ; seul « Demander » choisi ('0') le coupe. Remplace le 1er critère de #663 à la demande du créateur. Rien dans forge/ (le web passe toujours auto à direct_ouvrir)
 Reste : essai dans le vrai Forge une fois le site déployé (Forge charge pop-uefn.com)
 ```
+
+```
+FAIT | #723 Forge : mode d'un agent (Agit, Lecture seule, Coupé) dans la Salle et pour les agents hors de Forge | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : composant partagé ModeAgent (terminal, fiche de l'agent dans la Salle, ligne « hors de Forge » de la page Agents avec « Ouvrir sa fenêtre ») ; message de refus en lecture seule (mcp::refus_lecture_seule) qui cite Forge → Agents, Forge → Équipe et le site
+Reste : essai dans le vrai POP Forge (vérifié dans le navigateur avec un pont Tauri simulé)
+```

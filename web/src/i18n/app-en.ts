@@ -2925,6 +2925,8 @@ const EN: Record<string, string> = {
  "testé": "tested",
  "relu": "reviewed",
  "Agit": "Acts",
+ "Ouvrir sa fenêtre": "Open its window",
+ "Seul un membre qui peut modifier la map change le mode d’un agent.": "Only a member who can edit the map can change an agent’s mode.",
  "Coupé": "Cut off",
  "Aucune IA connectée à cette map. Connectez votre IA (Claude Code, Codex, Cursor…) depuis POP : IA connectées.": "No AI connected to this map. Connect your AI (Claude Code, Codex, Cursor…) from POP: Connected AIs.",
  "dernier appel {0}": "last call {0}",
