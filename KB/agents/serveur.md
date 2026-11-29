@@ -287,3 +287,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : guide.rs, Classement (pur, testé) : +25 par tâche ouverte qui attend, même indirectement (max 12, parcours protégé des cycles) ; retard plafonné à 45 (30 + 3/jour, 5 jours max) ; retour +70 ; tâche test ou publication (tag test, titre « Publication », lot « …publication… ») −100 tant que des tâches carte/code ouvertes ne l'attendent pas, raison « à faire après le level design et le code ». Raisons triées par poids. Léo signale une date « en retard » qui vient sans doute d'un ancien planning. guide::rangs range les tâches attribuées d'un agent (next_task). T : origin et lot en sqlx(default) (ask ne les lit pas)
 Reste : sur GrassCutter, poser #19 → #42 et #34 → #44 (set_task_deps, après déploiement de #731)
 ```
+
+```
+FAIT | #742 MCP : pousser les agents à modifier et supprimer les acteurs par lot | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : descriptions de update_actors, delete_actors, duplicate_actors (« tous les ids en UN SEUL appel », update_actors renvoie vers delete_actors) ; règle 6 dans la compétence rangement (titre « Ranger le niveau et modifier les acteurs par lot ») ; lots.rs : 3e appel à un seul id en moins de 30 s par le même agent sur la même map → champ « conseil » dans le résultat (mémoire du processus, rien n'est refusé ; un appel à plusieurs ids remet le compte à zéro)
+Reste : voir sur une vraie map si les agents groupent bien les ids
+```

@@ -42,6 +42,7 @@ mod launch;
 mod legal;
 mod library;
 mod link;
+mod lots;
 mod mail;
 mod manage;
 mod mcp;
