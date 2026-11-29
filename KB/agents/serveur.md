@@ -247,3 +247,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : paramètre voir (faux par défaut) ; avec voir, le serveur relit la photo dans le stockage, la réduit en JPEG 1280 px (captures::vignette) et l'ajoute en bloc MCP image (clé _images retirée du JSON par mcp::separer_images). Sans voir, réponse inchangée. Même route pour /mcp et /sse
 Reste : essai avec le vrai UEFN et une IA (Claude Code ou app Claude)
 ```
+
+```
+FAIT | #699 Agents : une tâche UEFN finie passe par le check-in Lore | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : consignes MCP (initialize) : finir une tâche UEFN = lore_checkin « #n … » ; agents::terminer refuse end_session tant que la tâche UEFN réservée est à faire ou en cours (message qui cite lore_checkin et release_task). Cause : #28-#32 de GrassCutter annoncées finies sans check-in, restées « En cours »
+Reste : essai avec une vraie IA ; ces tâches de GrassCutter restent à archiver dans Lore
+```

@@ -556,6 +556,19 @@ pub async fn route_liberer(
 /// `end_session` (#649) : l'agent a fini (son humain a validé) et s'arrête. Sa tâche réservée non faite est libérée ;
 /// POP et Forge le retirent du studio tout de suite. Tout appel MCP suivant efface la fin.
 pub async fn terminer(st: &AppState, agent: i64, _mid: Option<i64>) -> Result<Value, AppError> {
+    // #699 : une tâche UEFN réservée ne se termine que par son check-in Lore ; partir sans, c'est la laisser
+    // « En cours » sans personne alors que le travail est annoncé fini.
+    let uefn: Option<i64> = sqlx::query_scalar(
+        "SELECT t.number FROM api_tokens a JOIN tasks t ON t.id = a.task_id WHERE a.id = ? AND t.status IN ('todo', 'doing') AND t.uefn = 1",
+    )
+    .bind(agent)
+    .fetch_optional(&st.db)
+    .await?;
+    if let Some(n) = uefn {
+        return Err(AppError::Conflict(format!(
+            "Session non terminée : votre tâche UEFN #{n} n’est pas faite. Si son travail est fini, archivez-le avec lore_checkin « #{n} ce qui a été fait » : la tâche passe seule à « Faite ». Sinon, notez où vous en êtes (save_progress) et rendez-la avec release_task. Puis rappelez end_session."
+        )));
+    }
     let ouverte: Option<i64> = sqlx::query_scalar(
         "SELECT t.id FROM api_tokens a JOIN tasks t ON t.id = a.task_id WHERE a.id = ? AND t.status <> 'done'",
     )

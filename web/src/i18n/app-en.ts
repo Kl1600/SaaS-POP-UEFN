@@ -260,6 +260,7 @@ const EN: Record<string, string> = {
  "Message du check-in Lore": "Lore check-in message",
  "Envoi…": "Sending…",
  "Marquer comme faite": "Mark as done",
+ "Session non terminée : votre tâche UEFN #{0} n’est pas faite. Si son travail est fini, archivez-le avec lore_checkin « #{1} ce qui a été fait » : la tâche passe seule à « Faite ». Sinon, notez où vous en êtes (save_progress) et rendez-la avec release_task. Puis rappelez end_session.": "Session not ended: your UEFN task #{0} is not done. If its work is finished, archive it with lore_checkin “#{1} what was done”: the task moves to “Done” on its own. Otherwise, note where you are (save_progress) and hand it back with release_task. Then call end_session again.",
  "#{0} est une tâche UEFN : elle ne passe à « Faite » qu’avec son check-in Lore. Archivez dans Lore avec un message qui commence par #{1}, puis donnez ce message pour fermer la tâche.": "#{0} is a UEFN task: it can only move to “Done” with its Lore check-in. Check in to Lore with a message starting with #{1}, then give that message to close the task.",
  "Le message du check-in doit commencer par #{0} (par exemple « #{1} ce qui a été fait »).": "The check-in message must start with #{0} (for example “#{1} what was done”).",
  "Fermer l’annonce": "Close the announcement",
