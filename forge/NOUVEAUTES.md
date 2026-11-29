@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.51 · 29/11/2026
+- Agents : les jetons de Codex s’affichent à la fin de chaque tour et dans le total de la session, comme ceux de Claude.
+
 ## 0.3.50 · 29/11/2026
 - Blockout en couleurs : les IA posent des blocs colorés selon leur rôle (sol, murs, chemins, couvertures, équipes, objectifs, danger…) au lieu de blocs tout blancs.
 
