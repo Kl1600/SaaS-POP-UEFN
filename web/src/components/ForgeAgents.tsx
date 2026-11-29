@@ -84,6 +84,11 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
   // Chaque appel d'outil d'un agent arrive sur le WebSocket de la map (#298) : l'écran suit en direct.
   useEffect(() => app.subscribe(m => { if (m?.t === 'agent') tout() }), [mapId])
   const [choisis, setChoisis] = useState<number[] | null>(() => lireOuverts(mapId))
+  const cleOrdre = `pop.forge.ordre.${mapId}`
+  const [ordre, setOrdre] = useState<number[]>(() => { try { return JSON.parse(localStorage.getItem(cleOrdre) ?? '[]') } catch { return [] } })
+  useEffect(() => { try { setOrdre(JSON.parse(localStorage.getItem(cleOrdre) ?? '[]')) } catch { setOrdre([]) } }, [mapId])
+  const changerOrdre = (l: number[]) => { setOrdre(l); try { if (l.length) localStorage.setItem(cleOrdre, JSON.stringify(l)); else localStorage.removeItem(cleOrdre) } catch { /* stockage indisponible */ } }
+  const [glisse, setGlisse] = useState<number | null>(null)
   // Terminaux en direct (#466) : agents dont Forge fait tourner l'outil.
   const [directs, setDirects] = useState<number[]>([])
   const relireDirects = () => { invoke?.('direct_actifs').then((l: number[]) => setDirects(l ?? [])).catch(() => setDirects([])) }
@@ -245,7 +250,21 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
   // Chaque agent en direct dans Forge a son icône (#739) : on voit toujours quand il pose une question.
   const ids = [...new Set([...(choisis ?? idsParDefaut(data)), ...directs])].filter(id => !data.find(a => a.id === id)?.forge || directs.includes(id))
   // L'agent de la tâche ouverte depuis le site est toujours affiché.
+  // Ordre choisi par l'humain (#757) : glisser-déposer les icônes ; par défaut, l'ordre habituel.
+  const rang = (id: number) => { const k = ordre.indexOf(id); return k < 0 ? Infinity : k }
   const affiches = data.filter(a => ids.includes(a.id) || a.id === porteur?.id)
+    .map((a, i) => ({ a, i })).sort((x, y) => (rang(x.a.id) - rang(y.a.id)) || (x.i - y.i)).map(x => x.a)
+  const placer = (id: number, avant: number | null) => {
+    const l = affiches.map(a => a.id).filter(x => x !== id)
+    const k = avant === null ? l.length : l.indexOf(avant)
+    l.splice(k < 0 ? l.length : k, 0, id)
+    changerOrdre(l)
+  }
+  const decaler = (id: number, pas: number) => {
+    const l = affiches.map(a => a.id); const k = l.indexOf(id); const j = k + pas
+    if (k < 0 || j < 0 || j >= l.length) return
+    l.splice(k, 1); l.splice(j, 0, id); changerOrdre(l)
+  }
   const changer = (v: number[]) => { setChoisis(v); garderOuverts(mapId, v) }
   const ouvrir = (id: number) => { changer([...affiches.map(a => a.id).filter(x => x !== id), id]); basculer(id, true) }
   const fermer = (id: number) => changer(affiches.map(a => a.id).filter(x => x !== id))
@@ -310,8 +329,12 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
     </div>)}
     {!data.length ? <p className="muted">{tr("Aucune IA connectée à cette map. Connectez votre IA (Claude Code, Codex, Cursor…) depuis POP : IA connectées, ou lancez-en une avec « + Agent ».")}</p>
       : !affiches.length ? <p className="muted">{tr("Aucun agent affiché : « + Agent » en crée un.")}</p>
-      : <div className="postes" role="group" aria-label={tr("Agents de la map")}>
+      : <>
+        {ordre.length > 0 && <div className="row" style={{ justifyContent: 'flex-end' }}><button className="linkbtn small" onClick={() => changerOrdre([])}>{tr("Disposition par défaut")}</button></div>}
+        <div className="postes" role="group" aria-label={tr("Agents de la map")}>
         {affiches.map(a => <PosteAgent key={a.id} mapId={mapId} a={a} phrase={res?.agents?.find((x: any) => x.id === a.id)?.phrase}
+          glisse={glisse === a.id} glisser={v => setGlisse(v ? a.id : null)} deposer={() => { if (glisse !== null && glisse !== a.id) placer(glisse, a.id); setGlisse(null) }}
+          decaler={pas => decaler(a.id, pas)}
           cible={porteur?.id === a.id} ouvertes={ouvertes} agir={agir} fin={fins[a.id]} finir={c => finir(a, c)}
           ouvert={bulles.includes(a.id)} basculer={v => basculer(a.id, v)}
           direct={invoke && directs.includes(a.id) ? invoke : undefined}
@@ -324,7 +347,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
             fermer(a.id)
           }}
           aPart={invoke ? () => invoke('fenetre_terminal', { map: mapId, agent: a.id, titre: a.name }).catch(() => app.toast(tr("Mettez Forge à jour (pop-uefn.com/forge) pour ouvrir un terminal dans une fenêtre à part."), true)) : () => window.open(`/forge/terminal?map=${mapId}&agent=${a.id}`, '_blank')} />)}
-      </div>}
+      </div></>}
   </div>
 }
 
@@ -409,7 +432,8 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
  * la tête qui dit ce qu'il fait (icône qui tourne pendant le travail) et, au-dessus de la tête, une bulle avec sa dernière
  * phrase (8 s), sa question ou sa demande d'autorisation (jusqu'à la réponse). Un clic sur l'icône ouvre toute la
  * discussion sous la rangée ; fermée, elle reste montée : la conversation en direct continue d'être lue. */
-function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, direct, fin, finir, ouvert, basculer }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer: () => void; aPart: () => void; direct?: Invoke
+function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, direct, fin, finir, ouvert, basculer, glisse, glisser, deposer, decaler }: {
+  glisse?: boolean; glisser?: (v: boolean) => void; deposer?: () => void; decaler?: (pas: number) => void; mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer: () => void; aPart: () => void; direct?: Invoke
   fin?: { number: number; title: string }; finir: (choix: 'suivante' | 'discuter' | 'fermer') => void; ouvert: boolean; basculer: (v: boolean) => void }) {
   const app = useApp()
   const mode = modeAgent(a.scope)
@@ -423,6 +447,13 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
   const [activiteMcp, setActiviteMcp] = useState('')
   const [phraseMcp, setPhraseMcp] = useState<{ cle: string; texte: string } | null>(null)
   const tiroir = useRef<HTMLDivElement>(null)
+  // Clic sur l'agent (#757) : le curseur va dans sa barre d'écriture, comme si on avait cliqué dessus.
+  const ecrire = () => requestAnimationFrame(() => (tiroir.current?.querySelector('.term-invite input') as HTMLInputElement | null)?.focus())
+  const clicDiscussion = (e: React.MouseEvent) => {
+    const t = e.target as HTMLElement
+    if (t.closest('button, a, input, select, textarea, label, [role="listbox"], [role="option"], .forge-question') || String(window.getSelection() ?? '')) return
+    ecrire()
+  }
   const demandes = direct ? etat.demandes ?? [] : []
   const appel = questions.length > 0 || demandes.length > 0
   // Sa dernière phrase reste 8 secondes au-dessus de sa tête ; elle reste dans la discussion.
@@ -491,10 +522,14 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
     : derniere && montree === derniere.cle ? <button className="bd bd-phrase" onClick={() => basculer(true)} title={tr("Voir toute la discussion")}>{derniere.texte}</button>
     : travaille ? <div className="bd bd-mini" aria-hidden="true">…</div>
     : null
-  return <div id={`agent-${a.id}`} className={'poste' + (ouvert ? ' ouvert' : '') + (appel ? ' appel' : '') + (cible ? ' forge-cible' : '')}>
+  return <div id={`agent-${a.id}`} className={'poste' + (ouvert ? ' ouvert' : '') + (appel ? ' appel' : '') + (cible ? ' forge-cible' : '') + (glisse ? ' glisse' : '')}
+    onDragOver={e => { if (glisser) e.preventDefault() }} onDrop={e => { e.preventDefault(); deposer?.() }}>
     <div className="perso">
       <div className="bd-zone" aria-live="polite">{bulleBd}</div>
-      <button className="poste-icone" aria-expanded={ouvert} aria-controls={`discussion-${a.id}`} onClick={() => basculer(!ouvert)}
+      <button className="poste-icone" aria-expanded={ouvert} aria-controls={`discussion-${a.id}`} onClick={() => { basculer(!ouvert); if (!ouvert) ecrire() }}
+        draggable={!!glisser} onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(a.id)); glisser?.(true) }} onDragEnd={() => glisser?.(false)}
+        onKeyDown={e => { if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); decaler?.(e.key === 'ArrowLeft' ? -1 : 1); requestAnimationFrame(() => (document.querySelector(`#agent-${a.id} .poste-icone`) as HTMLElement | null)?.focus()) } }}
+        title={tr("Glissez pour ranger les agents (ou Alt+← / Alt+→)")}
         aria-label={tr("{0} : {1}. Ouvrir ou fermer sa discussion.", [nom, activite])}>
         <span className="poste-avatar">
           <ClientLogo kind={a.kind ?? 'autre'} size={30} />
@@ -505,7 +540,7 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
       </button>
       <span className="poste-etiquette" title={activite}>{travaille && <Loader2 size={13} className="spin" aria-hidden="true" />}<span>{activite}</span></span>
     </div>
-    <div id={`discussion-${a.id}`} ref={tiroir} className="bulle tiroir" hidden={!ouvert} role="region" aria-label={tr("Discussion avec {0}", [nom])}>
+    <div id={`discussion-${a.id}`} ref={tiroir} className="bulle tiroir" hidden={!ouvert} role="region" aria-label={tr("Discussion avec {0}", [nom])} onClick={clicDiscussion}>
       <div className="bulle-haut">
         <span className="bulle-titre"><b style={{ fontWeight: 600, color: 'var(--text)' }}>{nom}</b> · {a.forge ? tr("POP Forge") : tr("hors de Forge")}{a.orchestrator ? ' · ' + tr("Orchestrateur") : a.role === 'relecteur' ? ' · ' + ROLES.relecteur : ''}</span>
         <div style={{ flex: 1 }} />

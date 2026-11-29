@@ -238,6 +238,7 @@ async fn fenetre_terminal(
         .title(format!("{titre} · POP Forge"))
         .inner_size(720.0, 640.0)
         .min_inner_size(420.0, 320.0)
+        .disable_drag_drop_handler()
         .on_navigation(move |u| autorise(&h, u))
         .build()
         .map(|_| ())
@@ -1627,6 +1628,9 @@ fn main() {
                 // Fond noir dès l'ouverture (#690) : plus d'éclair blanc avant l'écran de démarrage ni pendant le
                 // chargement de /forge.
                 .background_color(tauri::window::Color(0, 0, 0, 255))
+                // Glisser-déposer HTML5 de la page (#757 : ranger les agents, déposer une image) : sous Windows, le
+                // gestionnaire de fichiers déposés de Tauri l'intercepte sinon.
+                .disable_drag_drop_handler()
                 .on_navigation(move |u| autorise(&h, u))
                 .build()?;
             *app.state::<Home>().0.lock().unwrap() = w.url().ok();
