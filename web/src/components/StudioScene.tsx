@@ -5,13 +5,13 @@
 // inventée : seulement les vraies présences et les vrais agents de la map.
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from '../icons'
-import { api } from '../api'
+import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { tr, txAction } from '../i18n/t'
 import { useNav } from '../routes'
 import { AiLogo, logoSvg } from './AiLogo'
 
-type Activite = 'code' | 'compile' | 'teste' | 'construit' | 'envoie' | 'planifie' | 'dessine' | 'pilote' | 'pause' | 'studio'
+type Activite = 'code' | 'compile' | 'teste' | 'construit' | 'envoie' | 'planifie' | 'dessine' | 'pilote' | 'pause' | 'studio' | 'attend' | 'travaille'
 
 /** Écran ouvert par un humain → activité. */
 export function activiteHumaine(page?: string): Activite {
@@ -49,22 +49,28 @@ export function iaActive(dernier: string | null | undefined, fini?: boolean, mai
   return !isNaN(t) && maintenant - t <= IA_ACTIVE_MS
 }
 
-/** Dernier outil MCP d'un agent et heure de son dernier appel → activité (au-delà de 10 min : en pause). */
+/** Dernier outil MCP d'un agent et heure de son dernier appel → activité (au-delà de 10 min : en pause). Rien n'est
+ *  deviné (#701) : sans outil appelé, il n'a encore rien fait ; un outil hors de la liste donne « au travail ». */
 export function activiteIA(outil: string | null | undefined, dernier: string | null | undefined, maintenant = Date.now()): Activite {
   if (dernier && !iaActive(dernier, false, maintenant) && !isNaN(Date.parse(dernier.replace(' ', 'T') + 'Z'))) return 'pause'
-  for (const [a, l] of OUTILS) if (outil && l.includes(outil)) return a
-  return 'planifie'
+  if (!outil) return 'attend'
+  for (const [a, l] of OUTILS) if (l.includes(outil)) return a
+  return 'travaille'
 }
+
+/** Plus de 24 h : une action ancienne, affichée en discret (#701). */
+const ancienne = (d: string, maintenant = Date.now()) => maintenant - Date.parse(d.replace(' ', 'T') + 'Z') > 86_400_000
 
 const LIBELLE: Record<Activite, string> = {
   code: tr("code"), compile: tr("compile"), teste: tr("teste en jeu"), construit: tr("construit le niveau"), envoie: tr("envoie dans Lore"),
   planifie: tr("planifie"), dessine: tr("au tableau"), pilote: tr("pilote le lancement"), pause: tr("en pause"), studio: tr("au studio"),
+  attend: tr("connecté, n’a encore rien fait"), travaille: tr("au travail"),
 }
 
 type Poste = 'bureaux' | 'pilotage' | 'tableau' | 'maquette' | 'console' | 'cafe'
 const POSTE: Record<Activite, Poste> = {
   code: 'bureaux', compile: 'bureaux', envoie: 'bureaux', teste: 'console', construit: 'maquette', planifie: 'tableau', dessine: 'tableau',
-  pilote: 'pilotage', pause: 'cafe', studio: 'cafe',
+  pilote: 'pilotage', pause: 'cafe', studio: 'cafe', attend: 'cafe', travaille: 'bureaux',
 }
 
 // ── Projection ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -234,7 +240,7 @@ function Piece() {
   </g>
 }
 
-type Perso = { key: string; nom: string; activite: Activite; ia?: { id: number; type: string; jeton: string; owner: string; task?: any; attribuees?: any[]; last_action?: string; last_used?: string }; uid?: number; place?: string; moi?: boolean }
+type Perso = { key: string; nom: string; activite: Activite; ia?: { id: number; type: string; jeton: string; owner: string; task?: any; attribuees?: any[]; last_action?: string; last_action_at?: string; last_used?: string; last_tool?: string }; uid?: number; place?: string; moi?: boolean }
 type Pose = Perso & { sx: number; sy: number; p: number; assis?: boolean }
 type Plus = { poste: Poste; sx: number; sy: number; p: number; autres: Perso[] }
 
@@ -294,7 +300,7 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
   // Seulement les IA actives (#645) : une session d'il y a une heure n'est pas « connectée ».
   const ias: Perso[] = (agents ?? [])
     .filter(a => iaActive(a.last_used, a.fini))
-    .map(a => ({ key: 'a' + a.id, nom: nomAgent(a.owner, a.id), activite: activiteIA(a.last_tool, a.last_used), ia: { id: a.id, type: a.kind, jeton: a.name, owner: a.owner, task: a.task && a.task.status !== 'done' ? a.task : null, attribuees: a.attribuees, last_action: a.last_action, last_used: a.last_used } }))
+    .map(a => ({ key: 'a' + a.id, nom: nomAgent(a.owner, a.id), activite: activiteIA(a.last_tool, a.last_used), ia: { id: a.id, type: a.kind, jeton: a.name, owner: a.owner, task: a.task && a.task.status !== 'done' ? a.task : null, attribuees: a.attribuees, last_action: a.last_action, last_action_at: a.last_action_at, last_used: a.last_used, last_tool: a.last_tool } }))
   const tous = [...humains, ...ias]
   const nH = humains.length, nIA = ias.length
   const resume = tr("{0} {1} et {2} {3} connectées", [nH, nH > 1 ? tr("personnes") : tr("personne"), nIA, nIA > 1 ? tr("IA") : tr("IA")])
@@ -367,8 +373,9 @@ export function ScenePiece({ tous, resume, nav, signe }: { tous: Perso[]; resume
           {choisi.ia.task ? <button className="linkbtn small" onClick={() => nav(`/taches?q=%23${choisi.ia!.task.number}`)}>#{choisi.ia.task.number} {choisi.ia.task.title}</button>
             : choisi.ia.attribuees?.length ? <div className="small"><span className="muted">{tr("Attribuée :")}</span> {choisi.ia.attribuees.map(t => <button key={t.number} className="linkbtn small" onClick={() => nav(`/taches?q=%23${t.number}`)}>#{t.number} {t.title}</button>)}</div>
             : <div className="small muted">{tr("Aucune tâche réservée")}</div>}
-          {choisi.ia.last_action && <div className="small muted">{tr("Dernière action UEFN : {0}", [txAction(choisi.ia.last_action)])}</div>}
-          {choisi.ia.last_used && <div className="small muted">{tr("Dernier appel : {0}", [new Date(choisi.ia.last_used.replace(' ', 'T') + 'Z').toLocaleTimeString()])}</div>}
+          {choisi.ia.last_tool && choisi.ia.last_used && <div className="small">{tr("Dernier outil : {0} · {1}", [choisi.ia.last_tool, ago(choisi.ia.last_used)])}</div>}
+          {choisi.ia.last_action && <div className={'small' + (!choisi.ia.last_action_at || ancienne(choisi.ia.last_action_at) ? ' muted' : '')}>
+            {choisi.ia.last_action_at ? tr("Dernière action UEFN : {0} · {1}", [txAction(choisi.ia.last_action), ago(choisi.ia.last_action_at)]) : tr("Dernière action UEFN : {0}", [txAction(choisi.ia.last_action)])}</div>}
         </> : !choisi.moi && choisi.uid && <button className="btn" style={{ marginTop: 6 }} onClick={() => signe(choisi.uid!)}>{tr("Faire signe")}</button>}
       </div>}
     </div>
