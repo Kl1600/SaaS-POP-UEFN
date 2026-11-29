@@ -2,6 +2,10 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-29 · #777 · logo POP → vitrine connectée
+- Fait : route /vitrine pour un compte connecté (main.tsx), logo de la barre latérale → /vitrine ; Landing.tsx lit useApp().me : bouton « Dashboard » à côté du logo, « Se connecter » / « Rejoindre » masqués, inscription → Dashboard. Vitrine déconnectée inchangée sur /.
+- Vérifié : Playwright (déconnecté, logo → /vitrine, Dashboard → /, application normale ensuite) ; i18n --check vert.
+
 ### 2026-11-29 · #738 · Bandeau « Prise par » pour une tâche seulement attribuée
 - Fait : ForgeAgents : « Prise par » seulement si l'agent tient la tâche (`task`) ; attribuée seulement (`attribuees`), le bandeau dit ce qu'elle attend (deps pas faites de /tasks) et quelle tâche l'agent fait d'abord.
 - Piège : `porteur` mêle tenue et attribution : comparer `porteur.task.number` à la tâche avant de dire « Prise ».

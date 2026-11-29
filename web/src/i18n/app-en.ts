@@ -411,6 +411,7 @@ const EN: Record<string, string> = {
  "Général": "General",
  "Vue d'ensemble": "Overview",
  "Dashboard": "Dashboard",
+  "Voir le site de POP": "View the POP website",
   "Installer POP Forge sur ce PC": "Install POP Forge on this PC",
   "Installer Forge": "Install Forge",
   "{0} à {1}": "{0} to {1}",
