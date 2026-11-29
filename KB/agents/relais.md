@@ -178,3 +178,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : direct.rs jetons_du_tour : `codex exec resume` donne dans turn.completed le CUMUL de la conversation (codex-cli 0.166 : 14 650 puis 29 320) ; CumulCodex par agent → usage du tour (entrée hors cache) dans result ; Forge 0.3.51
 Reste : Gemini (#745), agy absent ici, rien relevé
 ```
+
+```
+FAIT | #770 Forge · Blender : choisir le disque d'installation | 29/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : blender::disques() (GetLogicalDrives + DRIVE_FIXED + place libre), installer(Some("D:")) → D:\POP Forge\blender, chemin gardé dans <Forge>\blender\emplacement.txt (installation()) ; dossier de travail des scripts inchangé ; Forge 0.3.58
+Reste : installer sur D: avec le vrai Forge (pas de Windows ici)
+```
