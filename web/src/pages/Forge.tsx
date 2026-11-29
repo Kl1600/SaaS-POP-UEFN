@@ -500,13 +500,11 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
       {ligne(app.me?.user.name ?? '', app.me?.user.email ?? '', <button className="linkbtn" onClick={() => ouvrirPOP('/parametres')}>{tr("Gérer dans POP")}</button>)}
       {ligne(tr("IA connectées"), tr("Les mêmes que dans POP : clés, lecture seule"), <button className="linkbtn" onClick={() => ouvrirPOP('/parametres?onglet=ia')}>{tr("Gérer dans POP")}</button>)}
     </section>
+    {/* Réglages rangés par catégories (#768). */}
     <section>
-      <h2 className="forge-h2">Forge</h2>
-      {ligne(tr("Langue"), '', <LangPicker app />)}
+      <h2 className="forge-h2">{tr("Apparence")}</h2>
+      {ligne(tr("Langue"), tr("Aussi la langue de la dictée"), <LangPicker app />)}
       {ligne(tr("Thème"), '', <button className="btn" onClick={app.toggleDark}>{app.dark ? tr("Sombre") : tr("Clair")}</button>)}
-      {ligne(tr("Dictée vocale"), tr("Gardez le raccourci appuyé dans un champ pour dicter ; transcrit sur votre PC"), <select className="field" style={{ width: 'auto' }} aria-label={tr("Raccourci de la dictée")} defaultValue={raccourci()} onChange={e => { choisirRaccourci(e.target.value as Raccourci); app.toast(tr("Raccourci de la dictée : {0}", [RACCOURCIS[e.target.value as Raccourci]])) }}>
-        {Object.entries(RACCOURCIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-      </select>)}
       {ligne(tr("Écran d'ouverture"), tr("« Que voulez-vous faire ? » à chaque lancement de Forge"), <input type="checkbox" aria-label={tr("Écran d'ouverture")} checked={app.me?.ui_prefs?.forge_ouverture !== false} onChange={async e => {
         try { await api.put('/api/me/ui-prefs', { ...(app.me?.ui_prefs ?? {}), forge_ouverture: e.target.checked }); await app.reload() } catch (er: any) { app.toast(er.message, true) }
       }} />)}
@@ -515,8 +513,20 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
         const all = { ...(app.me?.ui_prefs ?? {}), tours: (app.me?.ui_prefs?.tours ?? []).filter((t: string) => !t.startsWith('forge-')) }
         try { await api.put('/api/me/ui-prefs', all); await app.reload(); app.toast(tr("Les didacticiels reviendront au prochain passage sur chaque écran de Forge.")) } catch (e: any) { app.toast(e.message, true) }
       }}>{tr("Revoir les didacticiels")}</button>)}
+    </section>
+    <section>
+      <h2 className="forge-h2">{tr("Dictée vocale")}</h2>
+      {ligne(tr("Raccourci"), tr("Gardez le raccourci appuyé dans un champ pour dicter ; transcrit sur votre PC"), <select className="field" style={{ width: 'auto' }} aria-label={tr("Raccourci de la dictée")} defaultValue={raccourci()} onChange={e => { choisirRaccourci(e.target.value as Raccourci); app.toast(tr("Raccourci de la dictée : {0}", [RACCOURCIS[e.target.value as Raccourci]])) }}>
+        {Object.entries(RACCOURCIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+      </select>)}
+    </section>
+    <section>
+      <h2 className="forge-h2">{tr("Mises à jour")}</h2>
       {ligne(tr("Version"), version ? `POP Forge ${version}` : tr("Version inconnue : réinstallez Forge depuis pop-uefn.com/forge"), version && <button className="btn" disabled={verif === 'encours'} onClick={verifier}>{verif === 'encours' ? tr("Vérification…") : tr("Vérifier les mises à jour")}</button>)}
       {verif === 'ajour' && <p className="small" role="status" style={{ margin: '6px 0 0' }}>{tr("Forge est à jour.")}</p>}
+    </section>
+    <section>
+      <h2 className="forge-h2">{tr("Aide")}</h2>
       {ligne(tr("Diagnostic"), tr("État de Forge, du relais et de la map, à coller dans une demande d’aide. Le journal reste sur votre PC."), <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
         <button className="btn" onClick={() => copierDiagnostic(false)}>{tr("Copier le diagnostic")}</button>
         {invoke && <button className="btn" onClick={() => copierDiagnostic(true)}>{tr("Copier les dernières lignes")}</button>}
