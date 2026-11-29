@@ -1031,14 +1031,66 @@ pub fn check_mesh_args(args: &mut Value) -> Result<String, AppError> {
     )?;
     let modele = chemin.rsplit('/').next().unwrap_or(&chemin).to_string();
     args["mesh"] = json!(chemin);
+    // Couleur de blockout (#667) : un rôle de la palette ou #RRGGBB ; le relais en fait un matériau uni.
+    let couleur = match args["color"]
+        .as_str()
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+    {
+        None => None,
+        Some(c) => Some(blockout_color(c)?),
+    };
     if let Some(o) = args.as_object_mut() {
         o.remove("shape");
+        o.remove("color");
+        o.remove("color_name");
     }
-    Ok(if nom.is_empty() {
+    let mut quoi = if nom.is_empty() {
         modele
     } else {
         format!("{nom} ({modele})")
-    })
+    };
+    if let Some((nom_couleur, hex)) = couleur {
+        args["color"] = json!(hex);
+        args["color_name"] = json!(nom_couleur);
+        quoi = format!("{quoi} · {nom_couleur}");
+    }
+    Ok(quoi)
+}
+
+/// Palette de blockout de POP (#667) : rôle, couleur sRGB. La compétence `blockout` explique chaque rôle.
+pub const BLOCKOUT_PALETTE: &[(&str, &str)] = &[
+    ("sol", "#70767F"),
+    ("mur", "#454B55"),
+    ("couverture", "#8A5A33"),
+    ("chemin", "#C2A878"),
+    ("plateforme", "#3FA796"),
+    ("eau", "#5BC0DE"),
+    ("vegetation", "#5E9E4A"),
+    ("equipe-a", "#2457C5"),
+    ("equipe-b", "#C8322A"),
+    ("objectif", "#E0600E"),
+    ("danger", "#F2D200"),
+    ("interactif", "#E36FA5"),
+    ("interdit", "#141414"),
+];
+
+/// Couleur de blockout : un rôle de la palette ou un code #RRGGBB. Rend (nom, #RRGGBB en majuscules).
+pub fn blockout_color(c: &str) -> Result<(String, String), AppError> {
+    let c = c.trim().to_lowercase();
+    if let Some((n, hex)) = BLOCKOUT_PALETTE.iter().find(|(n, _)| *n == c) {
+        return Ok((n.to_string(), hex.to_string()));
+    }
+    let h = c.strip_prefix('#').unwrap_or("");
+    if h.len() == 6 && h.chars().all(|x| x.is_ascii_hexdigit()) {
+        let hex = format!("#{}", h.to_uppercase());
+        return Ok((hex.clone(), hex));
+    }
+    let roles: Vec<&str> = BLOCKOUT_PALETTE.iter().map(|(n, _)| *n).collect();
+    Err(bad(format!(
+        "Couleur inconnue : « {c} ». Indiquez un rôle de la palette ({}) ou un code #RRGGBB (voir la compétence blockout).",
+        roles.join(", ")
+    )))
 }
 
 /// Prépare une action : contrôle des droits et des verrous, état « avant », action inverse pour l'annulation.

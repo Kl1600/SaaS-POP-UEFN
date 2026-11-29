@@ -236,6 +236,26 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
 - `update_actors` ne lit plus que les classes des acteurs visés.
 - Testé le 29/11/2026 avec un faux module `unreal` seulement (100 éléments, 50e invalide → rien ne reste). **À mesurer** sur un PC Windows avec UEFN : durée d'un blockout de 100 éléments et d'un `update_actors` sur 20 acteurs, avant (Forge 0.3.44) et après (0.3.45).
 
+## Couleur unie d'un mesh de blockout (#667, **vérifié avec le vrai UEFN le 29/11/2026**)
+
+- `place_mesh` avec `color` : le relais crée une `MaterialInstanceConstant` par couleur dans `/<projet>/POP/Blockout/`
+  (`MI_Blockout_<rôle>` ou `MI_Blockout_<RRGGBB>`), parent `/Engine/BasicShapes/BasicShapeMaterial`, paramètre vecteur
+  **`Color`**, puis l'applique à chaque emplacement de matériau du `StaticMeshComponent`.
+- Python d'UEFN : `AssetToolsHelpers.get_asset_tools().create_asset(nom, dossier, MaterialInstanceConstant,
+  MaterialInstanceConstantFactoryNew())`, `MaterialEditingLibrary.set_material_instance_parent` /
+  `set_material_instance_vector_parameter_value` / `update_material_instance`, `EditorAssetLibrary.save_loaded_asset` :
+  tous exposés et fonctionnels.
+- `Color` attend du **linéaire** : le relais convertit le sRGB de la palette (`#454B55` → 0,0595 / 0,0704 / 0,0908).
+  Relu dans UEFN : valeurs identiques au calcul.
+- Testé sur GrassCutter : deux cubes `mur` partagent la même `MI_Blockout_mur` (pas de second matériau), `#FF8800`
+  donne `MI_Blockout_FF8800` (1 / 0,246 / 0). Tout a été retiré ensuite (acteurs, matériaux, dossier).
+- Piège : un matériau supprimé reste en mémoire jusqu'au ramasse-miettes et bloque son nom ; le relais essaie alors
+  `_2`, `_3`… Un `MI_Blockout_zz` sans parent (création interrompue par un test précédent) a été vu : le relais règle
+  de nouveau un matériau trouvé sans parent.
+- Le serveur se sert du script tel quel par `execute_python` du toolset
+  `editor_toolset.toolsets.python_scripting.PythonScriptingTools`. La pose par un Forge 0.3.50 installé (relais
+  reconstruit) reste à refaire une fois l'installateur publié.
+
 ## Photo de l'île sans vue 3D active (#715, **pas encore vérifié sur le vrai UEFN**)
 
 - Constaté le 29/11/2026 : `UnrealEditorSubsystem.get_level_viewport_camera_info()` rend `None` quand aucune vue 3D du niveau n'est active (onglet Verse au premier plan, vue jamais cliquée…). `take_high_res_screenshot` a besoin de cette vue.

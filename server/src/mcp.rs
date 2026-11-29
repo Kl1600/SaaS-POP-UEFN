@@ -212,7 +212,7 @@ fn tools() -> Value {
         tool("scatter_props", "Disperse des props (arbres, rochers, décor) dans une zone ronde, en une seule action annulable (#118). props : 1 à 20 chemins d'assets (/Game/… ou /Fortnite…), utilisés à tour de rôle ; center [x, y, z] et radius en cm (100 à 100 000) ; count 1 à 300 ; min_spacing : écart minimal en cm entre deux éléments ; random_rotation (oui par défaut) ; seed pour retrouver la même dispersion ; folder (« Dispersion » par défaut).", json!({ "props": { "type": "array", "items": { "type": "string" } }, "center": { "type": "array", "items": { "type": "number" } }, "radius": { "type": "number" }, "count": { "type": "integer" }, "min_spacing": { "type": "number" }, "random_rotation": { "type": "boolean" }, "seed": { "type": "integer" }, "folder": { "type": "string" }, "task": task }), &["props", "center", "radius", "count"]),
         tool("capture_island", "Prend de vraies photos de l'île dans UEFN (#306), en 1920 × 1080, en vue jeu (sans icônes ni aides de l'éditeur) ; la vue de l'éditeur est remise comme avant. shots : 1 à 6 angles { location [x, y, z] en cm, rotation [pitch, yaw, roll] en degrés }. Rend un lien (valable 1 h) par photo, rangée avec la map. voir: true pour recevoir aussi les photos comme images (JPEG de 1280 px de large) et les regarder directement : à utiliser pour vérifier ce que vous venez de construire, avec 1 ou 2 angles (chaque image alourdit la conversation).", json!({ "shots": { "type": "array", "items": { "type": "object", "properties": { "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } } } } }, "voir": { "type": "boolean" } }), &["shots"]),
         tool("place_device", "Pose un appareil dans le niveau. Soit asset (chemin de l'appareil dans le Content Browser d'UEFN, ex. /Game/…), soit like (identifiant d'un appareil du niveau à copier avec ses réglages). Facultatifs : name, folder, location [x, y, z] et rotation [pitch, yaw, roll] en coordonnées du moteur. Journalisé et annulable (l'annulation demandée par une IA attend un humain).", json!({ "asset": { "type": "string" }, "like": { "type": "string" }, "name": { "type": "string" }, "folder": { "type": "string" }, "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } }, "task": task }), &[]),
-        tool("place_mesh", "Pose un mesh dans le niveau (décor : sol, mur, bloc, mesh importé). Soit shape : forme de base d'1 m de côté (plan, cube, sphere, cylindre, cone ; un plan de 20 m × 20 m = shape plan, scale [20, 20, 1]), soit mesh : chemin d'un mesh du Content Browser (ex. un mesh importé par import_asset). Facultatifs : name, folder, location [x, y, z] en cm, rotation [pitch, yaw, roll] en degrés, scale [x, y, z]. Journalisé et annulable. Un mesh importé est aussi utilisable en Verse (Scene Graph) : voir KB « mesh importé en Verse ».", json!({ "shape": { "type": "string", "enum": ["plan", "cube", "sphere", "cylindre", "cone"] }, "mesh": { "type": "string" }, "name": { "type": "string" }, "folder": { "type": "string" }, "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } }, "scale": { "type": "array", "items": { "type": "number" } }, "task": task }), &[]),
+        tool("place_mesh", "Pose un mesh dans le niveau (décor : sol, mur, bloc, mesh importé). Soit shape : forme de base d'1 m de côté (plan, cube, sphere, cylindre, cone ; un plan de 20 m × 20 m = shape plan, scale [20, 20, 1]), soit mesh : chemin d'un mesh du Content Browser (ex. un mesh importé par import_asset). Facultatifs : name, folder, location [x, y, z] en cm, rotation [pitch, yaw, roll] en degrés, scale [x, y, z], color : couleur unie du blockout, un rôle de la palette (sol, mur, couverture, chemin, plateforme, eau, vegetation, equipe-a, equipe-b, objectif, danger, interactif, interdit) ou #RRGGBB ; lisez la compétence blockout avant un blockout. Journalisé et annulable. Un mesh importé est aussi utilisable en Verse (Scene Graph) : voir KB « mesh importé en Verse ».", json!({ "shape": { "type": "string", "enum": ["plan", "cube", "sphere", "cylindre", "cone"] }, "mesh": { "type": "string" }, "name": { "type": "string" }, "folder": { "type": "string" }, "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } }, "scale": { "type": "array", "items": { "type": "number" } }, "color": { "type": "string", "description": "Rôle de la palette de blockout ou #RRGGBB" }, "task": task }), &[]),
         tool("get_island_settings", "Lit les réglages de l'île (appareil Réglages de l'île) : nom, libellé, valeur actuelle et valeurs permises. names : noms à lire (ex. [\"MaxPlayers\"]) ; sans names, la liste complète sans les valeurs permises.", json!({ "names": { "type": "array", "items": { "type": "string" } } }), &[]),
         tool("set_island_settings", "Change des réglages de l'île, ex. settings {\"MaxPlayers\": \"16\"}. Chaque nom et chaque valeur sont vérifiés avant l'envoi (get_island_settings donne les valeurs permises). Journalisé et annulable (l'annulation remet les anciennes valeurs).", json!({ "settings": { "type": "object" }, "task": task }), &["settings"]),
         tool("import_asset", "Importe un fichier (FBX, OBJ, PNG, JPG, TGA, WAV, OGG, MP3 ; 200 Mo au plus) dans le projet UEFN ouvert. local_path : chemin du fichier sur le PC d'UEFN ; ou asset_id : un asset de la bibliothèque POP (#382) que vous pouvez lire ; ou url : adresse sur le serveur POP. folder : dossier du Content Browser (facultatif, sinon /<projet>/POP). Journalisé ; l'annulation retire l'asset s'il n'est pas utilisé (demandée par une IA, elle attend un humain).", json!({ "asset_id": { "type": "integer" }, "local_path": { "type": "string" }, "url": { "type": "string" }, "filename": { "type": "string" }, "folder": { "type": "string" }, "task": task }), &[]),
@@ -291,7 +291,7 @@ fn tools() -> Value {
         tool("comment_task", "Ajoute un commentaire à une tâche.", json!({ "number": { "type": "integer" }, "text": { "type": "string" } }), &["number", "text"]),
         tool("search_library", "Cherche dans la bibliothèque Verse du studio (modules prêts : économie, équipes, minuteur, HUD, sauvegarde…). À faire AVANT d'écrire du Verse neuf : réutilisez un module existant quand il convient. Filtres facultatifs : query (texte du nom ou de la description), category (economie, equipes, minuteur, hud, sauvegarde, interface, jeu, outils, autre).", json!({ "query": { "type": "string" }, "category": { "type": "string" } }), &[]),
         tool("get_library_module", "Lit un module de la bibliothèque Verse du studio : code complet, appareils requis, version.", json!({ "id": { "type": "integer" } }), &["id"]),
-        tool("list_skills", "Liste les compétences : méthodes de POP (Verse, appareils, session de test, Lore, rangement) et règles écrites par le studio. Lisez celles qui concernent votre tâche avant de commencer.", json!({}), &[]),
+        tool("list_skills", "Liste les compétences : méthodes de POP (Verse, appareils, blockout en couleurs, session de test, Lore, rangement) et règles écrites par le studio. Lisez celles qui concernent votre tâche avant de commencer.", json!({}), &[]),
         tool("get_skill", "Lit une compétence par son nom (voir list_skills).", json!({ "name": { "type": "string" } }), &["name"]),
         tool("undo_action", "Annule une action du journal par son identifiant. Une annulation qui retire des acteurs ou des assets attend un humain, sauf si le studio laisse les IA supprimer seules.", json!({ "id": { "type": "integer" } }), &["id"]),
     ])
@@ -1408,7 +1408,7 @@ async fn call_as(
                 st,
                 o(),
                 "mesh_spawn",
-                json!({ "shape": a["shape"], "mesh": a["mesh"], "name": a["name"], "folder": a["folder"], "location": a["location"], "rotation": a["rotation"], "scale": a["scale"] }),
+                json!({ "shape": a["shape"], "mesh": a["mesh"], "name": a["name"], "folder": a["folder"], "location": a["location"], "rotation": a["rotation"], "scale": a["scale"], "color": a["color"] }),
             )
             .await
         }
@@ -4326,6 +4326,37 @@ mod tests_decor {
                 .err()
                 .unwrap_or_else(|| panic!("accepté : {bad}"));
             assert!(matches!(e, AppError::BadRequest(_)), "{bad}");
+        }
+    }
+
+    /// Couleur de blockout (#667) : rôle de la palette ou #RRGGBB, le reste refusé avec les rôles possibles.
+    #[test]
+    fn mesh_en_couleur() {
+        let mut a = json!({ "shape": "cube", "name": "Mur nord", "color": " Mur " });
+        assert_eq!(check_mesh_args(&mut a).unwrap(), "Mur nord (Cube) · mur");
+        assert_eq!(a["color"], "#454B55");
+        assert_eq!(a["color_name"], "mur");
+        let mut a = json!({ "shape": "cube", "color": "#ff8800" });
+        assert_eq!(check_mesh_args(&mut a).unwrap(), "Cube · #FF8800");
+        assert_eq!(a["color"], "#FF8800");
+        let mut a = json!({ "shape": "cube", "color_name": "x" });
+        check_mesh_args(&mut a).unwrap();
+        assert!(a.get("color").is_none() && a.get("color_name").is_none());
+        for c in ["violet", "#FF88", "FF8800", "#GG0000"] {
+            let mut a = json!({ "shape": "cube", "color": c });
+            let e = check_mesh_args(&mut a).err().unwrap();
+            let AppError::BadRequest(m) = e else {
+                panic!("{c}")
+            };
+            assert!(m.contains("equipe-a") && m.contains("#RRGGBB"), "{m}");
+        }
+        // Chaque rôle de la palette est expliqué dans la compétence.
+        let skill = include_str!("../skills/blockout.md");
+        for (n, hex) in crate::uefn::BLOCKOUT_PALETTE {
+            assert!(
+                skill.contains(&format!("`{n}`")) && skill.contains(hex),
+                "{n}"
+            );
         }
     }
 
