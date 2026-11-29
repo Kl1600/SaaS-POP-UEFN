@@ -2,6 +2,10 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
+- Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
+- Vérifié : capture Playwright.
+
 ### 2026-11-29 · #777 · logo POP → vitrine connectée
 - Fait : route /vitrine pour un compte connecté (main.tsx), logo de la barre latérale → /vitrine ; Landing.tsx lit useApp().me : bouton « Dashboard » à côté du logo, « Se connecter » / « Rejoindre » masqués, inscription → Dashboard. Vitrine déconnectée inchangée sur /.
 - Vérifié : Playwright (déconnecté, logo → /vitrine, Dashboard → /, application normale ensuite) ; i18n --check vert.
