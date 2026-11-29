@@ -123,6 +123,12 @@ function FeaturesMenu({ t, go }: { t: Dict; go: (id: string) => (e: React.MouseE
   </div>
 }
 
+// Lien « Documentation » de la barre (#784) : le mot dans chaque langue de la vitrine ; la doc est en français
+// ou en anglais (anglais pour toutes les autres langues).
+const DOCS: Record<string, string> = { fr: 'Documentation', en: 'Documentation', es: 'Documentación', de: 'Dokumentation', it: 'Documentazione',
+  nl: 'Documentatie', pt: 'Documentação', ptpt: 'Documentação', 'pt-pt': 'Documentação', pl: 'Dokumentacja', cs: 'Dokumentace', hu: 'Dokumentáció',
+  ro: 'Documentație', ru: 'Документация', tr: 'Dokümantasyon', ar: 'التوثيق', th: 'เอกสาร' }
+
 export default function Landing() {
   const nav = useNavigate()
   const { me } = useApp()
@@ -147,6 +153,7 @@ export default function Landing() {
         <FeaturesMenu t={t} go={go} />
         <a href="#tarifs" onClick={go('tarifs')}>{t.nav.pricing}</a>
         <a href="#faq" onClick={go('faq')}>{t.nav.faq}</a>
+        <a href={`/docs/${lang.code === 'fr' ? 'fr' : 'en'}/bienvenue`} onClick={e => { e.preventDefault(); nav(`/docs/${lang.code === 'fr' ? 'fr' : 'en'}/bienvenue`) }}>{DOCS[lang.code] ?? 'Documentation'}</a>
       </div>
       <div className="lacts">
         <LangPicker />

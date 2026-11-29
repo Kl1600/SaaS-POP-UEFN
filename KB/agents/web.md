@@ -2,6 +2,8 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+#784 : onglet **Documentation** public façon GitBook (/docs/fr|en/…), lien dans la vitrine. Contenu en Markdown dans web/public/doc/{fr,en}/ (ordre : sommaire.json), lisible brut par les IA ; llms.txt et llms-full.txt générés par tools/docs.py (--check au CI : page manquante dans une langue, lien /docs cassé, llms.txt pas à jour). Pages : Bienvenue, Démarrer, Connecter une IA, Guide pour les IA, POP Forge, Dépannage. Ajouter une page : un .md par langue + une entrée dans sommaire.json, puis python tools/docs.py.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.
