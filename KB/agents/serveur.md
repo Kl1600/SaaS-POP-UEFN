@@ -315,3 +315,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : assets::create ignore (liste « ignores ») au lieu de refuser dans un dossier ; compagnons mtl, glb, gltf, bin ; 200 fichiers comptés après tri ; quota sans envois inachevés de plus d'un jour ; dépôt S3 600 s. Web : un asset par sous-dossier, titres modifiables, « Envoi 3/12 »
 Reste : essai dans Forge
 ```
+
+```
+FAIT | #795 Sécurité UEFN : une action ne part jamais vers le PC d'un autre membre | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour Benybens
+Fait : relais choisi par auteur (RelayHub::choisi(v, uid), relay_call(st, mid, uid…)) pour actions, fichiers, Blender, file d'attente ; sans Forge chez l'auteur : attente ou refus ; relays[].mine ; décision du 29/11
+Reste : critère 5 à tester sur deux vrais PC (Benybens et KL) après déploiement
+```
