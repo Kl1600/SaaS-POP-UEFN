@@ -173,3 +173,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : direct.rs `--permission-mode auto` (garde `--permission-prompt-tool stdio`) ; commande direct_mode (relance avec `--resume` de la session) ; mode réel lu dans le message `init` (permissionMode) ; repli en « Demander » si Claude Code refuse ; choix dans « + Terminal » et l'en-tête (localStorage pop.forge.claude.auto) ; Forge 0.3.43
 Piège : les tests du terminal en direct sont #[cfg(unix)] (faux outil /bin/sh) : sous Windows, les lancer dans WSL (crate de test avec direct.rs + link/ + server/assets/polices)
 ```
+
+```
+FAIT | #690 Forge · écran de démarrage animé au lieu d'une fenêtre blanche | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : fenêtre principale `.background_color(tauri::window::Color(0,0,0,255))` ; forge/ui : écran #demarrage (logo, roue, phrases PHRASES.connexion puis PHRASES.ouverture) ; carte() le remplace pour injoignable / changer / relier ; Forge 0.3.49
+Piège : forge/ui se teste dans le navigateur avec un faux window.__TAURI__ (invoke('start') retardé) servi en http (le panneau n'agit pas sur un file://)
+```
