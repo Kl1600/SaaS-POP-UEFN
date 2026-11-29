@@ -1,1 +1,1 @@
-{"version": "0.3.46", "date": "2026-11-29", "notes": "· Dictée vocale : elle écrit ce que vous dites, au lieu de phrases inventées comme « Merci. » sur un mot court ; son du micro mieux préparé pour la transcription."}
+{"version": "0.3.49", "date": "2026-11-29", "notes": "· Au lancement, plus de fenêtre blanche : le logo POP s'anime avec un indicateur de chargement et de petites phrases sur ce qui se passe, jusqu'à l'ouverture du studio."}
