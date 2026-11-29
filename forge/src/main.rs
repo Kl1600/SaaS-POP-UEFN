@@ -1621,6 +1621,9 @@ fn main() {
                 .inner_size(1400.0, 900.0)
                 .min_inner_size(900.0, 600.0)
                 .center()
+                // Fond noir dès l'ouverture (#690) : plus d'éclair blanc avant l'écran de démarrage ni pendant le
+                // chargement de /forge.
+                .background_color(tauri::window::Color(0, 0, 0, 255))
                 .on_navigation(move |u| autorise(&h, u))
                 .build()?;
             *app.state::<Home>().0.lock().unwrap() = w.url().ok();

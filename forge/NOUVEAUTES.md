@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.49 · 29/11/2026
+- Au lancement, plus de fenêtre blanche : le logo POP s'anime avec un indicateur de chargement et de petites phrases sur ce qui se passe, jusqu'à l'ouverture du studio.
+
 ## 0.3.48 · 29/11/2026
 - Blender : Forge vérifie la place libre sur le disque avant de l’installer et dit combien il en faut ; un échec ne laisse plus de fichiers à moitié installés.
 
