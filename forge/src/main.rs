@@ -1284,9 +1284,10 @@ async fn blender_etat() -> pop_link::blender::Etat {
 }
 
 /// Télécharge et installe Blender, seulement après l'accord de l'utilisateur dans Forge.
+/// `disque` : disque choisi (« D: », #770), sinon l'emplacement actuel.
 #[tauri::command]
-async fn blender_installer() -> Result<(), String> {
-    pop_link::blender::installer()
+async fn blender_installer(disque: Option<String>) -> Result<(), String> {
+    pop_link::blender::installer(disque)
         .await
         .map_err(|e| format!("{e:#}"))
 }

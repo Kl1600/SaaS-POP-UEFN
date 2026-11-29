@@ -45,13 +45,111 @@ pub fn dossier() -> PathBuf {
     base.join("POP Forge").join("blender")
 }
 
-fn racine_version() -> PathBuf {
-    dossier().join(VERSION)
+/// Fichier qui garde le dossier d'installation choisi (#770), dans le dossier de Forge : absent = `dossier()`.
+fn fichier_emplacement() -> PathBuf {
+    dossier().join("emplacement.txt")
+}
+
+/// Dossier où Blender est installé : le disque choisi à l'installation (#770), sinon le dossier de Forge.
+pub fn installation() -> PathBuf {
+    std::fs::read_to_string(fichier_emplacement())
+        .ok()
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(dossier)
+}
+
+fn racine_version_dans(base: &Path) -> PathBuf {
+    base.join(VERSION)
+}
+
+/// Dossier d'installation sur le disque `lettre` (« D: ») : `D:\POP Forge\blender`, ou le dossier de Forge si
+/// c'est son disque (#770). None si la lettre n'en est pas une.
+pub fn dossier_sur(lettre: &str) -> Option<PathBuf> {
+    let l = lettre.trim().trim_end_matches(['\\', '/']);
+    let mut c = l.chars();
+    let (Some(x), Some(':'), None) = (c.next(), c.next(), c.next()) else {
+        return None;
+    };
+    if !x.is_ascii_alphabetic() {
+        return None;
+    }
+    let lettre = format!("{}:", x.to_ascii_uppercase());
+    let defaut = dossier();
+    if disque(&defaut).eq_ignore_ascii_case(&lettre) {
+        return Some(defaut);
+    }
+    Some(PathBuf::from(format!("{lettre}\\POP Forge\\blender")))
+}
+
+/// Un disque où installer Blender (#770).
+#[derive(Serialize, Clone, Debug)]
+pub struct Disque {
+    /// « C: » ; vide hors Windows (seul le dossier de Forge est proposé).
+    pub lettre: String,
+    /// Dossier où Blender serait installé.
+    pub dossier: String,
+    /// Octets libres (None si inconnu).
+    pub libre: Option<u64>,
+    /// Disque de l'emplacement actuel (choix par défaut).
+    pub actuel: bool,
+}
+
+/// Disques fixes du PC avec leur place libre (Windows) ; ailleurs, l'emplacement actuel seulement.
+pub fn disques() -> Vec<Disque> {
+    let actuel = installation();
+    let lettre_actuelle = disque(&actuel);
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
+        const DRIVE_FIXED: u32 = 3;
+        // SAFETY: aucun argument.
+        let masque = unsafe { GetLogicalDrives() };
+        let mut v = Vec::new();
+        for i in 0..26u32 {
+            if masque & (1 << i) == 0 {
+                continue;
+            }
+            let lettre = format!("{}:", (b'A' + i as u8) as char);
+            let racine: Vec<u16> = format!("{lettre}\\").encode_utf16().chain([0]).collect();
+            // SAFETY: chemin terminé par un zéro.
+            if unsafe { GetDriveTypeW(racine.as_ptr()) } != DRIVE_FIXED {
+                continue;
+            }
+            let Some(d) = (if lettre.eq_ignore_ascii_case(&lettre_actuelle) {
+                Some(actuel.clone())
+            } else {
+                dossier_sur(&lettre)
+            }) else {
+                continue;
+            };
+            v.push(Disque {
+                libre: place_libre(Path::new(&format!("{lettre}\\"))),
+                actuel: lettre.eq_ignore_ascii_case(&lettre_actuelle),
+                dossier: d.display().to_string(),
+                lettre,
+            });
+        }
+        if !v.is_empty() {
+            return v;
+        }
+    }
+    vec![Disque {
+        libre: place_libre(&actuel),
+        actuel: true,
+        dossier: actuel.display().to_string(),
+        lettre: if cfg!(windows) {
+            lettre_actuelle
+        } else {
+            String::new()
+        },
+    }]
 }
 
 /// `blender.exe` s'il est installé (dossier complet : la décompression a fini).
 pub fn executable() -> Option<PathBuf> {
-    let r = racine_version();
+    let r = racine_version_dans(&installation());
     if !r.join(".complet").exists() {
         return None;
     }
@@ -77,6 +175,12 @@ pub struct Etat {
     pub decompression: bool,
     /// L'isolation n'existe que sous Windows : ailleurs, Blender n'est pas proposé.
     pub disponible: bool,
+    /// Dossier où Blender est (ou sera, par défaut) installé (#770).
+    pub dossier: String,
+    /// Disques proposés pour l'installation, avec leur place libre (#770).
+    pub disques: Vec<Disque>,
+    /// Place à prévoir pour l'installation, en octets (#716).
+    pub besoin: u64,
 }
 
 /// Taille annoncée : demandée au serveur de Blender (HEAD), sans rien télécharger.
@@ -99,16 +203,20 @@ pub async fn etat() -> Etat {
     let installe = executable().is_some();
     let en_cours = EN_COURS.load(Ordering::Relaxed);
     let t = TOTAL.load(Ordering::Relaxed);
+    let taille = if installe {
+        0
+    } else if t > 0 {
+        t
+    } else {
+        taille().await
+    };
     Etat {
         installe,
         version: VERSION,
-        taille: if installe {
-            0
-        } else if t > 0 {
-            t
-        } else {
-            taille().await
-        },
+        taille,
+        dossier: installation().display().to_string(),
+        disques: if installe { vec![] } else { disques() },
+        besoin: besoin_estime(if taille > 0 { taille } else { 420 << 20 }),
         recu: en_cours.then(|| RECU.load(Ordering::Relaxed)),
         decompression: en_cours && DECOMPRESSION.load(Ordering::Relaxed),
         disponible: cfg!(windows),
@@ -152,6 +260,14 @@ fn place_libre(d: &Path) -> Option<u64> {
     }
 }
 
+/// Place libre du disque de `d`, même si `d` n'existe pas encore (on remonte au premier dossier existant).
+fn place_libre_proche(d: &Path) -> Option<u64> {
+    d.ancestors()
+        .find(|a| a.exists())
+        .and_then(place_libre)
+        .or_else(|| place_libre(d))
+}
+
 /// Lettre du disque pour le message (« C: »), sinon le dossier.
 fn disque(d: &Path) -> String {
     match d.components().next() {
@@ -182,27 +298,45 @@ fn besoin_estime(zip: u64) -> u64 {
     zip + zip * 7 / 2 + (200 << 20)
 }
 
-/// Télécharge, vérifie et décompresse Blender. À n'appeler qu'après l'accord de l'utilisateur.
-pub async fn installer() -> Result<()> {
+/// Télécharge, vérifie et décompresse Blender. À n'appeler qu'après l'accord de l'utilisateur. `lettre` : disque
+/// choisi (« D: », #770) ; None = emplacement actuel.
+pub async fn installer(lettre: Option<String>) -> Result<()> {
     if !cfg!(windows) {
         bail!("Blender isolé n'est disponible que sous Windows.");
     }
+    let d = match lettre.as_deref().filter(|l| !l.trim().is_empty()) {
+        Some(l) => dossier_sur(l).ok_or_else(|| anyhow!("Disque « {l} » invalide."))?,
+        None => installation(),
+    };
     if EN_COURS.swap(true, Ordering::SeqCst) {
         bail!("Installation de Blender déjà en cours.");
     }
     RECU.store(0, Ordering::Relaxed);
     DECOMPRESSION.store(false, Ordering::Relaxed);
-    let r = installer_vraiment().await;
+    let r = installer_vraiment(&d).await.and_then(|_| retenir(&d));
     if r.is_err() {
         // Rien de partiel ne reste après un échec (#716).
-        let _ = std::fs::remove_dir_all(racine_version());
-        let _ = std::fs::remove_file(dossier().join(format!("{}.part", zip_nom())));
+        let _ = std::fs::remove_dir_all(racine_version_dans(&d));
+        let _ = std::fs::remove_file(d.join(format!("{}.part", zip_nom())));
     }
     EN_COURS.store(false, Ordering::SeqCst);
     r
 }
 
-async fn installer_vraiment() -> Result<()> {
+/// Garde le dossier d'installation pour que le relais y trouve Blender (#770) ; le dossier de Forge n'a pas besoin
+/// d'être noté.
+fn retenir(d: &Path) -> Result<()> {
+    let f = fichier_emplacement();
+    if d == dossier() {
+        let _ = std::fs::remove_file(&f);
+        return Ok(());
+    }
+    std::fs::create_dir_all(dossier())?;
+    std::fs::write(&f, d.display().to_string())
+        .context("Emplacement de Blender impossible à enregistrer")
+}
+
+async fn installer_vraiment(d: &Path) -> Result<()> {
     let c = reqwest::Client::new();
     let publiees = c
         .get(url_empreintes())
@@ -214,8 +348,16 @@ async fn installer_vraiment() -> Result<()> {
         .await?;
     let attendue = empreinte_publiee(&publiees, &zip_nom())
         .ok_or_else(|| anyhow!("Empreinte de {} absente du fichier publié.", zip_nom()))?;
-    let d = dossier();
-    std::fs::create_dir_all(&d)?;
+    // Place vérifiée avant tout téléchargement (#770) : un disque trop petit est refusé tout de suite.
+    let annonce = taille().await;
+    assez_de_place(
+        d,
+        besoin_estime(if annonce > 0 { annonce } else { 420 << 20 }),
+        place_libre_proche(d),
+    )?;
+    let d = d.to_path_buf();
+    std::fs::create_dir_all(&d)
+        .with_context(|| format!("Dossier {} impossible à créer", d.display()))?;
     let part = d.join(format!("{}.part", zip_nom()));
     let mut rep = c
         .get(url_zip())
@@ -242,7 +384,7 @@ async fn installer_vraiment() -> Result<()> {
         bail!("Le fichier de Blender téléchargé est incomplet ou altéré : réessayez.");
     }
     DECOMPRESSION.store(true, Ordering::Relaxed);
-    let racine = racine_version();
+    let racine = racine_version_dans(&d);
     let _ = std::fs::remove_dir_all(&racine);
     let (p, r, dd) = (part.clone(), racine.clone(), d.clone());
     tokio::task::spawn_blocking(move || -> Result<()> {
@@ -751,6 +893,40 @@ mod place {
             .unwrap_err()
             .to_string();
         assert!(e.contains("2,0 Go") && e.contains("0,5 Go"), "{e}");
+    }
+    #[test]
+    fn chemin_d_installation() {
+        // Un autre disque : `<disque>:\POP Forge\blender` (#770).
+        assert_eq!(
+            dossier_sur("d:").unwrap(),
+            PathBuf::from("D:\\POP Forge\\blender")
+        );
+        assert_eq!(
+            dossier_sur("E:\\").unwrap(),
+            PathBuf::from("E:\\POP Forge\\blender")
+        );
+        for faux in ["", "D", "DD:", "1:", "C:\\Windows", "../x"] {
+            assert!(dossier_sur(faux).is_none(), "{faux}");
+        }
+        // Sans choix enregistré, Blender est cherché dans le dossier de Forge.
+        if !fichier_emplacement().exists() {
+            assert_eq!(installation(), dossier());
+        }
+        let v = disques();
+        assert!(!v.is_empty() && v.iter().filter(|d| d.actuel).count() == 1);
+        assert!(v.iter().all(|d| !d.dossier.is_empty()));
+    }
+
+    #[test]
+    fn disque_trop_petit_refuse() {
+        let d = Path::new("D:\\POP Forge\\blender");
+        let e = assez_de_place(d, besoin_estime(420 << 20), Some(1_000_000_000))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            e.starts_with("Il faut environ") && e.contains("Libérez"),
+            "{e}"
+        );
     }
 }
 

@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.58 · 29/11/2026
+- Outils → Blender : choisissez le disque d’installation (C:, D:…), avec sa place libre ; Blender va dans `<disque>:\POP Forge\blender` et les outils 3D l’y retrouvent. Un disque trop plein est refusé avec un message clair.
+
 ## 0.3.57 · 29/11/2026
 - Après un plantage de Forge, la page Agents propose « Reprendre » : l’agent revient avec sa conversation et sa tâche.
 
