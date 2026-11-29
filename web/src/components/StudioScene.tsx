@@ -4,7 +4,7 @@
 // poste, un « +N » regroupe les autres. Un clic ouvre une bulle (tâche, dernière action, « Faire signe »). Aucune donnée
 // inventée : seulement les vraies présences et les vrais agents de la map.
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight } from '../icons'
+import { ChevronDown, ChevronRight, LogOut } from '../icons'
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { tr, txAction } from '../i18n/t'
@@ -240,7 +240,7 @@ function Piece() {
   </g>
 }
 
-type Perso = { key: string; nom: string; activite: Activite; ia?: { id: number; type: string; jeton: string; owner: string; task?: any; attribuees?: any[]; last_action?: string; last_action_at?: string; last_used?: string; last_tool?: string }; uid?: number; place?: string; moi?: boolean }
+type Perso = { key: string; nom: string; activite: Activite; ia?: { id: number; type: string; jeton: string; owner: string; task?: any; attribuees?: any[]; last_action?: string; last_action_at?: string; last_used?: string; last_tool?: string; forge?: boolean }; uid?: number; place?: string; moi?: boolean }
 type Pose = Perso & { sx: number; sy: number; p: number; assis?: boolean }
 type Plus = { poste: Poste; sx: number; sy: number; p: number; autres: Perso[] }
 
@@ -291,6 +291,17 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
   const { data: agents, reload } = useLoad<any[]>(`/api/maps/${mapId}/agents`, [mapId])
   useLive(['agent', 'ai', 'tasks'], reload)
   useEffect(() => { const i = setInterval(reload, 10_000); return () => clearInterval(i) }, [reload])
+  // Retirer ou couper un de ses agents depuis la salle (#693) ; la route n'accepte que ses propres agents.
+  const enlever = async (ia: NonNullable<Perso['ia']>, couper: boolean) => {
+    try {
+      await api.post(`/api/maps/${mapId}/agents/${ia.id}/release`, couper ? { couper: true } : { retirer: true })
+      // Un agent de POP Forge coupé : son terminal en direct est fermé aussi.
+      const invoke = (window as any).__TAURI__?.core?.invoke
+      if (couper && ia.forge && invoke) await invoke('direct_fermer', { agent: ia.id }).catch(() => {})
+      toast(couper ? tr("Agent coupé") : tr("Agent retiré de la salle"))
+      reload(); return true
+    } catch (e: any) { toast(e.message, true); return false }
+  }
   const cle = 'pop.scene.repliee'
   const [replie, setReplie] = useState(() => { try { return localStorage.getItem(cle) === '1' } catch { return false } })
   const basculer = () => { const v = !replie; setReplie(v); try { localStorage.setItem(cle, v ? '1' : '0') } catch {} }
@@ -300,7 +311,7 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
   // Seulement les IA actives (#645) : une session d'il y a une heure n'est pas « connectée ».
   const ias: Perso[] = (agents ?? [])
     .filter(a => iaActive(a.last_used, a.fini))
-    .map(a => ({ key: 'a' + a.id, nom: nomAgent(a.owner, a.id), activite: activiteIA(a.last_tool, a.last_used), ia: { id: a.id, type: a.kind, jeton: a.name, owner: a.owner, task: a.task && a.task.status !== 'done' ? a.task : null, attribuees: a.attribuees, last_action: a.last_action, last_action_at: a.last_action_at, last_used: a.last_used, last_tool: a.last_tool } }))
+    .map(a => ({ key: 'a' + a.id, nom: nomAgent(a.owner, a.id), activite: activiteIA(a.last_tool, a.last_used), ia: { id: a.id, type: a.kind, jeton: a.name, owner: a.owner, task: a.task && a.task.status !== 'done' ? a.task : null, attribuees: a.attribuees, last_action: a.last_action, last_action_at: a.last_action_at, last_used: a.last_used, last_tool: a.last_tool, forge: !!a.forge } }))
   const tous = [...humains, ...ias]
   const nH = humains.length, nIA = ias.length
   const resume = tr("{0} {1} et {2} {3} connectées", [nH, nH > 1 ? tr("personnes") : tr("personne"), nIA, nIA > 1 ? tr("IA") : tr("IA")])
@@ -317,7 +328,7 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
         <span className="small muted">{resume}</span>
       </button>
       {!replie && <>
-        <ScenePiece tous={tous} resume={resume} nav={nav} signe={signe} />
+        <ScenePiece tous={tous} resume={resume} nav={nav} signe={signe} enlever={enlever} />
         {tous.length === 1 && <p className="small muted" style={{ margin: '8px 0 0' }}>{tr("Vous êtes seul sur la map pour l'instant. Connectez une IA pour la voir travailler ici.")} <button className="linkbtn small" onClick={() => nav('/parametres?onglet=ia')}>{tr("Connecter une IA")}</button></p>}
       </>}
     </section>
@@ -325,8 +336,12 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
 }
 
 /** La pièce et ses personnages (sans chargement de données : `tous` vient de la scène). */
-export function ScenePiece({ tous, resume, nav, signe }: { tous: Perso[]; resume: string; nav: (chemin: string) => void; signe: (uid: number) => void }) {
+export function ScenePiece({ tous, resume, nav, signe, enlever }: { tous: Perso[]; resume: string; nav: (chemin: string) => void; signe: (uid: number) => void; enlever?: (ia: NonNullable<Perso['ia']>, couper: boolean) => Promise<boolean> }) {
   const [ouvert, setOuvert] = useState<string | null>(null)
+  // Retirer ou couper un de ses agents depuis la salle (#693).
+  const [retrait, setRetrait] = useState(false)
+  useEffect(() => setRetrait(false), [ouvert])
+  const retirer = async (ia: NonNullable<Perso['ia']>, couper: boolean) => { if (enlever && await enlever(ia, couper)) setOuvert(null) }
   const { poses, plus } = placer(tous)
   const basc = (k: string) => setOuvert(o => o === k ? null : k)
   const choisi = poses.find(p => p.key === ouvert) ?? tous.find(p => p.key === ouvert)
@@ -367,7 +382,8 @@ export function ScenePiece({ tous, resume, nav, signe }: { tous: Perso[]; resume
         {groupe.autres.map(p => <button key={p.key} className="linkbtn small" style={{ textAlign: 'left' }} onClick={() => setOuvert(p.key)}>{p.nom}{p.ia ? ` · ${tr("IA")}` : ''} · {LIBELLE[p.activite]}</button>)}
       </div>}
       {choisi && <div className="scene-bulle" role="dialog" aria-label={choisi.nom}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{choisi.ia && <AiLogo kind={choisi.ia.type} size={16} />}<b style={{ fontWeight: 500 }}>{choisi.nom}</b>{choisi.ia && <span className="small muted">· {choisi.ia.jeton}</span>}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{choisi.ia && <AiLogo kind={choisi.ia.type} size={16} />}<b style={{ fontWeight: 500 }}>{choisi.nom}</b>{choisi.ia && <span className="small muted">· {choisi.ia.jeton} · {choisi.ia.forge ? tr("POP Forge") : tr("hors de Forge")}</span>}
+          {choisi.ia && enlever && <button className="iconbtn" style={{ marginLeft: 'auto', width: 24, height: 24 }} title={tr("Retirer ou couper cet agent")} aria-label={tr("Retirer ou couper cet agent")} aria-expanded={retrait} onClick={() => setRetrait(v => !v)}><LogOut size={14} /></button>}</div>
         <div className="small">{LIBELLE[choisi.activite]}{!choisi.ia && choisi.place ? ` · ${choisi.place}` : ''}</div>
         {choisi.ia ? <>
           {choisi.ia.task ? <button className="linkbtn small" onClick={() => nav(`/taches?q=%23${choisi.ia!.task.number}`)}>#{choisi.ia.task.number} {choisi.ia.task.title}</button>
@@ -377,6 +393,14 @@ export function ScenePiece({ tous, resume, nav, signe }: { tous: Perso[]; resume
           {choisi.ia.last_action && <div className={'small' + (!choisi.ia.last_action_at || ancienne(choisi.ia.last_action_at) ? ' muted' : '')}>
             {choisi.ia.last_action_at ? tr("Dernière action UEFN : {0} · {1}", [txAction(choisi.ia.last_action), ago(choisi.ia.last_action_at)]) : tr("Dernière action UEFN : {0}", [txAction(choisi.ia.last_action)])}</div>}
         </> : !choisi.moi && choisi.uid && <button className="btn" style={{ marginTop: 6 }} onClick={() => signe(choisi.uid!)}>{tr("Faire signe")}</button>}
+        {choisi.ia && retrait && <div className="small" style={{ borderTop: '1px solid var(--border)', paddingTop: 6, marginTop: 4, display: 'grid', gap: 6 }}>
+          <span className="muted">{tr("Retirer : il sort de la salle et sa tâche non faite est libérée ; il revient à son prochain appel. Couper : il ne peut plus rien faire tant que vous ne l’avez pas réactivé.")}</span>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <button className="btn" onClick={() => retirer(choisi.ia!, false)}>{tr("Retirer de la salle")}</button>
+            <button className="btn danger" onClick={() => retirer(choisi.ia!, true)}>{tr("Couper")}</button>
+            <button className="linkbtn small" onClick={() => setRetrait(false)}>{tr("Annuler")}</button>
+          </div>
+        </div>}
       </div>}
     </div>
   )

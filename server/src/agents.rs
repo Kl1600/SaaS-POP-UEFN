@@ -502,6 +502,9 @@ pub async fn liberer_par_humain(st: &AppState, agent: i64, qui: &str) -> Result<
 pub struct LibererIn {
     #[serde(default)]
     couper: bool,
+    /// « Retirer de la salle » (#693) : comme `end_session`, il revient à son prochain appel d'outil.
+    #[serde(default)]
+    retirer: bool,
 }
 
 /// `POST /api/maps/{mid}/agents/{aid}/release` (#670) : l'humain libère la tâche d'un de ses agents qui ne répond plus ;
@@ -521,11 +524,21 @@ pub async fn route_liberer(
             .execute(&st.db)
             .await?;
     }
-    let quoi = match (libere, b.couper) {
-        (true, true) => "tâche libérée, agent coupé",
-        (true, false) => "tâche libérée",
-        (false, true) => "coupé",
-        (false, false) => "aucune tâche à libérer",
+    // Retiré ou coupé depuis la salle (#693) : il sort du studio tout de suite, comme après `end_session`.
+    if b.retirer || b.couper {
+        sqlx::query("UPDATE api_tokens SET fini_at = datetime('now') WHERE id = ?")
+            .bind(aid)
+            .execute(&st.db)
+            .await?;
+        notifier_fin(&st, aid).await?;
+    }
+    let quoi = match (libere, b.couper, b.retirer) {
+        (true, true, _) => "tâche libérée, agent coupé",
+        (false, true, _) => "coupé",
+        (true, false, true) => "tâche libérée, retiré de la salle",
+        (false, false, true) => "retiré de la salle",
+        (true, false, false) => "tâche libérée",
+        (false, false, false) => "aucune tâche à libérer",
     };
     crate::access::log_activity(
         &st,
@@ -709,6 +722,64 @@ mod tests {
         assert!(list(State(m.st.clone()), x, Path(m.mid)).await.is_err());
     }
 
+    /// #693 : « Retirer de la salle » libère la tâche avec une note et sort l'agent du studio ; « Couper » le passe en
+    /// off ; l'agent d'un autre utilisateur est refusé.
+    #[tokio::test]
+    async fn retirer_ou_couper_depuis_la_salle() {
+        let m = monde().await;
+        claim(&m.st, m.a, m.mid, 1).await.unwrap();
+        let b = |retirer: bool, couper: bool| Json(LibererIn { retirer, couper });
+        route_liberer(
+            State(m.st.clone()),
+            m.humain.clone(),
+            Path((m.mid, m.a)),
+            b(true, false),
+        )
+        .await
+        .unwrap();
+        let (tache, fini, scope): (Option<i64>, Option<String>, String) =
+            sqlx::query_as("SELECT task_id, fini_at, scope FROM api_tokens WHERE id = ?")
+                .bind(m.a)
+                .fetch_one(&m.st.db)
+                .await
+                .unwrap();
+        assert!(tache.is_none() && fini.is_some() && scope != "off");
+        let notes: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM task_progress WHERE agent_id = ?")
+                .bind(m.a)
+                .fetch_one(&m.st.db)
+                .await
+                .unwrap();
+        assert_eq!(notes, 1, "note de reprise");
+        route_liberer(
+            State(m.st.clone()),
+            m.humain.clone(),
+            Path((m.mid, m.b)),
+            b(false, true),
+        )
+        .await
+        .unwrap();
+        let scope: String = sqlx::query_scalar("SELECT scope FROM api_tokens WHERE id = ?")
+            .bind(m.b)
+            .fetch_one(&m.st.db)
+            .await
+            .unwrap();
+        assert_eq!(scope, "off");
+        let autre: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash) VALUES ('o@a.fr', 'O', 'x') RETURNING id").fetch_one(&m.st.db).await.unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) SELECT studio_id, ?, 'member' FROM maps WHERE id = ?").bind(autre).bind(m.mid).execute(&m.st.db).await.unwrap();
+        let o = AuthUser {
+            id: autre,
+            email: "o@a.fr".into(),
+            name: "O".into(),
+            sid: String::new(),
+        };
+        assert!(
+            route_liberer(State(m.st.clone()), o, Path((m.mid, m.a)), b(true, false))
+                .await
+                .is_err()
+        );
+    }
+
     /// #114 : note de reprise rendue à l'agent qui reprend ; réservation silencieuse libérée après 2 h, avec une note.
     #[tokio::test]
     async fn reprise_d_une_tache() {
@@ -782,7 +853,10 @@ mod tests {
             State(m.st.clone()),
             autre,
             Path((m.mid, m.a)),
-            Json(LibererIn { couper: true }),
+            Json(LibererIn {
+                couper: true,
+                retirer: false,
+            }),
         )
         .await;
         assert!(matches!(refus, Err(AppError::NotFound)));
@@ -790,7 +864,10 @@ mod tests {
             State(m.st.clone()),
             m.humain.clone(),
             Path((m.mid, m.a)),
-            Json(LibererIn { couper: true }),
+            Json(LibererIn {
+                couper: true,
+                retirer: false,
+            }),
         )
         .await
         .unwrap();
