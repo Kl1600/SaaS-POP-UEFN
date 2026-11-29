@@ -5073,5 +5073,11 @@ const EN: Record<string, string> = {
  "Sortie : {0} jetons": "Output: {0} tokens",
  "Coût estimé : {0} (calculé par {1})": "Estimated cost: {0} (computed by {1})",
  "Coût estimé : non communiqué par {0}": "Estimated cost: not reported by {0}",
+  "Miniature en attente du level design (tâche #{0}) : votre IA la fera une fois la map finie.": "Thumbnail waiting for the level design (task #{0}): your AI will make it once the map is finished.",
+  "La map va encore changer": "The map is still going to change",
+  "{0} tâche(s) de level design restent ({1}). Une miniature faite maintenant sera sans doute à refaire.": "{0} level design task(s) left ({1}). A thumbnail made now will probably need redoing.",
+  "Attendre la fin du level design": "Wait for the level design to finish",
+  "Faire quand même": "Do it anyway",
+  "La map va encore changer : {0} tâche(s) de level design restent. Attendez-les ou faites la miniature quand même.": "The map is still going to change: {0} level design task(s) left. Wait for them or make the thumbnail anyway.",
 }
 export default EN

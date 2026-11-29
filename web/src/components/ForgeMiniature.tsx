@@ -22,7 +22,9 @@ const garderChoix = (mapId: number, c: Choix) => { try { localStorage.setItem(cl
 const nomAgent = (ia: string) => tr("{0} · miniature", [ia])
 
 type Mini = { id: number; title: string; url?: string; logo?: string; bytes: number; submitted_at: string; used_at?: string | null; created_at: string }
-type Liste = { ia: { id: number; name: string } | null; miniatures: Mini[]; en_cours: { task: number; status: string; idea: string }[] }
+type Liste = { ia: { id: number; name: string } | null; miniatures: Mini[]; en_cours: { task: number; status: string; idea: string }[]; level_design?: number[] }
+/** Demande mise de côté tant que l'humain n'a pas choisi : attendre le level design ou faire quand même (#729). */
+type EnAttente = { base?: number; idee: string; exemples: string[]; photos: boolean }
 
 export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }: { mapId: number; versions?: boolean; retour?: () => void; allerAgents?: () => void; invoke?: Invoke }) {
   const app = useApp()
@@ -30,6 +32,7 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }:
   useLive(['miniatures', 'tasks'], reload)
   const [modif, setModif] = useState<string | null>(null)
   const [occupe, setOccupe] = useState(false)
+  const [attente, setAttente] = useState<EnAttente | null>(null)
   // Dans Forge (#707) : on choisit l'IA installée sur le PC et on lui parle en direct, comme un agent.
   const [installes, setInstalles] = useState<string[] | null>(invoke ? null : [])
   const [choix, setChoix] = useState<Choix>(() => lireChoix(mapId))
@@ -44,8 +47,16 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }:
   if (!data) return null
   const direct = !!invoke && !!installes?.length
   const ia = direct ? (choix.ia && installes!.includes(choix.ia) ? choix.ia : installes![0]) : ''
-  const demander = async (base: number | undefined, idee: string, exemples: string[] = [], photos = false): Promise<boolean> => {
+  const demander = async (base: number | undefined, idee: string, exemples: string[] = [], photos = false, ordre?: 'attendre' | 'quand_meme'): Promise<boolean> => {
+    // #729 : la map va encore changer : l'humain choisit d'abord (attendre le level design ou faire quand même).
+    if (data.level_design?.length && !ordre) { setAttente({ base, idee, exemples, photos }); return false }
+    setAttente(null)
     setOccupe(true)
+    if (ordre === 'attendre') try {
+      const r = await api.post(`/api/maps/${mapId}/miniatures/demandes`, { idee, base, exemples, photos, ordre })
+      app.toast(tr("Miniature en attente du level design (tâche #{0}) : votre IA la fera une fois la map finie.", [r.task]))
+      setModif(null); reload(); setOccupe(false); return true
+    } catch (e: any) { app.toast(e.message, true); setOccupe(false); return false }
     if (direct) try {
       // L'agent en direct de cette IA s'il tourne encore, sinon un nouveau (« Codex · miniature »).
       let id = vivant && choix.agentIa === ia ? choix.agent : undefined
@@ -55,12 +66,12 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }:
       }
       const c: Choix = { ia, agent: id, agentIa: ia }
       garderChoix(mapId, c); setChoix(c); setVivant(true)
-      const r = await api.post(`/api/maps/${mapId}/miniatures/demandes`, { idee, base, exemples, agent: id, photos })
+      const r = await api.post(`/api/maps/${mapId}/miniatures/demandes`, { idee, base, exemples, agent: id, photos, ordre })
       await invoke!('direct_ecrire', { agent: id, texte: r.texte })
       setModif(null); reload(); setOccupe(false); return true
     } catch (e: any) { app.toast(/not allowed|not found|unknown/i.test(String(e?.message ?? e)) ? tr("Mettez Forge à jour (pop-uefn.com/forge).") : (e?.message ?? String(e)), true); setOccupe(false); return false }
     try {
-      const r = await api.post(`/api/maps/${mapId}/miniatures/demandes`, { idee, base, exemples, photos })
+      const r = await api.post(`/api/maps/${mapId}/miniatures/demandes`, { idee, base, exemples, photos, ordre })
       app.toast(tr("{0} fait la miniature (tâche #{1}).", [r.agent, r.task]))
       setModif(null); reload(); setOccupe(false); return true
     } catch (e: any) { app.toast(e.message, true) }
@@ -89,6 +100,15 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }:
       <h1 className="forge-h1" style={{ margin: 0 }}>{tr("Miniature")}</h1>
       <span className="small muted">{parle ? tr("Vous parlez à {0}. Il s'aide des compétences et de la bibliothèque miniature de POP.", [parle]) : ''}</span>
     </div>
+    {attente && <div className="card stack" style={{ padding: 16, gap: 10 }} role="alert">
+      <b>{tr("La map va encore changer")}</b>
+      <span className="muted">{tr("{0} tâche(s) de level design restent ({1}). Une miniature faite maintenant sera sans doute à refaire.", [data.level_design?.length ?? 0, (data.level_design ?? []).map(n => '#' + n).join(', ')])}</span>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button className="btn pri" disabled={occupe} onClick={() => demander(attente.base, attente.idee, attente.exemples, attente.photos, 'attendre')}>{tr("Attendre la fin du level design")}</button>
+        <button className="btn" disabled={occupe} onClick={() => demander(attente.base, attente.idee, attente.exemples, attente.photos, 'quand_meme')}>{tr("Faire quand même")}</button>
+        <button className="btn" onClick={() => setAttente(null)}>{tr("Annuler")}</button>
+      </div>
+    </div>}
     {direct ? <>
       <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <span className="small muted" id="mini-ia">{tr("Avec quelle IA ?")}</span>
