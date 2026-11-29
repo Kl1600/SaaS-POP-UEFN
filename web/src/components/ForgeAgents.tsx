@@ -107,6 +107,14 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
   // Tâche ouverte depuis le site (« Ouvrir dans Forge », #297) : montrée par l'agent qui l'a prise, s'il y en a un.
   const cible = tache ? liste.find(t => t.number === tache) : null
   const porteur = cible ? data?.find(a => a.task?.number === tache) ?? data?.find(a => a.attribuees?.some((x: any) => x.number === tache)) : null
+  // #738 : « Prise par » seulement pour l'agent qui tient la tâche ; attribuée seulement, on dit ce qu'il fait d'abord.
+  const attendues: number[] = (cible?.deps ?? []).filter((n: number) => liste.find(t => t.number === n)?.status !== 'done')
+  const phrasePorteur = !porteur ? ''
+    : porteur.task?.number === tache ? tr("Prise par {0} : son terminal est ci-dessous.", [porteur.name])
+    : porteur.task?.number && attendues.length ? tr("#{0} attend {1} : {2} fait d'abord #{3}, puis la reprendra. Son terminal est ci-dessous.", [tache, attendues.map(n => '#' + n).join(', '), porteur.name, porteur.task.number])
+    : porteur.task?.number ? tr("Attribuée à {0}, qui finit d'abord #{1}. Son terminal est ci-dessous.", [porteur.name, porteur.task.number])
+    : attendues.length ? tr("Attribuée à {0}. #{1} attend {2} : elle sera prise ensuite.", [porteur.name, tache, attendues.map(n => '#' + n).join(', ')])
+    : tr("Attribuée à {0}, qui la prendra à sa prochaine action. Son terminal est ci-dessous.", [porteur.name])
   const [depart, setDepart] = useState<Depart | null>(null)
   const { enAttente: questions, peut: peutRepondre } = useQuestionsIA(mapId)
   useEffect(() => { setDepart(null) }, [tache, mission?.n])
@@ -274,7 +282,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
       <div className={depart?.etat === 'erreur' ? 'err' : 'muted'} style={{ fontSize: 13.5 }} role={depart?.etat === 'erreur' ? 'alert' : undefined}>{!cible ? (taches ? tr("Tâche introuvable sur cette map.") : tr("Chargement…"))
         : cible.status === 'done' ? tr("Cette tâche est terminée.")
         : depart ? depart.texte
-        : porteur ? tr("Prise par {0} : son terminal est ci-dessous.", [porteur.name])
+        : porteur ? phrasePorteur
         : cible.status === 'done' ? tr("Cette tâche est terminée.") : tr("Aucun agent ne l'a prise : attribuez-la à un agent ci-dessous.")}</div>
       {cible && cible.status !== 'done' && !porteur && app.canEdit && (!depart || depart.etat === 'aucune' || depart.etat === 'erreur') && <div className="row" style={{ gap: 8, marginTop: 8 }}>
         {depart?.etat === 'aucune'
