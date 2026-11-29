@@ -321,7 +321,7 @@ impl Mcp {
     }
 
     pub async fn list_actors(&mut self) -> Result<Vec<Value>> {
-        let out = self.python(PY_LIST).await?;
+        let out = self.python(&format!("{PY_FICHE}{PY_LIST}")).await?;
         let line = out
             .lines()
             .rev()
@@ -330,12 +330,42 @@ impl Mcp {
         Ok(serde_json::from_str(line.trim())?)
     }
 
+    /// Fiches des acteurs `ids` seulement (#686), et les identifiants qui ne sont plus dans le niveau.
+    pub async fn list_ids(&mut self, ids: &[String]) -> Result<(Vec<Value>, Vec<String>)> {
+        if ids.is_empty() {
+            return Ok((vec![], vec![]));
+        }
+        let code = format!(
+            "{PY_FICHE}\nIDS = {}\n{PY_IDS}",
+            serde_json::to_string(ids)?
+        );
+        let out = self.python(&code).await?;
+        let v: Value = out
+            .lines()
+            .rev()
+            .find_map(|l| l.trim().strip_prefix("IDS="))
+            .and_then(|l| serde_json::from_str(l).ok())
+            .ok_or_else(|| anyhow!("liste d'acteurs illisible"))?;
+        let ids = |k: &str| -> Vec<String> {
+            v[k].as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        };
+        Ok((
+            v["actors"].as_array().cloned().unwrap_or_default(),
+            ids("missing"),
+        ))
+    }
+
     pub async fn patch(&mut self, patches: &Value) -> Result<()> {
         // Options d'appareils : DeviceToolset d'UEFN quand il existe, sinon outil trouvé par mots-clés, sinon Python.
         let mut patches = patches.clone();
         if self.device_tools() {
             let mut classes: HashMap<String, String> = HashMap::new();
-            if let Ok(list) = self.list_actors().await {
+            // Classes des seuls acteurs modifiés (#686), pas de tout le niveau.
+            if let Ok((list, _)) = self.list_ids(&ids_des(&patches)).await {
                 for a in list {
                     classes.insert(
                         a["id"].as_str().unwrap_or("").into(),
@@ -388,7 +418,7 @@ impl Mcp {
             ],
         ) {
             let mut names: HashMap<String, String> = HashMap::new();
-            if let Ok(list) = self.list_actors().await {
+            if let Ok((list, _)) = self.list_ids(&ids_des(&patches)).await {
                 for a in list {
                     names.insert(
                         a["id"].as_str().unwrap_or("").into(),
@@ -427,15 +457,41 @@ impl Mcp {
     /// Pose un appareil et rend l'identifiant de l'acteur créé.
     pub async fn spawn(&mut self, args: &Value) -> Result<String> {
         let code = format!(
-            "ARGS = {}\n{}",
-            serde_json::to_string(&args.to_string())?,
-            PY_SPAWN
+            "{PY_POSER}\nARGS = {}\n{PY_SPAWN}",
+            serde_json::to_string(&args.to_string())?
         );
         let out = self.python(&code).await?;
         out.lines()
             .rev()
             .find_map(|l| l.trim().strip_prefix("SPAWNED=").map(String::from))
             .ok_or_else(|| anyhow!("UEFN n'a pas confirmé la pose : {}", out.trim()))
+    }
+
+    /// Pose tout un lot d'appareils en un seul appel Python (#686) : identifiants créés et leurs fiches. En cas d'échec,
+    /// rien ne reste posé et l'erreur donne le numéro de l'élément fautif.
+    pub async fn spawn_lot(&mut self, items: &Value) -> Result<(Vec<String>, Vec<Value>)> {
+        let code = format!(
+            "{PY_FICHE}\n{PY_POSER}\nITEMS = json.loads({})\n{PY_LOT}",
+            serde_json::to_string(&items.to_string())?
+        );
+        let out = self.python(&code).await?;
+        if let Some(e) = out.lines().find_map(|l| l.trim().strip_prefix("ECHEC=")) {
+            let (n, msg) = e.split_once('|').unwrap_or(("?", e));
+            bail!("arrêté à l'élément {n} : {msg} (rien n'est resté posé)");
+        }
+        let v: Value = out
+            .lines()
+            .rev()
+            .find_map(|l| l.trim().strip_prefix("LOT="))
+            .and_then(|l| serde_json::from_str(l).ok())
+            .ok_or_else(|| anyhow!("UEFN n'a pas confirmé la pose : {}", out.trim()))?;
+        let ids = v["ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str().map(String::from))
+            .collect();
+        Ok((ids, v["actors"].as_array().cloned().unwrap_or_default()))
     }
 
     /// Pose un mesh (#148) : forme de base ou mesh du projet, avec échelle ; rend l'identifiant de l'acteur créé.
@@ -1191,10 +1247,10 @@ les.editor_set_game_view(A['game'] == 1)
 print('RESTORED')
 "#;
 
-const PY_LIST: &str = r#"import unreal, json
+/// Fiche d'un acteur pour l'Organiseur (#686 : partagée par la liste complète et la liste par identifiants).
+const PY_FICHE: &str = r#"import unreal, json
 sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-out = []
-for a in sub.get_all_level_actors():
+def fiche(a):
     t = a.get_actor_transform(); l = t.translation; r = t.rotation.rotator(); s = t.scale3d
     cls = a.get_class().get_name()
     kind = 'verse_device' if 'verse' in cls.lower() else ('device' if 'device' in cls.lower() else ('mesh' if 'StaticMesh' in cls else 'prop'))
@@ -1221,11 +1277,24 @@ for a in sub.get_all_level_actors():
                     if n and n not in tags: tags.append(n)
     except Exception:
         pass
-    out.append({'id': a.get_path_name(), 'name': a.get_actor_label(), 'type': kind, 'class': cls, 'verse_class': vcls, 'folder': str(a.get_folder_path()),
+    return {'id': a.get_path_name(), 'name': a.get_actor_label(), 'type': kind, 'class': cls, 'verse_class': vcls, 'folder': str(a.get_folder_path()),
                 'hidden': bool(a.is_temporarily_hidden_in_editor()), 'tags': tags, 'bounds': bounds,
                 'transform': {'location': [l.x, l.y, l.z], 'rotation': [r.pitch, r.yaw, r.roll], 'scale': [s.x, s.y, s.z]},
-                'options': {}, 'props': {}, 'events': []})
-print(json.dumps(out))
+                'options': {}, 'props': {}, 'events': []}
+"#;
+
+const PY_LIST: &str = r#"
+print(json.dumps([fiche(a) for a in sub.get_all_level_actors()]))
+"#;
+
+/// Seulement les acteurs `IDS` (#686) : après une action, le relais ne renvoie que ce qui a changé, au lieu de tout le niveau.
+const PY_IDS: &str = r#"
+S = set(IDS)
+vus = {}
+for a in sub.get_all_level_actors():
+    p = a.get_path_name()
+    if p in S: vus[p] = fiche(a)
+print('IDS=' + json.dumps({'actors': [vus[i] for i in IDS if i in vus], 'missing': [i for i in IDS if i not in vus]}))
 "#;
 
 const PY_PATCH: &str = r#"import unreal
@@ -1255,25 +1324,54 @@ print('FAILED=' + '|'.join(FAILED) if FAILED else 'ok')
 
 /// Pose un appareil (#81) : depuis un asset du Content Browser, ou sur le modèle d'un acteur du niveau (copie avec
 /// ses réglages). Nom, dossier, position et rotation facultatifs ; rotation en [pitch, yaw, roll] comme la liste.
-const PY_SPAWN: &str = r#"import unreal, json
+const PY_POSER: &str = r#"import unreal, json
 sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-A = json.loads(ARGS)
-if A.get('like'):
-    src = [a for a in sub.get_all_level_actors() if a.get_path_name() == A['like']]
-    if not src: raise Exception('Appareil modèle introuvable dans le niveau : ' + A['like'])
-    act = sub.duplicate_actors(src, None, unreal.Vector(300, 0, 0))[0]
-else:
-    obj = unreal.EditorAssetLibrary.load_asset(A['asset'])
-    if obj is None: raise Exception('Asset introuvable : ' + A['asset'])
-    act = sub.spawn_actor_from_object(obj, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
-    if act is None: raise Exception('UEFN refuse de poser cet asset : ' + A['asset'])
-loc = A.get('location')
-if loc: act.set_actor_location(unreal.Vector(*loc), False, False)
-rot = A.get('rotation')
-if rot: act.set_actor_rotation(unreal.Rotator(roll=rot[2], pitch=rot[0], yaw=rot[1]), False)
-if A.get('name'): act.set_actor_label(A['name'])
-if A.get('folder'): act.set_folder_path(A['folder'])
-print('SPAWNED=' + act.get_path_name())
+def poser(A, modeles=None):
+    if A.get('like'):
+        src = [modeles[A['like']]] if modeles and A['like'] in modeles else [a for a in sub.get_all_level_actors() if a.get_path_name() == A['like']]
+        if not src: raise Exception('Appareil modèle introuvable dans le niveau : ' + A['like'])
+        act = sub.duplicate_actors(src, None, unreal.Vector(300, 0, 0))[0]
+    else:
+        obj = unreal.EditorAssetLibrary.load_asset(A['asset'])
+        if obj is None: raise Exception('Asset introuvable : ' + A['asset'])
+        act = sub.spawn_actor_from_object(obj, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
+        if act is None: raise Exception('UEFN refuse de poser cet asset : ' + A['asset'])
+    loc = A.get('location')
+    if loc: act.set_actor_location(unreal.Vector(*loc), False, False)
+    rot = A.get('rotation')
+    if rot: act.set_actor_rotation(unreal.Rotator(roll=rot[2], pitch=rot[0], yaw=rot[1]), False)
+    if A.get('name'): act.set_actor_label(A['name'])
+    if A.get('folder'): act.set_folder_path(A['folder'])
+    return act
+"#;
+
+const PY_SPAWN: &str = r#"
+print('SPAWNED=' + poser(json.loads(ARGS)).get_path_name())
+"#;
+
+/// Blockout et dispersion (#686) : tous les éléments en un seul script, dans une transaction de l'éditeur. Tout ou
+/// rien : si un élément échoue, ceux déjà posés sont retirés et le numéro de l'élément fautif est renvoyé. Les fiches
+/// des acteurs posés repartent avec, sans relire le niveau.
+const PY_LOT: &str = r#"
+crees = []
+modeles = {}
+besoin = set(x['like'] for x in ITEMS if x.get('like'))
+if besoin:
+    for a in sub.get_all_level_actors():
+        if a.get_path_name() in besoin: modeles[a.get_path_name()] = a
+with unreal.ScopedEditorTransaction('POP blockout'):
+    for n, A in enumerate(ITEMS, 1):
+        try:
+            crees.append(poser(A, modeles))
+        except Exception as e:
+            for a in crees:
+                try: sub.destroy_actor(a)
+                except Exception: pass
+            print('ECHEC=' + str(n) + '|' + str(e))
+            crees = None
+            break
+if crees is not None:
+    print('LOT=' + json.dumps({'ids': [a.get_path_name() for a in crees], 'actors': [fiche(a) for a in crees]}))
 "#;
 
 /// Pose un mesh (#148) : le chemin doit désigner un StaticMesh (forme de base /Engine/BasicShapes/… ou mesh importé).
@@ -1391,6 +1489,16 @@ if targets and not txt:
 sub.destroy_actors(targets)
 print('T3D=' + base64.b64encode((txt or '').encode('utf-8')).decode('ascii'))
 "#;
+
+/// Identifiants des acteurs visés par des modifications.
+fn ids_des(patches: &Value) -> Vec<String> {
+    patches
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| p["id"].as_str().map(String::from))
+        .collect()
+}
 
 #[cfg(test)]
 mod t {

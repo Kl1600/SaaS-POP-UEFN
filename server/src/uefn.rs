@@ -591,6 +591,26 @@ async fn on_relay_msg(
 /// La liste d'acteurs envoyée par le relais ne contient pas les options des appareils (elles sont lues
 /// une par une, à la sélection). On garde donc les valeurs déjà connues, et on y applique les options
 /// que l'on vient de modifier (`patches`) : sans cela, l'annulation suivante n'aurait plus la valeur d'avant.
+/// Instantané du niveau mis à jour (#686) : les acteurs `removed` retirés, ceux de `changed` remplacés à leur place ou
+/// ajoutés à la fin.
+fn fusionner(mut old: Vec<Value>, changed: &Value, removed: &Value) -> Vec<Value> {
+    let partis: std::collections::HashSet<&str> = removed
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str())
+        .collect();
+    old.retain(|a| !partis.contains(a["id"].as_str().unwrap_or("")));
+    for c in changed.as_array().into_iter().flatten() {
+        let id = c["id"].as_str().unwrap_or("");
+        match old.iter_mut().find(|a| a["id"].as_str() == Some(id)) {
+            Some(a) => *a = c.clone(),
+            None => old.push(c.clone()),
+        }
+    }
+    old
+}
+
 async fn keep_device_values(
     st: &AppState,
     mid: i64,
@@ -1710,7 +1730,26 @@ async fn run_action(
     let res = relay_call(st, mid, action, args, secs).await;
     match &res {
         Ok(data) => {
-            if let Some(actors) = data.get("actors").filter(|a| a.is_array()) {
+            // Relais récent (#686) : seulement les acteurs créés ou modifiés et les identifiants supprimés ; on les
+            // fusionne dans l'instantané au lieu de relire tout le niveau. Relais plus ancien : la liste complète.
+            let fusion = if data.get("changed").is_some() || data.get("removed").is_some() {
+                let old: Option<(String,)> =
+                    sqlx::query_as("SELECT actors FROM uefn_state WHERE map_id = ?")
+                        .bind(mid)
+                        .fetch_optional(&st.db)
+                        .await?;
+                let old: Vec<Value> = old
+                    .and_then(|(s,)| serde_json::from_str(&s).ok())
+                    .unwrap_or_default();
+                Some(json!(fusionner(old, &data["changed"], &data["removed"])))
+            } else {
+                None
+            };
+            if let Some(actors) = fusion
+                .as_ref()
+                .or(data.get("actors"))
+                .filter(|a| a.is_array())
+            {
                 let patches = if matches!(
                     action,
                     "actor_update" | "actor_update_raw" | "actor_organize"
@@ -2220,6 +2259,23 @@ pub async fn delete_filter(
 mod tests {
     use super::*;
 
+    /// #686 : l'instantané se met à jour avec les seuls acteurs créés, modifiés ou supprimés.
+    #[test]
+    fn fusion_des_changements() {
+        let old = vec![
+            json!({ "id": "A", "name": "a" }),
+            json!({ "id": "B", "name": "b" }),
+            json!({ "id": "C", "name": "c" }),
+        ];
+        let f = fusionner(
+            old,
+            &json!([{ "id": "B", "name": "b2" }, { "id": "D", "name": "d" }]),
+            &json!(["A"]),
+        );
+        let noms: Vec<&str> = f.iter().map(|a| a["name"].as_str().unwrap()).collect();
+        assert_eq!(noms, ["b2", "c", "d"]);
+        assert_eq!(fusionner(vec![], &Value::Null, &json!(["X"])).len(), 0);
+    }
     #[test]
     fn un_reglage_garde_son_type() {
         assert!(check_prop_type("nombre", &json!(3), &json!(7)).is_ok());

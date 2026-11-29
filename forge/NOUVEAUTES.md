@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.45 · 29/11/2026
+- Blockouts et dispersions bien plus rapides : tous les éléments sont posés en une seule fois dans UEFN, et POP ne relit plus tout le niveau après chaque action.
+
 ## 0.3.44 · 29/11/2026
 - Dictée vocale bien plus rapide : la transcription utilise la carte graphique (NVIDIA, AMD ou Intel) et ne refait plus les phrases déjà transcrites. Toujours sur votre PC : aucun son ne part sur Internet.
 
