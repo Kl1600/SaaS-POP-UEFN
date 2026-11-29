@@ -11,16 +11,35 @@ pub struct Nouvelle {
     notes: Option<String>,
 }
 
-/// Adresse de vérification : celle du POP enregistré dans Forge.
+/// Adresse de vérification : le POP qu'utilise Forge, l'adresse enregistrée sinon pop-uefn.com (#767 : sans adresse
+/// enregistrée, la vérification disait « Forge n'est relié à aucun POP »).
 fn adresse(app: &AppHandle) -> Result<url::Url, String> {
-    let serveur = crate::load(app)
-        .server
-        .ok_or("Forge n'est relié à aucun POP.")?;
+    adresse_de(&crate::serveur(app))
+}
+
+fn adresse_de(serveur: &str) -> Result<url::Url, String> {
     url::Url::parse(&format!(
         "{}/api/forge/latest",
         serveur.trim_end_matches('/')
     ))
     .map_err(|e| format!("Adresse de POP invalide : {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn adresse_par_defaut() {
+        assert_eq!(
+            super::adresse_de(&crate::serveur_de(None))
+                .unwrap()
+                .as_str(),
+            "https://pop-uefn.com/api/forge/latest"
+        );
+        assert_eq!(
+            super::adresse_de("http://moi.test:8080/").unwrap().as_str(),
+            "http://moi.test:8080/api/forge/latest"
+        );
+    }
 }
 
 async fn chercher(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>, String> {
