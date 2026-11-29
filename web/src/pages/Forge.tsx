@@ -14,7 +14,7 @@ import { nomAgent } from '../components/StudioScene'
 import { useQuestionsIA } from '../components/QuestionsIA'
 import { BoutonRetour } from '../components/Retour'
 import { ForgeOutils } from '../components/ForgeMiniature'
-import { ForgeDictee, RACCOURCIS, raccourci, choisirRaccourci, type Raccourci } from '../components/ForgeDictee'
+import { ForgeDictee, DerniereDictee, LANGUES_DICTEE, langueDictee, choisirLangueDictee, RACCOURCIS, raccourci, choisirRaccourci, type Raccourci } from '../components/ForgeDictee'
 import { Selecteur } from '../components/Selecteur'
 import { useApp, studioName, useLive, useLoad } from '../state'
 import { ago, api } from '../api'
@@ -507,6 +507,10 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
       {ligne(tr("Dictée vocale"), tr("Gardez le raccourci appuyé dans un champ pour dicter ; transcrit sur votre PC"), <select className="field" style={{ width: 'auto' }} aria-label={tr("Raccourci de la dictée")} defaultValue={raccourci()} onChange={e => { choisirRaccourci(e.target.value as Raccourci); app.toast(tr("Raccourci de la dictée : {0}", [RACCOURCIS[e.target.value as Raccourci]])) }}>
         {Object.entries(RACCOURCIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
       </select>)}
+      {ligne(tr("Langue de la dictée"), tr("La langue dans laquelle vous parlez"), <select className="field" style={{ width: 'auto' }} aria-label={tr("Langue de la dictée")} defaultValue={langueDictee()} onChange={e => { choisirLangueDictee(e.target.value); app.toast(tr("Dictée en {0}", [LANGUES_DICTEE[e.target.value]])) }}>
+        {Object.entries(LANGUES_DICTEE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+      </select>)}
+      {ligne(tr("Dernière dictée"), tr("Le son reçu par Whisper et ce qu’il a compris, pour comprendre une erreur"), <DerniereDictee invoke={invoke} />)}
       {ligne(tr("Écran d'ouverture"), tr("« Que voulez-vous faire ? » à chaque lancement de Forge"), <input type="checkbox" aria-label={tr("Écran d'ouverture")} checked={app.me?.ui_prefs?.forge_ouverture !== false} onChange={async e => {
         try { await api.put('/api/me/ui-prefs', { ...(app.me?.ui_prefs ?? {}), forge_ouverture: e.target.checked }); await app.reload() } catch (er: any) { app.toast(er.message, true) }
       }} />)}
