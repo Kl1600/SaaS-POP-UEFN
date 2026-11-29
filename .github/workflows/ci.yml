@@ -193,13 +193,30 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
+      # Dictée sur la carte graphique (#685, #700) : SDK Vulkan pour whisper.cpp et chargeur vulkan-1.dll livré avec Forge,
+      # comme dans le workflow « relais Windows ».
+      - uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: latest
+          install_runtime: true
+          cache: true
+      - name: chargeur Vulkan livré avec Forge
+        shell: pwsh
+        run: |
+          $c = @("$env:VULKAN_SDK\Bin\vulkan-1.dll", "$env:VULKAN_SDK\runtime\x64\vulkan-1.dll", "$env:SystemRoot\System32\vulkan-1.dll") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $c) { Write-Output "::error::vulkan-1.dll introuvable après l'installation du SDK Vulkan (#685)."; exit 1 }
+          New-Item -ItemType Directory -Force forge/vulkan | Out-Null
+          Copy-Item $c forge/vulkan/vulkan-1.dll
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: forge
+          # Dossier de compilation court (#685) : chemins des shaders Vulkan trop longs pour MSBuild sinon. D:\t vu depuis forge/.
+          workspaces: forge -> ../../../../t
       - run: cargo fmt --check
         working-directory: forge
       - run: cargo test --locked
         working-directory: forge
+        env:
+          CARGO_TARGET_DIR: D:\t
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -208,10 +225,12 @@ jobs:
       - run: npx --yes @tauri-apps/cli@2 build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
         shell: bash
         working-directory: forge
+        env:
+          CARGO_TARGET_DIR: D:\t
       - uses: actions/upload-artifact@v4
         with:
           name: pop-forge-installateur
-          path: forge/target/release/bundle/nsis/*.exe
+          path: D:/t/release/bundle/nsis/*.exe
           retention-days: 14
 
   web:
