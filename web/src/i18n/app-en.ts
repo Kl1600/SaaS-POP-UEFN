@@ -5121,5 +5121,6 @@ const EN: Record<string, string> = {
  "#{0} attend {1} : {2} fait d'abord #{3}, puis la reprendra. Sa conversation est ci-dessous.": "#{0} is waiting for {1}: {2} does #{3} first, then will pick it up. Its conversation is below.",
  "Attribuée à {0}, qui finit d'abord #{1}. Sa conversation est ci-dessous.": "Assigned to {0}, who finishes #{1} first. Its conversation is below.",
  "Attribuée à {0}, qui la prendra à sa prochaine action. Sa conversation est ci-dessous.": "Assigned to {0}, who will take it on its next action. Its conversation is below.",
+ "Couleur inconnue : « {0} ». Indiquez un rôle de la palette ({1}) ou un code #RRGGBB (voir la compétence blockout).": "Unknown color: “{0}”. Give a palette role ({1}) or a #RRGGBB code (see the blockout skill).",
 }
 export default EN

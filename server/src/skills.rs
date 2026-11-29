@@ -217,6 +217,12 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("search_library"));
+        // Blockout en couleurs (#667) : listé et lisible comme par list_skills et get_skill.
+        let noms = liste(&st, s1).await.unwrap();
+        assert!(noms.iter().any(|s| s["name"] == "blockout"));
+        let bl = lire(&st, s1, "blockout").await.unwrap();
+        let c = bl["content"].as_str().unwrap();
+        assert!(c.contains("equipe-a") && c.contains("5,12"), "{c}");
         // Un membre ajoute une compétence ; l'invité ne peut pas.
         let b = |n: &str| {
             Json(serde_json::from_value::<SkillIn>(json!({ "name": n, "title": "Règles du studio", "content": "Toujours nommer en français." })).unwrap())

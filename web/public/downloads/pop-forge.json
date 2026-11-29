@@ -1,1 +1,1 @@
-{"version": "0.3.49", "date": "2026-11-29", "notes": "· Au lancement, plus de fenêtre blanche : le logo POP s'anime avec un indicateur de chargement et de petites phrases sur ce qui se passe, jusqu'à l'ouverture du studio."}
+{"version": "0.3.50", "date": "2026-11-29", "notes": "· Blockout en couleurs : les IA posent des blocs colorés selon leur rôle (sol, murs, chemins, couvertures, équipes, objectifs, danger…) au lieu de blocs tout blancs."}
