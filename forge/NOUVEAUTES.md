@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.53 · 29/11/2026
+- Agents : cliquer sur un agent met le curseur dans sa barre d’écriture ; on peut ranger les agents en les glissant (ou Alt+← / Alt+→), « Disposition par défaut » remet l’ordre d’origine.
+
 ## 0.3.52 · 29/11/2026
 - Dictée vocale : le premier mot n’est plus coupé. Quand vous cliquez dans un champ de texte, Forge prépare le micro (20 secondes) et garde la demi-seconde d’avant l’appui. Réglages → « Écouter la dernière dictée » : le son reçu et ce que Whisper a compris. Transcription plus juste (amorce en français, silences retirés), langue de la dictée réglable (français par défaut, même avec l’interface en anglais), et « Retranscrire sans la carte graphique » pour savoir si la carte est en cause.
 
