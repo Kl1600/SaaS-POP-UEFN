@@ -35,7 +35,11 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("verse_props_get", "device", "GetDeviceProperties"),
     ("verse_props_set", "device", "SetDeviceProperty"),
     ("checkin", "revision", "CheckIn"),
+    ("lore_status", "revision", "GetRevisionControlStatus"),
 ];
+
+/// Message quand le projet n'est pas à la dernière révision Lore (#786).
+pub const MSG_EN_RETARD: &str = "Ce projet UEFN n'est pas à la dernière révision Lore : quelqu'un a archivé depuis. Synchronisez d'abord (dans UEFN : Contrôle de révision → Synchroniser), vérifiez le niveau, puis archivez à nouveau. Rien n'a été archivé.";
 
 pub struct Mcp {
     pub url: String,
@@ -694,6 +698,12 @@ impl Mcp {
         let t = self.known("checkin").ok_or_else(|| {
             anyhow!("UEFN n'expose pas l'archivage (ValkyrieRevisionControl.CheckIn).")
         })?;
+        // Un check-in depuis une ancienne révision écraserait ce que les autres ont archivé depuis (#786).
+        if let Ok(Some(s)) = self.lore_status().await {
+            if s["behind"].as_bool() == Some(true) {
+                bail!("{MSG_EN_RETARD}");
+            }
+        }
         self.call_tool(&t, json!({ "description": message }))
             .await
             .map(|_| ())
@@ -701,6 +711,33 @@ impl Mcp {
 
     pub fn can_checkin(&self) -> bool {
         self.known("checkin").is_some()
+    }
+
+    /// Révision Lore du projet ouvert (#786) : `None` si UEFN n'expose pas l'outil ou si Lore n'est pas le système
+    /// de versions actif.
+    pub async fn lore_status(&mut self) -> Result<Option<Value>> {
+        let Some(t) = self.known("lore_status") else {
+            return Ok(None);
+        };
+        let out = self.call_tool(&t, json!({})).await?;
+        let v: Value = serde_json::from_str(out.trim()).unwrap_or(Value::Null);
+        Ok(statut_lore(&v))
+    }
+
+    /// État Lore à remonter à POP (#786) : révision, retard, changements en attente et fichiers réservés de la map
+    /// (par ce PC ou par d'autres). `None` sans Lore.
+    pub async fn lore_state(&mut self) -> Result<Option<Value>> {
+        let Some(mut s) = self.lore_status().await? else {
+            return Ok(None);
+        };
+        let out = self.python(PY_RESERVES).await?;
+        s["reserved"] = out
+            .lines()
+            .rev()
+            .find_map(|l| l.trim().strip_prefix("RESERVES="))
+            .and_then(|l| serde_json::from_str(l).ok())
+            .unwrap_or(json!([]));
+        Ok(Some(s))
     }
 
     /// Recrée des acteurs supprimés à partir de leur sauvegarde (mêmes réglages, position, dossier, nom).
@@ -1559,6 +1596,60 @@ new = sub.duplicate_actors(src, None, unreal.Vector(300, 0, 0))
 print(json.dumps([a.get_path_name() for a in new]))
 "#;
 
+/// Réponse de `GetRevisionControlStatus` ramenée à ce que POP garde (#786), `None` si Lore n'est pas actif.
+fn statut_lore(v: &Value) -> Option<Value> {
+    if v["activeProvider"] != "Lore" {
+        return None;
+    }
+    Some(json!({
+        "connected": v["bConnected"].as_bool().unwrap_or(false),
+        "revision": v["revision"].as_str().unwrap_or(""),
+        "branch": v["branch"].as_str().unwrap_or(""),
+        "behind": v["bHasChangesToSync"].as_bool().unwrap_or(false),
+        "pending": v["bHasChangesToCheckIn"].as_bool().unwrap_or(false),
+    }))
+}
+
+/// Fichiers de la map réservés dans Lore (#786) : le niveau et le fichier de chaque acteur externe, en une requête
+/// groupée (1 142 fichiers en 1 s sur le vrai UEFN, 29/11/2026). `by` vide = réservé par ce PC.
+const PY_RESERVES: &str = r#"import unreal, json
+sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+SC = unreal.SourceControl
+w = unreal.EditorLevelLibrary.get_editor_world()
+noms = {}
+def cle(p):
+    p = str(p).replace('\\', '/')
+    i = p.find('__External')
+    if i < 0: return p.rsplit('/', 1)[-1].rsplit('.', 1)[0].lower()
+    p = p[i:]
+    return (p[:-7] if p.endswith('.uasset') else p).lower()
+pks = []
+if w:
+    pk = w.get_package().get_name()
+    pks.append(pk)
+    noms[cle(pk)] = 'niveau ' + pk.rsplit('/', 1)[-1]
+for a in sub.get_all_level_actors():
+    pk = a.get_package().get_name()
+    if '__External' in pk and cle(pk) not in noms:
+        noms[cle(pk)] = a.get_actor_label()
+        pks.append(pk)
+out = []
+if pks and SC.is_enabled():
+    try:
+        sts = SC.query_file_states(pks, True)
+    except TypeError:
+        sts = SC.query_file_states(pks)
+    for st in sts:
+        autre = bool(st.get_editor_property('is_checked_out_other'))
+        if not (autre or st.get_editor_property('is_checked_out')): continue
+        f = str(st.get_editor_property('filename')).replace('\\', '/')
+        i = f.find('/Content/')
+        out.append({'file': f[i + 1:] if i >= 0 else f.rsplit('/', 1)[-1], 'name': noms.get(cle(f), ''),
+                    'by': str(st.get_editor_property('checked_out_other') or '') if autre else ''})
+        if len(out) >= 300: break
+print('RESERVES=' + json.dumps(out))
+"#;
+
 const PY_DEL: &str = r#"import unreal, base64
 sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 sel = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).get_selection_set()
@@ -1585,6 +1676,19 @@ fn ids_des(patches: &Value) -> Vec<String> {
 
 #[cfg(test)]
 mod t {
+    /// #786 : réponse réelle de `GetRevisionControlStatus` (UEFN, GrassCutter, 29/11/2026).
+    #[test]
+    fn statut_lore() {
+        use serde_json::json;
+        let v = json!({"bProjectRevisionControlEnabled":true,"activeProvider":"Lore","bConnected":true,"userProvider":"Lore","teamProvider":"Lore","bHasChangesToCheckIn":true,"bHasChangesToSync":false,"branch":"01a22838f02e7cf0b7a27f9608291e19","revision":"f64e0e77a0b13daf76872fd2a5eac17c453a1e9b7136ae1e8addac0529c28434"});
+        let s = super::statut_lore(&v).unwrap();
+        assert_eq!(s["behind"], false);
+        assert_eq!(s["pending"], true);
+        assert!(s["revision"].as_str().unwrap().starts_with("f64e0e77"));
+        assert!(super::statut_lore(&json!({ "activeProvider": "None" })).is_none());
+        assert!(super::MSG_EN_RETARD.contains("Synchroniser"));
+    }
+
     #[test]
     fn diags() {
         let d = super::parse_diagnostics("C:/P/MyIsland/Content/vault.verse(12,5, 12,20): Script error 3512: This invocation calls a function that has the 'no_rollback' effect");

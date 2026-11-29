@@ -44,12 +44,14 @@ struct RelayConn {
     /// quel PC et pour quel membre la map est reliée.
     device: String,
     owner: String,
+    /// État Lore du projet ouvert sur ce PC (#786) : révision, retard, changements en attente. `null` sans Lore.
+    lore: Value,
 }
 
 impl RelayConn {
     /// Ce que l'interface et les IA voient d'un relais (#603) : jamais de jeton.
     fn vue(&self) -> Value {
-        json!({ "name": self.device, "owner": self.owner, "uefn": self.uefn, "project": self.project, "app": self.app })
+        json!({ "name": self.device, "owner": self.owner, "uefn": self.uefn, "project": self.project, "app": self.app, "lore": self.lore })
     }
 }
 
@@ -356,6 +358,7 @@ async fn relay_run(
             app: String::new(),
             device,
             owner,
+            lore: Value::Null,
         },
     );
     let _ = sqlx::query("UPDATE relay_devices SET last_seen = datetime('now') WHERE id = ?")
@@ -411,7 +414,8 @@ async fn on_relay_msg(
     let t = v["t"].as_str().unwrap_or("");
     // Fichiers et état du niveau : seulement depuis le relais qui représente la map (#439), pour qu'un PC sans UEFN
     // n'écrase pas celui qui l'a.
-    if !matches!(t, "result" | "tools" | "hello" | "status")
+    // L'état Lore vient de chaque PC (#786) : c'est la comparaison entre PC qui compte.
+    if !matches!(t, "result" | "tools" | "hello" | "status" | "lore")
         && st.relays.choisi_id(mid) != Some(conn_id)
     {
         return Ok(());
@@ -478,6 +482,17 @@ async fn on_relay_msg(
                 let st2 = st.clone();
                 tokio::spawn(async move { flush_queue(&st2, mid).await });
             }
+        }
+        "lore" => {
+            let (lore, reserves) = nettoyer_lore(&v["lore"]);
+            let owner = st.relays.modifier(mid, conn_id, |c| {
+                c.lore = lore.clone();
+                c.owner.clone()
+            });
+            if let (Some(owner), Some(reserves)) = (owner, reserves) {
+                enregistrer_reservations(st, mid, &owner, &reserves).await?;
+            }
+            broadcast_status(st, mid);
         }
         "files" => {
             // Synchronisation des fichiers .verse du disque vers POP (le disque fait foi).
@@ -815,6 +830,142 @@ pub async fn relais_ailleurs(st: &AppState, mid: i64) -> Result<bool, AppError> 
     Ok(autres.iter().any(|m| st.relays.status(*m) != "offline"))
 }
 
+// ---------- Lore entre plusieurs PC (#786) ----------
+
+fn texte(v: &Value, max: usize) -> String {
+    v.as_str().unwrap_or("").chars().take(max).collect()
+}
+
+/// État Lore envoyé par un relais : ce qu'on garde du PC (révision, retard, attente) et ses fichiers réservés
+/// (`None` quand UEFN est fermé ou sans Lore : on ne touche pas aux réservations connues).
+fn nettoyer_lore(v: &Value) -> (Value, Option<Vec<(String, String, String)>>) {
+    if !v.is_object() {
+        return (Value::Null, None);
+    }
+    let reserves: Vec<(String, String, String)> = v["reserved"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(300)
+        .filter_map(|r| {
+            let f = texte(&r["file"], 300);
+            (!f.is_empty()).then(|| (f, texte(&r["name"], 120), texte(&r["by"], 120)))
+        })
+        .collect();
+    let lore = json!({
+        "connected": v["connected"].as_bool().unwrap_or(false),
+        "revision": texte(&v["revision"], 80),
+        "branch": texte(&v["branch"], 80),
+        "behind": v["behind"].as_bool().unwrap_or(false),
+        "pending": v["pending"].as_bool().unwrap_or(false),
+        "reserved": reserves.len(),
+    });
+    (lore, Some(reserves))
+}
+
+/// Les réservations vues par un PC remplacent celles de la map. `by` vide = réservé par ce PC, donc par `owner`.
+/// L'heure de début reste celle où POP a vu le fichier réservé pour la première fois : le nom change selon le PC qui le
+/// voit (pseudo Lore vu d'un autre PC, nom POP vu de chez soi), la réservation reste la même.
+async fn enregistrer_reservations(
+    st: &AppState,
+    mid: i64,
+    owner: &str,
+    reserves: &[(String, String, String)],
+) -> Result<(), AppError> {
+    for (file, name, by) in reserves {
+        // Le nom POP du PC qui a réservé l'emporte sur le pseudo Lore vu d'ailleurs (pas de va-et-vient).
+        let mine = by.is_empty();
+        let by = if mine { owner } else { by.as_str() };
+        sqlx::query("INSERT INTO lore_reservations (map_id, file, name, by_name) VALUES (?, ?, ?, ?) ON CONFLICT(map_id, file) DO UPDATE SET name = excluded.name, by_name = CASE WHEN ? THEN excluded.by_name ELSE by_name END")
+            .bind(mid).bind(file).bind(name).bind(by).bind(mine).execute(&st.db).await?;
+    }
+    let files: Vec<&str> = reserves.iter().map(|r| r.0.as_str()).collect();
+    sqlx::query("DELETE FROM lore_reservations WHERE map_id = ? AND file NOT IN (SELECT value FROM json_each(?))")
+        .bind(mid)
+        .bind(json!(files).to_string())
+        .execute(&st.db)
+        .await?;
+    Ok(())
+}
+
+/// Réservation Lore plus longue que ce seuil sans check-in : POP prévient (#786).
+const RESERVATION_LONGUE_H: f64 = 2.0;
+
+fn duree(h: f64) -> String {
+    let min = (h * 60.0).round() as i64;
+    match (min / 60, min % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m:02}"),
+    }
+}
+
+/// Alertes Lore de la map (#786) : plusieurs PC et leurs révisions, PC en retard, réservations trop longues.
+/// `relays` : `RelayHub::relays` ; `longues` : (fichier, nom, qui, heures) des réservations de plus de 2 h.
+pub fn alertes_lore(relays: &[Value], longues: &[(String, String, String, f64)]) -> Vec<Value> {
+    let chez = |r: &Value| match r["owner"].as_str().filter(|s| !s.is_empty()) {
+        Some(o) => format!("{} ({o})", texte(&r["name"], 60)),
+        None => texte(&r["name"], 60),
+    };
+    let rev = |r: &Value| texte(&r["lore"]["revision"], 8);
+    let avec: Vec<&Value> = relays
+        .iter()
+        .filter(|r| {
+            r["lore"]["revision"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty())
+        })
+        .collect();
+    let mut out = vec![];
+    if avec.len() > 1 {
+        let liste: Vec<String> = avec
+            .iter()
+            .map(|r| format!("{} · révision {}", chez(r), rev(r)))
+            .collect();
+        out.push(json!({ "level": "info", "kind": "pcs", "text": format!("{} PC sur cette map : {}.", avec.len(), liste.join(", ")) }));
+    }
+    for r in avec.iter().filter(|r| r["lore"]["behind"] == true) {
+        out.push(json!({ "level": "warn", "kind": "retard", "pc": texte(&r["name"], 60), "text": format!("{} n'est pas à la dernière révision Lore : synchronisez avant de travailler (UEFN : Contrôle de révision → Synchroniser).", chez(r)) }));
+    }
+    // Sans changement en attente ni retard, deux PC devraient être sur la même révision (avec des changements en
+    // attente, UEFN donne une révision locale : on ne compare pas).
+    let a_jour: Vec<&&Value> = avec
+        .iter()
+        .filter(|r| r["lore"]["pending"] != true && r["lore"]["behind"] != true)
+        .collect();
+    if a_jour.len() > 1 && a_jour.iter().any(|r| rev(r) != rev(a_jour[0])) {
+        let liste: Vec<String> = a_jour
+            .iter()
+            .map(|r| format!("{} : {}", chez(r), rev(r)))
+            .collect();
+        out.push(json!({ "level": "warn", "kind": "revisions", "text": format!("Les PC ne sont pas sur la même révision Lore ({}) : synchronisez avant de travailler.", liste.join(", ")) }));
+    }
+    for (file, name, by, h) in longues.iter().take(10) {
+        let quoi = if name.is_empty() {
+            format!("« {file} »")
+        } else {
+            format!("« {name} » ({file})")
+        };
+        out.push(json!({ "level": "warn", "kind": "reservation", "file": file, "by": by, "hours": h, "text": format!("{quoi} est réservé dans Lore par {by} depuis {} sans check-in : demandez à {by} d'archiver.", duree(*h)) }));
+    }
+    if longues.len() > 10 {
+        out.push(json!({ "level": "warn", "kind": "reservation", "text": format!("Et {} autre(s) fichier(s) réservé(s) depuis plus de 2 h.", longues.len() - 10) }));
+    }
+    out
+}
+
+/// Alertes Lore de la map, avec les réservations enregistrées.
+pub async fn lore_alertes(st: &AppState, mid: i64) -> Result<Vec<Value>, AppError> {
+    let longues: Vec<(String, String, String, f64)> = sqlx::query_as(
+        "SELECT file, name, by_name, (julianday('now') - julianday(since)) * 24 AS h FROM lore_reservations WHERE map_id = ? AND (julianday('now') - julianday(since)) * 24 > ? ORDER BY since",
+    )
+    .bind(mid)
+    .bind(RESERVATION_LONGUE_H)
+    .fetch_all(&st.db)
+    .await?;
+    Ok(alertes_lore(&st.relays.relays(mid), &longues))
+}
+
 pub async fn state(
     State(st): State<AppState>,
     u: AuthUser,
@@ -854,6 +1005,7 @@ pub async fn state(
         // Jamais reliée : pas de « dernier état connu » (sa date serait celle de la création de la map).
         "status": status, "stale": st.relays.stale(mid), "legacy": st.relays.legacy(mid), "project": project,
         "device": st.relays.device(mid), "relays": st.relays.relays(mid),
+        "lore_alerts": lore_alertes(&st, mid).await?,
         "updated_at": if status == "unlinked" { Value::Null } else { json!(updated) }, "tools": st.relays.tools(mid),
         "relay_elsewhere": status == "unlinked" && relais_ailleurs(&st, mid).await?,
         "actors": actors, "tags": serde_json::from_str::<Value>(&tags).unwrap_or(json!([])),
@@ -2575,6 +2727,7 @@ pub(crate) fn relais_de_test(
             app: "forge".into(),
             device: "PC-TEST".into(),
             owner: "Testeur".into(),
+            lore: Value::Null,
         },
     );
     let recues: Arc<Mutex<Vec<Value>>> = Default::default();
@@ -2626,8 +2779,159 @@ mod tests_statut {
                 app: "forge".into(),
                 device: "PC-TEST".into(),
                 owner: "Testeur".into(),
+                lore: Value::Null,
             },
         );
+    }
+
+    /// #786 : alertes quand deux PC ne sont pas sur la même révision Lore, ou qu'un fichier reste réservé.
+    #[test]
+    fn alertes_de_lore() {
+        let pc = |n: &str, o: &str, rev: &str, behind: bool, pending: bool| json!({ "name": n, "owner": o, "lore": { "revision": rev, "behind": behind, "pending": pending } });
+        // Un seul PC à jour, rien à signaler.
+        assert!(alertes_lore(&[pc("PC-A", "Yassine", "f64e0e77aa", false, false)], &[]).is_empty());
+        // Deux PC à jour sur la même révision : on dit seulement qu'ils sont deux.
+        let a = alertes_lore(
+            &[
+                pc("PC-A", "Yassine", "f64e0e77aa", false, false),
+                pc("PC-B", "KL", "f64e0e77aa", false, false),
+            ],
+            &[],
+        );
+        assert_eq!(a.len(), 1);
+        assert!(a[0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("2 PC sur cette map : PC-A (Yassine) · révision f64e0e77, PC-B (KL)"));
+        // Deux révisions différentes : alerte des deux côtés (la même liste est vue par chaque PC).
+        let a = alertes_lore(
+            &[
+                pc("PC-A", "Yassine", "f64e0e77aa", false, false),
+                pc("PC-B", "KL", "0b7a2716cc", false, false),
+            ],
+            &[],
+        );
+        let t: Vec<&str> = a.iter().filter_map(|x| x["text"].as_str()).collect();
+        assert!(
+            t.iter()
+                .any(|x| x.contains("pas sur la même révision")
+                    && x.contains("PC-B (KL) : 0b7a2716")),
+            "{t:?}"
+        );
+        // UEFN dit qu'un PC est en retard : on le nomme et on dit de synchroniser.
+        let a = alertes_lore(
+            &[
+                pc("PC-A", "Yassine", "f64e0e77aa", false, true),
+                pc("PC-B", "KL", "0b7a2716cc", true, true),
+            ],
+            &[],
+        );
+        let t: Vec<&str> = a.iter().filter_map(|x| x["text"].as_str()).collect();
+        assert!(
+            t.iter()
+                .any(|x| x
+                    .starts_with("PC-B (KL) n'est pas à la dernière révision Lore : synchronisez")),
+            "{t:?}"
+        );
+        // Avec des changements en attente, la révision est locale : pas d'alerte « révisions différentes ».
+        assert!(
+            !t.iter().any(|x| x.contains("pas sur la même révision")),
+            "{t:?}"
+        );
+        // Réservation de plus de 2 h : le fichier, la personne et la durée.
+        let a = alertes_lore(
+            &[],
+            &[(
+                "Content/__ExternalActors__/GrassCutter/A/Q1/7N7ALG.uasset".into(),
+                "herbe coupe".into(),
+                "0KL0_".into(),
+                3.25,
+            )],
+        );
+        assert_eq!(
+            a[0]["text"],
+            "« herbe coupe » (Content/__ExternalActors__/GrassCutter/A/Q1/7N7ALG.uasset) est réservé dans Lore par 0KL0_ depuis 3 h 15 sans check-in : demandez à 0KL0_ d'archiver."
+        );
+        assert_eq!(duree(0.5), "30 min");
+        assert_eq!(duree(2.0), "2 h");
+    }
+
+    /// #786 : le relais envoie son état Lore ; POP garde la révision du PC et l'heure de chaque réservation.
+    #[tokio::test]
+    async fn etat_lore_du_relais() {
+        let st = crate::test_state().await;
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        connecter(&st, mid, "connected");
+        let conn = st.relays.conns.lock().unwrap()[&mid][0].conn_id;
+        let pending = Default::default();
+        let msg = |reserved: Value| json!({ "t": "lore", "lore": { "connected": true, "revision": "f64e0e77a0b1", "branch": "01a2", "behind": false, "pending": true, "reserved": reserved } });
+        let herbe = json!({ "file": "Content/__ExternalActors__/GrassCutter/A/Q1/7N7ALG.uasset", "name": "herbe coupe", "by": "0KL0_" });
+        let moi =
+            json!({ "file": "Content/GrassCutter.umap", "name": "niveau GrassCutter", "by": "" });
+        on_relay_msg(&st, mid, conn, &pending, msg(json!([herbe, moi])))
+            .await
+            .unwrap();
+        let l = st.relays.relays(mid);
+        assert_eq!(l[0]["lore"]["revision"], "f64e0e77a0b1");
+        assert_eq!(l[0]["lore"]["reserved"], 2);
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT file, by_name FROM lore_reservations WHERE map_id = ? ORDER BY file",
+        )
+        .bind(mid)
+        .fetch_all(&st.db)
+        .await
+        .unwrap();
+        assert_eq!(rows[1].1, "0KL0_");
+        assert_eq!(
+            rows[0],
+            ("Content/GrassCutter.umap".into(), "Testeur".into()),
+            "réservé par ce PC : son propriétaire"
+        );
+        // Pas encore 2 h : pas d'alerte. On vieillit la réservation de KL.
+        assert!(lore_alertes(&st, mid).await.unwrap().is_empty());
+        sqlx::query("UPDATE lore_reservations SET since = datetime('now', '-3 hours') WHERE file LIKE '%7N7ALG%'")
+            .execute(&st.db).await.unwrap();
+        let a = lore_alertes(&st, mid).await.unwrap();
+        assert_eq!(a.len(), 1);
+        assert!(
+            a[0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("par 0KL0_ depuis 3 h sans check-in"),
+            "{a:?}"
+        );
+        // Un nouveau relevé garde l'heure de départ ; le fichier libéré disparaît.
+        on_relay_msg(&st, mid, conn, &pending, msg(json!([herbe])))
+            .await
+            .unwrap();
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lore_reservations WHERE map_id = ?")
+            .bind(mid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(n, 1);
+        assert_eq!(lore_alertes(&st, mid).await.unwrap().len(), 1);
+        // UEFN fermé (lore null) : la révision du PC s'efface, les réservations restent.
+        on_relay_msg(
+            &st,
+            mid,
+            conn,
+            &pending,
+            json!({ "t": "lore", "lore": null }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(st.relays.relays(mid)[0]["lore"], Value::Null);
+        assert_eq!(lore_alertes(&st, mid).await.unwrap().len(), 1);
     }
 
     /// #439 : deux PC reliés à la même map ; celui qui a UEFN la représente, même si l'autre s'est connecté après.
@@ -2651,6 +2955,7 @@ mod tests_statut {
             app: "forge".into(),
             device: "PC-TEST".into(),
             owner: "Testeur".into(),
+            lore: Value::Null,
         };
         let a = id(&st);
         st.relays.ajouter(7, conn(tx_a, "connected", a));

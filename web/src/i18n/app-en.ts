@@ -5238,5 +5238,6 @@ const EN: Record<string, string> = {
  "Une icône par agent. Au-dessus de sa tête : sa dernière phrase, sa question ou sa demande d’autorisation ; dessous : ce qu’il fait. Cliquez-la pour toute la discussion.": "One icon per agent. Above its head: its last sentence, its question or its permission request; below: what it is doing. Click it for the whole conversation.",
  "La barre de la discussion": "The conversation bar",
  "Le mode de l’agent, son terminal complet dans une fenêtre à part, l’arrêter ou fermer la discussion.": "The agent's mode, its full terminal in a separate window, stop it or close the conversation.",
+ "Lore": "Lore",
 }
 export default EN

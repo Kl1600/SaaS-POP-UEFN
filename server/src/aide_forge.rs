@@ -16,6 +16,7 @@ pub const PAGES: &[(&str, &str, &str)] = &[
     ("compilation-echec", "Compilation en échec", "L'écran Vérifications de Forge liste chaque erreur de la dernière compilation avec son fichier et sa ligne. Ouvrez le fichier dans l'éditeur Verse de POP ou demandez à une IA de corriger : elle lit les erreurs avec compile_verse. Une erreur « Relais périmé » ou « UEFN non connecté » n'est pas une erreur de code : voir ces pages."),
     ("agent-muet", "Un agent ne répond plus", "L'agent tient une tâche mais n'a rien appelé depuis longtemps : son IA est peut-être fermée, en attente d'une réponse ou hors connexion. Rouvrez-la, ou écrivez-lui depuis Forge → Agents → Écrire. Si elle ne revient pas, « Libérer la tâche » (sur l'alerte ou dans Forge → Agents) la rend libre avec une note de reprise ; « Couper » arrête aussi l'agent. Sans action, POP la libère seul après 2 h de silence."),
     ("liaison", "Relier une map à son projet UEFN", "Forge → Accueil : chaque map du site a son bouton « Relier ». Forge propose le projet ouvert dans UEFN et ceux trouvés dans Documents ; « Parcourir… » pour un autre dossier. Une map n'est reliée qu'à un projet à la fois."),
+    ("lore", "Deux PC sur la même map et Lore", "Chaque PC relié à la map dit à POP sur quelle révision Lore est son projet UEFN et quels fichiers sont réservés. Un PC qui n'est pas à la dernière révision travaille sur une ancienne version du niveau : son check-in écraserait ce que les autres ont archivé. Dans UEFN : Contrôle de révision → Synchroniser, vérifiez le niveau, puis reprenez. POP refuse un check-in lancé depuis un projet en retard. Un fichier réservé depuis plus de 2 h sans check-in bloque les autres : demandez à la personne nommée d'archiver (check-in) ou de libérer le fichier."),
     ("abonnement", "Forge et l'abonnement Pro", "Forge est gratuit comme relais UEFN : sans Pro, il relie vos projets et pilote UEFN pour le site et vos IA connectées par MCP. Les écrans de construction (Agents, Vérifications, Bibliothèque, Outils) sont inclus dans l'abonnement Pro, essai gratuit compris ; ils se débloquent seuls quand l'abonnement est actif."),
 ];
 
@@ -98,6 +99,17 @@ pub async fn diagnostic(st: &AppState, mid: i64, uid: i64) -> Result<Value, AppE
                 },
                 "verifier",
                 "Voir les erreurs",
+            );
+        }
+    }
+    // Lore entre plusieurs PC (#786) : PC en retard, révisions différentes, fichier réservé depuis plus de 2 h.
+    for a in crate::uefn::lore_alertes(st, mid).await? {
+        if a["level"] == "warn" {
+            ajoute(
+                "lore",
+                a["text"].as_str().unwrap_or("").to_string(),
+                "reessayer",
+                "Réessayer",
             );
         }
     }
