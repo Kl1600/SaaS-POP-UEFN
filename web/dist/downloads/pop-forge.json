@@ -1,1 +1,1 @@
-{"version": "0.3.55", "date": "2026-11-29", "notes": "· Dictée vocale : plus de délai à l’appui, juste un micro qui grossit avec votre voix, et une voix normale ou basse suffit (volume ajusté automatiquement avant la transcription). La dictée suit la langue de Forge ; « Écouter la dernière dictée » est retiré (moins de mémoire utilisée)."}
+{"version": "0.3.56", "date": "2026-11-29", "notes": "· Réglages → « Vérifier les mises à jour » marche aussi sans adresse de POP enregistrée (plus de « Forge n’est relié à aucun POP »)."}
