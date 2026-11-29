@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.54 · 29/11/2026
+- Correctif important : un acteur déplacé, tourné ou redimensionné par une IA est maintenant enregistré. Avant, il bougeait dans l'éditeur mais n'était ni sauvegardé, ni archivé, ni envoyé en session, et revenait à sa place à la fermeture d'UEFN.
+
 ## 0.3.53 · 29/11/2026
 - Agents : cliquer sur un agent met le curseur dans sa barre d’écriture ; on peut ranger les agents en les glissant (ou Alt+← / Alt+→), « Disposition par défaut » remet l’ordre d’origine.
 

@@ -261,3 +261,14 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
 - Constaté le 29/11/2026 : `UnrealEditorSubsystem.get_level_viewport_camera_info()` rend `None` quand aucune vue 3D du niveau n'est active (onglet Verse au premier plan, vue jamais cliquée…). `take_high_res_screenshot` a besoin de cette vue.
 - Secours dans `PY_CAPTURE` : `SceneCapture2D` posé le temps de la photo, `RenderingLibrary.create_render_target2d` (RGBA8), `capture_source = SCS_FINAL_COLOR_LDR`, `capture_scene()`, `RenderingLibrary.export_render_target`, puis l'acteur est retiré. À confirmer : ces appels sont-ils exposés dans le Python d'UEFN, et l'export donne-t-il bien un PNG (le relais accepte aussi un `.png` ajouté au nom) ?
 - Si le secours échoue, l'erreur dit d'ouvrir Fenêtre > Viewports > Viewport 1 et de cliquer dans la vue.
+
+## Un acteur changé par Python n'est pas enregistré sans `modify()` (#763, **vérifié avec le vrai UEFN le 29/11/2026**)
+
+- `set_actor_location` / `set_actor_rotation` / `set_actor_scale3d` par Python, même dans une `ScopedEditorTransaction`,
+  **ne marquent pas** le paquet de l'acteur externe comme modifié : `EditorLoadingAndSavingUtils.get_dirty_map_packages()`
+  reste vide. L'acteur bouge dans l'éditeur, mais Ctrl+S, le check-in Lore et Push Changes l'ignorent, et il revient à sa
+  place à la réouverture d'UEFN. Vu sur GrassCutter : terrains et sol de l'île déplacés par les IA, absents en session
+  puis perdus à la fermeture ; les acteurs **créés**, eux, sont restés (la création marque le paquet).
+- `a.modify()` avant le changement marque le paquet (1 paquet modifié) ; `save_packages` le réécrit alors sur le disque.
+  Le relais (`PY_PATCH`, `PY_POSER`, `PY_MESH`) appelle `modify()` sur l'acteur et son composant racine.
+- Règle pour tout script Python qui change un acteur existant : `modify()` d'abord.

@@ -1332,6 +1332,15 @@ print('IDS=' + json.dumps({'actors': [vus[i] for i in IDS if i in vus], 'missing
 "#;
 
 const PY_PATCH: &str = r#"import unreal
+# Sans modify(), un acteur changé par Python n'est pas marqué comme modifié : ni enregistré, ni archivé par Lore,
+# ni envoyé en session, et perdu à la fermeture d'UEFN (#763, vérifié dans UEFN). Le composant racine porte la
+# position, la rotation et l'échelle : il est marqué aussi, pour que l'annulation d'UEFN les retrouve.
+def marquer(a):
+    a.modify()
+    try:
+        rc = a.get_editor_property('root_component')
+        if rc: rc.modify()
+    except Exception: pass
 FAILED = []
 sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 by_id = {a.get_path_name(): a for a in sub.get_all_level_actors()}
@@ -1339,6 +1348,7 @@ with unreal.ScopedEditorTransaction('POP'):
     for p in PATCHES:
         a = by_id.get(p['id'])
         if a is None: continue
+        marquer(a)
         c = p['changes']
         if 'name' in c: a.set_actor_label(c['name'])
         if 'folder' in c: a.set_folder_path(c['folder'])
@@ -1370,6 +1380,7 @@ def poser(A, modeles=None):
         if obj is None: raise Exception('Asset introuvable : ' + A['asset'])
         act = sub.spawn_actor_from_object(obj, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
         if act is None: raise Exception('UEFN refuse de poser cet asset : ' + A['asset'])
+    act.modify()  # #763 : enregistré avec sa position finale
     loc = A.get('location')
     if loc: act.set_actor_location(unreal.Vector(*loc), False, False)
     rot = A.get('rotation')
@@ -1418,6 +1429,7 @@ if obj is None: raise Exception('Mesh introuvable : ' + A['mesh'])
 if not isinstance(obj, unreal.StaticMesh): raise Exception("Ce n'est pas un mesh (StaticMesh) : " + A['mesh'] + ' ; pour un appareil, utilisez place_device.')
 act = sub.spawn_actor_from_object(obj, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
 if act is None: raise Exception('UEFN refuse de poser ce mesh : ' + A['mesh'])
+act.modify()  # #763 : enregistré avec sa position finale
 loc = A.get('location')
 if loc: act.set_actor_location(unreal.Vector(*loc), False, False)
 rot = A.get('rotation')
