@@ -42,7 +42,7 @@ export const consigneTache = (map: string, t: { number: number; title: string })
   tr("Tu travailles sur POP, map {0}. Prends la tâche #{1} ({2}) : lis-la avec get_task, passe-la en cours, avance en notant ta progression avec save_progress, puis termine-la. Une fois finie, résume en deux phrases ce que tu as fait et demande si tu dois continuer : ne prends pas d'autre tâche de toi-même. Réponds en français.", [map, t.number, t.title])
 
 /** IA qu'on fait parler en direct sur le PC (#607, #621) : outil de Forge, commandes d'installation et de connexion. */
-const IA_DIRECTES: Record<string, { outil: string; installer: string; connecter: string; compte: string; kind?: string }> = {
+export const IA_DIRECTES: Record<string, { outil: string; installer: string; connecter: string; compte: string; kind?: string }> = {
   Claude: { outil: 'claude_code', installer: 'claude_installer', connecter: 'connexion_claude', compte: 'Claude' },
   Codex: { outil: 'codex', installer: 'codex_installer', connecter: 'connexion_codex', compte: 'ChatGPT' },
   Cursor: { outil: 'cursor_agent', installer: 'cursor_installer', connecter: 'connexion_cursor', compte: 'Cursor', kind: 'cursor' },
@@ -58,7 +58,7 @@ const PHRASE_MODE_AUTO = "Claude modifie les fichiers et lance les commandes san
 const PHRASE_DEMANDER = "Claude vous demande avant de modifier un fichier ou de lancer une commande."
 
 /** Ouvre une IA en direct sur le PC (#466, #501, #621) avec sa clé d'agent de Forge ; renvoie l'agent. */
-async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke, nom = 'Claude', outil = 'claude_code', kind = outil): Promise<number> {
+export async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke, nom = 'Claude', outil = 'claude_code', kind = outil): Promise<number> {
   const cle = await api.post<{ id: number; token: string }>('/api/me/tokens', { name: nom, kind, scope: 'write', map: mapId, forge: true })
   try { await invoke('direct_ouvrir', { outil, token: cle.token, map, agent: cle.id, ...(outil === 'claude_code' ? { auto: lireModeAuto() } : {}) }); return cle.id }
   catch (e) { await api.del(`/api/tokens/${cle.id}`).catch(() => {}); throw e }
@@ -520,7 +520,7 @@ function lireImage(f: File): Promise<ImageJointe> {
 /** Terminal en direct (#466) : ce qu'on écrit part tout de suite dans Claude Code (tournant dans Forge) ; sa réponse et
  * ses outils s'affichent au fil de l'eau (lecture toutes les 250 ms). Claude demande l'autorisation pour ce qui sort de
  * POP (fichiers, commandes) et l'on peut lui coller une capture (#613). */
-function TerminalDirect({ a, invoke, onEnvoi, onMode }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void; onMode?: (auto: boolean) => void }) {
+export function TerminalDirect({ a, invoke, onEnvoi, onMode }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void; onMode?: (auto: boolean) => void }) {
   const app = useApp()
   const nom = famille(a)
   const [lignes, setLignes] = useState<string[]>([])

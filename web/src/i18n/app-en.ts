@@ -2182,6 +2182,8 @@ const EN: Record<string, string> = {
  "Ctrl/Cmd+clic : ajouter · Maj+clic : plage · Ctrl+Z : annuler": "Ctrl/Cmd+click: add · Shift+click: range · Ctrl+Z: undo",
  "Détails": "Details",
  "Vue du dessus": "Top view",
+ "{0} · miniature": "{0} · thumbnail",
+ "Avec quelle IA ?": "Which AI?",
  "Beaucoup d’impressions dans Discover les premiers jours": "Many Discover impressions in the first days",
  "Peu d’impressions dans Discover les premiers jours": "Few Discover impressions in the first days",
  "Les joueurs cliquent souvent sur la vignette": "Players often click the thumbnail",
