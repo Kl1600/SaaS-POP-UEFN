@@ -3,6 +3,12 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #692 Agents : seul un appel d'outil compte comme activité | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : server/src/mcp.rs : last_used, calls, fini_at changent sur tools/call seulement ; 1re connexion d'une clé neuve notée
+Reste : essai avec une vraie session après déploiement
+```
+```
 FAIT | #670 Forge · Agents : agent au terminal fermé garde sa tâche, introuvable, « ne répond plus » | 29/11
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : agents::liberer_par_humain + POST …/agents/{aid}/release (couper) ; retirer une clé libère sa tâche ; diagnostic « ne répond plus » nomme l'agent, ignore tâche finie, scope off, > 2 h
