@@ -308,3 +308,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : envoi en morceaux (PUT /api/assets/{id}/files/{n}?offset=, 8 Mo) puis dépôt S3 par POP ; migration 0078 (assets.title, asset_files) ; search_library rend aussi les assets (type asset, asset_id) ; import d'un dossier par le relais (Forge 0.3.59)
 Reste : tester l'envoi et l'import dans Forge et UEFN
 ```
+
+```
+FAIT | #804 Bibliothèque de Forge : envoi d'un dossier d'assets (un asset par sous-dossier), fichiers inconnus ignorés | 29/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : assets::create ignore (liste « ignores ») au lieu de refuser dans un dossier ; compagnons mtl, glb, gltf, bin ; 200 fichiers comptés après tri ; quota sans envois inachevés de plus d'un jour ; dépôt S3 600 s. Web : un asset par sous-dossier, titres modifiables, « Envoi 3/12 »
+Reste : essai dans Forge
+```

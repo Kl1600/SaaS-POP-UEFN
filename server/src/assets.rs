@@ -29,8 +29,9 @@ use serde_json::{json, Value};
 pub const TYPES: &[&str] = &[
     "fbx", "obj", "png", "jpg", "jpeg", "tga", "wav", "ogg", "mp3",
 ];
-/// Fichiers acceptés seulement dans un dossier, à côté d'un mesh (matériaux d'un OBJ).
-const COMPAGNONS: &[&str] = &["mtl"];
+/// Fichiers acceptés seulement dans un dossier, à côté d'un mesh : matériaux d'un OBJ, glTF (#804). Gardés dans le
+/// stockage ; le relais n'importe dans UEFN que les `TYPES`.
+const COMPAGNONS: &[&str] = &["mtl", "glb", "gltf", "bin"];
 /// Taille d'un morceau d'envoi (#779) : sous la limite globale des requêtes (16 Mo).
 pub const MORCEAU_MAX: usize = 8 * 1024 * 1024;
 /// Fichiers d'un asset en dossier, au plus.
@@ -52,10 +53,17 @@ fn chemin_propre(p: &str) -> Option<String> {
         .split(['/', '\\'])
         .filter(|c| !c.is_empty() && *c != ".")
         .map(|c| {
-            c.trim()
+            let propre = c
+                .trim()
                 .chars()
                 .filter(|c| c.is_alphanumeric() || "._- ".contains(*c))
-                .collect::<String>()
+                .collect::<String>();
+            // Nom fait seulement de symboles (« 【】 », « (1) ») : « _ » plutôt qu'un refus (#804).
+            if propre.trim().is_empty() && !c.trim().is_empty() {
+                "_".to_string()
+            } else {
+                propre.trim().to_string()
+            }
         })
         .collect();
     if parts.is_empty()
@@ -148,7 +156,7 @@ pub async fn list(
     .fetch_all(&st.db)
     .await?;
     let utilise: i64 =
-        sqlx::query_scalar("SELECT COALESCE(SUM(size), 0) FROM assets WHERE studio_id = ?")
+        sqlx::query_scalar("SELECT COALESCE(SUM(size), 0) FROM assets WHERE studio_id = ? AND (status = 'ready' OR created_at > datetime('now', '-1 day'))")
             .bind(sid)
             .fetch_one(&st.db)
             .await?;
@@ -219,44 +227,88 @@ pub async fn create(
     } else {
         vec![(b.name.clone(), b.size)]
     };
-    if bruts.len() > FICHIERS_MAX {
-        return Err(bad(format!(
-            "Trop de fichiers dans ce dossier : {FICHIERS_MAX} au plus."
-        )));
-    }
     let max = mo("POP_ASSET_MAX_MB", 200);
     let mut fichiers: Vec<(String, i64)> = vec![];
+    // Dossier (#804) : un fichier inconnu ou refusé (licence .txt, .blend, .uasset, Thumbs.db, nom illisible, trop
+    // gros, en double) est ignoré, avec sa raison, au lieu de faire échouer tout l'asset.
+    let mut ignores: Vec<String> = vec![];
     for (p, size) in bruts {
-        let mut propre =
-            chemin_propre(&p).ok_or_else(|| bad(format!("Nom de fichier invalide : « {p} ».")))?;
+        let Some(mut propre) = chemin_propre(&p) else {
+            if dossier {
+                ignores.push(format!(
+                    "{p} (chemin trop long ou trop profond, caché ou illisible)"
+                ));
+                continue;
+            }
+            return Err(bad(format!("Nom de fichier invalide : « {p} ».")));
+        };
         if !dossier {
             propre = propre.rsplit('/').next().unwrap_or(&propre).to_string();
         }
         let e = ext(&propre);
         if !(TYPES.contains(&e.as_str()) || dossier && COMPAGNONS.contains(&e.as_str())) {
+            if dossier {
+                ignores.push(format!("{propre} (type non accepté)"));
+                continue;
+            }
             return Err(bad(format!(
                 "Type de fichier non accepté ({propre}). Types : {}.",
                 TYPES.join(", ")
             )));
         }
         if size <= 0 || size > max {
+            if dossier {
+                ignores.push(format!(
+                    "{propre} ({})",
+                    if size <= 0 {
+                        "fichier vide".to_string()
+                    } else {
+                        format!("plus de {} Mo", max / 1024 / 1024)
+                    }
+                ));
+                continue;
+            }
             return Err(bad(format!(
                 "Fichier trop gros ({propre}) : {} Mo au plus.",
                 max / 1024 / 1024
             )));
         }
         if fichiers.iter().any(|f| f.0 == propre) {
-            return Err(bad(format!("Fichier en double : {propre}.")));
+            ignores.push(format!("{propre} (en double)"));
+            continue;
         }
         fichiers.push((propre, size));
     }
     if !fichiers.iter().any(|f| TYPES.contains(&ext(&f.0).as_str())) {
-        return Err(bad("Aucun fichier importable dans ce dossier."));
+        let detail = if ignores.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " Ignorés : {}{}.",
+                ignores
+                    .iter()
+                    .take(5)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                if ignores.len() > 5 { ", …" } else { "" }
+            )
+        };
+        return Err(bad(format!(
+            "Aucun fichier importable dans ce dossier (il faut au moins un {}).{detail}",
+            TYPES.join(", ")
+        )));
+    }
+    if fichiers.len() > FICHIERS_MAX {
+        return Err(bad(format!(
+            "Trop de fichiers dans ce dossier ({}) : {FICHIERS_MAX} au plus par asset. Si chaque sous-dossier est un asset, choisissez le dossier parent : POP fera un asset par sous-dossier.",
+            fichiers.len()
+        )));
     }
     let total: i64 = fichiers.iter().map(|f| f.1).sum();
     if !b.pop {
         let utilise: i64 =
-            sqlx::query_scalar("SELECT COALESCE(SUM(size), 0) FROM assets WHERE studio_id = ?")
+            sqlx::query_scalar("SELECT COALESCE(SUM(size), 0) FROM assets WHERE studio_id = ? AND (status = 'ready' OR created_at > datetime('now', '-1 day'))")
                 .bind(sid)
                 .fetch_one(&st.db)
                 .await?;
@@ -325,6 +377,7 @@ pub async fn create(
         "id": id,
         "files": fichiers.iter().enumerate().map(|(n, f)| json!({ "n": n, "path": f.0, "size": f.1 })).collect::<Vec<_>>(),
         "morceau": MORCEAU_MAX,
+        "ignores": ignores,
     })))
 }
 
@@ -425,6 +478,8 @@ async fn recevoir(
         let r = st
             .http
             .put(s3.presign("PUT", &key, 900, chrono::Utc::now()))
+            // Jusqu'à 200 Mo à déposer : plus que les 30 s du client HTTP commun (#804).
+            .timeout(std::time::Duration::from_secs(600))
             .body(data)
             .send()
             .await;
@@ -1021,6 +1076,172 @@ mod tests {
             .await
             .unwrap();
         assert!(lien_import(&st, &o, sid).await.unwrap().files.is_empty());
+    }
+
+    /// #804 : un dossier « ASSETS » téléchargé (un sous-dossier par asset) : chaque sous-dossier devient un asset ;
+    /// les fichiers inconnus (licence, .blend, .uasset, Thumbs.db, fichiers cachés) sont ignorés et listés, pas
+    /// bloquants ; les compagnons glTF et .mtl sont gardés ; un asset sans fichier importable est refusé seul.
+    #[tokio::test]
+    async fn dossier_d_assets_fichiers_ignores_et_plusieurs_assets() {
+        std::env::set_var("POP_S3_ENDPOINT", "https://compte.r2.cloudflarestorage.com");
+        std::env::set_var("POP_S3_BUCKET", "pop-assets");
+        std::env::set_var("POP_S3_KEY_ID", "cle");
+        std::env::set_var("POP_S3_SECRET", "secret");
+        let (st, s1, m, _v, _o) = monde().await;
+        let faux_recus = std::sync::Arc::new(std::sync::Mutex::new(0usize));
+        let r2 = faux_recus.clone();
+        let app = axum::Router::new().fallback(move || {
+            let r2 = r2.clone();
+            async move {
+                *r2.lock().unwrap() += 1;
+                "ok"
+            }
+        });
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let faux = S3::test(&format!("http://{}", l.local_addr().unwrap()));
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        let lots = [
+            (
+                "Arbre ancien",
+                json!([
+                    { "path": "Arbre ancien/arbre.fbx", "size": 4 },
+                    { "path": "Arbre ancien/Textures/écorce 4K.png", "size": 3 },
+                    { "path": "Arbre ancien/Textures/【】/feuille.tga", "size": 2 },
+                    { "path": "Arbre ancien/License.txt", "size": 9 },
+                    { "path": "Arbre ancien/arbre.blend", "size": 9 },
+                    { "path": "Arbre ancien/Arbre.uasset", "size": 9 },
+                    { "path": "Arbre ancien/Thumbs.db", "size": 9 },
+                    { "path": "Arbre ancien/.DS_Store", "size": 9 },
+                    { "path": "Arbre ancien/Licence.pdf", "size": 9 },
+                ]),
+            ),
+            (
+                "Rocher (gratuit)",
+                json!([
+                    { "path": "Rocher (gratuit)/rocher.obj", "size": 4 },
+                    { "path": "Rocher (gratuit)/rocher.mtl", "size": 2 },
+                    { "path": "Rocher (gratuit)/rocher.glb", "size": 2 },
+                    { "path": "Rocher (gratuit)/rocher.gltf", "size": 2 },
+                    { "path": "Rocher (gratuit)/rocher.bin", "size": 2 },
+                ]),
+            ),
+            (
+                "Licences",
+                json!([{ "path": "Licences/LISEZMOI.txt", "size": 9 }]),
+            ),
+            ("Épée", json!([{ "path": "Épée/épée.fbx", "size": 4 }])),
+        ];
+        let mut publies = vec![];
+        let mut erreurs = vec![];
+        for (titre, files) in lots {
+            let r = create(
+                State(st.clone()),
+                m.clone(),
+                Path(s1),
+                Json(serde_json::from_value(json!({ "title": titre, "rights": "Acheté sur Fab", "partage_public": true, "files": files })).unwrap()),
+            )
+            .await;
+            let Json(r) = match r {
+                Ok(r) => r,
+                Err(e) => {
+                    erreurs.push((titre, format!("{e:?}")));
+                    continue;
+                }
+            };
+            let id = r["id"].as_i64().unwrap();
+            for f in r["files"].as_array().unwrap() {
+                let taille = f["size"].as_i64().unwrap() as usize;
+                recevoir(
+                    &st,
+                    &m,
+                    id,
+                    f["n"].as_i64().unwrap(),
+                    0,
+                    &vec![b'x'; taille],
+                    &faux,
+                )
+                .await
+                .unwrap();
+            }
+            confirm(State(st.clone()), m.clone(), Path(id))
+                .await
+                .unwrap();
+            publies.push((titre, id, r));
+        }
+        // Le sous-dossier sans fichier importable est refusé seul, avec sa raison ; les trois autres sont publiés.
+        assert_eq!(erreurs.len(), 1, "{erreurs:?}");
+        assert_eq!(erreurs[0].0, "Licences");
+        assert!(
+            erreurs[0].1.contains("Aucun fichier importable"),
+            "{erreurs:?}"
+        );
+        assert_eq!(publies.len(), 3);
+        assert_eq!(*faux_recus.lock().unwrap(), 3 + 5 + 1);
+        // Arbre : 3 fichiers gardés (chemins à accents et espaces, dossier fait de symboles renommé « _ »), 6 ignorés.
+        let arbre = &publies[0].2;
+        let chemins: Vec<&str> = arbre["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["path"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            chemins,
+            [
+                "Arbre ancien/arbre.fbx",
+                "Arbre ancien/Textures/écorce 4K.png",
+                "Arbre ancien/Textures/_/feuille.tga"
+            ]
+        );
+        let ignores: Vec<&str> = arbre["ignores"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f.as_str().unwrap())
+            .collect();
+        assert_eq!(ignores.len(), 6, "{ignores:?}");
+        assert!(ignores
+            .iter()
+            .any(|i| i.starts_with("Arbre ancien/License.txt")));
+        assert!(ignores
+            .iter()
+            .any(|i| i.starts_with("Arbre ancien/arbre.blend")));
+        // Rocher : glTF et .mtl gardés à côté de l'OBJ ; le mesh principal reste l'OBJ.
+        assert_eq!(publies[1].2["files"].as_array().unwrap().len(), 5);
+        let (nom, kind, titre): (String, String, String) =
+            sqlx::query_as("SELECT name, kind, title FROM assets WHERE id = ?")
+                .bind(publies[1].1)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        assert_eq!(
+            (nom.as_str(), kind.as_str(), titre.as_str()),
+            ("Rocher gratuit", "obj", "Rocher (gratuit)")
+        );
+        // Un fichier seul (hors dossier) d'un type inconnu reste refusé.
+        assert!(create(
+            State(st.clone()),
+            m.clone(),
+            Path(s1),
+            envoi("licence.txt", 3, "Créé par moi"),
+        )
+        .await
+        .is_err());
+        // Quota : un envoi inachevé de plus d'un jour ne compte plus dans l'espace du studio.
+        // (Plus de 100 Go réservés il y a deux jours, jamais finis : au-dessus de tout quota.)
+        sqlx::query("INSERT INTO assets (studio_id, name, kind, size, object_key, origin, rights, created_at) VALUES (?, 'vieux', 'fbx', 109951162777600, 'k-vieux', 'studio', 'x', datetime('now', '-2 days'))")
+            .bind(s1)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let r = create(
+            State(st.clone()),
+            m.clone(),
+            Path(s1),
+            envoi("petit.png", 3, "Créé par moi"),
+        )
+        .await;
+        assert!(r.is_ok(), "{:?}", r.err());
     }
 }
 
