@@ -421,7 +421,28 @@ impl Mcp {
         ))
     }
 
+    /// Refuse d'agir sur un acteur dont le fichier est réservé dans Lore par quelqu'un d'autre (#787). L'état est lu
+    /// dans UEFN au moment de l'action : POP ne connaît pas les réservations faites depuis un autre PC.
+    pub async fn check_verrous(&mut self, ids: &[String]) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let code = format!("IDS = {}\n{}", serde_json::to_string(ids)?, PY_VERROUS);
+        let out = self.python(&code).await?;
+        let v: Value = out
+            .lines()
+            .rev()
+            .find_map(|l| l.trim().strip_prefix("VERROUS="))
+            .and_then(|l| serde_json::from_str(l).ok())
+            .unwrap_or(Value::Null);
+        if let Some(msg) = message_verrous(&v) {
+            bail!("{msg}");
+        }
+        Ok(())
+    }
+
     pub async fn patch(&mut self, patches: &Value) -> Result<()> {
+        self.check_verrous(&ids_des(patches)).await?;
         // Options d'appareils : DeviceToolset d'UEFN quand il existe, sinon outil trouvé par mots-clés, sinon Python.
         let mut patches = patches.clone();
         if self.device_tools() {
@@ -751,6 +772,7 @@ ITEMS = json.loads({})
     /// Une suppression faite par Python n'entre pas dans l'historique d'annulation d'UEFN : sans cette
     /// sauvegarde, elle serait définitive.
     pub async fn delete(&mut self, ids: &[String]) -> Result<String> {
+        self.check_verrous(ids).await?;
         let code = format!("IDS = {}\n{}", serde_json::to_string(ids)?, PY_DEL);
         let out = self.python(&code).await?;
         let saved = out
@@ -1544,7 +1566,10 @@ def fiche(a):
                     if n and n not in tags: tags.append(n)
     except Exception:
         pass
-    return {'id': a.get_path_name(), 'name': a.get_actor_label(), 'type': kind, 'class': cls, 'verse_class': vcls, 'folder': str(a.get_folder_path()),
+    # Fichier de l'acteur (acteur externe) : c'est lui que Lore réserve, pas l'identifiant de l'acteur (#787).
+    try: pk = a.get_package().get_name()
+    except Exception: pk = ''
+    return {'id': a.get_path_name(), 'package': pk, 'name': a.get_actor_label(), 'type': kind, 'class': cls, 'verse_class': vcls, 'folder': str(a.get_folder_path()),
                 'hidden': bool(a.is_temporarily_hidden_in_editor()), 'tags': tags, 'bounds': bounds,
                 'transform': {'location': [l.x, l.y, l.z], 'rotation': [r.pitch, r.yaw, r.roll], 'scale': [s.x, s.y, s.z]},
                 'options': {}, 'props': {}, 'events': []}
@@ -1861,6 +1886,57 @@ new = sub.duplicate_actors(src, None, unreal.Vector(300, 0, 0))
 print(json.dumps([a.get_path_name() for a in new]))
 "#;
 
+/// Réservations Lore des acteurs `IDS` (#787) : ceux dont le fichier (acteur externe) est réservé par un autre compte.
+/// Rend `VERROUS=null` si UEFN n'a pas de gestion de versions active (rien à vérifier).
+const PY_VERROUS: &str = r#"import unreal, json
+sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+SC = unreal.SourceControl
+S = set(IDS)
+acts = [a for a in sub.get_all_level_actors() if a.get_path_name() in S]
+if not acts or not SC.is_enabled():
+    print('VERROUS=null')
+else:
+    pris = []
+    for a in acts:
+        pk = a.get_package().get_name()
+        try:
+            st = SC.query_file_state(pk, True)
+        except TypeError:
+            st = SC.query_file_state(pk)
+        if st and st.get_editor_property('is_checked_out_other'):
+            pris.append({'id': a.get_path_name(), 'name': a.get_actor_label(), 'package': pk,
+                         'by': str(st.get_editor_property('checked_out_other') or '')})
+    print('VERROUS=' + json.dumps(pris))
+"#;
+
+/// Message d'erreur pour les acteurs réservés par d'autres, `None` s'il n'y en a aucun.
+fn message_verrous(v: &Value) -> Option<String> {
+    let l = v.as_array().filter(|l| !l.is_empty())?;
+    let noms: Vec<String> = l
+        .iter()
+        .take(5)
+        .map(|x| {
+            let by = x["by"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("un autre compte");
+            format!(
+                "« {} » (réservé par {by})",
+                x["name"].as_str().unwrap_or("?")
+            )
+        })
+        .collect();
+    let reste = if l.len() > 5 {
+        format!(" et {} autre(s)", l.len() - 5)
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "Réservé dans Lore par quelqu'un d'autre : {}{reste}. Rien n'a été modifié : demandez-lui d'archiver (check-in) ou de libérer ces fichiers, puis synchronisez.",
+        noms.join(", ")
+    ))
+}
+
 const PY_DEL: &str = r#"import unreal, base64
 sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 sel = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).get_selection_set()
@@ -2063,6 +2139,24 @@ mod t {
         assert!(!super::uefn_tombe(&anyhow::anyhow!(
             "StartSession: no project is currently open."
         )));
+    }
+
+    #[test]
+    fn verrous() {
+        use serde_json::json;
+        assert_eq!(super::message_verrous(&json!(null)), None);
+        assert_eq!(super::message_verrous(&json!([])), None);
+        let m = super::message_verrous(&json!([{ "name": "herbe coupe", "by": "0KL0_" }])).unwrap();
+        assert!(m.contains("« herbe coupe » (réservé par 0KL0_)"), "{m}");
+        assert!(m.contains("Rien n'a été modifié"));
+        let beaucoup: Vec<_> = (0..7)
+            .map(|i| json!({ "name": format!("A{i}"), "by": "" }))
+            .collect();
+        let m = super::message_verrous(&json!(beaucoup)).unwrap();
+        assert!(
+            m.contains("et 2 autre(s)") && m.contains("un autre compte"),
+            "{m}"
+        );
     }
 
     #[test]
