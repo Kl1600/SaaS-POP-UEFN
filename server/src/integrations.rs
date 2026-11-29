@@ -558,3 +558,31 @@ pub async fn github_hook(
     }
     Ok(Json(json!({ "ok": true })))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::verify_discord;
+    use axum::http::HeaderMap;
+    use ed25519_dalek::{Signer, SigningKey};
+
+    // #792 : la vérification de signature Discord fonctionne avec ed25519-dalek 3.
+    #[test]
+    fn signature_discord() {
+        let sk = SigningKey::from_bytes(&[7u8; 32]);
+        let key_hex = hex::encode(sk.verifying_key().to_bytes());
+        let body = br#"{"type":1}"#;
+        let ts = "1700000000";
+        let mut msg = ts.as_bytes().to_vec();
+        msg.extend_from_slice(body);
+        let mut h = HeaderMap::new();
+        h.insert("x-signature-timestamp", ts.parse().unwrap());
+        h.insert(
+            "x-signature-ed25519",
+            hex::encode(sk.sign(&msg).to_bytes()).parse().unwrap(),
+        );
+        assert!(verify_discord(&key_hex, &h, body));
+        assert!(!verify_discord(&key_hex, &h, br#"{"type":2}"#));
+        h.remove("x-signature-ed25519");
+        assert!(!verify_discord(&key_hex, &h, body));
+    }
+}
