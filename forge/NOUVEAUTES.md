@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.47 · 29/11/2026
+- Photos de l’île pour la miniature : elles marchent même si la vue 3D d’UEFN n’est pas active (photo de secours), sinon Forge dit quoi faire.
+
 ## 0.3.46 · 29/11/2026
 - Dictée vocale : elle écrit ce que vous dites, au lieu de phrases inventées comme « Merci. » sur un mot court ; son du micro mieux préparé pour la transcription.
 

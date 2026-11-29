@@ -235,3 +235,9 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
 - Après une action, le relais renvoie `changed` (fiches des acteurs créés ou modifiés, `PY_IDS`) et `removed` au lieu de tout le niveau (`actors`). Le serveur les fusionne dans `uefn_state.actors` (`fusionner`, `server/src/uefn.rs`). Un relais plus ancien renvoie encore `actors`, toujours accepté.
 - `update_actors` ne lit plus que les classes des acteurs visés.
 - Testé le 29/11/2026 avec un faux module `unreal` seulement (100 éléments, 50e invalide → rien ne reste). **À mesurer** sur un PC Windows avec UEFN : durée d'un blockout de 100 éléments et d'un `update_actors` sur 20 acteurs, avant (Forge 0.3.44) et après (0.3.45).
+
+## Photo de l'île sans vue 3D active (#715, **pas encore vérifié sur le vrai UEFN**)
+
+- Constaté le 29/11/2026 : `UnrealEditorSubsystem.get_level_viewport_camera_info()` rend `None` quand aucune vue 3D du niveau n'est active (onglet Verse au premier plan, vue jamais cliquée…). `take_high_res_screenshot` a besoin de cette vue.
+- Secours dans `PY_CAPTURE` : `SceneCapture2D` posé le temps de la photo, `RenderingLibrary.create_render_target2d` (RGBA8), `capture_source = SCS_FINAL_COLOR_LDR`, `capture_scene()`, `RenderingLibrary.export_render_target`, puis l'acteur est retiré. À confirmer : ces appels sont-ils exposés dans le Python d'UEFN, et l'export donne-t-il bien un PNG (le relais accepte aussi un `.png` ajouté au nom) ?
+- Si le secours échoue, l'erreur dit d'ouvrir Fenêtre > Viewports > Viewport 1 et de cliquer dans la vue.
