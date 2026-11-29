@@ -257,4 +257,4 @@
 /* #519 : prix par jour et explication sous chaque ligne du comparatif */
 .lp .lperday{font-size:13px;color:var(--t3);margin:-6px 0 10px}
 .lp .ltable td small.lhint{display:block;font-size:12.5px;line-height:1.4;color:var(--t3);margin-top:3px;font-weight:400}
-.lp .ldash{display:inline-flex;align-items:center;gap:8px;margin-inline-start:14px;margin-inline-end:auto}
+.lp .ldash{display:inline-flex;align-items:center;gap:8px}
