@@ -455,7 +455,9 @@ pub async fn pour_next_task(st: &AppState, agent: i64, mid: i64) -> Result<Value
     .bind(agent)
     .fetch_all(&st.db)
     .await?;
-    let mut attribuees = vec![];
+    // #735 : rangées comme les suggestions de Léo (chemin critique, retours, phases) ; celles qui attendent à la fin.
+    let rangs = crate::guide::rangs(st, mid).await?;
+    let mut attribuees: Vec<(i64, Value)> = vec![];
     for (id, n, titre, statut, consigne) in a_moi {
         let attend: Vec<i64> = sqlx::query_scalar(
             "SELECT o.number FROM task_deps d JOIN tasks o ON o.id = d.depends_on WHERE d.task_id = ? AND o.status <> 'done' ORDER BY o.number",
@@ -465,12 +467,16 @@ pub async fn pour_next_task(st: &AppState, agent: i64, mid: i64) -> Result<Value
         .await?;
         let mut v = json!({ "number": n, "title": titre, "status": statut, "waiting_on": attend, "description": consigne });
         // #731 : pas encore faisable : dire laquelle prendre d'abord, pas la proposer comme à faire.
+        let mut rang = rangs.get(&n).copied().unwrap_or(0);
         if let Some(att) = crate::ordre::attente(st, id).await? {
             v["pas_encore"] = json!(att.phrase(n));
             v["a_faire_avant"] = json!(att.avant);
+            rang = i64::MIN;
         }
-        attribuees.push(v);
+        attribuees.push((rang, v));
     }
+    attribuees.sort_by_key(|a| std::cmp::Reverse(a.0));
+    let attribuees: Vec<Value> = attribuees.into_iter().map(|a| a.1).collect();
     Ok(json!({ "ta_tache": mienne, "a_reprendre": a_reprendre, "attribuees": attribuees }))
 }
 
