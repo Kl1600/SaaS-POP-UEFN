@@ -8,6 +8,48 @@
 use anyhow::{anyhow, bail, Result};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Lancement de session en cours (#803) : jusqu'à quand (millisecondes depuis 1970) UEFN ne doit recevoir aucune
+/// autre requête de ce processus, tous projets reliés confondus. 0 : pas de lancement.
+static CALME_JUSQUA: AtomicU64 = AtomicU64::new(0);
+/// Délai de StartSession côté relais : un peu moins que les 300 s du serveur, mais jamais une coupure à 180 s.
+const DELAI_LANCEMENT: Duration = Duration::from_secs(290);
+/// Pause après StartSession avant de laisser repartir les autres requêtes (UEFN finit d'ouvrir la partie).
+const APRES_LANCEMENT: Duration = Duration::from_secs(10);
+
+fn maintenant_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Temps restant avant que le relais puisse de nouveau parler à UEFN (lancement de session en cours).
+pub fn calme_restant() -> Option<Duration> {
+    let fin = CALME_JUSQUA.load(Ordering::SeqCst);
+    let now = maintenant_ms();
+    (fin > now).then(|| Duration::from_millis(fin - now))
+}
+
+fn calme_pendant(d: Duration) {
+    CALME_JUSQUA.store(maintenant_ms() + d.as_millis() as u64, Ordering::SeqCst);
+}
+
+/// Erreur de connexion pendant le lancement : UEFN s'est fermé (ou a planté) sous la requête.
+fn uefn_tombe(e: &anyhow::Error) -> bool {
+    let t = format!("{e:#}").to_lowercase();
+    [
+        "error sending request",
+        "connection",
+        "10054",
+        "10061",
+        "connexion",
+    ]
+    .iter()
+    .any(|m| t.contains(m))
+}
 
 /// Toolsets décrits à chaque connexion (les autres ne le sont que par `pop-link diagnostic`).
 const USEFUL_TOOLSETS: &[&str] = &[
@@ -47,6 +89,10 @@ pub struct Mcp {
     pub toolsets: Vec<(String, String)>,
     pub overrides: HashMap<String, String>,
     next_id: u64,
+    /// Cette instance lance la session : elle seule parle à UEFN pendant le calme (#803).
+    lance: bool,
+    /// Délai de la prochaine requête, à la place des 180 s du client.
+    delai: Option<Duration>,
 }
 
 impl Mcp {
@@ -62,10 +108,22 @@ impl Mcp {
             toolsets: vec![],
             overrides,
             next_id: 1,
+            lance: false,
+            delai: None,
         }
     }
 
     async fn rpc(&mut self, method: &str, params: Value) -> Result<Value> {
+        // Pendant le lancement d'une session, aucune autre requête vers UEFN (#803) : une courte attente si la fin
+        // est proche, sinon un refus clair (rien n'est envoyé).
+        if !self.lance {
+            if let Some(r) = calme_restant() {
+                if r > Duration::from_secs(15) {
+                    bail!("UEFN lance la session de test : réessayez dans {} s (aucune requête pendant le lancement).", r.as_secs() + 1);
+                }
+                tokio::time::sleep(r).await;
+            }
+        }
         self.next_id += 1;
         let mut req = self.http.post(&self.url)
             .header("accept", "application/json, text/event-stream")
@@ -73,6 +131,9 @@ impl Mcp {
             .json(&json!({ "jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params }));
         if let Some(s) = &self.session {
             req = req.header("mcp-session-id", s);
+        }
+        if let Some(d) = self.delai {
+            req = req.timeout(d);
         }
         let res = req.send().await?;
         if let Some(s) = res
@@ -926,6 +987,51 @@ impl Mcp {
         Ok(serde_json::from_str(&out).unwrap_or(Value::String(out)))
     }
 
+    /// Démarre la session de test sans risque connu (#803) : jamais deux fois (lancement en cours ou session déjà
+    /// connectée), délai assez long pour une grosse map, et aucune autre requête du relais vers UEFN pendant
+    /// le lancement (StartSession bloque l'éditeur ; un ping ou un script Python au même moment est le suspect
+    /// principal du plantage vu sur GrassCutter le 29/11/2026, non vérifié).
+    pub async fn start_session(&mut self) -> Result<Value> {
+        if let Some(r) = calme_restant() {
+            return Ok(
+                json!({ "already": true, "message": format!("Lancement de la session déjà en cours : attendez (environ {} s au plus), puis lisez session_output. Ne relancez pas start_session.", r.as_secs() + 1) }),
+            );
+        }
+        let t = self.known("session_start").ok_or_else(|| {
+            anyhow!("Outil de session introuvable dans UEFN (session_start) : vérifiez avec « pop-link diagnostic ».")
+        })?;
+        if let Some(s) = self.known("session_status") {
+            let st = self.call_tool(&s, json!({})).await?;
+            if session_connectee(&st) {
+                return Ok(
+                    json!({ "already": true, "status": st.trim(), "message": "La session de test tourne déjà : rien n'est relancé. Après une modification : push_to_session ; pour lire les Print : session_output." }),
+                );
+            }
+        }
+        calme_pendant(DELAI_LANCEMENT + APRES_LANCEMENT);
+        self.lance = true;
+        self.delai = Some(DELAI_LANCEMENT);
+        let r = self.call_tool(&t, json!({})).await;
+        self.lance = false;
+        self.delai = None;
+        match r {
+            Ok(out) => {
+                calme_pendant(APRES_LANCEMENT);
+                Ok(serde_json::from_str(&out).unwrap_or(Value::String(out)))
+            }
+            Err(e) => {
+                CALME_JUSQUA.store(0, Ordering::SeqCst);
+                if uefn_tombe(&e) {
+                    // La session MCP est perdue avec UEFN : la prochaine vérification refait la connexion.
+                    self.tools.clear();
+                    self.session = None;
+                    bail!("UEFN s'est fermé pendant le lancement de la session de test ({e:#}). Rouvrez le projet ; avant de relancer par un agent, lancez la session une fois depuis UEFN (bouton « Lancer la session ») pour voir si le plantage vient de la map.");
+                }
+                Err(e)
+            }
+        }
+    }
+
     pub fn roles(&self) -> Value {
         let name = |t: Option<Value>| {
             t.and_then(|t| t["name"].as_str().map(String::from))
@@ -961,6 +1067,12 @@ impl Mcp {
             .await
             .map(|_| ())
     }
+}
+
+/// `GetSessionStatus` : « Connected » (session en cours), « Disconnected » sinon.
+fn session_connectee(status: &str) -> bool {
+    let s = status.to_lowercase();
+    s.contains("connected") && !s.contains("disconnected")
 }
 
 /// Adresse du serveur MCP : configuration, sinon le .mcp.json généré par UEFN (« Generate Client Config »), sinon le port par défaut.
@@ -1585,6 +1697,89 @@ fn ids_des(patches: &Value) -> Vec<String> {
 
 #[cfg(test)]
 mod t {
+    use serde_json::{json, Value};
+    use std::sync::{Arc, Mutex};
+
+    /// Faux serveur MCP d'UEFN (#803) : StartSession dure 400 ms ; on note chaque requête reçue.
+    async fn faux_uefn(connecte: bool) -> (String, Arc<Mutex<Vec<String>>>) {
+        let vu: Arc<Mutex<Vec<String>>> = Arc::default();
+        let v2 = vu.clone();
+        let app = axum::Router::new().route(
+            "/mcp",
+            axum::routing::post(move |axum::Json(b): axum::Json<Value>| {
+                let vu = v2.clone();
+                async move {
+                    let outil = b["params"]["arguments"]["tool_name"]
+                        .as_str()
+                        .unwrap_or(b["method"].as_str().unwrap_or(""))
+                        .to_string();
+                    vu.lock().unwrap().push(outil.clone());
+                    let texte = match outil.as_str() {
+                        "GetSessionStatus" if connecte => "Connected",
+                        "GetSessionStatus" => "Disconnected",
+                        "StartSession" => {
+                            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+                            vu.lock().unwrap().push("fin StartSession".into());
+                            "ok"
+                        }
+                        _ => "",
+                    };
+                    axum::Json(json!({ "jsonrpc": "2.0", "id": b["id"], "result": { "content": [{ "type": "text", "text": texte }] } }))
+                }
+            }),
+        );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/mcp", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.ok() });
+        (url, vu)
+    }
+
+    fn mcp(url: &str) -> super::Mcp {
+        let mut m = super::Mcp::new(url.into(), Default::default());
+        m.tools = ["StartSession", "GetSessionStatus", "StopSession"]
+            .iter()
+            .map(|t| json!({ "name": format!("SessionToolset.{t}"), "tool": t, "toolset": "ValkyrieFortniteToolset.SessionToolset" }))
+            .collect();
+        m
+    }
+
+    #[tokio::test]
+    async fn lancement_de_session_sans_derangement() {
+        let (url, vu) = faux_uefn(false).await;
+        let mut a = mcp(&url);
+        let mut b = mcp(&url);
+        let lancement = tokio::spawn(async move { a.start_session().await });
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        // Pendant le lancement : un autre relais (autre projet relié) ne parle pas à UEFN et ne relance pas.
+        let e = b.session("session_stop", json!({})).await.unwrap_err();
+        assert!(e.to_string().contains("lance la session"), "{e}");
+        let r = b.start_session().await.unwrap();
+        assert_eq!(r["already"], true);
+        assert!(lancement.await.unwrap().is_ok());
+        let journal = vu.lock().unwrap().clone();
+        assert_eq!(
+            journal,
+            ["GetSessionStatus", "StartSession", "fin StartSession"]
+        );
+        super::CALME_JUSQUA.store(0, std::sync::atomic::Ordering::SeqCst);
+        // Session déjà connectée : StartSession n'est pas rappelé.
+        let (url, vu) = faux_uefn(true).await;
+        let r = mcp(&url).start_session().await.unwrap();
+        assert_eq!(r["already"], true);
+        assert_eq!(*vu.lock().unwrap(), ["GetSessionStatus"]);
+        assert!(super::calme_restant().is_none());
+    }
+
+    #[test]
+    fn statut_de_session() {
+        assert!(super::session_connectee("Connected"));
+        assert!(!super::session_connectee("Disconnected"));
+        assert!(super::uefn_tombe(&anyhow::anyhow!("error sending request for url (http://127.0.0.1:8000/mcp): connection error (os error 10054)")));
+        assert!(!super::uefn_tombe(&anyhow::anyhow!(
+            "StartSession: no project is currently open."
+        )));
+    }
+
     #[test]
     fn diags() {
         let d = super::parse_diagnostics("C:/P/MyIsland/Content/vault.verse(12,5, 12,20): Script error 3512: This invocation calls a function that has the 'no_rollback' effect");

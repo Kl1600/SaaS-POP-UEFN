@@ -296,6 +296,10 @@ struct Link {
 impl Link {
     /// UEFN est « connecté » pour ce projet seulement si c'est le projet ouvert dans l'éditeur.
     async fn uefn_here(&mut self) -> bool {
+        // Lancement de session en cours (#803) : on ne dérange pas UEFN, l'état reste celui d'avant.
+        if mcpdriver::calme_restant().is_some() {
+            return self.uefn;
+        }
         if !self.mcp.alive().await {
             return false;
         }
@@ -578,14 +582,14 @@ impl Link {
                     .push_session(a["verse_only"].as_bool().unwrap_or(false))
                     .await?;
             }
-            "start_session" | "stop_session" => {
+            "start_session" => {
                 self.need_uefn()?;
-                let role = if action == "start_session" {
-                    "session_start"
-                } else {
-                    "session_stop"
-                };
-                out["result"] = self.mcp.session(role, json!({})).await?;
+                // Jamais deux fois, rien d'autre vers UEFN pendant le lancement (#803).
+                out["result"] = self.mcp.start_session().await?;
+            }
+            "stop_session" => {
+                self.need_uefn()?;
+                out["result"] = self.mcp.session("session_stop", json!({})).await?;
             }
             "session_output" => {
                 self.need_uefn()?;
@@ -1141,7 +1145,7 @@ async fn session(link: &mut Link) -> Result<()> {
                     }
                 }
                 sync(link, &tx, false).await;
-                if link.uefn && (n % 10 == 0 || link.last_actors.is_empty()) {
+                if link.uefn && mcpdriver::calme_restant().is_none() && (n % 10 == 0 || link.last_actors.is_empty()) {
                     match link.mcp.list_actors().await {
                         Ok(a) => {
                         let s = json!(a).to_string();

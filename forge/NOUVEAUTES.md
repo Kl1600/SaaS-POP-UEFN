@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.61 · 29/11/2026
+- Session de test lancée par un agent : jamais deux lancements à la fois, rien d’autre n’est envoyé à UEFN pendant le lancement, et un message clair si UEFN se ferme pendant ce temps.
+
 ## 0.3.60 · 29/11/2026
 - Blender : le script d’essai démarre de nouveau dans son isolation (plus de « os error 203 »), sur C: comme sur un autre disque.
 
