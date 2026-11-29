@@ -1426,6 +1426,43 @@ sc = A.get('scale')
 if sc: act.set_actor_scale3d(unreal.Vector(*sc))
 if A.get('name'): act.set_actor_label(A['name'])
 if A.get('folder'): act.set_folder_path(A['folder'])
+# Couleur de blockout (#667) : une instance de BasicShapeMaterial (paramètre Color) par couleur, créée une fois
+# dans /<projet>/POP/Blockout puis réutilisée ; l'annulation retire l'acteur, pas le matériau partagé.
+hx = A.get('color')
+if hx:
+    try:
+        w = unreal.EditorLevelLibrary.get_editor_world()
+        dossier = '/' + w.get_path_name().split('/')[1] + '/POP/Blockout'
+        nom = 'MI_Blockout_' + ''.join(c if c.isalnum() else '_' for c in (A.get('color_name') or hx).lstrip('#'))
+        lib = unreal.EditorAssetLibrary
+        mi, cree = None, False
+        # Un matériau supprimé reste en mémoire jusqu'au ramasse-miettes et bloque son nom : on essaie alors _2, _3…
+        for n in [nom] + [nom + '_' + str(k) for k in range(2, 10)]:
+            chemin = dossier + '/' + n
+            if lib.does_asset_exist(chemin):
+                mi = lib.load_asset(chemin)
+                if isinstance(mi, unreal.MaterialInstanceConstant): break
+                mi = None
+                continue
+            mi = unreal.AssetToolsHelpers.get_asset_tools().create_asset(n, dossier, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+            if mi is not None:
+                cree = True
+                break
+        if mi is None: raise Exception('création du matériau refusée')
+        # Un matériau sans parent (création interrompue) est réglé comme un neuf.
+        if cree or mi.get_editor_property('parent') is None:
+            mel = unreal.MaterialEditingLibrary
+            mel.set_material_instance_parent(mi, lib.load_asset('/Engine/BasicShapes/BasicShapeMaterial'))
+            lin = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+            r, g, b = (lin(int(hx[i:i + 2], 16) / 255.0) for i in (1, 3, 5))
+            mel.set_material_instance_vector_parameter_value(mi, 'Color', unreal.LinearColor(r, g, b, 1.0))
+            mel.update_material_instance(mi)
+            lib.save_loaded_asset(mi)
+        comp = act.get_component_by_class(unreal.StaticMeshComponent)
+        for i in range(max(1, comp.get_num_materials())): comp.set_material(i, mi)
+    except Exception as e:
+        sub.destroy_actors([act])
+        raise Exception('Couleur ' + hx + ' impossible à appliquer : ' + str(e))
 print('SPAWNED=' + act.get_path_name())
 "#;
 

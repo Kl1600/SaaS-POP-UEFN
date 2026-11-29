@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.50 · 29/11/2026
+- Blockout en couleurs : les IA posent des blocs colorés selon leur rôle (sol, murs, chemins, couvertures, équipes, objectifs, danger…) au lieu de blocs tout blancs.
+
 ## 0.3.49 · 29/11/2026
 - Au lancement, plus de fenêtre blanche : le logo POP s'anime avec un indicateur de chargement et de petites phrases sur ce qui se passe, jusqu'à l'ouverture du studio.
 

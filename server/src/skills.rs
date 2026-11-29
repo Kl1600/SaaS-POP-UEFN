@@ -36,6 +36,11 @@ pub const POP: &[(&str, &str, &str)] = &[
         include_str!("../skills/lore.md"),
     ),
     (
+        "blockout",
+        "Faire un blockout lisible, en couleurs",
+        include_str!("../skills/blockout.md"),
+    ),
+    (
         "rangement",
         "Ranger le niveau et modifier les acteurs par lot",
         include_str!("../skills/rangement.md"),
