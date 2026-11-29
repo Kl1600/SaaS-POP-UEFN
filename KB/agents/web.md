@@ -531,3 +531,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : composant partagé ModeAgent (terminal, fiche de l'agent dans la Salle, ligne « hors de Forge » de la page Agents avec « Ouvrir sa fenêtre ») ; message de refus en lecture seule (mcp::refus_lecture_seule) qui cite Forge → Agents, Forge → Équipe et le site
 Reste : essai dans le vrai POP Forge (vérifié dans le navigateur avec un pont Tauri simulé)
 ```
+
+```
+FAIT | #724 Forge · Agents : jetons consommés lisibles par agent (par tour et total de la session) | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : web/src/components/jetons.ts (usage par tour ; total_cost_usd cumulé par processus → coût du tour = différence, remis à 0 aux lignes fin/mode de Forge, pas à system/init qui revient à chaque tour) ; ligne de fin et « Session » dans l'en-tête (ForgeAgents)
+Reste : jetons de Codex/Gemini (forge/src/direct.rs les jette) ; essai dans le vrai Forge
+```
