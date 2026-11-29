@@ -5,6 +5,11 @@ L'humain vous demande un objet 3D (dans son terminal Forge ou son chat). Vous é
 sur le PC de l'humain (Blender doit être installé : Forge → Outils → Blender) et garde le FBX (`local_path`).
 **N'importez dans UEFN que si l'humain le veut** : `import_asset` avec `local_path` et `folder` (journalisé, annulable).
 
+**Bibliothèque d'abord** : avant de modéliser, cherchez avec `search_library` (query : le nom de l'objet, ex.
+« brainrot », « arbre ») ; la réponse liste les modules Verse et les assets de la bibliothèque de Forge (`type: asset`,
+avec `asset_id` et `title`). S'il existe un asset qui convient, importez-le avec `import_asset` et `asset_id` (un asset
+en dossier importe tous ses fichiers : mesh et textures) au lieu d'en créer un neuf. Ne créez que s'il n'y a rien.
+
 1. **Scène vide** au départ ; construisez le modèle avec des primitives, des modificateurs (Bevel, Array, Mirror,
    Solidify, Boolean…) et `bmesh`. Pas d'add-on, pas de fichier à charger.
 2. **Isolation** : le script n'a **ni Internet ni accès aux fichiers** de l'humain ; il peut seulement lire et écrire

@@ -1,7 +1,9 @@
 //! Bibliothèque d'assets (#91) : FBX, images et sons de l'équipe POP et des studios, à ajouter aux projets UEFN.
-//! Les fichiers vont dans un stockage objet compatible S3 (Cloudflare R2), jamais sur le disque du serveur : le
-//! navigateur envoie le fichier directement au stockage avec un lien signé de 15 minutes, puis POP vérifie qu'il est
-//! arrivé. Lecture par lien signé de 5 minutes. Les clés du stockage restent sur le serveur (variables d'environnement).
+//! Les fichiers vont dans un stockage objet compatible S3 (Cloudflare R2). Envoi par POP (#779) : Forge envoie chaque
+//! fichier en morceaux de 8 Mo au plus ; POP les met bout à bout dans un fichier temporaire, vérifie la taille, puis le
+//! dépose dans le stockage et efface le temporaire (l'envoi direct au stockage depuis Forge était refusé). Un asset est
+//! un fichier ou un dossier (fichiers gardés avec leur chemin relatif, table `asset_files`), avec un titre.
+//! Lecture par lien signé de 5 minutes. Les clés du stockage restent sur le serveur (variables d'environnement).
 //!
 //! Variables : `POP_S3_ENDPOINT` (ex. https://<compte>.r2.cloudflarestorage.com), `POP_S3_BUCKET`, `POP_S3_REGION`
 //! (auto pour R2), `POP_S3_KEY_ID`, `POP_S3_SECRET`, `POP_ASSET_MAX_MB` (par fichier, 200 par défaut),
@@ -14,7 +16,8 @@ use crate::{
     AppState,
 };
 use axum::{
-    extract::{Path, State},
+    body::Bytes,
+    extract::{Path, Query, State},
     response::{IntoResponse, Redirect, Response},
     Json,
 };
@@ -26,6 +29,86 @@ use serde_json::{json, Value};
 pub const TYPES: &[&str] = &[
     "fbx", "obj", "png", "jpg", "jpeg", "tga", "wav", "ogg", "mp3",
 ];
+/// Fichiers acceptés seulement dans un dossier, à côté d'un mesh (matériaux d'un OBJ).
+const COMPAGNONS: &[&str] = &["mtl"];
+/// Taille d'un morceau d'envoi (#779) : sous la limite globale des requêtes (16 Mo).
+pub const MORCEAU_MAX: usize = 8 * 1024 * 1024;
+/// Fichiers d'un asset en dossier, au plus.
+const FICHIERS_MAX: usize = 200;
+
+fn ext(chemin: &str) -> String {
+    let nom = chemin.rsplit('/').next().unwrap_or(chemin);
+    if nom.contains('.') {
+        nom.rsplit('.').next().unwrap_or("").to_lowercase()
+    } else {
+        String::new()
+    }
+}
+
+/// Chemin relatif propre (« Arbre/textures/ecorce.png ») ou `None` : pas de « .. », de fichier caché ni de
+/// caractère spécial.
+fn chemin_propre(p: &str) -> Option<String> {
+    let parts: Vec<String> = p
+        .split(['/', '\\'])
+        .filter(|c| !c.is_empty() && *c != ".")
+        .map(|c| {
+            c.trim()
+                .chars()
+                .filter(|c| c.is_alphanumeric() || "._- ".contains(*c))
+                .collect::<String>()
+        })
+        .collect();
+    if parts.is_empty()
+        || parts.len() > 8
+        || parts.iter().any(|c| c.is_empty() || c.starts_with('.'))
+    {
+        return None;
+    }
+    let s = parts.join("/");
+    (s.len() <= 300).then_some(s)
+}
+
+fn dossier_tmp() -> std::path::PathBuf {
+    let d = std::env::temp_dir().join("pop-assets");
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+/// Clé du fichier principal d'un asset : le mesh d'un dossier (sinon son premier fichier), ou le fichier d'un ancien
+/// asset (`object_key`).
+async fn cle_principale(st: &AppState, id: i64, defaut: String) -> Result<String, AppError> {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT path, object_key FROM asset_files WHERE asset_id = ? ORDER BY n")
+            .bind(id)
+            .fetch_all(&st.db)
+            .await?;
+    Ok(rows
+        .iter()
+        .find(|r| matches!(ext(&r.0).as_str(), "fbx" | "obj"))
+        .or(rows.first())
+        .map(|r| r.1.clone())
+        .unwrap_or(defaut))
+}
+
+/// Assets lisibles par les IA d'un studio dont le titre ou le nom contient `q` (#779) : `search_library` les montre
+/// avec leur `asset_id`, à importer avec `import_asset` avant de créer un modèle neuf.
+pub async fn chercher(st: &AppState, studio_id: i64, q: &str) -> Result<Vec<Value>, AppError> {
+    let texte = format!("%{}%", q.trim().to_lowercase());
+    let rows: Vec<(i64, String, String, String, i64, i64)> = sqlx::query_as(
+        "SELECT a.id, a.title, a.name, a.kind, a.size, (SELECT COUNT(*) FROM asset_files f WHERE f.asset_id = a.id) FROM assets a
+         WHERE a.status = 'ready' AND (a.visibility = 'public' OR a.studio_id IS NULL OR (a.studio_id = ? AND a.visibility = 'studio'))
+           AND (lower(a.title) LIKE ? OR lower(a.name) LIKE ?) ORDER BY a.id DESC LIMIT 50",
+    )
+    .bind(studio_id)
+    .bind(&texte)
+    .bind(&texte)
+    .fetch_all(&st.db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| json!({ "type": "asset", "asset_id": r.0, "title": r.1, "name": r.2, "kind": r.3, "size": r.4, "files": r.5.max(1) }))
+        .collect())
+}
 
 fn s3() -> Result<S3, AppError> {
     crate::s3::requis("assets")
@@ -57,8 +140,8 @@ pub async fn list(
     Path(sid): Path<i64>,
 ) -> ApiResult<Value> {
     studio_role(&st, &u, sid).await?;
-    let rows: Vec<(i64, Option<i64>, String, String, i64, String, Option<String>, String)> = sqlx::query_as(
-        "SELECT a.id, a.studio_id, a.name, a.kind, a.size, a.origin, u.name, a.created_at FROM assets a LEFT JOIN users u ON u.id = a.author_id
+    let rows: Vec<(i64, Option<i64>, String, String, i64, String, String, String, i64)> = sqlx::query_as(
+        "SELECT a.id, a.studio_id, a.name, a.kind, a.size, a.origin, a.title, a.created_at, (SELECT COUNT(*) FROM asset_files f WHERE f.asset_id = a.id) FROM assets a
          WHERE a.status = 'ready' AND ((a.studio_id = ? AND a.visibility <> 'private') OR a.studio_id IS NULL) ORDER BY a.origin, a.name",
     )
     .bind(sid)
@@ -70,16 +153,31 @@ pub async fn list(
             .fetch_one(&st.db)
             .await?;
     Ok(Json(json!({
-        "assets": rows.into_iter().map(|r| json!({ "id": r.0, "pop": r.1.is_none(), "name": r.2, "kind": r.3, "size": r.4, "origin": r.5, "author": r.6, "created_at": r.7 })).collect::<Vec<_>>(),
-        "quota": { "utilise": utilise, "max_studio": mo("POP_ASSET_STUDIO_MB", 2000), "max_fichier": mo("POP_ASSET_MAX_MB", 200) },
+        "assets": rows.into_iter().map(|r| json!({ "id": r.0, "pop": r.1.is_none(), "name": r.2, "kind": r.3, "size": r.4, "origin": r.5, "title": r.6, "created_at": r.7, "files": r.8.max(1) })).collect::<Vec<_>>(),
+        "quota": { "utilise": utilise, "max_studio": mo("POP_ASSET_STUDIO_MB", 2000), "max_fichier": mo("POP_ASSET_MAX_MB", 200), "morceau": MORCEAU_MAX },
         "configure": S3::from_env().is_some(),
     })))
 }
 
 #[derive(Deserialize)]
-pub struct NewAsset {
-    name: String,
+pub struct FichierIn {
+    path: String,
     size: i64,
+}
+
+#[derive(Deserialize)]
+pub struct NewAsset {
+    /// Titre donné par la personne (#779), obligatoire.
+    #[serde(default)]
+    title: String,
+    /// Asset d'un seul fichier : son nom et sa taille.
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    size: i64,
+    /// Asset en dossier (#779) : ses fichiers, avec leur chemin relatif.
+    #[serde(default)]
+    files: Vec<FichierIn>,
     /// Déclaration de droits, obligatoire (ex. « Créé par notre équipe »).
     rights: String,
     /// true : asset de l'équipe POP, visible par tous (administrateurs du serveur seulement).
@@ -113,28 +211,49 @@ pub async fn create(
         return Err(bad("Tout asset est public dans POP : confirmez que vous avez le droit de partager ce fichier avec tous les utilisateurs (créé par vous, ou licence libre). Sinon, ne l'envoyez pas."));
     }
     let vis = "public".to_string();
-    check_len("Nom", &b.name, 1, 120)?;
+    check_len("Titre", &b.title, 1, 120)?;
     check_len("Déclaration de droits", &b.rights, 3, 300)?;
-    let nom: String = b
-        .name
-        .trim()
-        .chars()
-        .filter(|c| c.is_alphanumeric() || "._- ".contains(*c))
-        .collect();
-    let kind = nom.rsplit('.').next().unwrap_or("").to_lowercase();
-    if !nom.contains('.') || !TYPES.contains(&kind.as_str()) {
+    let dossier = !b.files.is_empty();
+    let bruts: Vec<(String, i64)> = if dossier {
+        b.files.iter().map(|f| (f.path.clone(), f.size)).collect()
+    } else {
+        vec![(b.name.clone(), b.size)]
+    };
+    if bruts.len() > FICHIERS_MAX {
         return Err(bad(format!(
-            "Type de fichier non accepté. Types : {}.",
-            TYPES.join(", ")
+            "Trop de fichiers dans ce dossier : {FICHIERS_MAX} au plus."
         )));
     }
     let max = mo("POP_ASSET_MAX_MB", 200);
-    if b.size <= 0 || b.size > max {
-        return Err(bad(format!(
-            "Fichier trop gros : {} Mo au plus.",
-            max / 1024 / 1024
-        )));
+    let mut fichiers: Vec<(String, i64)> = vec![];
+    for (p, size) in bruts {
+        let mut propre =
+            chemin_propre(&p).ok_or_else(|| bad(format!("Nom de fichier invalide : « {p} ».")))?;
+        if !dossier {
+            propre = propre.rsplit('/').next().unwrap_or(&propre).to_string();
+        }
+        let e = ext(&propre);
+        if !(TYPES.contains(&e.as_str()) || dossier && COMPAGNONS.contains(&e.as_str())) {
+            return Err(bad(format!(
+                "Type de fichier non accepté ({propre}). Types : {}.",
+                TYPES.join(", ")
+            )));
+        }
+        if size <= 0 || size > max {
+            return Err(bad(format!(
+                "Fichier trop gros ({propre}) : {} Mo au plus.",
+                max / 1024 / 1024
+            )));
+        }
+        if fichiers.iter().any(|f| f.0 == propre) {
+            return Err(bad(format!("Fichier en double : {propre}.")));
+        }
+        fichiers.push((propre, size));
     }
+    if !fichiers.iter().any(|f| TYPES.contains(&ext(&f.0).as_str())) {
+        return Err(bad("Aucun fichier importable dans ce dossier."));
+    }
+    let total: i64 = fichiers.iter().map(|f| f.1).sum();
     if !b.pop {
         let utilise: i64 =
             sqlx::query_scalar("SELECT COALESCE(SUM(size), 0) FROM assets WHERE studio_id = ?")
@@ -142,7 +261,7 @@ pub async fn create(
                 .fetch_one(&st.db)
                 .await?;
         let quota = mo("POP_ASSET_STUDIO_MB", 2000);
-        if utilise + b.size > quota {
+        if utilise + total > quota {
             return Err(bad(format!(
                 "Espace du studio plein : {} Mo sur {} Mo. Supprimez des assets ou demandez plus d’espace.",
                 utilise / 1024 / 1024,
@@ -150,24 +269,179 @@ pub async fn create(
             )));
         }
     }
-    let s3 = s3()?;
-    let key = format!(
-        "{}/{}/{}",
+    s3()?;
+    let principal = fichiers
+        .iter()
+        .find(|f| matches!(ext(&f.0).as_str(), "fbx" | "obj"))
+        .unwrap_or(&fichiers[0]);
+    let kind = ext(&principal.0);
+    // Nom : celui du fichier, ou le dossier commun des fichiers d'un dossier.
+    let premier = |p: &str| p.split('/').next().unwrap_or("").to_string();
+    let nom = if !dossier {
+        fichiers[0].0.clone()
+    } else if fichiers
+        .iter()
+        .all(|f| f.0.contains('/') && premier(&f.0) == premier(&fichiers[0].0))
+    {
+        premier(&fichiers[0].0)
+    } else {
+        b.title.trim().to_string()
+    };
+    let prefixe = format!(
+        "{}/{}/",
         if b.pop {
             "pop".to_string()
         } else {
             format!("studios/{sid}")
         },
         &random_token()[..20],
-        nom.replace(' ', "_")
     );
-    let id: i64 = sqlx::query_scalar("INSERT INTO assets (studio_id, name, kind, size, object_key, origin, rights, author_id, visibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
-        .bind(if b.pop { None } else { Some(sid) }).bind(&nom).bind(&kind).bind(b.size).bind(&key)
+    let cle = |p: &str| format!("{prefixe}{}", p.replace(' ', "_"));
+    let key = if dossier {
+        prefixe.clone()
+    } else {
+        cle(&fichiers[0].0)
+    };
+    let mut tx = st.db.begin().await?;
+    let id: i64 = sqlx::query_scalar("INSERT INTO assets (studio_id, name, kind, size, object_key, origin, rights, author_id, visibility, title) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
+        .bind(if b.pop { None } else { Some(sid) }).bind(&nom).bind(&kind).bind(total).bind(&key)
         .bind(if b.pop { "pop" } else { "studio" }).bind(b.rights.trim()).bind(u.id).bind(if b.pop { "public" } else { vis.as_str() })
-        .fetch_one(&st.db).await?;
-    Ok(Json(
-        json!({ "id": id, "upload_url": s3.presign("PUT", &key, 900, chrono::Utc::now()) }),
-    ))
+        .bind(b.title.trim())
+        .fetch_one(&mut *tx).await?;
+    for (n, (p, size)) in fichiers.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO asset_files (asset_id, n, path, object_key, size) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(n as i64)
+        .bind(p)
+        .bind(if dossier { cle(p) } else { key.clone() })
+        .bind(size)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(Json(json!({
+        "id": id,
+        "files": fichiers.iter().enumerate().map(|(n, f)| json!({ "n": n, "path": f.0, "size": f.1 })).collect::<Vec<_>>(),
+        "morceau": MORCEAU_MAX,
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct MorceauQ {
+    #[serde(default)]
+    offset: i64,
+}
+
+/// `PUT /api/assets/{id}/files/{n}?offset=…` (#779) : un morceau (8 Mo au plus) du fichier `n`, à la suite des
+/// précédents. Fichier complet : POP le dépose dans le stockage.
+pub async fn morceau(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path((id, n)): Path<(i64, i64)>,
+    Query(q): Query<MorceauQ>,
+    body: Bytes,
+) -> ApiResult<Value> {
+    recevoir(&st, &u, id, n, q.offset, &body, &s3()?)
+        .await
+        .map(Json)
+}
+
+async fn recevoir(
+    st: &AppState,
+    u: &AuthUser,
+    id: i64,
+    n: i64,
+    offset: i64,
+    body: &[u8],
+    s3: &S3,
+) -> Result<Value, AppError> {
+    let (_, _, _, status, _) = fiche(st, u, id, Role::Member).await?;
+    if status != "pending" {
+        return Err(bad("Cet asset est déjà publié."));
+    }
+    let (key, size, recu): (String, i64, i64) = sqlx::query_as(
+        "SELECT object_key, size, recu FROM asset_files WHERE asset_id = ? AND n = ?",
+    )
+    .bind(id)
+    .bind(n)
+    .fetch_optional(&st.db)
+    .await?
+    .ok_or(AppError::NotFound)?;
+    if body.is_empty() || body.len() > MORCEAU_MAX {
+        return Err(bad("Morceau vide ou trop gros (8 Mo au plus)."));
+    }
+    if offset != recu {
+        return Err(bad(format!(
+            "Morceau inattendu : POP attend la suite à partir de l’octet {recu}."
+        )));
+    }
+    let tmp = dossier_tmp().join(format!("{id}-{n}"));
+    let remettre = || async {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        let _ = sqlx::query("UPDATE asset_files SET recu = 0 WHERE asset_id = ? AND n = ?")
+            .bind(id)
+            .bind(n)
+            .execute(&st.db)
+            .await;
+    };
+    let recu = recu + body.len() as i64;
+    if recu > size {
+        remettre().await;
+        return Err(bad(
+            "Le fichier dépasse la taille annoncée : renvoyez-le depuis le début.",
+        ));
+    }
+    let ecrit = async {
+        use tokio::io::AsyncWriteExt;
+        let mut f = tokio::fs::OpenOptions::new()
+            .create(true)
+            .append(offset > 0)
+            .write(true)
+            .truncate(offset == 0)
+            .open(&tmp)
+            .await?;
+        f.write_all(body).await?;
+        f.flush().await
+    }
+    .await;
+    if ecrit.is_err() {
+        remettre().await;
+        return Err(bad(
+            "POP n’a pas pu garder ce morceau : renvoyez le fichier.",
+        ));
+    }
+    if recu == size {
+        // Fichier complet : taille vérifiée, dépôt dans le stockage, temporaire effacé.
+        let data = tokio::fs::read(&tmp).await.unwrap_or_default();
+        let _ = tokio::fs::remove_file(&tmp).await;
+        if data.len() as i64 != size {
+            remettre().await;
+            return Err(bad(
+                "La taille reçue ne correspond pas au fichier : renvoyez-le.",
+            ));
+        }
+        let r = st
+            .http
+            .put(s3.presign("PUT", &key, 900, chrono::Utc::now()))
+            .body(data)
+            .send()
+            .await;
+        if !matches!(&r, Ok(x) if x.status().is_success()) {
+            remettre().await;
+            return Err(bad(
+                "Le stockage des assets n’a pas accepté le fichier : réessayez.",
+            ));
+        }
+    }
+    sqlx::query("UPDATE asset_files SET recu = ? WHERE asset_id = ? AND n = ?")
+        .bind(recu)
+        .bind(id)
+        .bind(n)
+        .execute(&st.db)
+        .await?;
+    Ok(json!({ "recu": recu, "complet": recu == size }))
 }
 
 /// Fiche d'un asset et contrôle d'accès : (studio, clé, nom, statut, taille déclarée).
@@ -216,6 +490,27 @@ pub async fn confirm(
     Path(id): Path<i64>,
 ) -> ApiResult<Value> {
     let (_, key, _, _, declaree) = fiche(&st, &u, id, Role::Member).await?;
+    // Envoi par POP (#779) : tous les fichiers doivent être arrivés.
+    let fichiers: Vec<(i64, i64)> =
+        sqlx::query_as("SELECT size, recu FROM asset_files WHERE asset_id = ?")
+            .bind(id)
+            .fetch_all(&st.db)
+            .await?;
+    if !fichiers.is_empty() {
+        let manquants = fichiers.iter().filter(|f| f.0 != f.1).count();
+        if manquants > 0 {
+            return Err(bad(format!(
+                "Envoi incomplet : {manquants} fichier(s) pas encore arrivé(s). Renvoyez-les."
+            )));
+        }
+        let total: i64 = fichiers.iter().map(|f| f.0).sum();
+        sqlx::query("UPDATE assets SET status = 'ready', size = ? WHERE id = ?")
+            .bind(total)
+            .bind(id)
+            .execute(&st.db)
+            .await?;
+        return Ok(Json(json!({ "id": id, "size": total })));
+    }
     let url = s3()?.presign("HEAD", &key, 60, chrono::Utc::now());
     let r = st
         .http
@@ -259,6 +554,7 @@ pub async fn download(
     if status != "ready" {
         return Err(AppError::NotFound);
     }
+    let key = cle_principale(&st, id, key).await?;
     Ok(Redirect::temporary(&s3()?.presign("GET", &key, 300, chrono::Utc::now())).into_response())
 }
 
@@ -268,15 +564,25 @@ pub async fn delete(
     Path(id): Path<i64>,
 ) -> ApiResult<Value> {
     let (_, key, _, _, _) = fiche(&st, &u, id, Role::Member).await?;
-    let r = st
-        .http
-        .delete(s3()?.presign("DELETE", &key, 60, chrono::Utc::now()))
-        .send()
-        .await;
-    if !matches!(&r, Ok(x) if x.status().is_success() || x.status().as_u16() == 404) {
-        return Err(bad(
-            "Le stockage n’a pas confirmé la suppression : réessayez.",
-        ));
+    let mut cles: Vec<String> =
+        sqlx::query_scalar("SELECT object_key FROM asset_files WHERE asset_id = ?")
+            .bind(id)
+            .fetch_all(&st.db)
+            .await?;
+    if cles.is_empty() {
+        cles.push(key);
+    }
+    for key in cles {
+        let r = st
+            .http
+            .delete(s3()?.presign("DELETE", &key, 60, chrono::Utc::now()))
+            .send()
+            .await;
+        if !matches!(&r, Ok(x) if x.status().is_success() || x.status().as_u16() == 404) {
+            return Err(bad(
+                "Le stockage n’a pas confirmé la suppression : réessayez.",
+            ));
+        }
     }
     sqlx::query("DELETE FROM assets WHERE id = ?")
         .bind(id)
@@ -333,7 +639,7 @@ mod tests {
     fn envoi(name: &str, size: i64, rights: &str) -> Json<NewAsset> {
         Json(
             serde_json::from_value(
-                json!({ "name": name, "size": size, "rights": rights, "partage_public": true }),
+                json!({ "title": "Mon asset", "name": name, "size": size, "rights": rights, "partage_public": true }),
             )
             .unwrap(),
         )
@@ -499,18 +805,24 @@ mod tests {
             m.clone(),
             Path(s1),
             Json(
-                serde_json::from_value(json!({ "name": "arbre.fbx", "size": 9 * mb, "rights": "Créé par notre équipe", "partage_public": true }))
+                serde_json::from_value(json!({ "title": "Arbre", "name": "arbre.fbx", "size": 9 * mb, "rights": "Créé par notre équipe", "partage_public": true }))
                     .unwrap(),
             ),
         )
         .await
         .unwrap();
-        let url = r["upload_url"].as_str().unwrap();
-        assert!(
-            url.starts_with("https://compte.r2.cloudflarestorage.com/pop-assets/studios/"),
-            "{url}"
-        );
-        assert!(url.contains("X-Amz-Signature=") && !url.contains("secret"));
+        // Envoi par POP (#779) : plus de lien direct vers le stockage, la liste des fichiers à envoyer.
+        assert!(r.get("upload_url").is_none());
+        assert_eq!(r["files"][0]["path"], "arbre.fbx");
+        // Sans titre : refus.
+        assert!(create(
+            State(st.clone()),
+            m.clone(),
+            Path(s1),
+            Json(serde_json::from_value(json!({ "name": "b.fbx", "size": mb, "rights": "Créé par nous", "partage_public": true })).unwrap()),
+        )
+        .await
+        .is_err());
         // Quota du studio : 9 Mo déjà réservés sur 15.
         assert!(create(
             State(st.clone()),
@@ -553,6 +865,163 @@ mod tests {
             .unwrap();
         assert_eq!(rep.status(), axum::http::StatusCode::TEMPORARY_REDIRECT);
     }
+
+    /// #779 : asset en dossier envoyé par POP en morceaux, déposé dans le stockage (faux S3 local), trouvé par son
+    /// titre (search_library des IA) et importé avec tous ses fichiers.
+    #[tokio::test]
+    async fn dossier_envoye_par_pop_et_trouve() {
+        std::env::set_var("POP_S3_ENDPOINT", "https://compte.r2.cloudflarestorage.com");
+        std::env::set_var("POP_S3_BUCKET", "pop-assets");
+        std::env::set_var("POP_S3_KEY_ID", "cle");
+        std::env::set_var("POP_S3_SECRET", "secret");
+        let (st, s1, m, _v, o) = monde().await;
+        // Faux stockage : garde chaque fichier reçu (chemin, taille).
+        let recus = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(String, usize)>::new()));
+        let r2 = recus.clone();
+        let app = axum::Router::new().fallback(move |uri: axum::http::Uri, body: Bytes| {
+            let r2 = r2.clone();
+            async move {
+                r2.lock()
+                    .unwrap()
+                    .push((uri.path().to_string(), body.len()));
+                "ok"
+            }
+        });
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let faux = S3::test(&format!("http://{}", l.local_addr().unwrap()));
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+
+        let Json(r) = create(
+            State(st.clone()),
+            m.clone(),
+            Path(s1),
+            Json(
+                serde_json::from_value(json!({
+                    "title": "Brainrot géant",
+                    "rights": "Créé par moi",
+                    "partage_public": true,
+                    "files": [
+                        { "path": "Brainrot/textures/peau.png", "size": 5 },
+                        { "path": "Brainrot/brainrot.fbx", "size": 12 },
+                        { "path": "Brainrot/brainrot.mtl", "size": 3 },
+                    ],
+                }))
+                .unwrap(),
+            ),
+        )
+        .await
+        .unwrap();
+        let id = r["id"].as_i64().unwrap();
+        assert_eq!(r["files"].as_array().unwrap().len(), 3);
+        // Un chemin qui sort du dossier ou un type refusé : refus.
+        for mauvais in ["../secret.png", "Brainrot/outil.exe"] {
+            assert!(create(
+                State(st.clone()),
+                m.clone(),
+                Path(s1),
+                Json(serde_json::from_value(json!({ "title": "X", "rights": "Créé par moi", "partage_public": true, "files": [{ "path": mauvais, "size": 5 }] })).unwrap()),
+            )
+            .await
+            .is_err(), "{mauvais}");
+        }
+        // Pas confirmable tant que tout n'est pas arrivé.
+        assert!(confirm(State(st.clone()), m.clone(), Path(id))
+            .await
+            .is_err());
+        // Fichier 1 (12 octets) en deux morceaux ; un morceau hors de suite est refusé.
+        assert!(recevoir(&st, &m, id, 1, 4, b"xxxx", &faux).await.is_err());
+        let v = recevoir(&st, &m, id, 1, 0, b"abcdefgh", &faux)
+            .await
+            .unwrap();
+        assert_eq!(v["complet"], false);
+        assert!(recus.lock().unwrap().is_empty());
+        let v = recevoir(&st, &m, id, 1, 8, b"ijkl", &faux).await.unwrap();
+        assert_eq!(v["complet"], true);
+        // Trop d'octets pour le fichier 2 : refus, et l'envoi repart de zéro.
+        assert!(recevoir(&st, &m, id, 2, 0, b"abcd", &faux).await.is_err());
+        recevoir(&st, &m, id, 2, 0, b"abc", &faux).await.unwrap();
+        recevoir(&st, &m, id, 0, 0, b"12345", &faux).await.unwrap();
+        // Un autre compte ne peut pas envoyer dans cet asset.
+        assert!(recevoir(&st, &o, id, 0, 0, b"12345", &faux).await.is_err());
+        let mut chemins: Vec<_> = recus.lock().unwrap().clone();
+        chemins.sort();
+        assert_eq!(chemins.len(), 3, "{chemins:?}");
+        assert!(
+            chemins
+                .iter()
+                .any(|c| c.0.ends_with("/Brainrot/brainrot.fbx") && c.1 == 12),
+            "{chemins:?}"
+        );
+        assert!(chemins
+            .iter()
+            .any(|c| c.0.ends_with("/Brainrot/textures/peau.png") && c.1 == 5));
+        let Json(c) = confirm(State(st.clone()), m.clone(), Path(id))
+            .await
+            .unwrap();
+        assert_eq!(c["size"], 20);
+        // Liste : titre, nom du dossier, nombre de fichiers, plus d'auteur ; recherche par titre.
+        let q = |tab: &str, q: &str| {
+            axum::extract::Query(std::collections::HashMap::from([
+                ("tab".to_string(), tab.to_string()),
+                ("q".to_string(), q.to_string()),
+            ]))
+        };
+        let Json(l) = miens(State(st.clone()), o.clone(), q("public", "BRAINROT"))
+            .await
+            .unwrap();
+        let a = &l["assets"][0];
+        assert_eq!(a["id"], id);
+        assert_eq!(a["title"], "Brainrot géant");
+        assert_eq!(a["name"], "Brainrot");
+        assert_eq!(a["kind"], "fbx");
+        assert_eq!(a["files"], 3);
+        assert!(a.get("author").is_none());
+        let Json(l) = miens(State(st.clone()), o.clone(), q("public", "dragon"))
+            .await
+            .unwrap();
+        assert!(l["assets"].as_array().unwrap().is_empty());
+        // Une IA qui cherche « brainrot » le trouve, avec son asset_id.
+        let t = chercher(&st, s1, "brainrot").await.unwrap();
+        assert_eq!(t.len(), 1);
+        assert_eq!(t[0]["asset_id"], id);
+        assert_eq!(t[0]["type"], "asset");
+        // Import : un lien par fichier, avec son chemin relatif.
+        let li = lien_import(&st, &o, id).await.unwrap();
+        assert_eq!(li.files.len(), 3);
+        let mut ps: Vec<&str> = li
+            .files
+            .iter()
+            .map(|f| f["path"].as_str().unwrap())
+            .collect();
+        ps.sort();
+        assert_eq!(
+            ps,
+            [
+                "Brainrot/brainrot.fbx",
+                "Brainrot/brainrot.mtl",
+                "Brainrot/textures/peau.png"
+            ]
+        );
+        assert!(li
+            .files
+            .iter()
+            .all(|f| f["url"].as_str().unwrap().starts_with(&li.url)));
+        // Un asset d'un seul fichier n'a pas de liste (le relais importe un fichier, comme avant).
+        let Json(r) = create(
+            State(st.clone()),
+            m.clone(),
+            Path(s1),
+            envoi("seul.png", 3, "Créé par moi"),
+        )
+        .await
+        .unwrap();
+        let sid = r["id"].as_i64().unwrap();
+        recevoir(&st, &m, sid, 0, 0, b"png", &faux).await.unwrap();
+        confirm(State(st.clone()), m.clone(), Path(sid))
+            .await
+            .unwrap();
+        assert!(lien_import(&st, &o, sid).await.unwrap().files.is_empty());
+    }
 }
 
 #[derive(Deserialize)]
@@ -593,27 +1062,41 @@ pub async fn miens(
     axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
 ) -> ApiResult<Value> {
     let publics = q.get("tab").map(String::as_str) == Some("public");
-    let rows: Vec<(i64, Option<i64>, String, String, i64, String, Option<String>, String, String, Option<i64>)> = sqlx::query_as(
-        "SELECT a.id, a.studio_id, a.name, a.kind, a.size, a.origin, us.name, a.created_at, a.visibility, a.author_id FROM assets a LEFT JOIN users us ON us.id = a.author_id
-         WHERE a.status = 'ready' AND (CASE WHEN ? THEN (a.visibility = 'public' OR a.studio_id IS NULL) ELSE a.author_id = ? END) ORDER BY a.id DESC LIMIT 500",
+    let texte = format!(
+        "%{}%",
+        q.get("q")
+            .map(|s| s.trim().to_lowercase())
+            .unwrap_or_default()
+    );
+    let rows: Vec<(i64, Option<i64>, String, String, i64, String, String, String, String, Option<i64>, i64)> = sqlx::query_as(
+        "SELECT a.id, a.studio_id, a.name, a.kind, a.size, a.origin, a.title, a.created_at, a.visibility, a.author_id, (SELECT COUNT(*) FROM asset_files f WHERE f.asset_id = a.id) FROM assets a
+         WHERE a.status = 'ready' AND (CASE WHEN ? THEN (a.visibility = 'public' OR a.studio_id IS NULL) ELSE a.author_id = ? END)
+           AND (lower(a.title) LIKE ? OR lower(a.name) LIKE ?) ORDER BY a.id DESC LIMIT 500",
     )
     .bind(publics)
     .bind(u.id)
+    .bind(&texte)
+    .bind(&texte)
     .fetch_all(&st.db)
     .await?;
     Ok(Json(json!({
-        "assets": rows.into_iter().map(|r| json!({ "id": r.0, "pop": r.1.is_none(), "name": r.2, "kind": r.3, "size": r.4, "origin": r.5, "author": r.6, "created_at": r.7, "visibility": r.8, "mine": r.9 == Some(u.id) })).collect::<Vec<_>>(),
+        "assets": rows.into_iter().map(|r| json!({ "id": r.0, "pop": r.1.is_none(), "name": r.2, "kind": r.3, "size": r.4, "origin": r.5, "title": r.6, "created_at": r.7, "visibility": r.8, "mine": r.9 == Some(u.id), "files": r.10.max(1) })).collect::<Vec<_>>(),
+        "morceau": MORCEAU_MAX,
         "configure": S3::from_env().is_some(),
     })))
 }
 
+/// Lien d'import d'un asset (#382, #90, #779) : adresse du fichier principal, nom, et pour un asset en dossier la
+/// liste de ses fichiers (`url`, `path` relatif), que le relais télécharge dans un même dossier avant l'import.
+pub struct LienImport {
+    pub url: String,
+    pub name: String,
+    pub files: Vec<Value>,
+}
+
 /// Lien d'import (15 min) d'un asset que le compte peut lire, pour l'importer dans un projet UEFN (#382, #90) :
 /// une adresse du serveur POP (le relais n'importe que depuis POP), qui redirige vers le stockage.
-pub async fn lien_import(
-    st: &AppState,
-    u: &AuthUser,
-    id: i64,
-) -> Result<(String, String), AppError> {
+pub async fn lien_import(st: &AppState, u: &AuthUser, id: i64) -> Result<LienImport, AppError> {
     let (_, _, name, status, _) = fiche(st, u, id, Role::Viewer).await?;
     if status != "ready" {
         return Err(AppError::NotFound);
@@ -624,26 +1107,62 @@ pub async fn lien_import(
         .bind(id)
         .execute(&st.db)
         .await?;
-    Ok((
-        format!(
-            "{}/api/assets/import/{token}",
-            crate::mail::public_url().trim_end_matches('/')
-        ),
+    let base = format!(
+        "{}/api/assets/import/{token}",
+        crate::mail::public_url().trim_end_matches('/')
+    );
+    let chemins: Vec<(i64, String)> =
+        sqlx::query_as("SELECT n, path FROM asset_files WHERE asset_id = ? ORDER BY n")
+            .bind(id)
+            .fetch_all(&st.db)
+            .await?;
+    let files = if chemins.len() > 1 {
+        chemins
+            .into_iter()
+            .map(|(n, p)| json!({ "url": format!("{base}/{n}"), "path": p }))
+            .collect()
+    } else {
+        vec![]
+    };
+    Ok(LienImport {
+        url: base,
         name,
-    ))
+        files,
+    })
 }
 
-/// `GET /api/assets/import/{token}` : sans compte (le relais n'en a pas), lien valable 15 min.
+async fn cle_par_lien(st: &AppState, token: &str) -> Result<(i64, String), AppError> {
+    sqlx::query_as(
+        "SELECT a.id, a.object_key FROM asset_import_links l JOIN assets a ON a.id = l.asset_id WHERE l.token = ? AND l.expires_at > datetime('now') AND a.status = 'ready'",
+    )
+    .bind(token)
+    .fetch_optional(&st.db)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
+/// `GET /api/assets/import/{token}` : sans compte (le relais n'en a pas), lien valable 15 min ; fichier principal.
 pub async fn par_lien(
     State(st): State<AppState>,
     Path(token): Path<String>,
 ) -> Result<Response, AppError> {
-    let key: Option<String> = sqlx::query_scalar(
-        "SELECT a.object_key FROM asset_import_links l JOIN assets a ON a.id = l.asset_id WHERE l.token = ? AND l.expires_at > datetime('now') AND a.status = 'ready'",
-    )
-    .bind(&token)
-    .fetch_optional(&st.db)
-    .await?;
-    let key = key.ok_or(AppError::NotFound)?;
+    let (id, key) = cle_par_lien(&st, &token).await?;
+    let key = cle_principale(&st, id, key).await?;
+    Ok(Redirect::temporary(&s3()?.presign("GET", &key, 300, chrono::Utc::now())).into_response())
+}
+
+/// `GET /api/assets/import/{token}/{n}` (#779) : le fichier `n` d'un asset en dossier.
+pub async fn par_lien_fichier(
+    State(st): State<AppState>,
+    Path((token, n)): Path<(String, i64)>,
+) -> Result<Response, AppError> {
+    let (id, _) = cle_par_lien(&st, &token).await?;
+    let key: String =
+        sqlx::query_scalar("SELECT object_key FROM asset_files WHERE asset_id = ? AND n = ?")
+            .bind(id)
+            .bind(n)
+            .fetch_optional(&st.db)
+            .await?
+            .ok_or(AppError::NotFound)?;
     Ok(Redirect::temporary(&s3()?.presign("GET", &key, 300, chrono::Utc::now())).into_response())
 }

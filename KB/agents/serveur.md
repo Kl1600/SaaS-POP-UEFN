@@ -301,3 +301,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : MESSAGE_ASK (questions.rs) et description de l'outil ask_user (mcp.rs) : badge sur l'icône de l'agent et question dans sa bulle (page Agents de Forge depuis #739) ; test mcp::tests::ask_user_parle_de_la_bulle. Le fil « terminal » de send_message garde son nom (identifiant technique)
 Reste : rien
 ```
+
+```
+FAIT | #779 Bibliothèque de Forge : envoyer des assets (fichier ou dossier) par POP, titre sans auteur, agents qui cherchent avant de créer | 29/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : envoi en morceaux (PUT /api/assets/{id}/files/{n}?offset=, 8 Mo) puis dépôt S3 par POP ; migration 0078 (assets.title, asset_files) ; search_library rend aussi les assets (type asset, asset_id) ; import d'un dossier par le relais (Forge 0.3.59)
+Reste : tester l'envoi et l'import dans Forge et UEFN
+```
