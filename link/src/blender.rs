@@ -126,6 +126,62 @@ fn empreinte_publiee(fichier: &str, nom: &str) -> Option<String> {
     })
 }
 
+/// Octets libres sur le disque qui contient `d` (None si inconnu, hors Windows).
+fn place_libre(d: &Path) -> Option<u64> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        let mut chemin: Vec<u16> = d.as_os_str().encode_wide().collect();
+        chemin.push(0);
+        let mut libre = 0u64;
+        // SAFETY: chemin terminé par un zéro ; les autres pointeurs peuvent être nuls.
+        let ok = unsafe {
+            windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+                chemin.as_ptr(),
+                &mut libre,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        (ok != 0).then_some(libre)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = d;
+        None
+    }
+}
+
+/// Lettre du disque pour le message (« C: »), sinon le dossier.
+fn disque(d: &Path) -> String {
+    match d.components().next() {
+        Some(std::path::Component::Prefix(p)) => p.as_os_str().to_string_lossy().into_owned(),
+        _ => d.display().to_string(),
+    }
+}
+
+fn go(o: u64) -> String {
+    format!("{:.1}", o as f64 / 1e9).replace('.', ",")
+}
+
+/// Refuse avec un message clair s'il manque de la place (#716) : `besoin` octets sur le disque de `d`.
+fn assez_de_place(d: &Path, besoin: u64, libre: Option<u64>) -> Result<()> {
+    match libre {
+        Some(l) if l < besoin => bail!(
+            "Il faut environ {} Go libres sur le disque {} pour installer Blender (il en reste {} Go). Libérez de la place puis réessayez.",
+            go(besoin),
+            disque(d),
+            go(l)
+        ),
+        _ => Ok(()),
+    }
+}
+
+/// Place à prévoir avant le téléchargement : le zip, puis sa décompression (environ 3,5 fois le zip), plus 200 Mo.
+fn besoin_estime(zip: u64) -> u64 {
+    zip + zip * 7 / 2 + (200 << 20)
+}
+
 /// Télécharge, vérifie et décompresse Blender. À n'appeler qu'après l'accord de l'utilisateur.
 pub async fn installer() -> Result<()> {
     if !cfg!(windows) {
@@ -137,6 +193,11 @@ pub async fn installer() -> Result<()> {
     RECU.store(0, Ordering::Relaxed);
     DECOMPRESSION.store(false, Ordering::Relaxed);
     let r = installer_vraiment().await;
+    if r.is_err() {
+        // Rien de partiel ne reste après un échec (#716).
+        let _ = std::fs::remove_dir_all(racine_version());
+        let _ = std::fs::remove_file(dossier().join(format!("{}.part", zip_nom())));
+    }
     EN_COURS.store(false, Ordering::SeqCst);
     r
 }
@@ -163,6 +224,8 @@ async fn installer_vraiment() -> Result<()> {
         .and_then(|r| r.error_for_status())
         .context("Téléchargement de Blender impossible")?;
     TOTAL.store(rep.content_length().unwrap_or(0), Ordering::Relaxed);
+    let zip = rep.content_length().unwrap_or(420 << 20);
+    assez_de_place(&d, besoin_estime(zip), place_libre(&d))?;
     let mut f = std::fs::File::create(&part)?;
     let mut h = Sha256::new();
     let mut n = 0u64;
@@ -181,11 +244,24 @@ async fn installer_vraiment() -> Result<()> {
     DECOMPRESSION.store(true, Ordering::Relaxed);
     let racine = racine_version();
     let _ = std::fs::remove_dir_all(&racine);
-    let (p, r) = (part.clone(), racine.clone());
+    let (p, r, dd) = (part.clone(), racine.clone(), d.clone());
     tokio::task::spawn_blocking(move || -> Result<()> {
         let mut z = zip::ZipArchive::new(std::fs::File::open(&p)?)?;
-        z.extract(&r)
-            .context("Décompression de Blender impossible")?;
+        // Taille exacte une fois décompressé, lue dans le zip (#716).
+        let mut total = 0u64;
+        for i in 0..z.len() {
+            total += z.by_index_raw(i).map(|f| f.size()).unwrap_or(0);
+        }
+        assez_de_place(&dd, total + (100 << 20), place_libre(&dd))?;
+        z.extract(&r).map_err(|e| {
+            anyhow!(
+                "Décompression de Blender impossible : {}",
+                e.to_string()
+                    .split(": ")
+                    .last()
+                    .unwrap_or("erreur inconnue")
+            )
+        })?;
         Ok(())
     })
     .await??;
@@ -655,6 +731,26 @@ mod isolation {
         let mut code = 0u32;
         unsafe { GetExitCodeProcess(processus.0, &mut code) };
         Ok(Fin::Code(code))
+    }
+}
+
+#[cfg(test)]
+mod place {
+    use super::*;
+
+    #[test]
+    fn place_verifiee() {
+        let d = Path::new("C:/Users/kl/AppData/Local/POP Forge/blender");
+        assert!(besoin_estime(400 << 20) > 1_800_000_000);
+        assert!(assez_de_place(d, 2_000_000_000, Some(3_000_000_000)).is_ok());
+        assert!(
+            assez_de_place(d, 2_000_000_000, None).is_ok(),
+            "place inconnue : on essaie"
+        );
+        let e = assez_de_place(d, 2_000_000_000, Some(500_000_000))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("2,0 Go") && e.contains("0,5 Go"), "{e}");
     }
 }
 
