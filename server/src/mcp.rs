@@ -95,6 +95,32 @@ pub async fn nouveau_secret(
     Ok(Json(json!({ "token": token, "id": id })))
 }
 
+#[derive(Deserialize)]
+pub struct NomIn {
+    name: String,
+}
+
+/// `POST /api/tokens/{id}/name` (#796) : renomme un de ses agents (1 à 60 caractères), seulement les siens.
+pub async fn renommer(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path(id): Path<i64>,
+    Json(b): Json<NomIn>,
+) -> ApiResult<Value> {
+    let nom = b.name.trim();
+    check_len("Nom", nom, 1, 60)?;
+    let r = sqlx::query("UPDATE api_tokens SET name = ? WHERE id = ? AND user_id = ?")
+        .bind(nom)
+        .bind(id)
+        .bind(u.id)
+        .execute(&st.db)
+        .await?;
+    if r.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    Ok(Json(json!({ "ok": true, "name": nom })))
+}
+
 /// Jetons du compte, avec leur map de travail (seulement si le compte y a encore accès).
 pub async fn tokens(State(st): State<AppState>, u: AuthUser) -> ApiResult<Value> {
     // Clés d'agents de Forge inutilisées depuis un jour : retirées (#487), leur tâche avec (#717).
@@ -1747,6 +1773,45 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(h, sha256_hex(r["token"].as_str().unwrap()));
+    }
+
+    /// #796 : renommer seulement ses agents, avec un nom de 1 à 60 caractères.
+    #[tokio::test]
+    async fn renommer_son_agent() {
+        let st = crate::test_state().await;
+        let q = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql);
+        let moi = q("INSERT INTO users (email, name, password_hash) VALUES ('a@a.fr', 'A', 'x') RETURNING id").fetch_one(&st.db).await.unwrap();
+        let autre = q("INSERT INTO users (email, name, password_hash) VALUES ('b@a.fr', 'B', 'x') RETURNING id").fetch_one(&st.db).await.unwrap();
+        let cle: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, name, token_hash, forge) VALUES (?, 'Claude · agent 1', 'h', 1) RETURNING id").bind(moi).fetch_one(&st.db).await.unwrap();
+        let u = |id: i64| AuthUser {
+            id,
+            email: String::new(),
+            name: "X".into(),
+            sid: String::new(),
+        };
+        let nom = |n: &str| Json(NomIn { name: n.into() });
+        assert!(
+            renommer(State(st.clone()), u(autre), Path(cle), nom("Pirate"))
+                .await
+                .is_err()
+        );
+        assert!(renommer(State(st.clone()), u(moi), Path(cle), nom("  "))
+            .await
+            .is_err());
+        assert!(
+            renommer(State(st.clone()), u(moi), Path(cle), nom(&"x".repeat(61)))
+                .await
+                .is_err()
+        );
+        renommer(State(st.clone()), u(moi), Path(cle), nom(" Builder "))
+            .await
+            .unwrap();
+        let n: String = sqlx::query_scalar("SELECT name FROM api_tokens WHERE id = ?")
+            .bind(cle)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(n, "Builder");
     }
 
     use super::*;

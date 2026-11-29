@@ -7,7 +7,7 @@ import { Selecteur } from './Selecteur'
 import { CarteQuestion, useQuestionsIA } from './QuestionsIA'
 import { oublierBrouillon } from './Retour'
 import { iaActive, nomAgent } from './StudioScene'
-import { ExternalLink, Loader2, LogOut, Plus, X } from '../icons'
+import { ExternalLink, Loader2, LogOut, Pencil, Plus, X } from '../icons'
 import { ConnectAiButton, useAccountAI } from './ConnectAI'
 import { ClientLogo, clientName } from './AiTokens'
 import { ModeAgent, modeAgent } from './ModeAgent'
@@ -59,6 +59,11 @@ export async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Inv
 
 /** Numéro du nouvel agent d'une IA (#769) : le plus petit libre parmi les agents encore présents (affichés ou en
  *  direct) ; un agent supprimé libère le sien. « Claude · agent 2 » si « Claude · agent 1 » est là, etc. */
+/** Nom affiché d'un agent (#796) : celui donné dans Forge (« Claude · agent 2 » ou renommé), sinon le nom de son IA. */
+export function nomAffiche(a: { kind?: string; name?: string; forge?: boolean }): string {
+  return a.forge || / · agent \d+$/.test(a.name ?? '') ? (a.name ?? famille(a)) : famille(a)
+}
+
 export function numeroLibre(agents: any[], ia: string, presents: number[]): number {
   const pris = new Set(agents.filter(a => presents.includes(a.id))
     .map(a => new RegExp(`^${ia.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · agent (\\d+)$`).exec(a.name ?? '')?.[1]).filter(Boolean).map(Number))
@@ -420,7 +425,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
   return <div id={`agent-${a.id}`} className={'term' + (cible ? ' forge-cible' : '')} style={style}>
     <div className="term-barre">
       <span className="forge-point" style={{ background: mode === 'off' ? 'var(--red)' : actif(a.last_used) ? 'var(--tg)' : '#6b6b6b' }} aria-hidden="true" />
-      <b title={a.name}>{/ · agent \d+$/.test(a.name ?? '') ? a.name : famille(a)}</b>
+      <b title={a.name}>{nomAffiche(a)}</b>
       <span className="term-doux" title={a.forge ? tr("Lancé depuis POP Forge (+ Terminal)") : tr("Connecté depuis l’app de l’IA ou un terminal, hors de POP Forge")}>{a.forge ? tr("POP Forge") : tr("hors de Forge")}</span>
       {direct && <span className="term-direct">{tr("en direct")}</span>}
       {direct && auto !== undefined && <div className="term-modes" role="group" aria-label={tr("Autorisations de {0}", [a.name])}>
@@ -529,7 +534,15 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
     Promise.resolve(envoi).catch(() => {})
     setDernier('')
   }
-  const nom = / · agent \d+$/.test(a.name ?? '') ? a.name : famille(a)
+  const nom = nomAffiche(a)
+  // Renommer l'agent (#796) : champ en place, Entrée garde, Échap annule.
+  const [renomme, setRenomme] = useState<string | null>(null)
+  const renommer = () => {
+    const n = (renomme ?? '').trim()
+    setRenomme(null)
+    if (!n || n === nom) return
+    agir(() => api.post(`/api/tokens/${a.id}/name`, { name: n }), tr("Agent renommé : {0}", [n]))
+  }
   const point = mode === 'off' ? 'var(--red)' : direct ? (etat.vivant ? 'var(--tg)' : 'var(--text3)') : actif(a.last_used) ? 'var(--tg)' : 'var(--text3)'
   const travaille = !appel && (direct ? etat.vivant && etat.attend : !!activiteMcp)
   const activite = appel ? (questions.length ? tr("vous pose une question") : tr("attend votre autorisation"))
@@ -582,7 +595,10 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
     </div>
     <div id={`discussion-${a.id}`} ref={tiroir} className="bulle tiroir" hidden={!ouvert} role="region" aria-label={tr("Discussion avec {0}", [nom])} onClick={clicDiscussion}>
       <div className="bulle-haut">
-        <span className="bulle-titre"><b style={{ fontWeight: 600, color: 'var(--text)' }}>{nom}</b> · {a.forge ? tr("POP Forge") : tr("hors de Forge")}{a.orchestrator ? ' · ' + tr("Orchestrateur") : a.role === 'relecteur' ? ' · ' + ROLES.relecteur : ''}</span>
+        <span className="bulle-titre">{renomme !== null ? <input className="field" autoFocus value={renomme} maxLength={60} style={{ height: 28, width: 180 }} aria-label={tr("Nouveau nom de {0}", [nom])}
+          onChange={e => setRenomme(e.target.value)} onBlur={renommer} onKeyDown={e => { if (e.key === 'Enter') renommer(); if (e.key === 'Escape') setRenomme(null) }} />
+          : <b style={{ fontWeight: 600, color: 'var(--text)' }}>{nom}</b>}
+        {app.canEdit && renomme === null && <button className="term-bouton" title={tr("Renommer l’agent")} aria-label={tr("Renommer {0}", [nom])} onClick={() => setRenomme(nom)}><Pencil size={13} /></button>} · {a.forge ? tr("POP Forge") : tr("hors de Forge")}{a.orchestrator ? ' · ' + tr("Orchestrateur") : a.role === 'relecteur' ? ' · ' + ROLES.relecteur : ''}</span>
         <div style={{ flex: 1 }} />
         {direct && auto !== undefined && <div className="term-modes" role="group" aria-label={tr("Autorisations de {0}", [a.name])}>
           {([[false, tr("Demander")], [true, tr("Mode auto")]] as const).map(([v, l]) => <button key={l} className={auto === v ? 'on' : ''} aria-pressed={auto === v} disabled={!app.canEdit}
