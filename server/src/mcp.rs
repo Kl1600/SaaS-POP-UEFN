@@ -423,13 +423,23 @@ pub async fn mcp(
         )
             .into_response();
     };
-    let _ = sqlx::query(
-        "UPDATE api_tokens SET last_used = datetime('now'), calls = calls + 1, fini_at = NULL WHERE token_hash = ?",
-    )
-    .bind(sha256_hex(token))
-    .execute(&st.db)
-    .await;
-    if let Some(mid) = mid {
+    let method = req["method"].as_str().unwrap_or("");
+    // Seul un appel d'outil est une activité (#692) : une application qui se connecte (initialize, tools/list, ping,
+    // notifications) sans rien faire ne remet pas l'agent dans le studio et n'annule pas son end_session. La toute
+    // première connexion d'une clé est quand même notée, pour qu'une clé de Forge reliée mais pas encore utilisée ne
+    // passe pas pour « jamais connectée » (retirer_cles_jamais_connectees).
+    let activite = if method == "tools/call" {
+        "UPDATE api_tokens SET last_used = datetime('now'), calls = calls + 1, fini_at = NULL WHERE token_hash = ?"
+    } else {
+        "UPDATE api_tokens SET last_used = datetime('now') WHERE token_hash = ? AND last_used IS NULL"
+    };
+    let change = sqlx::query(activite)
+        .bind(sha256_hex(token))
+        .execute(&st.db)
+        .await
+        .map(|r| r.rows_affected() > 0)
+        .unwrap_or(false);
+    if let (true, Some(mid)) = (change, mid) {
         crate::access::notify(&st, mid, json!({ "t": "refresh", "what": "ai" }));
     }
     let user = AuthUser {
@@ -443,7 +453,6 @@ pub async fn mcp(
     let permis = |n: &str| {
         crate::roles::allows(role.as_deref(), n) || (orch && crate::orchestre::OUTILS.contains(&n))
     };
-    let method = req["method"].as_str().unwrap_or("");
     match method {
         "initialize" => rpc_ok(
             id,
@@ -3178,6 +3187,66 @@ mod tests_compte {
             .await
             .unwrap();
         serde_json::from_slice::<Value>(&b).unwrap()["result"].clone()
+    }
+
+    /// #692 : seul un appel d'outil est une activité ; une connexion (initialize, tools/list, ping, notifications)
+    /// ne change ni l'heure du dernier appel ni la fin signalée par end_session.
+    #[tokio::test]
+    async fn connexion_seule_pas_une_activite() {
+        let m = monde().await;
+        let t = jeton(&m, None, "write").await;
+        let etat = |st: AppState, t: String| async move {
+            sqlx::query_as::<_, (Option<String>, i64, Option<String>)>(
+                "SELECT last_used, calls, fini_at FROM api_tokens WHERE token_hash = ?",
+            )
+            .bind(sha256_hex(&t))
+            .fetch_one(&st.db)
+            .await
+            .unwrap()
+        };
+        // Première connexion d'une clé neuve : notée (la clé n'est plus « jamais connectée »), sans compter d'appel.
+        rpc(&m.st, &t, "initialize").await;
+        let (lu, calls, _) = etat(m.st.clone(), t.clone()).await;
+        assert!(lu.is_some());
+        assert_eq!(calls, 0);
+
+        mcp_call(&m.st, &t, "use_map", json!({ "map": m.equipe })).await;
+        mcp_call(&m.st, &t, "end_session", json!({})).await;
+        sqlx::query(
+            "UPDATE api_tokens SET last_used = datetime('now', '-1 hours') WHERE token_hash = ?",
+        )
+        .bind(sha256_hex(&t))
+        .execute(&m.st.db)
+        .await
+        .unwrap();
+        let avant = etat(m.st.clone(), t.clone()).await;
+        assert!(avant.2.is_some(), "end_session pose fini_at");
+
+        // Une nouvelle session se connecte sans appeler d'outil : rien ne bouge.
+        for methode in [
+            "initialize",
+            "notifications/initialized",
+            "tools/list",
+            "ping",
+        ] {
+            let mut h = HeaderMap::new();
+            h.insert("authorization", format!("Bearer {t}").parse().unwrap());
+            mcp(
+                State(m.st.clone()),
+                h,
+                axum::extract::Query(McpQ { token: None }),
+                Json(json!({ "jsonrpc": "2.0", "id": 1, "method": methode, "params": {} })),
+            )
+            .await;
+        }
+        assert_eq!(etat(m.st.clone(), t.clone()).await, avant);
+
+        // Un appel d'outil : l'agent revient, à l'heure de cet appel.
+        mcp_call(&m.st, &t, "list_maps", json!({})).await;
+        let (lu, calls, fini) = etat(m.st.clone(), t.clone()).await;
+        assert!(fini.is_none());
+        assert_eq!(calls, avant.1 + 1);
+        assert_ne!(lu, avant.0);
     }
 
     /// #111 : rôle d'un agent : consignes à l'initialisation, outils filtrés, refus clair, changement au prochain appel.
