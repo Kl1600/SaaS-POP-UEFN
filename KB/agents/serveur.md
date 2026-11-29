@@ -269,3 +269,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : module ordre.rs (attente : dépendances ouvertes, même indirectes, et première tâche prenable de la chaîne). Outil MCP set_task_deps (add/remove, journalisé, l'agent qui tient la tâche est prévenu par agent_messages). set_task_status blocked avec « #N » dans la note crée la dépendance. claim_task et assign_task refusent une tâche qui attend ; next_task : en_attente / pas_encore / a_faire_avant. Guide : bug, régression ou scénario raté +70 au classement
 Reste : essai dans Forge avec de vrais agents (critère 6) ; l'animation des outils dans StudioScene.tsx ne connaît pas set_task_deps
 ```
+
+```
+FAIT | #729 Miniature : une demande reprend la tâche miniature ouverte, et attend la fin du level design | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : miniature::demander reprend la tâche origin « miniature » pas faite (consigne et titre à jour, demande en commentaire, événement) ; level design ouvert (tag carte) = refus sans ordre ; ordre « attendre » relie la tâche par ordre::changer sans prévenir l'IA, « quand_meme » comme avant. GET miniatures : level_design. ForgeMiniature : choix Attendre / Faire quand même
+Reste : essai dans Forge ; doublons déjà créés à fermer à la main
+```

@@ -796,6 +796,30 @@ pub struct DemandeIn {
     /// Images d'exemple (data URL ou base64 PNG/JPEG), 4 au plus (#468).
     #[serde(default)]
     exemples: Vec<String>,
+    /// Level design pas fini (#729) : « attendre » (la tâche attend ces tâches, l'IA n'est pas lancée) ou
+    /// « quand_meme ». Sans ce choix, la demande est refusée tant qu'il reste du level design.
+    #[serde(default)]
+    ordre: Option<String>,
+}
+
+/// Tâches de level design (étiquette « carte ») pas encore faites : la map va encore changer (#729).
+async fn level_design_ouvert(st: &AppState, mid: i64) -> Result<Vec<i64>, AppError> {
+    Ok(sqlx::query_scalar(
+        "SELECT number FROM tasks WHERE map_id = ? AND tag = 'carte' AND status <> 'done' ORDER BY number",
+    )
+    .bind(mid)
+    .fetch_all(&st.db)
+    .await?)
+}
+
+/// La tâche miniature encore ouverte de la map, la plus récente (#729) : une nouvelle demande la reprend.
+async fn tache_ouverte(st: &AppState, mid: i64) -> Result<Option<(i64, i64)>, AppError> {
+    Ok(sqlx::query_as(
+        "SELECT t.id, t.number FROM tasks t WHERE t.map_id = ? AND t.origin = 'miniature' AND t.status <> 'done' ORDER BY t.id DESC LIMIT 1",
+    )
+    .bind(mid)
+    .fetch_optional(&st.db)
+    .await?)
 }
 
 /// L'IA connectée de la personne sur cette map (la plus récente, active depuis moins d'un jour).
@@ -888,9 +912,19 @@ pub async fn demander(
     if base.is_some() && idee.is_empty() {
         return Err(bad("Dites en une phrase ce qu'il faut changer."));
     }
+    // Level design pas fini (#729) : l'humain choisit d'attendre ou de faire quand même.
+    let ld = level_design_ouvert(&st, mid).await?;
+    let attendre = !ld.is_empty() && b.ordre.as_deref() == Some("attendre");
+    if !ld.is_empty() && !matches!(b.ordre.as_deref(), Some("attendre" | "quand_meme")) {
+        return Err(bad(format!(
+            "La map va encore changer : {} tâche(s) de level design restent. Attendez-les ou faites la miniature quand même.",
+            ld.len()
+        )));
+    }
     // L'outil parle à l'IA de la personne : sans IA connectée à la map, rien n'est envoyé (#468).
-    let direct = b.agent.is_some();
-    let (aid, nom) = match b.agent {
+    // En attente du level design, l'IA n'est pas lancée : elle est seulement notée sur la tâche si elle existe.
+    let direct = b.agent.is_some() && !attendre;
+    let ia: Option<(i64, String)> = match b.agent {
         // L'IA choisie dans Forge (#707) : une clé d'agent de cette map et de cette personne.
         Some(id) => sqlx::query_as::<_, (i64, String)>(
             "SELECT id, name FROM api_tokens WHERE id = ? AND map_id = ? AND user_id = ? AND scope = 'write'",
@@ -900,11 +934,13 @@ pub async fn demander(
         .bind(u.id)
         .fetch_optional(&st.db)
         .await?
+        .map(Some)
         .ok_or(AppError::NotFound)?,
-        None => ia_connectee(&st, mid, u.id).await?.ok_or_else(|| {
-            bad("Aucune IA connectée à cette map : lancez-en une depuis Agents → + Terminal, ou connectez la vôtre (POP → IA connectées).")
-        })?,
+        None => ia_connectee(&st, mid, u.id).await?,
     };
+    if ia.is_none() && !attendre {
+        return Err(bad("Aucune IA connectée à cette map : lancez-en une depuis Agents → + Terminal, ou connectez la vôtre (POP → IA connectées)."));
+    }
     if b.exemples.len() > 4 {
         return Err(bad("4 images d'exemple au plus."));
     }
@@ -932,30 +968,65 @@ pub async fn demander(
             cles.push(k);
         }
     }
-    let t = crate::tasks::NewTask {
-        title: if base.is_some() {
-            "Miniature : modifier".into()
-        } else {
-            "Miniature de la map".into()
-        },
-        tag: Some("conception".into()),
-        description: Some(consigne(
-            &idee,
-            base.as_ref().map(|(i, t)| (*i, t.as_str())),
-            &liens,
-            direct,
-            b.photos,
-        )),
-        assignee_id: None,
-        deps: None,
-        planned_day: None,
-        lot: None,
-        status: None,
-        ai: Some(true),
-        origin: Some("miniature".into()),
-        uefn: None,
+    let titre = if base.is_some() {
+        "Miniature : modifier"
+    } else {
+        "Miniature de la map"
     };
-    let (tid, number) = crate::tasks::insert_task(&st, &ctx, &t).await?;
+    let description = consigne(
+        &idee,
+        base.as_ref().map(|(i, t)| (*i, t.as_str())),
+        &liens,
+        direct,
+        b.photos,
+    );
+    // #729 : une seule tâche miniature ouverte par map ; une nouvelle demande la reprend.
+    let (tid, number) = match tache_ouverte(&st, mid).await? {
+        Some((tid, number)) => {
+            let mut tx = st.db.begin().await?;
+            sqlx::query("UPDATE tasks SET title = ?, description = ? WHERE id = ?")
+                .bind(titre)
+                .bind(&description)
+                .bind(tid)
+                .execute(&mut *tx)
+                .await?;
+            let texte = if idee.is_empty() {
+                "Nouvelle demande Miniature : la consigne est à jour.".to_string()
+            } else {
+                format!("Nouvelle demande Miniature : « {idee} ». La consigne est à jour.")
+            };
+            sqlx::query("INSERT INTO comments (map_id, target, user_id, body) VALUES (?, ?, ?, ?)")
+                .bind(mid)
+                .bind(format!("task:{tid}"))
+                .bind(u.id)
+                .bind(&texte)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("INSERT INTO task_events (task_id, user_id, what, via) VALUES (?, ?, 'Reprise par une nouvelle demande Miniature', 'Miniature')")
+                .bind(tid)
+                .bind(u.id)
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            (tid, number)
+        }
+        None => {
+            let t = crate::tasks::NewTask {
+                title: titre.into(),
+                tag: Some("conception".into()),
+                description: Some(description),
+                assignee_id: None,
+                deps: None,
+                planned_day: None,
+                lot: None,
+                status: None,
+                ai: Some(true),
+                origin: Some("miniature".into()),
+                uefn: None,
+            };
+            crate::tasks::insert_task(&st, &ctx, &t).await?
+        }
+    };
     sqlx::query("INSERT INTO thumbnail_requests (map_id, task_id, idea, base_id, created_by, examples) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(mid)
         .bind(tid)
@@ -965,11 +1036,30 @@ pub async fn demander(
         .bind(json!(cles).to_string())
         .execute(&st.db)
         .await?;
-    sqlx::query("UPDATE tasks SET agent_id = ? WHERE id = ?")
-        .bind(aid)
-        .bind(tid)
-        .execute(&st.db)
-        .await?;
+    if let Some((aid, _)) = &ia {
+        // Un autre agent qui tenait la tâche la lâche : c'est l'IA choisie maintenant qui la fait. En attente du level
+        // design, il la garde et ordre::changer le prévient de la mettre en pause.
+        if !attendre {
+            sqlx::query("UPDATE api_tokens SET task_id = NULL WHERE task_id = ? AND id <> ?")
+                .bind(tid)
+                .bind(aid)
+                .execute(&st.db)
+                .await?;
+        }
+        sqlx::query("UPDATE tasks SET agent_id = ? WHERE id = ?")
+            .bind(aid)
+            .bind(tid)
+            .execute(&st.db)
+            .await?;
+    }
+    if attendre {
+        // La tâche attend le level design (#729, #731) : rien n'est envoyé à l'IA, elle la verra une fois prête.
+        // Par ordre::changer : journalisé.
+        // L'IA choisie n'est pas prévenue (rien ne lui est envoyé) ; un autre agent qui la tenait, si.
+        crate::ordre::changer(&st, &ctx, u.id, ia.as_ref().map(|i| i.0), number, &ld, &[]).await?;
+        return Ok(Json(json!({ "task": number, "attend": ld })));
+    }
+    let (aid, nom) = ia.expect("IA vérifiée plus haut");
     // Le message de l'humain, tel quel, dans la discussion avec son IA (#468).
     let corps = if idee.is_empty() {
         "Fais la miniature de la map.".to_string()
@@ -1028,7 +1118,9 @@ pub async fn de_la_map(
     .fetch_all(&st.db)
     .await?;
     let ia = ia_connectee(&st, mid, u.id).await?;
+    let level_design = level_design_ouvert(&st, mid).await?;
     Ok(Json(json!({
+        "level_design": level_design,
         "ia": ia.map(|(id, name)| json!({ "id": id, "name": name })),
         "miniatures": rows.iter().map(|r| json!({ "id": r.0, "title": r.1, "url": lien(&r.2), "logo": lien(&r.3), "bytes": r.4, "submitted_at": r.5, "used_at": r.6, "created_at": r.7 })).collect::<Vec<_>>(),
         "en_cours": en_cours.iter().map(|r| json!({ "task": r.0, "status": r.1, "idea": r.2 })).collect::<Vec<_>>(),
@@ -1276,6 +1368,7 @@ mod tests {
                 agent: Some(agent),
                 photos: false,
                 exemples: vec![],
+                ordre: None,
             })
         };
         assert!(
@@ -1350,6 +1443,7 @@ mod tests {
                 agent: None,
                 photos: false,
                 exemples: vec![],
+                ordre: None,
             }),
         )
         .await
@@ -1370,6 +1464,7 @@ mod tests {
                 agent: None,
                 photos: false,
                 exemples: vec![],
+                ordre: None,
             })
         };
         let Json(r) = demander(
@@ -1444,6 +1539,141 @@ mod tests {
                 .await
                 .unwrap();
         assert!(desc.contains(&format!("#{tid}")) && desc.contains("titre plus gros"));
+    }
+
+    /// #729 : une nouvelle demande reprend la tâche miniature ouverte ; après une miniature finie, une nouvelle tâche ;
+    /// avec du level design ouvert, l'humain choisit : attendre (la tâche attend, l'IA n'est pas prévenue) ou quand même.
+    #[tokio::test]
+    async fn une_seule_tache_miniature_et_level_design() {
+        let st = crate::test_state().await;
+        let q = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql);
+        let uid = q("INSERT INTO users (email, name, password_hash, email_verified_at, is_admin) VALUES ('kl@a.fr', 'KL', 'x', datetime('now'), 1) RETURNING id").fetch_one(&st.db).await.unwrap();
+        let sid = q("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'owner')")
+            .bind(sid)
+            .bind(uid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 = sqlx::query_scalar(
+            "INSERT INTO maps (studio_id, name) VALUES (?, 'GrassCutter') RETURNING id",
+        )
+        .bind(sid)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        let ag: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, map_id, name, token_hash, scope, last_used) VALUES (?, ?, 'Claude', 'h', 'write', datetime('now')) RETURNING id")
+            .bind(uid).bind(mid).fetch_one(&st.db).await.unwrap();
+        let u = AuthUser {
+            id: uid,
+            email: "kl@a.fr".into(),
+            name: "KL".into(),
+            sid: String::new(),
+        };
+        let d = |idee: &str, ordre: Option<&str>| {
+            Json(DemandeIn {
+                idee: Some(idee.into()),
+                base: None,
+                agent: None,
+                photos: false,
+                exemples: vec![],
+                ordre: ordre.map(String::from),
+            })
+        };
+        let dem = |idee: &'static str, ordre: Option<&'static str>| {
+            let (st, u) = (st.clone(), u.clone());
+            async move { demander(State(st), u, Path(mid), d(idee, ordre)).await }
+        };
+        let ouvertes = || {
+            let st = st.clone();
+            async move {
+                sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM tasks WHERE map_id = ? AND origin = 'miniature' AND status <> 'done'")
+                    .bind(mid).fetch_one(&st.db).await.unwrap()
+            }
+        };
+        // Critère 1 : deux demandes de suite, une seule tâche ; la seconde en commentaire, consigne à jour.
+        let Json(r1) = dem("ambiance fun", None).await.unwrap();
+        let Json(r2) = dem("plus de couleurs", None).await.unwrap();
+        let n1 = r1["task"].as_i64().unwrap();
+        assert_eq!(r2["task"].as_i64(), Some(n1));
+        assert_eq!(ouvertes().await, 1);
+        let (tid, desc): (i64, String) =
+            sqlx::query_as("SELECT id, description FROM tasks WHERE map_id = ? AND number = ?")
+                .bind(mid)
+                .bind(n1)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        assert!(
+            desc.contains("plus de couleurs") && !desc.contains("ambiance fun"),
+            "{desc}"
+        );
+        let c: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM comments WHERE target = ? AND body LIKE '%plus de couleurs%'",
+        )
+        .bind(format!("task:{tid}"))
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        assert_eq!(c, 1);
+        // Critère 2 : une fois la miniature finie, une nouvelle demande crée une nouvelle tâche.
+        sqlx::query("UPDATE tasks SET status = 'done' WHERE id = ?")
+            .bind(tid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let Json(r3) = dem("encore une", None).await.unwrap();
+        let n3 = r3["task"].as_i64().unwrap();
+        assert_ne!(n3, n1);
+        // Critère 3 : du level design ouvert : refus sans choix, « attendre » relie la tâche sans prévenir l'IA.
+        let ctx = crate::access::map_ctx(&st, &u, mid).await.unwrap();
+        let (_, ld) = crate::tasks::insert_task(
+            &st,
+            &ctx,
+            &crate::tasks::NewTask {
+                title: "Level design : décor du Parc".into(),
+                tag: Some("carte".into()),
+                description: None,
+                assignee_id: None,
+                deps: None,
+                planned_day: None,
+                lot: None,
+                status: None,
+                ai: None,
+                origin: None,
+                uefn: None,
+            },
+        )
+        .await
+        .unwrap();
+        let e = dem("titre", None).await.unwrap_err();
+        assert!(
+            format!("{e:?}").contains("La map va encore changer"),
+            "{e:?}"
+        );
+        let lus = crate::messages::non_lus(&st, ag).await.unwrap();
+        let Json(r4) = dem("titre", Some("attendre")).await.unwrap();
+        assert_eq!(r4["task"].as_i64(), Some(n3));
+        assert_eq!(r4["attend"], json!([ld]));
+        let deps: Vec<i64> = sqlx::query_scalar("SELECT d.number FROM task_deps x JOIN tasks t ON t.id = x.task_id JOIN tasks d ON d.id = x.depends_on WHERE t.map_id = ? AND t.number = ?")
+            .bind(mid).bind(n3).fetch_all(&st.db).await.unwrap();
+        assert_eq!(deps, vec![ld]);
+        assert_eq!(
+            crate::messages::non_lus(&st, ag).await.unwrap(),
+            lus,
+            "l'IA n'est pas lancée"
+        );
+        // « Faire quand même » : comme avant, l'IA est prévenue.
+        let Json(r5) = dem("titre", Some("quand_meme")).await.unwrap();
+        assert_eq!(r5["agent"], "Claude");
+        assert_eq!(crate::messages::non_lus(&st, ag).await.unwrap(), lus + 1);
+        let Json(l) = de_la_map(State(st.clone()), u.clone(), Path(mid))
+            .await
+            .unwrap();
+        assert_eq!(l["level_design"], json!([ld]));
     }
 
     /// La bibliothèque est réservée à l'équipe POP : un client reçoit un refus.
