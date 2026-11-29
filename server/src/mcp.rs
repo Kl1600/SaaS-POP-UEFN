@@ -75,11 +75,24 @@ pub async fn create_token(
 
 /// Jetons du compte, avec leur map de travail (seulement si le compte y a encore accès).
 pub async fn tokens(State(st): State<AppState>, u: AuthUser) -> ApiResult<Value> {
-    // Clés d'agents de Forge inutilisées depuis un jour : retirées (#487).
+    // Clés d'agents de Forge inutilisées depuis un jour : retirées (#487), leur tâche avec (#717).
+    let tenues: Vec<(i64, String)> = sqlx::query_as("SELECT task_id, name FROM api_tokens WHERE user_id = ? AND forge = 1 AND task_id IS NOT NULL AND COALESCE(last_used, created_at) < datetime('now', '-1 day')")
+        .bind(u.id)
+        .fetch_all(&st.db)
+        .await?;
     sqlx::query("DELETE FROM api_tokens WHERE user_id = ? AND forge = 1 AND COALESCE(last_used, created_at) < datetime('now', '-1 day')")
         .bind(u.id)
         .execute(&st.db)
         .await?;
+    for (tid, nom) in tenues {
+        crate::agents::remettre_a_faire_st(
+            &st,
+            tid,
+            Some(u.id),
+            &format!("clé de l'agent « {nom} » retirée"),
+        )
+        .await?;
+    }
     let rows: Vec<(i64, String, String, String, String, Option<String>, i64, Option<i64>, Option<String>, bool, Option<String>, bool)> = sqlx::query_as(
         "SELECT t.id, t.name, t.created_at, t.kind, t.scope, t.last_used, t.calls, m.id, m.name, t.oauth_client IS NOT NULL, t.role, t.forge FROM api_tokens t
          LEFT JOIN maps m ON m.id = t.map_id AND EXISTS (SELECT 1 FROM memberships ms WHERE ms.studio_id = m.studio_id AND ms.user_id = t.user_id)
@@ -223,7 +236,7 @@ fn tools() -> Value {
         tool("push_to_session", "Pousse les changements dans la session de test.", json!({}), &[]),
         tool("save_level", "Enregistre le niveau dans UEFN.", json!({}), &[]),
         tool("lore_checkin", "Archive dans Lore avec un message (« #n ce qui a été fait », ou « #3 #5 … » si le check-in couvre plusieurs tâches). Chaque tâche UEFN en cours citée au début passe alors à done.", json!({ "message": { "type": "string" } }), &["message"]),
-        tool("list_tasks", "Liste les tâches de la map (numéro, titre, statut, étiquette, personne, jour prévu, dépendances en attente). Filtres facultatifs : status (todo, doing, blocked, done), mine (vos tâches seulement), query (texte).", json!({ "status": { "type": "string" }, "mine": { "type": "boolean" }, "query": { "type": "string" } }), &[]),
+        tool("list_tasks", "Liste les tâches de la map (numéro, titre, statut, étiquette, personne, jour prévu, dépendances en attente ; agent : l'agent qui la tient en ce moment, assigned_agent : celui à qui elle est attribuée). Filtres facultatifs : status (todo, doing, blocked, done), mine (vos tâches seulement), query (texte).", json!({ "status": { "type": "string" }, "mine": { "type": "boolean" }, "query": { "type": "string" } }), &[]),
         tool("get_task", "Détail d'une tâche par son numéro : description, dépendances, sous-tâches, commentaires.", json!({ "number": { "type": "integer" } }), &["number"]),
         tool("next_task", "Ce que Léo conseille de faire maintenant : retards, tâches du jour et tâches qui en débloquent d'autres.", json!({}), &[]),
         tool("create_task", "Crée une tâche d'environ une heure. tag : code, carte, conception ou test. depends_on : numéros des tâches sans lesquelles celle-ci ne peut être ni faite ni testée ; pas l'ordre dans lequel le joueur découvre les choses ; si seule une partie a besoin d'une autre tâche, découpez. lot : fonctionnalité de la tâche (ex. « Herbe », « Boutique ») : les tâches d'une même fonctionnalité sont groupées dans la vue Dépendances. assign_to_me : vous l'assigner. uefn : tâche qui touche le projet UEFN (elle ne se ferme qu'avec un check-in Lore « #n … »).", json!({ "title": { "type": "string" }, "description": { "type": "string" }, "tag": { "type": "string" }, "planned_day": { "type": "string", "description": "AAAA-MM-JJ" }, "depends_on": { "type": "array", "items": { "type": "integer" }, "description": "Tâches sans lesquelles celle-ci ne peut être ni faite ni testée (pas l'ordre du jeu)" }, "lot": { "type": "string" }, "assign_to_me": { "type": "boolean" }, "uefn": { "type": "boolean" } }), &["title"]),
@@ -1158,13 +1171,13 @@ async fn call_as(
             crate::skills::lire(st, ctx.studio_id, a["name"].as_str().unwrap_or("")).await
         }
         "list_tasks" => {
-            let rows: Vec<(i64, String, String, String, Option<String>, Option<i64>, Option<String>, i64, Option<String>)> = sqlx::query_as(
-                "SELECT t.number, t.title, t.status, t.tag, u.name, t.assignee_id, t.planned_day, t.id, g.name FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id LEFT JOIN api_tokens g ON g.id = t.agent_id WHERE t.map_id = ? ORDER BY t.status = 'done', t.planned_day IS NULL, t.planned_day, t.number",
+            let rows: Vec<(i64, String, String, String, Option<String>, Option<i64>, Option<String>, i64, Option<String>, Option<String>)> = sqlx::query_as(
+                "SELECT t.number, t.title, t.status, t.tag, u.name, t.assignee_id, t.planned_day, t.id, g.name, (SELECT h.name FROM api_tokens h WHERE h.task_id = t.id) FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id LEFT JOIN api_tokens g ON g.id = t.agent_id WHERE t.map_id = ? ORDER BY t.status = 'done', t.planned_day IS NULL, t.planned_day, t.number",
             ).bind(mid).fetch_all(&st.db).await?;
             let deps: Vec<(i64, i64)> = sqlx::query_as("SELECT d.task_id, o.number FROM task_deps d JOIN tasks o ON o.id = d.depends_on JOIN tasks t ON t.id = d.task_id WHERE t.map_id = ? AND o.status != 'done'").bind(mid).fetch_all(&st.db).await?;
             let q = a["query"].as_str().unwrap_or("").to_lowercase();
             let out: Vec<Value> = rows.into_iter().filter(|r| a["status"].as_str().map(|s| s == r.2).unwrap_or(true) && (!a["mine"].as_bool().unwrap_or(false) || r.5 == Some(user.id)) && (q.is_empty() || r.1.to_lowercase().contains(&q)))
-                .take(200).map(|r| json!({ "number": r.0, "title": r.1, "status": r.2, "tag": r.3, "assignee": r.4, "planned_day": r.6, "agent": r.8, "waiting_on": deps.iter().filter(|d| d.0 == r.7).map(|d| d.1).collect::<Vec<_>>() })).collect();
+                .take(200).map(|r| json!({ "number": r.0, "title": r.1, "status": r.2, "tag": r.3, "assignee": r.4, "planned_day": r.6, "agent": r.9, "assigned_agent": r.8, "waiting_on": deps.iter().filter(|d| d.0 == r.7).map(|d| d.1).collect::<Vec<_>>() })).collect();
             Ok(json!(out))
         }
         "get_task" => {
@@ -2508,6 +2521,51 @@ mod tests_compte {
             .await
             .unwrap();
         t
+    }
+
+    /// #717 : list_tasks distingue l'agent qui tient la tâche (agent) de celui à qui elle est attribuée.
+    #[tokio::test]
+    async fn list_tasks_tenue_ou_attribuee() {
+        let m = monde().await;
+        let t = jeton(&m, Some(m.equipe), "write").await;
+        let ag: i64 = sqlx::query_scalar("SELECT id FROM api_tokens WHERE token_hash = ?")
+            .bind(sha256_hex(&t))
+            .fetch_one(&m.st.db)
+            .await
+            .unwrap();
+        let nom: String = sqlx::query_scalar("SELECT name FROM api_tokens WHERE id = ?")
+            .bind(ag)
+            .fetch_one(&m.st.db)
+            .await
+            .unwrap();
+        let tid: i64 = sqlx::query_scalar("INSERT INTO tasks (map_id, number, title, status, agent_id) VALUES (?, 717, 'Orpheline', 'doing', ?) RETURNING id")
+            .bind(m.equipe)
+            .bind(ag)
+            .fetch_one(&m.st.db)
+            .await
+            .unwrap();
+        let ligne = |txt: String| -> Value {
+            let v: Value = serde_json::from_str(&txt).unwrap();
+            v.as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["number"] == 717)
+                .cloned()
+                .unwrap()
+        };
+        let (err, txt) = mcp_call(&m.st, &t, "list_tasks", json!({})).await;
+        assert!(!err, "{txt}");
+        let l = ligne(txt);
+        assert!(l["agent"].is_null(), "{l}");
+        assert_eq!(l["assigned_agent"], json!(nom));
+        sqlx::query("UPDATE api_tokens SET task_id = ? WHERE id = ?")
+            .bind(tid)
+            .bind(ag)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let (_, txt) = mcp_call(&m.st, &t, "list_tasks", json!({})).await;
+        assert_eq!(ligne(txt)["agent"], json!(nom));
     }
 
     /// #464 : un message de l'humain arrive avec la réponse du prochain outil de l'IA, et passe à « lu » ;

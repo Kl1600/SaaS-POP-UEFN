@@ -269,12 +269,78 @@ pub async fn liberer_silencieux(st: &AppState) -> Result<u64, AppError> {
     .bind(SILENCE)
     .execute(&mut *tx)
     .await?;
+    let tenues: Vec<(i64, i64, String)> = sqlx::query_as(
+        "SELECT task_id, user_id, name FROM api_tokens WHERE task_id IS NOT NULL AND COALESCE(last_used, task_since) < datetime('now', ?)",
+    )
+    .bind(SILENCE)
+    .fetch_all(&mut *tx)
+    .await?;
     sqlx::query("UPDATE api_tokens SET task_id = NULL, task_since = NULL WHERE task_id IS NOT NULL AND COALESCE(last_used, task_since) < datetime('now', ?)")
         .bind(SILENCE)
         .execute(&mut *tx)
         .await?;
+    let mut maps = vec![];
+    for (tid, uid, nom) in tenues {
+        maps.extend(
+            remettre_a_faire(
+                &mut tx,
+                tid,
+                Some(uid),
+                &format!("agent « {nom} » sans activité depuis 2 h"),
+            )
+            .await?,
+        );
+    }
     tx.commit().await?;
+    for mid in maps {
+        crate::access::notify(st, mid, json!({ "t": "refresh", "what": "tasks" }));
+    }
     Ok(r.rows_affected())
+}
+
+/// Une tâche « En cours » que plus personne ne tient (ni humain assigné, ni agent qui l'a réservée) repasse « À faire »
+/// (#717), avec un événement dans son historique : sinon elle reste « En cours » sans personne et `next_task` ne la
+/// propose plus. Une tâche bloquée, faite ou encore tenue ne change pas. Rend la map de la tâche si elle a changé.
+pub(crate) async fn remettre_a_faire(
+    c: &mut sqlx::SqliteConnection,
+    tid: i64,
+    uid: Option<i64>,
+    pourquoi: &str,
+) -> Result<Option<i64>, AppError> {
+    // Libre : en cours, sans humain assigné, sans agent qui la tient.
+    let r = sqlx::query(
+        "INSERT INTO task_events (task_id, user_id, what, via) SELECT id, ?, ?, 'Automatique' FROM tasks WHERE id = ? AND status = 'doing' AND assignee_id IS NULL AND NOT EXISTS (SELECT 1 FROM api_tokens a WHERE a.task_id = tasks.id)",
+    )
+    .bind(uid)
+    .bind(format!("En cours → À faire : plus personne dessus ({pourquoi})"))
+    .bind(tid)
+    .execute(&mut *c)
+    .await?;
+    if r.rows_affected() == 0 {
+        return Ok(None);
+    }
+    sqlx::query("UPDATE tasks SET status = 'todo' WHERE id = ? AND status = 'doing' AND assignee_id IS NULL AND NOT EXISTS (SELECT 1 FROM api_tokens a WHERE a.task_id = tasks.id)")
+        .bind(tid)
+        .execute(&mut *c)
+        .await?;
+    Ok(sqlx::query_scalar("SELECT map_id FROM tasks WHERE id = ?")
+        .bind(tid)
+        .fetch_optional(&mut *c)
+        .await?)
+}
+
+/// `remettre_a_faire` hors transaction, avec rafraîchissement du kanban.
+pub(crate) async fn remettre_a_faire_st(
+    st: &AppState,
+    tid: i64,
+    uid: Option<i64>,
+    pourquoi: &str,
+) -> Result<(), AppError> {
+    let mut c = st.db.acquire().await?;
+    if let Some(mid) = remettre_a_faire(&mut c, tid, uid, pourquoi).await? {
+        crate::access::notify(st, mid, json!({ "t": "refresh", "what": "tasks" }));
+    }
+    Ok(())
 }
 
 /// La note de reprise la plus récente d'une tâche, s'il y en a une, avec la précédente note d'un agent quand la
@@ -434,6 +500,11 @@ pub async fn claim(st: &AppState, agent: i64, mid: i64, number: i64) -> Result<V
             "La tâche #{number} est déjà prise par l'agent « {nom} » ({humain}). Choisissez-en une autre (next_task)."
         )));
     }
+    let avant: Option<(Option<i64>, i64, String)> =
+        sqlx::query_as("SELECT task_id, user_id, name FROM api_tokens WHERE id = ?")
+            .bind(agent)
+            .fetch_optional(&st.db)
+            .await?;
     // L'index unique sur task_id tranche une course entre deux agents : le second reçoit une erreur.
     sqlx::query("UPDATE api_tokens SET task_id = ?, task_since = datetime('now') WHERE id = ?")
         .bind(tid)
@@ -446,6 +517,16 @@ pub async fn claim(st: &AppState, agent: i64, mid: i64, number: i64) -> Result<V
             ))
         })?;
     evenement(st, agent, tid, "Prise").await?;
+    // La tâche précédente, lâchée pour celle-ci (#717).
+    if let Some((Some(prec), uid, nom)) = avant.filter(|a| a.0 != Some(tid)) {
+        remettre_a_faire_st(
+            st,
+            prec,
+            Some(uid),
+            &format!("l'agent « {nom} » a pris #{number}"),
+        )
+        .await?;
+    }
     let reprise = reprise(st, tid).await?;
     let message = if reprise.is_null() {
         format!("Tâche #{number} réservée pour cet agent.")
@@ -470,6 +551,21 @@ pub async fn release(st: &AppState, agent: i64) -> Result<Value, AppError> {
         .bind(agent)
         .execute(&st.db)
         .await?;
+    if let Some(tid) = t {
+        let qui: Option<(i64, String)> =
+            sqlx::query_as("SELECT user_id, name FROM api_tokens WHERE id = ?")
+                .bind(agent)
+                .fetch_optional(&st.db)
+                .await?;
+        let (uid, nom) = qui.unzip();
+        remettre_a_faire_st(
+            st,
+            tid,
+            uid,
+            &format!("agent « {} » arrêté", nom.unwrap_or_default()),
+        )
+        .await?;
+    }
     notifier_fin(st, agent).await?;
     Ok(json!({ "message": "Tâche libérée." }))
 }
@@ -703,6 +799,119 @@ mod tests {
             a,
             b,
         }
+    }
+
+    async fn statut(m: &Monde, n: i64) -> String {
+        sqlx::query_scalar("SELECT status FROM tasks WHERE map_id = ? AND number = ?")
+            .bind(m.mid)
+            .bind(n)
+            .fetch_one(&m.st.db)
+            .await
+            .unwrap()
+    }
+
+    async fn en_cours(m: &Monde, n: i64) {
+        sqlx::query("UPDATE tasks SET status = 'doing' WHERE map_id = ? AND number = ?")
+            .bind(m.mid)
+            .bind(n)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+    }
+
+    /// #717 : un agent qui libère sa tâche (release_task, libération par son humain) la remet « À faire » ; une tâche
+    /// tenue aussi par un humain reste « En cours ».
+    #[tokio::test]
+    async fn liberer_remet_la_tache_a_faire() {
+        let m = monde().await;
+        claim(&m.st, m.a, m.mid, 1).await.unwrap();
+        en_cours(&m, 1).await;
+        release(&m.st, m.a).await.unwrap();
+        assert_eq!(statut(&m, 1).await, "todo");
+        let ev: Vec<String> = sqlx::query_scalar("SELECT e.what FROM task_events e JOIN tasks t ON t.id = e.task_id WHERE t.number = 1 ORDER BY e.id")
+            .fetch_all(&m.st.db).await.unwrap();
+        assert!(
+            ev.last().unwrap().contains("agent « Claude » arrêté"),
+            "{ev:?}"
+        );
+        // Libérée par l'humain (#670).
+        claim(&m.st, m.a, m.mid, 1).await.unwrap();
+        en_cours(&m, 1).await;
+        assert!(liberer_par_humain(&m.st, m.a, "Yanis").await.unwrap());
+        assert_eq!(statut(&m, 1).await, "todo");
+        // Un humain est aussi dessus : elle reste en cours.
+        claim(&m.st, m.a, m.mid, 1).await.unwrap();
+        en_cours(&m, 1).await;
+        sqlx::query("UPDATE tasks SET assignee_id = ? WHERE number = 1")
+            .bind(m.humain.id)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        release(&m.st, m.a).await.unwrap();
+        assert_eq!(statut(&m, 1).await, "doing");
+    }
+
+    /// #717 : la libération automatique (2 h de silence) remet la tâche « À faire », sauf si elle est bloquée.
+    #[tokio::test]
+    async fn silence_remet_a_faire_sauf_bloquee() {
+        let m = monde().await;
+        claim(&m.st, m.a, m.mid, 1).await.unwrap();
+        claim(&m.st, m.b, m.mid, 2).await.unwrap();
+        en_cours(&m, 1).await;
+        sqlx::query("UPDATE tasks SET status = 'blocked' WHERE number = 2")
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE api_tokens SET last_used = datetime('now', '-3 hours'), task_since = datetime('now', '-3 hours')")
+            .execute(&m.st.db).await.unwrap();
+        assert_eq!(liberer_silencieux(&m.st).await.unwrap(), 2);
+        assert_eq!(statut(&m, 1).await, "todo");
+        assert_eq!(statut(&m, 2).await, "blocked");
+    }
+
+    /// #717 : un agent qui prend une autre tâche remet la précédente « À faire » s'il la laisse sans personne.
+    #[tokio::test]
+    async fn prendre_une_autre_tache_remet_la_precedente_a_faire() {
+        let m = monde().await;
+        claim(&m.st, m.a, m.mid, 1).await.unwrap();
+        en_cours(&m, 1).await;
+        claim(&m.st, m.a, m.mid, 2).await.unwrap();
+        assert_eq!(statut(&m, 1).await, "todo");
+    }
+
+    /// #717 : la migration de rattrapage remet « À faire » une tâche orpheline (prise par un agent puis lâchée), mais
+    /// pas une tâche tenue par un agent ni une tâche passée « En cours » à la main sans personne.
+    #[tokio::test]
+    async fn rattrapage_des_taches_orphelines() {
+        let m = monde().await;
+        sqlx::query(
+            "INSERT INTO tasks (map_id, number, title, status) VALUES (?, 3, 'Tâche 3', 'doing')",
+        )
+        .bind(m.mid)
+        .execute(&m.st.db)
+        .await
+        .unwrap();
+        en_cours(&m, 1).await;
+        en_cours(&m, 2).await;
+        for n in [1, 2] {
+            sqlx::query("INSERT INTO task_events (task_id, what, via) SELECT id, 'Prise (agent « Claude »)', 'IA' FROM tasks WHERE number = ?")
+                .bind(n).execute(&m.st.db).await.unwrap();
+        }
+        // #2 tenue par Codex ; #1 orpheline ; #3 en cours à la main, jamais prise.
+        sqlx::query(
+            "UPDATE api_tokens SET task_id = (SELECT id FROM tasks WHERE number = 2) WHERE id = ?",
+        )
+        .bind(m.b)
+        .execute(&m.st.db)
+        .await
+        .unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0077_taches_orphelines.sql"))
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        assert_eq!(statut(&m, 1).await, "todo");
+        assert_eq!(statut(&m, 2).await, "doing");
+        assert_eq!(statut(&m, 3).await, "doing");
     }
 
     /// #701 : la route des agents donne l'heure de la dernière action UEFN (null sans action) et refuse hors du studio.

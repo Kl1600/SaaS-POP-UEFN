@@ -474,6 +474,10 @@ pub async fn update(
         .bind(&what)
         .execute(&mut *tx)
         .await?;
+        // Rendue ou retirée alors qu'aucun agent ne la tient : elle ne reste pas « En cours » sans personne (#717).
+        if a.is_none() {
+            crate::agents::remettre_a_faire(&mut tx, tid, Some(u.id), &what).await?;
+        }
         tx.commit().await?;
         log_activity(&st, t.map_id, Some(u.id), "task", &what, &t.title).await?;
         if let Some(a) = a.filter(|a| *a != u.id) {
@@ -1498,6 +1502,58 @@ mod tests_assignation {
             .await
             .unwrap();
         assert_eq!(champs(&st, tid).await.0, Some(bob.id));
+    }
+
+    /// #717 : rendre une tâche « En cours » que personne d'autre ne tient la remet « À faire » ; si un agent la
+    /// tient encore, elle reste « En cours ».
+    #[tokio::test]
+    async fn rendre_une_tache_en_cours_la_remet_a_faire() {
+        let (st, mid, _, ana, _, tid) = monde().await;
+        let statut = || async {
+            sqlx::query_scalar::<_, String>("SELECT status FROM tasks WHERE id = ?")
+                .bind(tid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap()
+        };
+        patch(&st, &ana, tid, json!({ "assignee_id": ana.id }))
+            .await
+            .unwrap();
+        sqlx::query("UPDATE tasks SET status = 'doing' WHERE id = ?")
+            .bind(tid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        patch(&st, &ana, tid, json!({ "assignee_id": null }))
+            .await
+            .unwrap();
+        assert_eq!(statut().await, "todo");
+        let ev: Vec<String> = sqlx::query_scalar(
+            "SELECT what FROM task_events WHERE task_id = ? AND via = 'Automatique'",
+        )
+        .bind(tid)
+        .fetch_all(&st.db)
+        .await
+        .unwrap();
+        assert!(
+            ev.iter().any(|e| e.starts_with("En cours → À faire")),
+            "{ev:?}"
+        );
+        // Un agent la tient : la rendre ne change pas son statut.
+        sqlx::query("INSERT INTO api_tokens (user_id, map_id, name, token_hash, kind, task_id) VALUES (?, ?, 'Claude', 'h-717', 'claude_code', ?)")
+            .bind(ana.id).bind(mid).bind(tid).execute(&st.db).await.unwrap();
+        patch(&st, &ana, tid, json!({ "assignee_id": ana.id }))
+            .await
+            .unwrap();
+        sqlx::query("UPDATE tasks SET status = 'doing' WHERE id = ?")
+            .bind(tid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        patch(&st, &ana, tid, json!({ "assignee_id": null }))
+            .await
+            .unwrap();
+        assert_eq!(statut().await, "doing");
     }
 
     #[tokio::test]
