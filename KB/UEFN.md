@@ -228,3 +228,10 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
   modifiée, section créée si besoin), lance l'exécutable, puis dit de cliquer « Lancer ». Rien si UEFN est déjà
   ouvert.
 - **Pas encore testé** : le lancement quand le launcher Epic est fermé (critère 6 de #402).
+
+## Blockout en un seul script et instantané par différences (#686, **pas encore mesuré sur le vrai UEFN**)
+
+- `blockout` et `scatter_props` : tous les éléments dans un seul `execute_python` (`PY_LOT`), dans une `ScopedEditorTransaction`. Si un élément échoue, le script retire ceux déjà posés et renvoie `ECHEC=<n>|<message>`.
+- Après une action, le relais renvoie `changed` (fiches des acteurs créés ou modifiés, `PY_IDS`) et `removed` au lieu de tout le niveau (`actors`). Le serveur les fusionne dans `uefn_state.actors` (`fusionner`, `server/src/uefn.rs`). Un relais plus ancien renvoie encore `actors`, toujours accepté.
+- `update_actors` ne lit plus que les classes des acteurs visés.
+- Testé le 29/11/2026 avec un faux module `unreal` seulement (100 éléments, 50e invalide → rien ne reste). **À mesurer** sur le PC de benybens : durée d'un blockout de 100 éléments et d'un `update_actors` sur 20 acteurs, avant (Forge 0.3.44) et après (0.3.45).

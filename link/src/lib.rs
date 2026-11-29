@@ -339,6 +339,14 @@ impl Link {
         c.open.as_deref() == Some(self.cfg.project.as_str())
     }
 
+    /// Fiches des acteurs `ids` (`changed`) et ceux qui ne sont plus dans le niveau (`removed`), #686.
+    async fn changes(&mut self, out: &mut Value, ids: &[String]) -> Result<()> {
+        let (fiches, partis) = self.mcp.list_ids(ids).await?;
+        out["changed"] = json!(fiches);
+        out["removed"] = json!(partis);
+        Ok(())
+    }
+
     fn need_uefn(&self) -> Result<()> {
         if !self.uefn {
             bail!("UEFN est fermé ou son serveur MCP n'est pas démarré.");
@@ -367,47 +375,49 @@ impl Link {
                 a["path"].as_str().unwrap_or(""),
                 a["to"].as_str().unwrap_or(""),
             )?,
+            // Après une action, seulement les acteurs créés ou modifiés (`changed`) et les identifiants supprimés
+            // (`removed`) : POP met son instantané à jour sans relire tout le niveau (#686).
             "actor_update" | "actor_update_raw" | "actor_organize" => {
                 self.need_uefn()?;
                 self.mcp.patch(&a["patches"]).await?;
-                out["actors"] = json!(self.mcp.list_actors().await?);
+                let vises: Vec<String> = a["patches"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|p| p["id"].as_str().map(String::from))
+                    .collect();
+                self.changes(&mut out, &vises).await?;
             }
             "actor_spawn" => {
                 self.need_uefn()?;
-                out["created_ids"] = json!([self.mcp.spawn(a).await?]);
-                out["actors"] = json!(self.mcp.list_actors().await?);
+                let id = self.mcp.spawn(a).await?;
+                out["created_ids"] = json!([id]);
+                self.changes(&mut out, &[id]).await?;
             }
 
             "actor_blockout" | "actor_scatter" => {
-                // Blockout (#116) et dispersion (#118) : tout ou rien ; si un élément échoue, ceux déjà posés sont retirés.
+                // Blockout (#116) et dispersion (#118) en un seul script Python (#686) : tout ou rien ; si un élément
+                // échoue, ceux déjà posés sont retirés et l'erreur donne son numéro.
                 self.need_uefn()?;
-                let mut ids = vec![];
-                for it in a["items"].as_array().cloned().unwrap_or_default() {
-                    match self.mcp.spawn(&it).await {
-                        Ok(id) => ids.push(id),
-                        Err(e) => {
-                            if !ids.is_empty() {
-                                let _ = self.mcp.delete(&ids).await;
-                            }
-                            let quoi = if action == "actor_blockout" {
-                                "Blockout"
-                            } else {
-                                "Dispersion"
-                            };
-                            bail!(
-                                "{quoi} arrêté(e) à l'élément {} : {e:#} (rien n'est resté posé)",
-                                ids.len() + 1
-                            );
-                        }
-                    }
-                }
+                let quoi = if action == "actor_blockout" {
+                    "Blockout"
+                } else {
+                    "Dispersion"
+                };
+                let (ids, fiches) = self
+                    .mcp
+                    .spawn_lot(&a["items"])
+                    .await
+                    .map_err(|e| anyhow!("{quoi} {e:#}"))?;
                 out["created_ids"] = json!(ids);
-                out["actors"] = json!(self.mcp.list_actors().await?);
+                out["changed"] = json!(fiches);
+                out["removed"] = json!([]);
             }
             "mesh_spawn" => {
                 self.need_uefn()?;
-                out["created_ids"] = json!([self.mcp.spawn_mesh(a).await?]);
-                out["actors"] = json!(self.mcp.list_actors().await?);
+                let id = self.mcp.spawn_mesh(a).await?;
+                out["created_ids"] = json!([id]);
+                self.changes(&mut out, &[id]).await?;
             }
             "island_settings" => {
                 self.need_uefn()?;
@@ -458,24 +468,26 @@ impl Link {
             }
             "actor_duplicate" => {
                 self.need_uefn()?;
-                out["created_ids"] = json!(self.mcp.duplicate(&ids).await?);
-                out["actors"] = json!(self.mcp.list_actors().await?);
+                let crees = self.mcp.duplicate(&ids).await?;
+                out["created_ids"] = json!(crees);
+                self.changes(&mut out, &crees).await?;
             }
             "actor_delete" => {
                 self.need_uefn()?;
                 // La sauvegarde repart vers POP, qui la garde dans l'action d'annulation.
                 out["saved"] = json!(self.mcp.delete(&ids).await?);
-                out["actors"] = json!(self.mcp.list_actors().await?);
+                out["changed"] = json!([]);
+                out["removed"] = json!(ids);
             }
             "actor_restore" => {
                 self.need_uefn()?;
                 let expected = a["actors"].as_array().map(|x| x.len()).unwrap_or(ids.len());
-                out["created_ids"] = json!(
-                    self.mcp
-                        .restore(a["saved"].as_str().unwrap_or(""), expected)
-                        .await?
-                );
-                out["actors"] = json!(self.mcp.list_actors().await?);
+                let crees = self
+                    .mcp
+                    .restore(a["saved"].as_str().unwrap_or(""), expected)
+                    .await?;
+                out["created_ids"] = json!(crees);
+                self.changes(&mut out, &crees).await?;
             }
             "actor_props" => {
                 self.need_uefn()?;
