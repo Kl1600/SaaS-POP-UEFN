@@ -668,7 +668,7 @@ pub async fn composer_outil(
             .map_err(|_| bad("Fond illisible (base64)."))?;
         image::load_from_memory(&v).map_err(|_| bad("Fond illisible (PNG ou JPEG)."))?
     } else {
-        let id = a["capture"].as_i64().ok_or_else(|| bad("Indiquez capture (une photo de l'île prise avec capture_island) ou background_png_base64."))?;
+        let id = a["capture"].as_i64().ok_or_else(|| bad("Il faut un fond : background_png_base64, une image 1920 × 1080 que vous fabriquez, inspirée du contexte de la map (plan, documentation, genre) et des exemples de get_thumbnail_kit ; ou capture, une photo de l'île (capture_island) si l'humain en a demandé."))?;
         let key: String =
             sqlx::query_scalar("SELECT s3_key FROM island_captures WHERE id = ? AND map_id = ?")
                 .bind(id)
@@ -790,6 +790,9 @@ pub struct DemandeIn {
     /// Agent choisi dans Forge (#707) : une IA en direct sur le PC, à qui l'humain parle dans son terminal.
     #[serde(default)]
     agent: Option<i64>,
+    /// Photos de l'île demandées par l'humain (#719) ; sans, l'IA fabrique un fond inspiré de la map.
+    #[serde(default)]
+    photos: bool,
     /// Images d'exemple (data URL ou base64 PNG/JPEG), 4 au plus (#468).
     #[serde(default)]
     exemples: Vec<String>,
@@ -816,8 +819,19 @@ pub fn consigne(
     base: Option<(i64, &str)>,
     exemples: &[String],
     direct: bool,
+    photos: bool,
 ) -> String {
-    let mut c = String::from("Fais la miniature de cette map, en suivant la compétence « miniature » (get_skill) :\n1. capture_island : 2 ou 3 vraies photos de l'île qui montrent le gameplay.\n2. get_thumbnail_kit : regarde des inspirations du même genre (sans les recopier).\n3. compose_thumbnail avec la meilleure photo et un titre court ; si POP refuse, corrige et recommence.\n4. submit_thumbnail avec l'id rendu et cette tâche, puis passe la tâche en done. Pour parler à l'humain pendant ce travail : send_message avec canal « miniature » (il est dans l'outil Miniature, pas dans votre terminal).\nUne seule miniature finie : l'humain la choisit dans Forge.");
+    // Photos de l'île seulement si l'humain les a demandées (#719) ; sinon un fond fabriqué par l'IA, inspiré de la map.
+    let fond = if photos {
+        "1. capture_island : 2 ou 3 vraies photos de l'île qui montrent le gameplay (l'humain les a demandées).\n2. get_thumbnail_kit : regarde des inspirations du même genre (sans les recopier).\n3. compose_thumbnail avec la meilleure photo (capture) et un titre court ;"
+    } else {
+        "1. Pas de photo de l'île : l'humain ne l'a pas demandée, n'utilise pas capture_island.\n2. Inspire-toi du contexte de la map (get_plan, list_pages et read_page pour le concept et le genre, list_actors) et des exemples de la bibliothèque miniature (get_thumbnail_kit, compétence « miniature »), sans les recopier.\n3. Fabrique toi-même le fond 1920 × 1080 qui montre l'univers et le gameplay de cette map (dessiné par un script, PNG ou JPEG), puis compose_thumbnail avec ce fond (background_png_base64) et un titre court ;"
+    };
+    let mut c = String::from(
+        "Fais la miniature de cette map, en suivant la compétence « miniature » (get_skill) :\n",
+    );
+    c.push_str(fond);
+    c.push_str(" si POP refuse, corrige et recommence.\n4. submit_thumbnail avec l'id rendu et cette tâche, puis passe la tâche en done. Pour parler à l'humain pendant ce travail : send_message avec canal « miniature » (il est dans l'outil Miniature, pas dans votre terminal).\nUne seule miniature finie : l'humain la choisit dans Forge.");
     // Terminal en direct (#707) : l'humain lit ce terminal dans l'outil Miniature ; on lui répond ici.
     if direct {
         c = c.replace(
@@ -930,6 +944,7 @@ pub async fn demander(
             base.as_ref().map(|(i, t)| (*i, t.as_str())),
             &liens,
             direct,
+            b.photos,
         )),
         assignee_id: None,
         deps: None,
@@ -1093,6 +1108,7 @@ mod tests {
             None,
             &["https://r2/ex.png".into()],
             false,
+            true,
         );
         assert!(c.contains("https://r2/ex.png") && c.contains("jamais à recopier"));
         assert!(
@@ -1101,7 +1117,16 @@ mod tests {
                 && c.contains("interdit par Epic"),
             "{c}"
         );
-        assert!(consigne("", Some((3, "Course")), &[], false).contains("#3"));
+        assert!(consigne("", Some((3, "Course")), &[], false, false).contains("#3"));
+        // #719 : sans photos demandées, pas de capture_island, fond inspiré de la map et de la bibliothèque.
+        let sans = consigne("", None, &[], true, false);
+        assert!(
+            sans.contains("n'utilise pas capture_island")
+                && sans.contains("get_thumbnail_kit")
+                && sans.contains("get_plan")
+                && sans.contains("background_png_base64")
+        );
+        assert!(!consigne("", None, &[], true, true).contains("n'utilise pas"));
     }
 
     #[test]
@@ -1249,6 +1274,7 @@ mod tests {
                 idee: Some("ambiance fun".into()),
                 base: None,
                 agent: Some(agent),
+                photos: false,
                 exemples: vec![],
             })
         };
@@ -1322,6 +1348,7 @@ mod tests {
                 idee: Some("fun".into()),
                 base: None,
                 agent: None,
+                photos: false,
                 exemples: vec![],
             }),
         )
@@ -1341,6 +1368,7 @@ mod tests {
                 idee: Some(idee.into()),
                 base,
                 agent: None,
+                photos: false,
                 exemples: vec![],
             })
         };
