@@ -254,3 +254,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : consignes MCP (initialize) : finir une tâche UEFN = lore_checkin « #n … » ; agents::terminer refuse end_session tant que la tâche UEFN réservée est à faire ou en cours (message qui cite lore_checkin et release_task). Cause : #28-#32 de GrassCutter annoncées finies sans check-in, restées « En cours »
 Reste : essai avec une vraie IA ; ces tâches de GrassCutter restent à archiver dans Lore
 ```
+
+```
+FAIT | #717 Tâches : une tâche libérée ne reste plus « En cours » sans personne | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : agents::remettre_a_faire : une tâche doing sans humain assigné ni agent qui la tient repasse todo (événement « En cours → À faire : plus personne dessus (…) », via Automatique). Appelée par release (release_task, end_session, liberer_par_humain), liberer_silencieux, claim (tâche précédente), tasks::update (tâche rendue ou retirée), retrait des clés de Forge inutilisées. Migration 0077 de rattrapage (seulement les tâches prises par un agent ou rendues par un humain). list_tasks : agent = qui la tient, assigned_agent = à qui elle est attribuée
+Piège : la fermeture automatique par check-in Lore « #n » ne vise que les tâches doing ; une tâche remise à faire se ferme avec set_task_status done + checkin
+Reste : vérifier sur la base de production après déploiement (GrassCutter #19, #28-#32)
+```
