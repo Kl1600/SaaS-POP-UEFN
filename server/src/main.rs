@@ -869,6 +869,7 @@ fn api() -> Router<AppState> {
         .route("/api/tokens/{id}/scope", post(mcp::set_scope))
         .route("/api/tokens/{id}/role", post(mcp::set_role))
         .route("/api/tokens/{id}/secret", post(mcp::nouveau_secret))
+        .route("/api/tokens/{id}/name", post(mcp::renommer))
         .route("/api/agent-roles", get(mcp::roles))
         .route("/api/tokens/{id}", delete(mcp::delete_token))
         .route("/mcp", post(mcp::mcp))
