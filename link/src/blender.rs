@@ -640,8 +640,117 @@ fn executer(_exe: &Path, _args: &[String], _travail: &Path, _delai: Duration) ->
 
 #[cfg(windows)]
 fn executer(exe: &Path, args: &[String], travail: &Path, delai: Duration) -> Result<Fin> {
+    // Le dossier d'installation choisi (D:\POP Forge\blender, #770) se lit aussi, sans héritage (#802).
+    isolation::autoriser_dossier(&installation())?;
     isolation::autoriser_travail(travail)?;
     isolation::lancer(exe, args, travail, delai)
+}
+
+/// Variables d'environnement du processus isolé (#802). Windows a besoin de ses variables système pour créer un
+/// processus dans un AppContainer (il y redirige LOCALAPPDATA, USERPROFILE, TEMP…) : sans elles, CreateProcessW
+/// échoue avec ERROR_ENVVAR_NOT_FOUND (os error 203). On les reprend de Forge (valeurs par défaut sinon), sans le
+/// reste de son environnement (PATH de l'utilisateur, jetons…), puis on place temporaires et préférences de Blender
+/// dans le dossier de travail. `lire` lit une variable de Forge.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn variables_isolees(
+    travail: &str,
+    lire: impl Fn(&str) -> Option<String>,
+) -> Vec<(String, String)> {
+    let lire = |k: &str| lire(k).filter(|v| !v.is_empty() && !v.contains('\0'));
+    let racine = lire("SystemRoot")
+        .or_else(|| lire("windir"))
+        .unwrap_or_else(|| "C:\\Windows".into());
+    let lecteur = lire("SystemDrive").unwrap_or_else(|| racine.chars().take(2).collect());
+    let profil = lire("USERPROFILE")
+        .or_else(|| Some(format!("{}{}", lire("HOMEDRIVE")?, lire("HOMEPATH")?)))
+        .unwrap_or_else(|| format!("{lecteur}\\Users\\Default"));
+    let local = lire("LOCALAPPDATA").unwrap_or_else(|| format!("{profil}\\AppData\\Local"));
+    let itinerant = lire("APPDATA").unwrap_or_else(|| format!("{profil}\\AppData\\Roaming"));
+    let mut v: Vec<(String, String)> = vec![
+        ("SystemRoot".into(), racine.clone()),
+        ("windir".into(), racine.clone()),
+        ("SystemDrive".into(), lecteur),
+        (
+            "ComSpec".into(),
+            lire("ComSpec").unwrap_or_else(|| format!("{racine}\\system32\\cmd.exe")),
+        ),
+        (
+            "PATHEXT".into(),
+            lire("PATHEXT").unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".into()),
+        ),
+        (
+            "Path".into(),
+            format!("{racine}\\system32;{racine};{racine}\\System32\\Wbem"),
+        ),
+        ("USERPROFILE".into(), profil),
+        ("LOCALAPPDATA".into(), local),
+        ("APPDATA".into(), itinerant),
+        (
+            "NUMBER_OF_PROCESSORS".into(),
+            lire("NUMBER_OF_PROCESSORS").unwrap_or_else(|| "4".into()),
+        ),
+    ];
+    for k in [
+        "ALLUSERSPROFILE",
+        "ProgramData",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramW6432",
+        "CommonProgramFiles",
+        "CommonProgramFiles(x86)",
+        "CommonProgramW6432",
+        "PUBLIC",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "USERNAME",
+        "USERDOMAIN",
+        "COMPUTERNAME",
+        "OS",
+        "PROCESSOR_ARCHITECTURE",
+        "PROCESSOR_IDENTIFIER",
+        "PROCESSOR_LEVEL",
+        "PROCESSOR_REVISION",
+    ] {
+        if let Some(x) = lire(k) {
+            v.push((k.into(), x));
+        }
+    }
+    v.extend([
+        ("TEMP".into(), travail.to_string()),
+        ("TMP".into(), travail.to_string()),
+        (
+            "BLENDER_USER_RESOURCES".into(),
+            format!("{travail}\\utilisateur"),
+        ),
+        (
+            "BLENDER_USER_CONFIG".into(),
+            format!("{travail}\\utilisateur\\config"),
+        ),
+        (
+            "BLENDER_USER_SCRIPTS".into(),
+            format!("{travail}\\utilisateur\\scripts"),
+        ),
+        ("PYTHONNOUSERSITE".into(), "1".into()),
+    ]);
+    // Trié sans tenir compte de la casse, comme Windows l'attend d'un bloc d'environnement.
+    v.sort_by_key(|(k, _)| k.to_uppercase());
+    v
+}
+
+/// Bloc d'environnement pour CreateProcessW avec CREATE_UNICODE_ENVIRONMENT : « clé=valeur » en UTF-16, chacun
+/// terminé par un zéro, et un zéro de plus à la fin (#802).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn bloc_environnement(vars: &[(String, String)]) -> Vec<u16> {
+    let mut b: Vec<u16> = Vec::new();
+    for (k, v) in vars {
+        b.extend(format!("{k}={v}").encode_utf16());
+        b.push(0);
+    }
+    if b.is_empty() {
+        b.push(0);
+    }
+    b.push(0);
+    b
 }
 
 /// Isolation Windows : AppContainer sans capacité (pas de réseau, pas de fichiers de l'utilisateur) et Job Object.
@@ -732,6 +841,26 @@ mod isolation {
         Ok(())
     }
 
+    /// Lecture du dossier lui-même, sans héritage ni récursion (rapide) : dossier d'installation choisi (#802).
+    pub fn autoriser_dossier(dossier: &Path) -> Result<()> {
+        let s = sid_texte(&sid()?)?;
+        let o = std::process::Command::new("icacls")
+            .arg(dossier)
+            .arg("/grant")
+            .arg(format!("*{s}:(RX)"))
+            .arg("/Q")
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .output()?;
+        if !o.status.success() {
+            bail!(
+                "Isolation de Blender impossible (droits sur {}) : {}",
+                dossier.display(),
+                String::from_utf8_lossy(&o.stderr).trim()
+            );
+        }
+        Ok(())
+    }
+
     /// Lecture et exécution de Blender par le conteneur (une fois, après la décompression).
     pub fn autoriser_lecture(racine: &Path) -> Result<()> {
         accorder(racine, "(RX)")
@@ -791,29 +920,12 @@ mod isolation {
             ligne.push_str(&format!(" \"{}\"", a.replace('"', "")));
         }
         let mut ligne = large(&ligne);
-        // Environnement réduit : dossiers temporaires et préférences de Blender dans le dossier de travail.
-        let t = travail.display().to_string();
-        let mut env = String::new();
-        for (k, v) in [
-            (
-                "SystemRoot",
-                std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()),
-            ),
-            ("TEMP", t.clone()),
-            ("TMP", t.clone()),
-            ("BLENDER_USER_RESOURCES", format!("{t}\\utilisateur")),
-            ("BLENDER_USER_CONFIG", format!("{t}\\utilisateur\\config")),
-            ("BLENDER_USER_SCRIPTS", format!("{t}\\utilisateur\\scripts")),
-            ("PYTHONNOUSERSITE", "1".into()),
-            (
-                "NUMBER_OF_PROCESSORS",
-                std::env::var("NUMBER_OF_PROCESSORS").unwrap_or_else(|_| "4".into()),
-            ),
-        ] {
-            env.push_str(&format!("{k}={v}\0"));
-        }
-        env.push('\0');
-        let env: Vec<u16> = env.encode_utf16().collect();
+        // Environnement réduit (#802) : variables système de Windows, temporaires et préférences de Blender dans le
+        // dossier de travail.
+        let env = super::bloc_environnement(&super::variables_isolees(
+            &travail.display().to_string(),
+            |k| std::env::var(k).ok(),
+        ));
         let dossier: Vec<u16> = travail.as_os_str().encode_wide().chain(Some(0)).collect();
         let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
         let ok = unsafe {
@@ -833,9 +945,10 @@ mod isolation {
                 &mut pi,
             )
         };
+        // Erreur lue tout de suite, avant tout autre appel à Windows (#802).
+        let e = std::io::Error::last_os_error();
         unsafe { DeleteProcThreadAttributeList(liste) };
         if ok == 0 {
-            let e = std::io::Error::last_os_error();
             bail!("Blender n'a pas pu démarrer dans son isolation : {e}");
         }
         let (processus, fil) = (H(pi.hProcess), H(pi.hThread));
@@ -915,6 +1028,55 @@ mod place {
         let v = disques();
         assert!(!v.is_empty() && v.iter().filter(|d| d.actuel).count() == 1);
         assert!(v.iter().all(|d| !d.dossier.is_empty()));
+    }
+
+    #[test]
+    fn environnement_isole() {
+        // Forge sans aucune variable : les indispensables ont une valeur par défaut (#802).
+        let v = variables_isolees("D:\\t", |_| None);
+        let get = |k: &str| v.iter().find(|(c, _)| c == k).map(|(_, x)| x.clone());
+        for k in [
+            "SystemRoot",
+            "windir",
+            "SystemDrive",
+            "USERPROFILE",
+            "LOCALAPPDATA",
+            "APPDATA",
+            "ComSpec",
+            "Path",
+        ] {
+            assert!(get(k).is_some_and(|x| !x.is_empty()), "{k}");
+        }
+        assert_eq!(get("TEMP").as_deref(), Some("D:\\t"));
+        assert_eq!(get("SystemDrive").as_deref(), Some("C:"));
+        // Avec Forge : valeurs reprises, secrets et PATH de l'utilisateur non transmis.
+        let v = variables_isolees("C:\\t", |k| match k {
+            "SystemRoot" => Some("E:\\Win".into()),
+            "LOCALAPPDATA" => Some("E:\\L".into()),
+            "Path" | "PATH" => Some("C:\\outils".into()),
+            "GITHUB_TOKEN" => Some("secret".into()),
+            "TEMP" => Some("C:\\autre".into()),
+            _ => None,
+        });
+        let get = |k: &str| v.iter().find(|(c, _)| c == k).map(|(_, x)| x.clone());
+        assert_eq!(get("LOCALAPPDATA").as_deref(), Some("E:\\L"));
+        assert_eq!(get("TEMP").as_deref(), Some("C:\\t"));
+        assert!(get("Path").unwrap().starts_with("E:\\Win\\system32"));
+        assert!(v
+            .iter()
+            .all(|(k, x)| k != "GITHUB_TOKEN" && !x.contains("outils")));
+        // Une seule fois chaque clé, triées sans la casse.
+        let cles: Vec<String> = v.iter().map(|(k, _)| k.to_uppercase()).collect();
+        let mut triees = cles.clone();
+        triees.sort();
+        triees.dedup();
+        assert_eq!(cles, triees);
+        // Bloc UTF-16 : chaque paire terminée par un zéro, deux zéros à la fin, aucun zéro double avant.
+        let b = bloc_environnement(&v);
+        assert_eq!(&b[b.len() - 2..], &[0, 0]);
+        assert!(!b[..b.len() - 1].windows(2).any(|w| w == [0, 0]));
+        assert_eq!(b.iter().filter(|&&c| c == 0).count(), v.len() + 1);
+        assert_eq!(bloc_environnement(&[]), vec![0, 0]);
     }
 
     #[test]

@@ -185,3 +185,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : blender::disques() (GetLogicalDrives + DRIVE_FIXED + place libre), installer(Some("D:")) → D:\POP Forge\blender, chemin gardé dans <Forge>\blender\emplacement.txt (installation()) ; dossier de travail des scripts inchangé ; Forge 0.3.58
 Reste : installer sur D: avec le vrai Forge (pas de Windows ici)
 ```
+
+```
+FAIT | #802 Forge · Blender : script d'essai en échec « os error 203 » (isolation) | 29/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : cause = bloc d'environnement trop réduit passé à CreateProcessW pour l'AppContainer (ni USERPROFILE, ni LOCALAPPDATA, ni windir…) → ERROR_ENVVAR_NOT_FOUND ; variables_isolees() reprend les variables système (défauts sinon, sans PATH ni secrets), bloc_environnement() testé ; erreur lue juste après CreateProcessW ; RX sans héritage sur le dossier d'installation choisi ; Forge 0.3.60
+Piège Windows : un processus AppContainer a besoin des variables système dans son environnement ; GetLastError se lit avant tout autre appel
+Reste : script d'essai sur C: et sur D: avec le vrai Forge (pas de Windows ici)
+```
