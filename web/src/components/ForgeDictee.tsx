@@ -3,7 +3,7 @@
 // Le modèle (547 Mio) n'est téléchargé qu'après l'accord de l'utilisateur.
 import { useEffect, useRef, useState } from 'react'
 import { Mic } from '../icons'
-import { tr } from '../i18n/t'
+import { tr, LANG } from '../i18n/t'
 import { Layer, Modal } from './ui'
 import { useApp } from '../state'
 
@@ -13,11 +13,6 @@ type Etat = { modele: boolean; taille: number; recu: number | null }
 export const RACCOURCIS = { 'ctrl-espace': 'Ctrl+Espace', 'alt-espace': 'Alt+Espace', 'f9': 'F9' } as const
 export type Raccourci = keyof typeof RACCOURCIS
 const CLE = 'pop-forge-dictee-touche'
-/** Langue parlée pour la dictée (#734) : le français par défaut, quelle que soit la langue de l'interface (avec
- *  l'interface en anglais, Whisper recevait « en » et transcrivait le français de travers). */
-export const LANGUES_DICTEE: Record<string, string> = { fr: 'Français', en: 'English', es: 'Español', de: 'Deutsch', it: 'Italiano', pt: 'Português' }
-export const langueDictee = (): string => { try { const v = localStorage.getItem('pop.dictee.langue') ?? 'fr'; return v in LANGUES_DICTEE ? v : 'fr' } catch { return 'fr' } }
-export const choisirLangueDictee = (l: string) => { try { localStorage.setItem('pop.dictee.langue', l) } catch { /* stockage indisponible */ } }
 export const raccourci = (): Raccourci => { try { const v = localStorage.getItem(CLE) as Raccourci; return v in RACCOURCIS ? v : 'ctrl-espace' } catch { return 'ctrl-espace' } }
 export const choisirRaccourci = (r: Raccourci) => { try { localStorage.setItem(CLE, r) } catch { /* rien */ } }
 
@@ -69,11 +64,12 @@ export function ForgeDictee({ invoke }: { invoke: Invoke | null }) {
       e.preventDefault()
       actif.current = true
       cible.current = placer(el)
+      // Le micro s'affiche tout de suite (#765), sans attendre Forge.
+      setPhase('ecoute'); setMicro(null)
       try {
         const etat = await invoke<Etat>('dictee_etat')
-        if (!etat.modele) { actif.current = false; setProposer(etat); if (etat.recu != null) suivre(); return }
-        await invoke('dictee_debut', { langue: langueDictee() })
-        setPhase('ecoute'); setMicro(null)
+        if (!etat.modele) { actif.current = false; setPhase(''); setProposer(etat); if (etat.recu != null) suivre(); return }
+        await invoke('dictee_debut', { langue: LANG })
         // Temps réel (#477) : le texte provisoire s'écrit dans le champ pendant qu'on parle.
         let version = 0
         arreterSuivi()
@@ -84,6 +80,7 @@ export function ForgeDictee({ invoke }: { invoke: Invoke | null }) {
         }, 250)
       } catch (er: any) {
         actif.current = false
+        setPhase('')
         app.toast(/not allowed|not found|unknown/i.test(String(er)) ? tr("Dictée indisponible : mettez Forge à jour depuis pop-uefn.com/forge.") : String(er), true)
       }
     }
@@ -95,7 +92,7 @@ export function ForgeDictee({ invoke }: { invoke: Invoke | null }) {
       setPhase('ecrit')
       try {
         // Au plus 20 s d'attente (#484) : au-delà, le texte provisoire déjà écrit reste.
-        const texte = await Promise.race([invoke<string>('dictee_fin', { langue: langueDictee() }), new Promise<null>(ok => setTimeout(() => ok(null), 20000))])
+        const texte = await Promise.race([invoke<string>('dictee_fin', { langue: LANG }), new Promise<null>(ok => setTimeout(() => ok(null), 20000))])
         if (texte === null) app.toast(tr("La transcription finale prend trop de temps : le texte provisoire est gardé."))
         else {
           // Texte final vide : le texte provisoire déjà écrit reste (#488).
@@ -131,13 +128,11 @@ export function ForgeDictee({ invoke }: { invoke: Invoke | null }) {
   }
 
   return <>
-    {phase && <Layer><div className="forge-dictee" role="status" aria-live="polite">
-      <Mic size={16} strokeWidth={1.6} className={phase === 'ecoute' ? 'forge-dictee-micro' : ''} />
-      {phase === 'ecoute' ? tr("Je vous écoute… relâchez pour terminer") : tr("Transcription sur votre PC…")}
-      {phase === 'ecoute' && micro && <span className="forge-dictee-niveau" title={micro.nom} aria-label={tr("Niveau du micro {0}", [micro.nom])}>
-        <span style={{ width: `${Math.min(100, Math.round(Math.sqrt(micro.niveau) * 140))}%` }} />
-      </span>}
-      {phase === 'ecoute' && micro && <span className="small muted" style={{ maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{micro.pic < 0.002 ? tr("{0} : aucun son", [micro.nom]) : micro.nom}</span>}
+    {/* Juste un micro (#765) : il grossit avec la voix pendant l'écoute ; le texte n'est que pour les lecteurs d'écran. */}
+    {phase && <Layer><div className={'forge-dictee forge-dictee-seul' + (phase === 'ecoute' ? ' ecoute' : ' ecrit')} role="status" aria-live="polite"
+      aria-label={phase === 'ecoute' ? tr("Dictée : je vous écoute") : tr("Dictée : transcription")} title={micro?.nom}
+      style={{ ['--niveau' as any]: phase === 'ecoute' && micro ? Math.min(1, Math.sqrt(micro.niveau) * 1.4).toFixed(2) : '0' }}>
+      <Mic size={18} strokeWidth={1.8} />
     </div></Layer>}
     {proposer && <Layer><Modal label={tr("Dictée vocale")} onClose={() => recu == null && setProposer(null)}>
       <h2 style={{ marginTop: 0 }}>{tr("Dictée vocale")}</h2>
@@ -152,39 +147,4 @@ export function ForgeDictee({ invoke }: { invoke: Invoke | null }) {
       </div>}
     </Modal></Layer>}
   </>
-}
-
-type Diagnostic = { micro: string; ouverture_ms: number; duree_s: number; pic: number; transcription_ms: number; brut: string; texte: string; wav: string }
-
-/** Réglages → Dictée vocale (#734) : réécouter la dernière dictée telle que Whisper l'a reçue, avec ce qu'il a rendu. */
-export function DerniereDictee({ invoke }: { invoke: Invoke | null }) {
-  const app = useApp()
-  const [d, setD] = useState<Diagnostic | null | undefined>(undefined)
-  // Même son retranscrit sans la carte graphique : si le texte devient juste, la carte (pilote Vulkan) est en cause.
-  const [cpu, setCpu] = useState<string | null>(null)
-  const [occupe, setOccupe] = useState(false)
-  const comparer = async () => {
-    setOccupe(true)
-    try { setCpu(await invoke!<string>('dictee_comparer_processeur', { langue: langueDictee() })) }
-    catch (e: any) { app.toast(String(e?.message ?? e), true) } finally { setOccupe(false) }
-  }
-  const voir = async () => {
-    try { setCpu(null); setD(await invoke!<Diagnostic | null>('dictee_diagnostic')) }
-    catch (e: any) { app.toast(/not allowed|not found|unknown/i.test(String(e)) ? tr("Mettez Forge à jour (pop-uefn.com/forge).") : String(e), true) }
-  }
-  if (!invoke) return null
-  return <div className="stack" style={{ gap: 6 }}>
-    <button className="btn" onClick={voir}>{tr("Écouter la dernière dictée")}</button>
-    {d === null && <span className="small muted">{tr("Aucune dictée depuis l’ouverture de Forge.")}</span>}
-    {d && <div className="small stack" style={{ gap: 4 }}>
-      <audio controls src={d.wav} style={{ width: 280 }} />
-      <span>{tr("Whisper a entendu : « {0} »", [d.brut || '…'])}{d.brut !== d.texte ? ' · ' + tr("écrit : « {0} »", [d.texte || '…']) : ''}</span>
-      <span className="muted">{tr("{0} · {1} s · niveau {2} % · micro ouvert en {3} ms · transcrit en {4} ms", [d.micro, d.duree_s.toFixed(1), Math.round(d.pic * 100), d.ouverture_ms, d.transcription_ms])}</span>
-      <span className="muted">{tr("Le même son est enregistré dans debug.wav, dans le dossier de données de Forge.")}</span>
-      <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button className="btn" disabled={occupe} onClick={comparer}>{occupe ? tr("Transcription sur le processeur…") : tr("Retranscrire sans la carte graphique")}</button>
-        {cpu !== null && <span>{tr("Sur le processeur : « {0} »", [cpu || '…'])}</span>}
-      </div>
-    </div>}
-  </div>
 }

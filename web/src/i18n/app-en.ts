@@ -2183,6 +2183,8 @@ const EN: Record<string, string> = {
  "Ctrl/Cmd+clic : ajouter · Maj+clic : plage · Ctrl+Z : annuler": "Ctrl/Cmd+click: add · Shift+click: range · Ctrl+Z: undo",
  "Détails": "Details",
  "Vue du dessus": "Top view",
+ "Dictée : je vous écoute": "Dictation: listening",
+ "Dictée : transcription": "Dictation: transcribing",
  "Disposition par défaut": "Default layout",
  "Glissez pour ranger les agents (ou Alt+← / Alt+→)": "Drag to arrange the agents (or Alt+← / Alt+→)",
  "Langue de la dictée": "Dictation language",
