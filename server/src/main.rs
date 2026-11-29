@@ -52,6 +52,7 @@ mod model;
 mod money;
 mod oauth;
 mod orchestre;
+mod ordre;
 mod pages;
 mod ping;
 mod plan;

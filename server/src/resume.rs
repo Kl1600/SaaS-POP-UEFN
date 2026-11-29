@@ -36,6 +36,7 @@ const NIVEAU: &[&str] = &[
 const TACHES: &[&str] = &[
     "create_task",
     "set_task_lot",
+    "set_task_deps",
     "plan_tasks",
     "assign_task",
     "comment_task",

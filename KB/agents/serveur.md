@@ -262,3 +262,10 @@ Fait : agents::remettre_a_faire : une tâche doing sans humain assigné ni agent
 Piège : la fermeture automatique par check-in Lore « #n » ne vise que les tâches doing ; une tâche remise à faire se ferme avec set_task_status done + checkin
 Reste : vérifier sur la base de production après déploiement (GrassCutter #19, #28-#32)
 ```
+
+```
+FAIT | #731 Tâches : priorité et réordonnancement en temps réel, ne proposer à un agent que des tâches qu'il peut finir | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : module ordre.rs (attente : dépendances ouvertes, même indirectes, et première tâche prenable de la chaîne). Outil MCP set_task_deps (add/remove, journalisé, l'agent qui tient la tâche est prévenu par agent_messages). set_task_status blocked avec « #N » dans la note crée la dépendance. claim_task et assign_task refusent une tâche qui attend ; next_task : en_attente / pas_encore / a_faire_avant. Guide : bug, régression ou scénario raté +70 au classement
+Reste : essai dans Forge avec de vrais agents (critère 6) ; l'animation des outils dans StudioScene.tsx ne connaît pas set_task_deps
+```

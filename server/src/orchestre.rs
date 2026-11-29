@@ -135,6 +135,17 @@ pub async fn assign(st: &AppState, ctx: &MapCtx, orch: i64, a: &Value) -> Result
         Value::String(s) if s.trim().is_empty() => None,
         v => Some(agent_de_la_map(st, ctx, v).await?),
     };
+    // #731 : on ne donne pas à un agent une tâche qu'il ne peut pas finir.
+    if cible.is_some() {
+        if let Some(att) = crate::ordre::attente(st, tid).await? {
+            // Message pour l'IA seulement (assign_task n'existe que par MCP, en français comme le reste de mcp.rs).
+            let pour_l_ia = format!(
+                "{} Attribuez plutôt la tâche à faire avant.",
+                att.phrase(number)
+            );
+            return Err(AppError::Conflict(pour_l_ia));
+        }
+    }
     let message = attribuer(st, orch, tid, number, cible).await?;
     crate::access::notify(st, ctx.map_id, json!({ "t": "refresh", "what": "tasks" }));
     Ok(json!({ "number": number, "message": message }))

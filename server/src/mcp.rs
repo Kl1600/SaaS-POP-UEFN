@@ -284,6 +284,7 @@ fn tools() -> Value {
         tool("add_milestone", "Ajoute un jalon au planning : title, date AAAA-MM-JJ ; facultatifs : time HH:MM, detail, kind (jalon par défaut).", json!({ "title": { "type": "string" }, "date": { "type": "string" }, "time": { "type": "string" }, "detail": { "type": "string" }, "kind": { "type": "string" } }), &["title", "date"]),
         tool("list_agents", "Agents IA de la map : identifiant, nom, rôle, tâche en cours, actif ou non, et lequel est l'Orchestrateur.", json!({}), &[]),
         tool("plan_tasks", "Réservé à l'Orchestrateur. Découpe une demande en tâches d'environ une heure, créées d'un coup. Chaque tâche : title, description, tag (code, carte, conception, test), lot, uefn, key (nom court pour s'y référer plus bas), depends_on (numéros de tâches existantes ou key d'une tâche plus haut dans le plan), agent (identifiant ou nom d'un agent de la map, voir list_agents : la tâche lui est attribuée). Tout est vérifié avant de créer quoi que ce soit.", json!({ "tasks": { "type": "array", "items": { "type": "object", "properties": { "key": { "type": "string" }, "title": { "type": "string" }, "description": { "type": "string" }, "tag": { "type": "string" }, "lot": { "type": "string" }, "uefn": { "type": "boolean" }, "depends_on": { "type": "array", "items": { "type": ["integer", "string"] } }, "agent": { "type": ["integer", "string"] } }, "required": ["title"] } } }), &["tasks"]),
+        tool("set_task_deps", "Change l'ordre des tâches en temps réel : ajoute (add) ou retire (remove) des dépendances d'une tâche existante (numéros de tâches de la map). À faire dès qu'un retour (bug, test raté, réalignement) doit passer avant d'autres tâches : elles l'attendent, et l'agent qui en tient une est prévenu. Refusé en cas de boucle.", json!({ "number": { "type": "integer" }, "add": { "type": "array", "items": { "type": "integer" } }, "remove": { "type": "array", "items": { "type": "integer" } } }), &["number"]),
         tool("assign_task", "Réservé à l'Orchestrateur. Attribue une tâche à un agent de la map (identifiant ou nom, voir list_agents) : lui seul pourra la réserver. agent vide ou null : la tâche redevient libre. Refusé si un autre agent travaille déjà dessus.", json!({ "number": { "type": "integer" }, "agent": { "type": ["integer", "string", "null"] } }), &["number"]),
         tool("release_task", "Libère la tâche que vous avez réservée (claim_task), quand vous arrêtez sans la finir.", json!({}), &[]),
         tool("end_session", "À appeler quand votre humain a validé que le travail est fini et que vous vous arrêtez : POP et POP Forge vous retirent du studio tout de suite (vous y revenez dès votre prochain appel). Libère aussi votre tâche réservée si elle n'est pas faite ; refusé tant que votre tâche UEFN réservée n'est pas faite : archivez-la d'abord avec lore_checkin « #n … », ou rendez-la avec release_task.", json!({}), &[]),
@@ -569,7 +570,7 @@ fn consignes(role: Option<&str>, orch: bool, base: &str) -> String {
             "Votre rôle dans l'équipe : {}. {}\n\n{base}",
             r.nom, r.consignes
         ),
-        None if orch => format!("Vous êtes aussi l'Orchestrateur de cette map (premier agent Claude lancé) : quand l'humain fait une demande qui demande plusieurs tâches, découpez-la en tâches d'environ une heure avec plan_tasks, puis attribuez-les aux agents selon leur rôle (list_agents, assign_task). Un humain peut confier ce rôle à un autre agent.\n\n{base}"),
+        None if orch => format!("Vous êtes aussi l'Orchestrateur de cette map (premier agent Claude lancé) : quand l'humain fait une demande qui demande plusieurs tâches, découpez-la en tâches d'environ une heure avec plan_tasks, puis attribuez-les aux agents selon leur rôle (list_agents, assign_task). À chaque nouveau retour (bug, test raté, réalignement), remettez l'ordre à jour : set_task_deps fait attendre ce retour aux tâches qu'il touche (finition, décor, miniature, publication). Un humain peut confier ce rôle à un autre agent.\n\n{base}"),
         None => base.to_string(),
     }
 }
@@ -1251,10 +1252,36 @@ async fn call_as(
             crate::access::notify(st, mid, json!({ "t": "refresh", "what": "tasks" }));
             Ok(json!({ "message": if lot.trim().is_empty() { "Tâche sans fonctionnalité.".to_string() } else { format!("Tâche rangée dans « {} ».", lot.trim()) } }))
         }
+        "set_task_deps" => {
+            let nums = |k: &str| -> Vec<i64> {
+                a[k].as_array()
+                    .map(|v| v.iter().filter_map(|x| x.as_i64()).collect())
+                    .unwrap_or_default()
+            };
+            let number = a["number"]
+                .as_i64()
+                .ok_or_else(|| crate::error::bad("Numéro de tâche manquant."))?;
+            crate::ordre::changer(st, &ctx, user.id, agent, number, &nums("add"), &nums("remove")).await
+        }
         "set_task_status" => {
             ctx.can_edit()?;
             let tid = task_by_number(a["number"].as_i64()).await?;
             let status = a["status"].as_str().unwrap_or("");
+            // #731 : bloquer « à cause de #N » relie la tâche à #N (une vraie dépendance, pas seulement un texte).
+            let mut lien = String::new();
+            if status == "blocked" {
+                let number = a["number"].as_i64().unwrap_or(0);
+                let cites: Vec<i64> = crate::ordre::numeros_cites(a["note"].as_str().unwrap_or(""))
+                    .into_iter()
+                    .filter(|n| *n != number)
+                    .collect();
+                if !cites.is_empty() {
+                    lien = match crate::ordre::changer(st, &ctx, user.id, agent, number, &cites, &[]).await {
+                        Ok(v) => format!(" {}", v["message"].as_str().unwrap_or("")),
+                        Err(e) => format!(" Dépendance non ajoutée : {e}"),
+                    };
+                }
+            }
             crate::tasks::set_status_checked(
                 st,
                 mid,
@@ -1285,7 +1312,7 @@ async fn call_as(
             }
             crate::access::notify(st, mid, json!({ "t": "refresh", "what": "tasks" }));
             Ok(
-                json!({ "message": format!("Tâche #{} : {}.", a["number"], crate::tasks::status_label(status)) }),
+                json!({ "message": format!("Tâche #{} : {}.{lien}", a["number"], crate::tasks::status_label(status)) }),
             )
         }
         "comment_task" => {
@@ -3573,6 +3600,14 @@ mod tests_compte {
         )
         .await;
         assert!(!err, "{msg}");
+        // #731 : #4 attend encore #1 et #3 : elle ne se réserve qu'une fois ses dépendances faites.
+        let (err, msg) = mcp_call(&m.st, &verse, "claim_task", json!({ "number": 4 })).await;
+        assert!(err && msg.contains("#4 attend #1, #3"), "{msg}");
+        sqlx::query("UPDATE tasks SET status = 'done' WHERE map_id = ? AND number IN (1, 3)")
+            .bind(m.equipe)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
         let (err, msg) = mcp_call(&m.st, &verse, "claim_task", json!({ "number": 4 })).await;
         assert!(!err, "{msg}");
         let hist: Vec<String> = sqlx::query_scalar("SELECT e.what FROM task_events e JOIN tasks t ON t.id = e.task_id WHERE t.map_id = ? AND t.number = 4 ORDER BY e.id")
@@ -3847,6 +3882,144 @@ mod tests_compte {
             txt.contains("Poser les bases") && !txt.contains("Tester les captures"),
             "{txt}"
         );
+    }
+
+    /// #731 : l'ordre change en temps réel (set_task_deps, blocage « à cause de #N ») ; on ne donne ni ne réserve
+    /// une tâche qui attend encore une autre ; l'agent dont la tâche passe en attente est prévenu ; un bug passe devant.
+    #[tokio::test]
+    async fn ordre_des_taches_en_temps_reel() {
+        let m = monde().await;
+        let (orch, _) = agent(
+            &m,
+            m.equipe,
+            "Claude chef",
+            "claude_code",
+            None,
+            "-30 minutes",
+        )
+        .await;
+        let (b, b_id) = agent(&m, m.equipe, "Agent B", "codex", None, "-5 minutes").await;
+        let cree = |titre: &'static str, deps: Vec<i64>| {
+            let (st, orch) = (m.st.clone(), orch.clone());
+            async move {
+                let (err, txt) = mcp_call(
+                    &st,
+                    &orch,
+                    "create_task",
+                    json!({ "title": titre, "depends_on": deps }),
+                )
+                .await;
+                assert!(!err, "{txt}");
+                serde_json::from_str::<Value>(&txt).unwrap()["number"]
+                    .as_i64()
+                    .unwrap()
+            }
+        };
+        let a = cree("Réaligner les terrains", vec![]).await;
+        let c = cree("Test du parcours", vec![]).await;
+        let d = cree("Ambiance des terrains", vec![c]).await;
+        let x = cree("Bug: on ne coupe plus l'herbe", vec![]).await;
+        // Critère 4 : pas d'attribution d'une tâche qui attend.
+        let (err, txt) = mcp_call(
+            &m.st,
+            &orch,
+            "assign_task",
+            json!({ "number": d, "agent": "Agent B" }),
+        )
+        .await;
+        assert!(
+            err && txt.contains(&format!("Faites d'abord #{c}")),
+            "{txt}"
+        );
+        let (err, txt) = mcp_call(
+            &m.st,
+            &orch,
+            "assign_task",
+            json!({ "number": c, "agent": "Agent B" }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+        let (err, txt) = mcp_call(&m.st, &b, "claim_task", json!({ "number": c })).await;
+        assert!(!err, "{txt}");
+        // Critère 1 et 5 : un retour passe devant la tâche de B, qui est prévenu.
+        let (err, txt) = mcp_call(
+            &m.st,
+            &orch,
+            "set_task_deps",
+            json!({ "number": c, "add": [a] }),
+        )
+        .await;
+        assert!(
+            !err && txt.contains(&format!("attend maintenant #{a}")),
+            "{txt}"
+        );
+        let msg: String = sqlx::query_scalar(
+            "SELECT body FROM agent_messages WHERE agent_id = ? ORDER BY id DESC LIMIT 1",
+        )
+        .bind(b_id)
+        .fetch_one(&m.st.db)
+        .await
+        .unwrap();
+        assert!(
+            msg.contains(&format!("Priorité changée : #{c} attend maintenant #{a}")),
+            "{msg}"
+        );
+        let (err, txt) = mcp_call(&m.st, &b, "next_task", json!({})).await;
+        assert!(
+            !err && txt.contains("en_attente") && txt.contains(&format!("Faites d'abord #{a}")),
+            "{txt}"
+        );
+        // Critère 3 : la chaîne indirecte donne la première tâche prenable.
+        let (err, txt) = mcp_call(&m.st, &b, "claim_task", json!({ "number": d })).await;
+        assert!(
+            err && txt.contains(&format!("#{d} attend #{c}. Faites d'abord #{a}.")),
+            "{txt}"
+        );
+        // Boucle et tâche inconnue refusées, retrait possible.
+        let (err, txt) = mcp_call(
+            &m.st,
+            &orch,
+            "set_task_deps",
+            json!({ "number": a, "add": [d] }),
+        )
+        .await;
+        assert!(err && txt.contains("boucle"), "{txt}");
+        let (err, txt) = mcp_call(
+            &m.st,
+            &orch,
+            "set_task_deps",
+            json!({ "number": a, "add": [999] }),
+        )
+        .await;
+        assert!(err && txt.contains("#999"), "{txt}");
+        let (err, txt) = mcp_call(
+            &m.st,
+            &orch,
+            "set_task_deps",
+            json!({ "number": c, "remove": [a] }),
+        )
+        .await;
+        assert!(
+            !err && txt.contains(&format!("n'attend plus #{a}")),
+            "{txt}"
+        );
+        // Critère 2 : bloquer « en attente de #a » crée la dépendance.
+        let (err, txt) = mcp_call(
+            &m.st,
+            &b,
+            "set_task_status",
+            json!({ "number": c, "status": "blocked", "note": format!("en attente de #{a}") }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+        let deps: Vec<i64> = sqlx::query_scalar("SELECT d.number FROM task_deps x JOIN tasks t ON t.id = x.task_id JOIN tasks d ON d.id = x.depends_on WHERE t.map_id = ? AND t.number = ?")
+            .bind(m.equipe).bind(c).fetch_all(&m.st.db).await.unwrap();
+        assert_eq!(deps, vec![a]);
+        // Un bug passe avant le reste dans les suggestions.
+        let (err, txt) = mcp_call(&m.st, &orch, "next_task", json!({})).await;
+        assert!(!err, "{txt}");
+        let v: Value = serde_json::from_str(&txt).unwrap();
+        assert_eq!(v["suggestions"][0]["number"].as_i64(), Some(x), "{txt}");
     }
 
     #[tokio::test]
