@@ -113,7 +113,6 @@ const ETAPES = (): Record<string, Etape[]> => ({
     { sel: '.tabs', titre: tr("Modules Verse ou assets"), texte: tr("Les modules Verse prêts à l’emploi, et les assets 3D, images et sons du studio.") },
     { sel: '.btn', txt: tr("Ajouter depuis un fichier du projet"), titre: tr("Ajouter depuis le projet"), texte: tr("Gardez un fichier du projet UEFN pour le réutiliser dans vos autres maps.") },
     { sel: '.verse-mod', titre: tr("Un module"), texte: tr("Cliquez un module pour le lire et l’ajouter à la map.") },
-    { sel: '.card', txt: tr("À garder pour les prochaines maps"), titre: tr("À garder pour les prochaines maps"), texte: tr("Les leçons tirées de cette map, que vos IA reliront sur les suivantes.") },
   ],
   'forge-outils': [
     { sel: '.card', txt: tr("Cette map n'est pas reliée à UEFN"), titre: tr("Relier UEFN"), texte: tr("Tant que la map n’est pas reliée à son projet UEFN, POP et vos IA ne peuvent rien y faire. « Relier » et suivez les étapes ; « Pourquoi ? » dit ce qui manque.") },

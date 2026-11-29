@@ -31,7 +31,6 @@ import { Didacticiel } from '../components/Didacticiel'
 import { GuideDrawer } from '../components/Guide'
 import { LeoVisage } from '../components/LeoVisage'
 import { resolvePath } from '../routes'
-import { ForgeApprendre } from '../components/ForgeApprendre'
 import { cssRect } from '../zoom'
 import { ConfirmMove, isAdmin, previewMove, type Drag, type Pending } from '../components/MoveMap'
 
@@ -1139,7 +1138,6 @@ function Telecharger() {
 function Bibliotheque({ mapId, studioId }: { mapId: number | null; studioId: number | null }) {
   const [vue, setVue] = useState<'verse' | 'assets'>('verse')
   return <div className="stack" style={{ gap: 18 }}>
-    {mapId && <ForgeApprendre mapId={mapId} />}
     <div className="tabs" role="tablist" aria-label={tr("Bibliothèque")}>
       <button role="tab" aria-selected={vue === 'verse'} className={vue === 'verse' ? 'on' : ''} onClick={() => setVue('verse')}>{tr("Modules Verse")}</button>
       <button role="tab" aria-selected={vue === 'assets'} className={vue === 'assets' ? 'on' : ''} onClick={() => setVue('assets')}>{tr("Assets")}</button>
