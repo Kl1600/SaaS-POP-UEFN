@@ -252,7 +252,7 @@ fn tools() -> Value {
         tool("list_pages", "Pages de la documentation de la map (identifiant, titre, page parente).", json!({}), &[]),
         tool("read_page", "Lit une page de la documentation, en Markdown.", json!({ "page": { "type": "integer" } }), &["page"]),
         tool("write_page", "Écrit une page de la documentation en Markdown (titres #, listes -, cases - [ ], citations >, code ```, tableaux |, ---). Sans page : crée une page (title, parent facultatif). Avec page : remplace son contenu ; l'ancienne version reste dans l'historique de la page.", json!({ "page": { "type": "integer" }, "title": { "type": "string" }, "markdown": { "type": "string" }, "parent": { "type": "integer" } }), &["markdown"]),
-        tool("ask_user", "Pose une question au créateur dans POP, avec 2 à 5 réponses en boutons (plus « Autre » en texte libre, sauf allow_other: false). À utiliser quand une décision lui revient. Elle s'affiche dans POP Forge (page Agents, au-dessus du terminal de l'agent) et dans les notifications du site. Rend question_id : lisez la réponse plus tard avec get_answer.", json!({
+        tool("ask_user", "Pose une question au créateur dans POP, avec 2 à 5 réponses en boutons (plus « Autre » en texte libre, sauf allow_other: false). À utiliser quand une décision lui revient. Elle s'affiche dans POP Forge (page Agents : badge sur l'icône de l'agent, question et boutons dans sa bulle, ouverte d'elle-même) et dans les notifications du site. Rend question_id : lisez la réponse plus tard avec get_answer.", json!({
             "question": { "type": "string" },
             "choices": { "type": "array", "items": { "type": "string" }, "description": "2 à 5 réponses courtes" },
             "allow_other": { "type": "boolean", "description": "Autoriser une réponse libre (par défaut : oui)" }
@@ -1685,6 +1685,27 @@ async fn aide_compilation(st: &AppState, mid: i64, r: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #751 : depuis #739, une question s'affiche dans la bulle de l'agent (badge sur son icône), plus au-dessus d'un
+    /// terminal ; la réponse et la description d'ask_user le disent.
+    #[test]
+    fn ask_user_parle_de_la_bulle() {
+        let outils = tools();
+        let ask = outils
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "ask_user")
+            .unwrap();
+        let desc = ask["description"].as_str().unwrap();
+        for texte in [desc, crate::questions::MESSAGE_ASK] {
+            assert!(!texte.contains("terminal"), "{texte}");
+            assert!(
+                texte.contains("bulle") && texte.contains("icône"),
+                "{texte}"
+            );
+        }
+    }
 
     /// #614 : `_images` devient des blocs à part ; sans `_images` (capture sans « voir »), le résultat est intact.
     #[test]
