@@ -37,7 +37,7 @@ pub const POP: &[(&str, &str, &str)] = &[
     ),
     (
         "rangement",
-        "Ranger le niveau",
+        "Ranger le niveau et modifier les acteurs par lot",
         include_str!("../skills/rangement.md"),
     ),
     (
