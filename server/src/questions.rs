@@ -167,7 +167,7 @@ pub async fn route_repondre(
 }
 
 /// Où l'humain voit la question (#590) : l'IA le lui redit si besoin.
-pub const MESSAGE_ASK: &str = "Question affichée dans POP Forge (page Agents, au-dessus de ton terminal, avec ses boutons) et dans les notifications du site (elle s'ouvre sur le Dashboard de la map). Lis la réponse avec get_answer { \"question_id\": … } ; si l'humain répond dans la discussion, sa réponse t'arrive aussi en message. En attendant, continue sur autre chose.";
+pub const MESSAGE_ASK: &str = "Question affichée dans POP Forge (page Agents : un badge sur ton icône, la question et ses boutons dans ta bulle, qui s'ouvre d'elle-même) et dans les notifications du site (elle s'ouvre sur le Dashboard de la map). Lis la réponse avec get_answer { \"question_id\": … } ; si l'humain répond dans la discussion, sa réponse t'arrive aussi en message. En attendant, continue sur autre chose.";
 
 /// Outil MCP `ask_user` : une question et 2 à 5 choix, affichés en boutons dans POP, en direct.
 pub async fn ask_user(st: &AppState, mid: i64, agent: i64, a: &Value) -> Result<Value, AppError> {
