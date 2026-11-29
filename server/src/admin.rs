@@ -495,7 +495,7 @@ pub async fn overview(
         .unwrap_or_default();
     let relays = linked_maps
         .iter()
-        .filter(|m| st.relays.status(**m) != "offline")
+        .filter(|m| st.relays.en_ligne(**m))
         .count();
     let signups: Vec<(String, i64)> = sqlx::query_as("SELECT date(created_at), COUNT(*) FROM waitlist WHERE created_at > datetime('now', '-30 days') GROUP BY 1 ORDER BY 1").fetch_all(&st.db).await?;
     Ok(Json(json!({

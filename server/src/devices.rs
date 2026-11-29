@@ -68,14 +68,14 @@ pub fn termes(q: &str) -> Vec<String> {
 }
 
 /// Relit le catalogue dans UEFN si le dernier date de plus d'un jour (ou n'existe pas) et si le relais est là.
-async fn rafraichir(st: &AppState, mid: i64) -> Result<(), AppError> {
+async fn rafraichir(st: &AppState, mid: i64, uid: i64) -> Result<(), AppError> {
     let recent: Option<String> = sqlx::query_scalar("SELECT version FROM device_catalog_versions WHERE fetched_at > datetime('now', '-1 day') LIMIT 1")
         .fetch_optional(&st.db)
         .await?;
-    if recent.is_some() || st.relays.status(mid) != "connected" {
+    if recent.is_some() || st.relays.status(mid, uid) != "connected" {
         return Ok(());
     }
-    let r = crate::uefn::relay_call(st, mid, "device_catalog", &json!({}), 120).await?;
+    let r = crate::uefn::relay_call(st, mid, uid, "device_catalog", &json!({}), 120).await?;
     let c = &r["catalog"];
     let version = c["version"]
         .as_str()
@@ -132,8 +132,9 @@ fn lisible(n: &str) -> String {
 }
 
 /// Cherche dans le catalogue de la version la plus récente (relu au besoin).
-pub async fn chercher(st: &AppState, mid: i64, q: &str) -> Result<Value, AppError> {
-    if let Err(e) = rafraichir(st, mid).await {
+/// `uid` : le membre qui cherche ; le catalogue n'est relu que par son propre relais (#795).
+pub async fn chercher(st: &AppState, mid: i64, uid: i64, q: &str) -> Result<Value, AppError> {
+    if let Err(e) = rafraichir(st, mid, uid).await {
         tracing::warn!("catalogue des appareils : {e:?}");
     }
     let version: Option<String> = sqlx::query_scalar(
@@ -189,7 +190,7 @@ pub async fn route_catalogue(
 ) -> ApiResult<Value> {
     map_ctx(&st, &u, mid).await?;
     Ok(Json(
-        chercher(&st, mid, q.q.as_deref().unwrap_or("")).await?,
+        chercher(&st, mid, u.id, q.q.as_deref().unwrap_or("")).await?,
     ))
 }
 
@@ -254,10 +255,10 @@ pub fn graphe(acteurs: &[Value], reglages: &HashMap<String, Value>) -> Value {
 }
 
 /// Graphe de la map : lit les réglages des appareils Verse (30 au plus) dans UEFN quand le relais est là.
-pub async fn graphe_de_la_map(st: &AppState, mid: i64) -> Result<Value, AppError> {
+pub async fn graphe_de_la_map(st: &AppState, mid: i64, uid: i64) -> Result<Value, AppError> {
     let snap = crate::uefn::snapshot(st, mid).await?;
     let mut reglages = HashMap::new();
-    let connecte = st.relays.status(mid) == "connected";
+    let connecte = st.relays.status(mid, uid) == "connected";
     if connecte {
         for a in snap
             .actors
@@ -269,6 +270,7 @@ pub async fn graphe_de_la_map(st: &AppState, mid: i64) -> Result<Value, AppError
             if let Ok(r) = crate::uefn::relay_call(
                 st,
                 mid,
+                uid,
                 "actor_props",
                 &json!({ "id": id, "name": a["name"] }),
                 45,
@@ -291,7 +293,7 @@ pub async fn route_graphe(
     Path(mid): Path<i64>,
 ) -> ApiResult<Value> {
     map_ctx(&st, &u, mid).await?;
-    Ok(Json(graphe_de_la_map(&st, mid).await?))
+    Ok(Json(graphe_de_la_map(&st, mid, u.id).await?))
 }
 
 #[cfg(test)]
@@ -312,7 +314,7 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(
-            chercher(&st, mid, "bouton").await.unwrap()["version"],
+            chercher(&st, mid, 1, "bouton").await.unwrap()["version"],
             Value::Null,
             "pas encore lu, relais absent"
         );
@@ -336,25 +338,25 @@ mod tests {
         ] {
             sqlx::query("INSERT INTO device_catalog (version, name, path, folder) VALUES ('5.6.0-Fortnite', ?, ?, ?)").bind(n).bind(p).bind(p.rsplit_once('/').unwrap().0).execute(&st.db).await.unwrap();
         }
-        let r = chercher(&st, mid, "bouton").await.unwrap();
+        let r = chercher(&st, mid, 1, "bouton").await.unwrap();
         assert_eq!(r["devices"][0]["name"], "Button Device", "{r}");
         assert!(r["devices"][0]["asset"]
             .as_str()
             .unwrap()
             .starts_with("/Fortnite/Devices/Button/"));
         assert_eq!(
-            chercher(&st, mid, "distributeur").await.unwrap()["devices"][0]["name"],
+            chercher(&st, mid, 1, "distributeur").await.unwrap()["devices"][0]["name"],
             "Item Granter Device"
         );
         assert_eq!(
-            chercher(&st, mid, "timer").await.unwrap()["devices"]
+            chercher(&st, mid, 1, "timer").await.unwrap()["devices"]
                 .as_array()
                 .unwrap()
                 .len(),
             1
         );
         assert_eq!(
-            chercher(&st, mid, "").await.unwrap()["devices"]
+            chercher(&st, mid, 1, "").await.unwrap()["devices"]
                 .as_array()
                 .unwrap()
                 .len(),

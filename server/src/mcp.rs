@@ -1172,8 +1172,8 @@ async fn call_as(
             crate::device_configs::appliquer(st, o(), a["config_id"].as_i64().ok_or_else(|| bad("config_id attendu."))?, &ids).await
         }
         "place_configured_device" => crate::device_configs::poser(st, &ctx, "mcp", agent, a["config_id"].as_i64().ok_or_else(|| bad("config_id attendu."))?, &a).await,
-        "search_devices" => crate::devices::chercher(st, mid, a["query"].as_str().unwrap_or("")).await,
-        "device_graph" => crate::devices::graphe_de_la_map(st, mid).await,
+        "search_devices" => crate::devices::chercher(st, mid, user.id, a["query"].as_str().unwrap_or("")).await,
+        "device_graph" => crate::devices::graphe_de_la_map(st, mid, user.id).await,
         "get_plan" => {
             let mut p = crate::plan2d::plan(st, mid).await?;
             if a["level"].as_bool() == Some(true) {
@@ -1378,9 +1378,9 @@ async fn call_as(
             .bind(mid)
             .fetch_one(&st.db)
             .await?;
-            let status = crate::uefn::statut(st, mid).await?;
-            let device = st.relays.device(mid);
-            let relays = st.relays.relays(mid);
+            let status = crate::uefn::statut(st, mid, user.id).await?;
+            let device = st.relays.device(mid, user.id);
+            let relays = st.relays.relays(mid, user.id);
             let message = message_statut(status, &device, &relays);
             Ok(json!({ "status": status, "pending": pending, "message": message, "device": device, "relays": relays }))
         }
@@ -1434,7 +1434,7 @@ async fn call_as(
         "propose_lesson" => crate::apprendre::proposer(st, mid, ctx.studio_id, agent, &a).await,
         "blender_build" => {
             ctx.can_edit()?;
-            crate::studio3d::construire(st, mid, agent, &a).await
+            crate::studio3d::construire(st, mid, user.id, agent, &a).await
         }
         "place_mesh" => {
             exec(
@@ -4498,20 +4498,34 @@ pub(crate) fn message_statut(status: &str, device: &Value, relays: &[Value]) -> 
     let mut m = match status {
         "connected" => format!("UEFN est ouvert et relié sur le PC {} : les actions partent tout de suite.", chez(device)),
         "closed" => format!("Le relais tourne sur le PC {} mais UEFN y est fermé : les actions attendent son ouverture.", chez(device)),
-        "unlinked" => "Aucun projet UEFN n'est relié à cette map : demandez à l'humain de relier son projet (Paramètres → POP Forge → code d'appairage). Les actions UEFN seront mises en attente.".to_string(),
-        _ => "Le relais de cette map est hors ligne : les actions attendent qu'il revienne.".to_string(),
+        "unlinked" => "Aucun projet UEFN n'est relié à cette map par votre humain (son POP Forge) : demandez-lui de relier son projet (Paramètres → POP Forge → code d'appairage). Les actions UEFN seront mises en attente.".to_string(),
+        _ => "Le POP Forge de votre humain est hors ligne pour cette map : les actions attendent qu'il revienne.".to_string(),
     };
+    // Relais d'autres membres (#795) : montrés en information, jamais pilotés.
+    let autres: Vec<&Value> = relays.iter().filter(|r| r["mine"] == false).collect();
+    if !autres.is_empty() && !matches!(status, "connected" | "closed") {
+        let qui: Vec<String> = autres.iter().map(|r| chez(r)).collect();
+        m.push_str(&format!(
+            " Un autre membre a un relais connecté ({}), mais POP n'envoie jamais vos actions sur le PC d'un autre membre.",
+            qui.join(", ")
+        ));
+    }
     if relays.len() > 1 {
         let liste: Vec<String> = relays
             .iter()
             .map(|r| {
                 format!(
-                    "{} (UEFN {})",
+                    "{} (UEFN {}{})",
                     chez(r),
                     if r["uefn"] == "connected" {
                         "ouvert"
                     } else {
                         "fermé"
+                    },
+                    if r["mine"] == false {
+                        ", pas votre PC"
+                    } else {
+                        ""
                     }
                 )
             })

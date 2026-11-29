@@ -99,7 +99,7 @@ pub async fn capturer(
         .map(|(i, s)| check_shot(i + 1, s))
         .collect::<Result<Vec<_>, _>>()?;
     let s3 = crate::s3::requis("photos de l'île")?;
-    if st.relays.status(mid) != "connected" {
+    if st.relays.status(mid, uid) != "connected" {
         return Err(bad(
             "UEFN n’est pas connecté : ouvrez le projet avec le relais POP, puis recommencez.",
         ));
@@ -109,7 +109,7 @@ pub async fn capturer(
     for (loc, rot) in angles {
         let key = format!("captures/{mid}/{}.png", &random_token()[..24]);
         let put = s3.presign("PUT", &key, 900, chrono::Utc::now());
-        let r = crate::uefn::relay_call(st, mid, "capture_island", &json!({ "location": loc, "rotation": rot, "width": 1920, "height": 1080, "put_url": put }), 150).await?;
+        let r = crate::uefn::relay_call(st, mid, uid, "capture_island", &json!({ "location": loc, "rotation": rot, "width": 1920, "height": 1080, "put_url": put }), 150).await?;
         let id: i64 = sqlx::query_scalar("INSERT INTO island_captures (map_id, s3_key, location, rotation, width, height, bytes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
             .bind(mid)
             .bind(&key)

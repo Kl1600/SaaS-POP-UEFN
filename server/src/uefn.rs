@@ -44,6 +44,8 @@ struct RelayConn {
     /// quel PC et pour quel membre la map est reliée.
     device: String,
     owner: String,
+    /// Membre à qui appartient le relais (`relay_devices.user_id`, #795) : seules ses actions partent vers ce PC.
+    user_id: i64,
 }
 
 impl RelayConn {
@@ -60,70 +62,111 @@ pub const RELAY_PROTO: u32 = 2;
 pub const STALE_MSG: &str = "Relais périmé : il ne connaît pas cette action. Installez la dernière version de POP Forge (POP → Télécharger POP Forge), fermez l’ancien relais (pop-link.exe) s’il est ouvert, puis lancez Forge.";
 
 /// Relais connectés, par map (#439) : plusieurs PC ou personnes peuvent relier la même map. On garde tous leurs
-/// relais ; celui qui a UEFN connecté (le plus récent s'il y en a plusieurs) représente la map.
+/// relais. Une action ne part que vers un relais de la personne qui la lance (#795) : jamais vers le PC d'un autre
+/// membre, même s'il a UEFN ouvert et qu'elle n'a pas le sien.
 #[derive(Default)]
 pub struct RelayHub {
     conns: Mutex<HashMap<i64, Vec<RelayConn>>>,
     next: std::sync::atomic::AtomicU64,
 }
 
-/// Le relais qui représente la map : UEFN connecté d'abord, puis le plus récent.
-fn choisi(v: &[RelayConn]) -> Option<&RelayConn> {
+/// Le relais du membre `uid` pour une map (#795) : UEFN connecté d'abord, puis le plus récent, parmi ses seuls
+/// relais. `None` s'il n'en a aucun de connecté, même si un autre membre en a un.
+fn choisi(v: &[RelayConn], uid: i64) -> Option<&RelayConn> {
+    v.iter()
+        .filter(|c| c.user_id == uid)
+        .max_by_key(|c| (c.uefn == "connected", c.conn_id))
+}
+
+/// Le relais dont la map reçoit les fichiers et l'état du niveau (#439), tous membres confondus : ce sont des
+/// données qu'il envoie de lui-même, aucune commande ne part vers lui par ce choix.
+fn source(v: &[RelayConn]) -> Option<&RelayConn> {
     v.iter().max_by_key(|c| (c.uefn == "connected", c.conn_id))
 }
 
 impl RelayHub {
-    fn lire<T>(&self, map_id: i64, f: impl FnOnce(&RelayConn) -> T) -> Option<T> {
+    fn lire<T>(&self, map_id: i64, uid: i64, f: impl FnOnce(&RelayConn) -> T) -> Option<T> {
         self.conns
             .lock()
             .unwrap()
             .get(&map_id)
-            .and_then(|v| choisi(v))
+            .and_then(|v| choisi(v, uid))
             .map(f)
     }
-    /// `conn_id` du relais qui représente la map.
-    fn choisi_id(&self, map_id: i64) -> Option<u64> {
-        self.lire(map_id, |c| c.conn_id)
+    /// `conn_id` du relais dont la map reçoit les fichiers et l'état du niveau.
+    fn source_id(&self, map_id: i64) -> Option<u64> {
+        self.conns
+            .lock()
+            .unwrap()
+            .get(&map_id)
+            .and_then(|v| source(v))
+            .map(|c| c.conn_id)
     }
-    pub fn status(&self, map_id: i64) -> &'static str {
-        match self.lire(map_id, |c| c.uefn == "connected") {
+    /// État du relais du membre `uid` sur la map : `connected`, `closed` ou `offline` (#795).
+    pub fn status(&self, map_id: i64, uid: i64) -> &'static str {
+        match self.lire(map_id, uid, |c| c.uefn == "connected") {
             None => "offline",
             Some(true) => "connected",
             Some(false) => "closed",
         }
     }
-    /// Le relais relié est plus ancien que le serveur (#158).
-    pub fn stale(&self, map_id: i64) -> bool {
-        self.lire(map_id, |c| c.proto != 0 && c.proto < RELAY_PROTO)
+    /// Au moins un relais (de n'importe quel membre) est connecté à la map : pour les comptes, jamais pour agir.
+    pub fn en_ligne(&self, map_id: i64) -> bool {
+        self.conns
+            .lock()
+            .unwrap()
+            .get(&map_id)
+            .is_some_and(|v| !v.is_empty())
+    }
+    /// Le relais du membre est plus ancien que le serveur (#158).
+    pub fn stale(&self, map_id: i64, uid: i64) -> bool {
+        self.lire(map_id, uid, |c| c.proto != 0 && c.proto < RELAY_PROTO)
             .unwrap_or(false)
     }
-    /// Le relais relié est un pop-link.exe seul, remplacé par POP Forge (#404).
-    pub fn legacy(&self, map_id: i64) -> bool {
-        self.lire(map_id, |c| c.proto != 0 && c.app != "forge")
+    /// Le relais du membre est un pop-link.exe seul, remplacé par POP Forge (#404).
+    pub fn legacy(&self, map_id: i64, uid: i64) -> bool {
+        self.lire(map_id, uid, |c| c.proto != 0 && c.app != "forge")
             .unwrap_or(false)
     }
-    fn tools(&self, map_id: i64) -> Value {
-        self.lire(map_id, |c| c.tools.clone())
+    fn tools(&self, map_id: i64, uid: i64) -> Value {
+        self.lire(map_id, uid, |c| c.tools.clone())
             .unwrap_or(Value::Null)
     }
-    fn project(&self, map_id: i64) -> Option<String> {
-        self.lire(map_id, |c| c.project.clone())
+    fn project(&self, map_id: i64, uid: i64) -> Option<String> {
+        self.lire(map_id, uid, |c| c.project.clone())
     }
-    /// PC et membre du relais qui représente la map (#603), `null` sans relais connecté.
-    pub fn device(&self, map_id: i64) -> Value {
-        self.lire(map_id, |c| json!({ "name": c.device, "owner": c.owner }))
-            .unwrap_or(Value::Null)
+    /// PC et membre du relais du membre `uid` (#603, #795), `null` s'il n'en a pas de connecté.
+    pub fn device(&self, map_id: i64, uid: i64) -> Value {
+        self.lire(
+            map_id,
+            uid,
+            |c| json!({ "name": c.device, "owner": c.owner }),
+        )
+        .unwrap_or(Value::Null)
     }
-    /// Tous les relais connectés à la map (#603), celui qui la représente d'abord.
-    pub fn relays(&self, map_id: i64) -> Vec<Value> {
+    /// Tous les relais connectés à la map (#603), ceux du membre `uid` d'abord ; `mine` dit lesquels sont à lui
+    /// (les autres ne sont montrés qu'en information : on ne peut pas les piloter, #795).
+    pub fn relays(&self, map_id: i64, uid: i64) -> Vec<Value> {
         let conns = self.conns.lock().unwrap();
         let Some(v) = conns.get(&map_id) else {
             return vec![];
         };
-        let premier = choisi(v).map(|c| c.conn_id);
+        let premier = choisi(v, uid).map(|c| c.conn_id);
         let mut out: Vec<&RelayConn> = v.iter().collect();
-        out.sort_by_key(|c| (Some(c.conn_id) != premier, std::cmp::Reverse(c.conn_id)));
-        out.into_iter().map(|c| c.vue()).collect()
+        out.sort_by_key(|c| {
+            (
+                Some(c.conn_id) != premier,
+                c.user_id != uid,
+                std::cmp::Reverse(c.conn_id),
+            )
+        });
+        out.into_iter()
+            .map(|c| {
+                let mut x = c.vue();
+                x["mine"] = json!(c.user_id == uid);
+                x
+            })
+            .collect()
     }
     /// Modifie le relais `conn_id` de la map, s'il est encore connecté.
     fn modifier<T>(
@@ -166,18 +209,23 @@ fn needs(action: &str) -> &'static str {
     }
 }
 
-fn ready(st: &AppState, map_id: i64, action: &str) -> bool {
-    match (needs(action), st.relays.status(map_id)) {
+/// L'action du membre `uid` peut partir tout de suite vers son relais (#795).
+fn ready(st: &AppState, map_id: i64, uid: i64, action: &str) -> bool {
+    match (needs(action), st.relays.status(map_id, uid)) {
         (_, "offline") => false,
         ("relay", _) => true,
         (_, s) => s == "connected",
     }
 }
 
-/// Envoie une commande au relais et attend sa réponse.
+/// Message quand le membre n'a pas de relais connecté à la map (#795) : on ne passe jamais par le PC d'un autre.
+pub const PAS_TON_RELAIS: &str = "Votre POP Forge n’est pas connecté à cette map : ouvrez POP Forge et UEFN sur votre PC. POP n’envoie jamais vos actions sur le PC d’un autre membre.";
+
+/// Envoie une commande au relais du membre `uid` (jamais à celui d'un autre membre, #795) et attend sa réponse.
 pub(crate) async fn relay_call(
     st: &AppState,
     map_id: i64,
+    uid: i64,
     action: &str,
     args: &Value,
     secs: u64,
@@ -188,8 +236,8 @@ pub(crate) async fn relay_call(
         let conns = st.relays.conns.lock().unwrap();
         let c = conns
             .get(&map_id)
-            .and_then(|v| choisi(v))
-            .ok_or_else(|| AppError::Conflict("Relais hors ligne.".into()))?;
+            .and_then(|v| choisi(v, uid))
+            .ok_or_else(|| AppError::Conflict(PAS_TON_RELAIS.into()))?;
         c.pending.lock().unwrap().insert(id.clone(), tx);
         let _ =
             c.tx.send(json!({ "t": "cmd", "id": id, "action": action, "args": args }).to_string());
@@ -315,17 +363,17 @@ pub async fn relay_ws(
         .map(String::from)
         .or(q.token)
         .ok_or(AppError::Unauthorized)?;
-    let row: Option<(i64, i64, String, Option<String>)> = sqlx::query_as(
-        "SELECT d.id, d.map_id, d.name, u.name FROM relay_devices d LEFT JOIN users u ON u.id = d.user_id WHERE d.token_hash = ? AND d.pair_code_hash IS NULL",
+    let row: Option<(i64, i64, String, Option<String>, i64)> = sqlx::query_as(
+        "SELECT d.id, d.map_id, d.name, u.name, d.user_id FROM relay_devices d LEFT JOIN users u ON u.id = d.user_id WHERE d.token_hash = ? AND d.pair_code_hash IS NULL",
     )
     .bind(sha256_hex(&token))
     .fetch_optional(&st.db)
     .await?;
-    let (dev, mid, device, owner) = row.ok_or(AppError::Unauthorized)?;
+    let (dev, mid, device, owner, user_id) = row.ok_or(AppError::Unauthorized)?;
     let owner = owner.unwrap_or_default();
     Ok(ws
         .max_message_size(32 * 1024 * 1024)
-        .on_upgrade(move |s| relay_run(st, dev, mid, device, owner, s)))
+        .on_upgrade(move |s| relay_run(st, dev, mid, device, owner, user_id, s)))
 }
 
 async fn relay_run(
@@ -334,6 +382,7 @@ async fn relay_run(
     mid: i64,
     device: String,
     owner: String,
+    user_id: i64,
     socket: WebSocket,
 ) {
     let (mut sink, mut stream) = socket.split();
@@ -356,6 +405,7 @@ async fn relay_run(
             app: String::new(),
             device,
             owner,
+            user_id,
         },
     );
     let _ = sqlx::query("UPDATE relay_devices SET last_seen = datetime('now') WHERE id = ?")
@@ -384,12 +434,9 @@ async fn relay_run(
     broadcast_status(&st, mid);
 }
 
+/// Prévient l'interface que les relais de la map ont changé : chacun relit l'état de **son** relais (#795).
 fn broadcast_status(st: &AppState, mid: i64) {
-    notify(
-        st,
-        mid,
-        json!({ "t": "uefn", "what": "status", "status": st.relays.status(mid), "project": st.relays.project(mid), "stale": st.relays.stale(mid), "legacy": st.relays.legacy(mid), "device": st.relays.device(mid), "relays": st.relays.relays(mid) }),
-    );
+    notify(st, mid, json!({ "t": "uefn", "what": "status" }));
 }
 
 async fn ensure_state(st: &AppState, mid: i64) -> Result<(), AppError> {
@@ -409,10 +456,10 @@ async fn on_relay_msg(
 ) -> Result<(), AppError> {
     ensure_state(st, mid).await?;
     let t = v["t"].as_str().unwrap_or("");
-    // Fichiers et état du niveau : seulement depuis le relais qui représente la map (#439), pour qu'un PC sans UEFN
-    // n'écrase pas celui qui l'a.
+    // Fichiers et état du niveau : seulement depuis un relais (#439), pour qu'un PC sans UEFN n'écrase pas celui qui
+    // l'a. Ce sont des données envoyées par le relais ; aucune commande ne part vers lui par ce choix (#795).
     if !matches!(t, "result" | "tools" | "hello" | "status")
-        && st.relays.choisi_id(mid) != Some(conn_id)
+        && st.relays.source_id(mid) != Some(conn_id)
     {
         return Ok(());
     }
@@ -440,9 +487,9 @@ async fn on_relay_msg(
             } else {
                 "closed"
             };
-            let was = st.relays.status(mid);
-            let present = st.relays.modifier(mid, conn_id, |c| {
-                c.uefn = uefn.into();
+            // État d'UEFN de ce relais avant le message : ses actions en attente partent quand il change.
+            let avant = st.relays.modifier(mid, conn_id, |c| {
+                let avant = std::mem::replace(&mut c.uefn, uefn.into());
                 if let Some(p) = v["project"].as_str() {
                     c.project = p.chars().take(120).collect();
                 }
@@ -457,15 +504,15 @@ async fn on_relay_msg(
                         .take(20)
                         .collect();
                 }
+                avant
             });
-            if present.is_none() {
+            let Some(avant) = avant else {
                 return Ok(());
-            }
-            let uefn = st.relays.status(mid);
-            // Le projet de la map est celui du relais qui la représente.
+            };
+            // Le projet de la map est celui du relais d'où viennent ses fichiers.
             if let (Some(p), true) = (
                 v["project"].as_str(),
-                st.relays.choisi_id(mid) == Some(conn_id),
+                st.relays.source_id(mid) == Some(conn_id),
             ) {
                 sqlx::query("UPDATE uefn_state SET project = ? WHERE map_id = ?")
                     .bind(p)
@@ -474,7 +521,7 @@ async fn on_relay_msg(
                     .await?;
             }
             broadcast_status(st, mid);
-            if was != uefn || v["t"] == "hello" {
+            if avant != uefn || v["t"] == "hello" {
                 let st2 = st.clone();
                 tokio::spawn(async move { flush_queue(&st2, mid).await });
             }
@@ -736,9 +783,9 @@ pub async fn props(
     Query(q): Query<PropsQ>,
 ) -> ApiResult<Value> {
     map_ctx(&st, &u, mid).await?;
-    if st.relays.status(mid) != "connected" {
+    if st.relays.status(mid, u.id) != "connected" {
         return Err(AppError::Conflict(
-            "UEFN n’est pas connecté : options indisponibles.".into(),
+            "UEFN n’est pas connecté sur votre PC : options indisponibles.".into(),
         ));
     }
     let snap = snapshot(&st, mid).await?;
@@ -751,6 +798,7 @@ pub async fn props(
     let r = relay_call(
         &st,
         mid,
+        u.id,
         "actor_props",
         &json!({ "id": q.id, "name": a["name"] }),
         45,
@@ -786,25 +834,26 @@ pub async fn props(
     ))
 }
 
-/// État UEFN d'une map pour l'interface et les IA (#152) : `connected`, `closed`, `offline` (map reliée dont le relais
-/// ne répond pas) ou `unlinked` (aucun relais ni projet UEFN n'a jamais été relié à cette map).
-pub async fn statut(st: &AppState, mid: i64) -> Result<&'static str, AppError> {
-    let s = st.relays.status(mid);
+/// État UEFN d'une map pour le membre `uid` et ses IA (#152, #795) : celui de **son** relais. `connected`, `closed`,
+/// `offline` (il a relié la map mais son relais ne répond pas) ou `unlinked` (il n'a jamais relié de relais à cette
+/// map). Le relais d'un autre membre ne compte pas : POP n'y envoie jamais ses actions.
+pub async fn statut(st: &AppState, mid: i64, uid: i64) -> Result<&'static str, AppError> {
+    let s = st.relays.status(mid, uid);
     if s != "offline" {
         return Ok(s);
     }
     let relie: i64 = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM relay_devices WHERE map_id = ?1 AND pair_code_hash IS NULL)
-              OR EXISTS (SELECT 1 FROM uefn_state WHERE map_id = ?1 AND project <> '')",
+        "SELECT EXISTS (SELECT 1 FROM relay_devices WHERE map_id = ? AND user_id = ? AND pair_code_hash IS NULL)",
     )
     .bind(mid)
+    .bind(uid)
     .fetch_one(&st.db)
     .await?;
     Ok(if relie == 1 { "offline" } else { "unlinked" })
 }
 
-/// Un relais est-il connecté pour une autre map du même studio (le relais du créateur marche, #152) ?
-pub async fn relais_ailleurs(st: &AppState, mid: i64) -> Result<bool, AppError> {
+/// Le membre a-t-il un relais connecté pour une autre map du même studio (son relais marche, #152) ?
+pub async fn relais_ailleurs(st: &AppState, mid: i64, uid: i64) -> Result<bool, AppError> {
     let autres: Vec<i64> = sqlx::query_scalar(
         "SELECT id FROM maps WHERE studio_id = (SELECT studio_id FROM maps WHERE id = ?) AND id <> ?",
     )
@@ -812,7 +861,9 @@ pub async fn relais_ailleurs(st: &AppState, mid: i64) -> Result<bool, AppError> 
     .bind(mid)
     .fetch_all(&st.db)
     .await?;
-    Ok(autres.iter().any(|m| st.relays.status(*m) != "offline"))
+    Ok(autres
+        .iter()
+        .any(|m| st.relays.status(*m, uid) != "offline"))
 }
 
 pub async fn state(
@@ -849,13 +900,13 @@ pub async fn state(
     let approvals: Vec<(i64, String, Option<String>, String)> = sqlx::query_as(
         "SELECT a.id, a.summary, u.name, a.at FROM approvals a LEFT JOIN users u ON u.id = a.user_id WHERE a.map_id = ? AND a.status = 'pending' ORDER BY a.id",
     ).bind(mid).fetch_all(&st.db).await?;
-    let status = statut(&st, mid).await?;
+    let status = statut(&st, mid, u.id).await?;
     Ok(Json(json!({
         // Jamais reliée : pas de « dernier état connu » (sa date serait celle de la création de la map).
-        "status": status, "stale": st.relays.stale(mid), "legacy": st.relays.legacy(mid), "project": project,
-        "device": st.relays.device(mid), "relays": st.relays.relays(mid),
-        "updated_at": if status == "unlinked" { Value::Null } else { json!(updated) }, "tools": st.relays.tools(mid),
-        "relay_elsewhere": status == "unlinked" && relais_ailleurs(&st, mid).await?,
+        "status": status, "stale": st.relays.stale(mid, u.id), "legacy": st.relays.legacy(mid, u.id), "project": project,
+        "device": st.relays.device(mid, u.id), "relays": st.relays.relays(mid, u.id),
+        "updated_at": if project.is_empty() && status == "unlinked" { Value::Null } else { json!(updated) }, "tools": st.relays.tools(mid, u.id),
+        "relay_elsewhere": status == "unlinked" && relais_ailleurs(&st, mid, u.id).await?,
         "actors": actors, "tags": serde_json::from_str::<Value>(&tags).unwrap_or(json!([])),
         "pending": pending, "unsaved_actors": unsaved, "has_topview": has_top == 1,
         "topview_bounds": bounds.and_then(|b| serde_json::from_str::<Value>(&b).ok()),
@@ -1718,16 +1769,18 @@ pub async fn exec(
 ) -> Result<Value, AppError> {
     let (summary, before, undo) = prepare(st, &o, action, &mut args).await?;
     let mid = o.ctx.map_id;
+    // L'action ne part que vers le relais de la personne qui la lance (l'humain de l'agent pour une IA, #795).
+    let uid = o.ctx.user.id;
     let journal = !matches!(
         action,
         "refresh_actors" | "render_topview" | "session_output" | "island_settings" | "actor_select"
     );
     // La session de test ne se met pas en attente : sans UEFN, rien n'est envoyé (#82).
     if matches!(action, "start_session" | "stop_session" | "actor_select")
-        && !ready(st, mid, action)
+        && !ready(st, mid, uid, action)
     {
         return Err(AppError::Conflict(
-            "UEFN n’est pas connecté : ouvrez le projet dans UEFN et démarrez son serveur MCP, puis réessayez.".into(),
+            "UEFN n’est pas connecté sur votre PC : ouvrez POP Forge et le projet dans UEFN avec son serveur MCP, puis réessayez. POP n’envoie jamais vos actions sur le PC d’un autre membre.".into(),
         ));
     }
     let aid: Option<i64> = if journal {
@@ -1739,18 +1792,19 @@ pub async fn exec(
     };
     // Fichiers Verse : le dernier état connu suit immédiatement, même en attente du relais.
     apply_file_cache(st, mid, action, &args, o.ctx.user.id, o.task, &summary).await?;
-    if !ready(st, mid, action) {
+    if !ready(st, mid, uid, action) {
         if !journal {
             return Err(AppError::Conflict(
-                "UEFN n’est pas connecté : lecture seule sur le dernier état connu.".into(),
+                "UEFN n’est pas connecté sur votre PC : lecture seule sur le dernier état connu."
+                    .into(),
             ));
         }
         notify(st, mid, json!({ "t": "uefn", "what": "journal" }));
         return Ok(
-            json!({ "queued": true, "action_id": aid, "message": "UEFN n’est pas disponible : modification mise en attente, elle partira à l’ouverture." }),
+            json!({ "queued": true, "action_id": aid, "message": "UEFN n’est pas disponible sur votre PC : modification mise en attente, elle partira quand votre POP Forge et UEFN seront ouverts (jamais sur le PC d’un autre membre)." }),
         );
     }
-    let r = run_action(st, mid, aid, action, &args).await;
+    let r = run_action(st, mid, uid, aid, action, &args).await;
     if matches!(&r, Ok(v) if v["retry"].as_bool() == Some(true)) {
         let st2 = st.clone();
         tokio::spawn(async move { flush_queue(&st2, mid).await });
@@ -1758,9 +1812,11 @@ pub async fn exec(
     r
 }
 
+/// Exécute l'action sur le relais du membre `uid` (auteur de l'action, #795).
 async fn run_action(
     st: &AppState,
     mid: i64,
+    uid: i64,
     aid: Option<i64>,
     action: &str,
     args: &Value,
@@ -1789,7 +1845,7 @@ async fn run_action(
     } else {
         30
     };
-    let res = relay_call(st, mid, action, args, secs).await;
+    let res = relay_call(st, mid, uid, action, args, secs).await;
     match &res {
         Ok(data) => {
             // Relais récent (#686) : seulement les acteurs créés ou modifiés et les identifiants supprimés ; on les
@@ -2053,16 +2109,18 @@ pub async fn flush_queue(st: &AppState, mid: i64) {
         let mut retry = false;
         {
             let _g = st.board_lock.lock().await;
-            let rows: Vec<(i64, String, String)> = match sqlx::query_as("SELECT id, action, args FROM uefn_actions WHERE map_id = ? AND status = 'queued' ORDER BY id").bind(mid).fetch_all(&st.db).await {
+            // Chaque action attend le relais de son auteur (#795), jamais celui d'un autre membre.
+            let rows: Vec<(i64, Option<i64>, String, String)> = match sqlx::query_as("SELECT id, user_id, action, args FROM uefn_actions WHERE map_id = ? AND status = 'queued' ORDER BY id").bind(mid).fetch_all(&st.db).await {
                 Ok(r) => r,
                 Err(_) => return,
             };
-            for (id, action, args) in rows {
-                if !ready(st, mid, &action) {
+            for (id, uid, action, args) in rows {
+                // Pas encore prête chez son auteur, ou auteur supprimé : elle n'a pas d'autre PC où partir.
+                let Some(uid) = uid.filter(|u| ready(st, mid, *u, &action)) else {
                     continue;
-                }
+                };
                 let args: Value = serde_json::from_str(&args).unwrap_or(json!({}));
-                if let Ok(v) = run_action(st, mid, Some(id), &action, &args).await {
+                if let Ok(v) = run_action(st, mid, uid, Some(id), &action, &args).await {
                     if v["retry"].as_bool() == Some(true) {
                         retry = true;
                         break;
@@ -2548,12 +2606,13 @@ mod tests_rangement {
     }
 }
 
-/// Relais de test (#327) : connecté à la map, il répond à chaque commande avec `reponse(action, args)`
-/// (Ok = données, Err = message d'erreur). Rend les commandes reçues.
+/// Relais de test (#327) du membre `uid` : connecté à la map, il répond à chaque commande avec
+/// `reponse(action, args)` (Ok = données, Err = message d'erreur). Rend les commandes reçues.
 #[cfg(test)]
 pub(crate) fn relais_de_test(
     st: &AppState,
     mid: i64,
+    uid: i64,
     reponse: impl Fn(&str, &Value) -> Result<Value, String> + Send + 'static,
 ) -> Arc<Mutex<Vec<Value>>> {
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
@@ -2575,6 +2634,7 @@ pub(crate) fn relais_de_test(
             app: "forge".into(),
             device: "PC-TEST".into(),
             owner: "Testeur".into(),
+            user_id: uid,
         },
     );
     let recues: Arc<Mutex<Vec<Value>>> = Default::default();
@@ -2606,8 +2666,8 @@ pub(crate) fn relais_de_test(
 mod tests_statut {
     use super::*;
 
-    /// Relais connecté (comme après `relay_ws`) pour la map `mid`, avec l'état d'UEFN donné.
-    fn connecter(st: &AppState, mid: i64, uefn: &str) {
+    /// Relais du membre `uid` connecté (comme après `relay_ws`) pour la map `mid`, avec l'état d'UEFN donné.
+    fn connecter(st: &AppState, mid: i64, uid: i64, uefn: &str) {
         let (tx, _rx) = mpsc::unbounded_channel();
         let conn_id = st
             .relays
@@ -2626,11 +2686,13 @@ mod tests_statut {
                 app: "forge".into(),
                 device: "PC-TEST".into(),
                 owner: "Testeur".into(),
+                user_id: uid,
             },
         );
     }
 
-    /// #439 : deux PC reliés à la même map ; celui qui a UEFN la représente, même si l'autre s'est connecté après.
+    /// #439 : deux PC du même membre reliés à la même map ; celui qui a UEFN reçoit ses actions, même si l'autre
+    /// s'est connecté après.
     #[tokio::test]
     async fn plusieurs_relais() {
         let st = crate::test_state().await;
@@ -2651,6 +2713,7 @@ mod tests_statut {
             app: "forge".into(),
             device: "PC-TEST".into(),
             owner: "Testeur".into(),
+            user_id: 1,
         };
         let a = id(&st);
         st.relays.ajouter(7, conn(tx_a, "connected", a));
@@ -2658,7 +2721,7 @@ mod tests_statut {
         let b = id(&st);
         st.relays.ajouter(7, conn(tx_b, "closed", b));
         assert_eq!(
-            st.relays.status(7),
+            st.relays.status(7, 1),
             "connected",
             "le PC sans UEFN ne cache pas l'autre"
         );
@@ -2670,7 +2733,7 @@ mod tests_statut {
         // Une action part vers le relais qui a UEFN.
         let st2 = st.clone();
         let h =
-            tokio::spawn(async move { relay_call(&st2, 7, "list_actors", &json!({}), 1).await });
+            tokio::spawn(async move { relay_call(&st2, 7, 1, "list_actors", &json!({}), 1).await });
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert!(
             rx_a.try_recv().is_ok(),
@@ -2679,33 +2742,33 @@ mod tests_statut {
         assert!(rx_b.try_recv().is_err(), "rien pour le relais sans UEFN");
         let _ = h.await;
         st.relays.retirer(7, a);
-        assert_eq!(st.relays.status(7), "closed");
+        assert_eq!(st.relays.status(7, 1), "closed");
         st.relays.retirer(7, b);
-        assert_eq!(st.relays.status(7), "offline");
+        assert_eq!(st.relays.status(7, 1), "offline");
     }
 
     /// #603 : on sait sur quel PC et pour quel membre la map est reliée, et combien de relais sont connectés.
     #[tokio::test]
     async fn quel_pc() {
         let st = crate::test_state().await;
-        assert_eq!(st.relays.device(7), Value::Null, "aucun relais");
-        assert!(st.relays.relays(7).is_empty());
+        assert_eq!(st.relays.device(7, 1), Value::Null, "aucun relais");
+        assert!(st.relays.relays(7, 1).is_empty());
         let nommer = |st: &AppState, i: usize, pc: &str, qui: &str| {
             let mut c = st.relays.conns.lock().unwrap();
             let r = &mut c.get_mut(&7).unwrap()[i];
             r.device = pc.into();
             r.owner = qui.into();
         };
-        connecter(&st, 7, "connected");
+        connecter(&st, 7, 1, "connected");
         nommer(&st, 0, "PC-A", "Alice");
-        connecter(&st, 7, "closed");
-        nommer(&st, 1, "PC-B", "Bob");
-        // Celui qui a UEFN représente la map, même connecté avant l'autre.
+        connecter(&st, 7, 1, "closed");
+        nommer(&st, 1, "PC-B", "Alice");
+        // Deux PC d'Alice : celui qui a UEFN reçoit ses actions, même connecté avant l'autre.
         assert_eq!(
-            st.relays.device(7),
+            st.relays.device(7, 1),
             json!({ "name": "PC-A", "owner": "Alice" })
         );
-        let l = st.relays.relays(7);
+        let l = st.relays.relays(7, 1);
         assert_eq!(l.len(), 2);
         assert_eq!(
             (l[0]["name"].as_str(), l[0]["uefn"].as_str()),
@@ -2715,28 +2778,30 @@ mod tests_statut {
             (l[1]["name"].as_str(), l[1]["uefn"].as_str()),
             (Some("PC-B"), Some("closed"))
         );
-        assert_eq!(l[1]["owner"], "Bob");
+        assert_eq!(l[1]["owner"], "Alice");
+        assert!(l.iter().all(|r| r["mine"] == true));
         let tout = json!(l).to_string();
         assert!(
             !tout.contains("token") && !tout.contains("tx"),
             "aucun jeton : {tout}"
         );
-        let msg = crate::mcp::message_statut("connected", &st.relays.device(7), &l);
+        let msg = crate::mcp::message_statut("connected", &st.relays.device(7, 1), &l);
         assert!(
             msg.contains("PC-A (Alice)") && msg.contains("2 relais connectés"),
             "{msg}"
         );
-        // Le PC qui a UEFN se déconnecte : l'autre représente la map.
+        // Le PC qui a UEFN se déconnecte : l'autre PC d'Alice reçoit ses actions.
         let a = st.relays.conns.lock().unwrap()[&7][0].conn_id;
         st.relays.retirer(7, a);
         assert_eq!(
-            st.relays.device(7),
-            json!({ "name": "PC-B", "owner": "Bob" })
+            st.relays.device(7, 1),
+            json!({ "name": "PC-B", "owner": "Alice" })
         );
-        assert_eq!(st.relays.relays(7).len(), 1);
-        let msg = crate::mcp::message_statut("closed", &st.relays.device(7), &st.relays.relays(7));
+        assert_eq!(st.relays.relays(7, 1).len(), 1);
+        let msg =
+            crate::mcp::message_statut("closed", &st.relays.device(7, 1), &st.relays.relays(7, 1));
         assert!(
-            msg.contains("PC-B (Bob)") && !msg.contains("relais connectés"),
+            msg.contains("PC-B (Alice)") && !msg.contains("relais connectés"),
             "{msg}"
         );
     }
@@ -2746,13 +2811,14 @@ mod tests_statut {
     #[tokio::test]
     async fn ancien_pop_link() {
         let st = crate::test_state().await;
-        connecter(&st, 7, "connected");
-        assert!(!st.relays.legacy(7), "relais de Forge");
+        connecter(&st, 7, 1, "connected");
+        assert!(!st.relays.legacy(7, 1), "relais de Forge");
         st.relays.conns.lock().unwrap().get_mut(&7).unwrap()[0].app = "pop-link".into();
-        assert!(st.relays.legacy(7), "pop-link.exe seul");
+        assert!(st.relays.legacy(7, 1), "pop-link.exe seul");
+        assert!(!st.relays.legacy(7, 2), "pas le relais de ce membre");
         st.relays.conns.lock().unwrap().get_mut(&7).unwrap()[0].proto = 0;
-        assert!(!st.relays.legacy(7), "pas encore présenté");
-        assert!(!st.relays.legacy(8), "aucun relais");
+        assert!(!st.relays.legacy(7, 1), "pas encore présenté");
+        assert!(!st.relays.legacy(8, 1), "aucun relais");
     }
 
     /// #152 : jamais reliée → « unlinked » ; reliée hors ligne → « offline » ; reliée connectée → « connected ».
@@ -2805,7 +2871,7 @@ mod tests_statut {
             async move { state(State(st), u, Path(mid)).await.unwrap().0 }
         };
         // Jamais reliée : pas de date de « dernier état connu ».
-        assert_eq!(statut(&st, neuve).await.unwrap(), "unlinked");
+        assert_eq!(statut(&st, neuve, uid).await.unwrap(), "unlinked");
         let v = etat(neuve).await;
         assert_eq!(
             (
@@ -2816,14 +2882,127 @@ mod tests_statut {
             (Some("unlinked"), true, Some(false))
         );
         // Reliée, relais arrêté : toujours « hors ligne », avec sa date.
-        assert_eq!(statut(&st, reliee).await.unwrap(), "offline");
+        assert_eq!(statut(&st, reliee, uid).await.unwrap(), "offline");
         assert!(etat(reliee).await["updated_at"].is_string());
         // Relais connecté pour une autre map du studio : on le dit sur la map non reliée.
-        connecter(&st, autre, "closed");
+        connecter(&st, autre, uid, "closed");
         assert_eq!(etat(neuve).await["relay_elsewhere"], true);
         // Reliée et connectée.
-        connecter(&st, reliee, "connected");
-        assert_eq!(statut(&st, reliee).await.unwrap(), "connected");
-        assert_eq!(statut(&st, autre).await.unwrap(), "closed");
+        connecter(&st, reliee, uid, "connected");
+        assert_eq!(statut(&st, reliee, uid).await.unwrap(), "connected");
+        assert_eq!(statut(&st, autre, uid).await.unwrap(), "closed");
+    }
+
+    /// #795 : deux membres A et B sur la même map. Une action de A (ou de son agent) ne part jamais vers le PC de B,
+    /// quel que soit l'ordre de connexion et même si A n'a pas de relais ; elle attend le relais de A.
+    #[tokio::test]
+    async fn jamais_le_pc_d_un_autre() {
+        let st = crate::test_state().await;
+        let ex = |q: &'static str| {
+            let st = st.clone();
+            async move { sqlx::query(q).execute(&st.db).await.unwrap() }
+        };
+        ex("INSERT INTO users (id, email, name, password_hash, email_verified_at) VALUES (1, 'a@a.fr', 'Ben', 'x', datetime('now')), (2, 'b@b.fr', 'KL', 'x', datetime('now'))").await;
+        ex("INSERT INTO studios (id, name) VALUES (1, 'S')").await;
+        ex("INSERT INTO memberships (studio_id, user_id, role) VALUES (1, 1, 'owner'), (1, 2, 'owner')").await;
+        ex("INSERT INTO maps (id, studio_id, name) VALUES (7, 1, 'GrassCutter')").await;
+        ex("INSERT INTO relay_devices (map_id, user_id, token_hash) VALUES (7, 2, 'hb')").await;
+        ensure_state(&st, 7).await.unwrap();
+        let ctx = |id: i64, nom: &str| MapCtx {
+            map_id: 7,
+            studio_id: 1,
+            role: Role::Owner,
+            user: AuthUser {
+                id,
+                email: format!("{nom}@x.fr"),
+                name: nom.into(),
+                sid: String::new(),
+            },
+        };
+        let (ca, cb) = (ctx(1, "Ben"), ctx(2, "KL"));
+        let o = |c| Origin {
+            ctx: c,
+            source: "mcp",
+            agent: None,
+            task: None,
+        };
+        let ok = |_: &str, _: &Value| Ok(json!({}));
+        // Seul B a un relais, avec UEFN ouvert.
+        let chez_b = relais_de_test(&st, 7, 2, ok);
+        let actions = |r: &Arc<Mutex<Vec<Value>>>| {
+            r.lock()
+                .unwrap()
+                .iter()
+                .map(|v| v["action"].as_str().unwrap_or("").to_string())
+                .collect::<Vec<_>>()
+        };
+        // Critère 2 : l'action de A attend son relais ; rien ne part chez B.
+        let r = exec(&st, o(&ca), "compile", json!({})).await.unwrap();
+        assert_eq!(r["queued"], true, "{r}");
+        let e = exec(&st, o(&ca), "refresh_actors", json!({}))
+            .await
+            .unwrap_err();
+        assert!(format!("{e:?}").contains("votre PC"), "{e:?}");
+        let e = exec(&st, o(&ca), "start_session", json!({}))
+            .await
+            .unwrap_err();
+        assert!(format!("{e:?}").contains("autre membre"), "{e:?}");
+        let e = relay_call(&st, 7, 1, "list_actors", &json!({}), 1)
+            .await
+            .unwrap_err();
+        assert!(format!("{e:?}").contains("autre membre"), "{e:?}");
+        // Critère 3 : Blender et fichiers non plus.
+        let e = crate::studio3d::construire(
+            &st,
+            7,
+            1,
+            None,
+            &json!({ "name": "Arbre", "script": "import bpy" }),
+        )
+        .await
+        .unwrap_err();
+        assert!(format!("{e:?}").contains("autre membre"), "{e:?}");
+        let r = exec(
+            &st,
+            o(&ca),
+            "write_file",
+            json!({ "path": "Verse/a.verse", "content": "x" }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r["queued"], true, "{r}");
+        flush_queue(&st, 7).await;
+        assert!(
+            actions(&chez_b).is_empty(),
+            "rien chez B : {:?}",
+            actions(&chez_b)
+        );
+        // Critère 4 : A voit son propre état ; le relais de B n'est qu'une information.
+        assert_eq!(statut(&st, 7, 1).await.unwrap(), "unlinked");
+        assert_eq!(st.relays.device(7, 1), Value::Null);
+        let l = st.relays.relays(7, 1);
+        assert_eq!((l.len(), &l[0]["mine"]), (1, &json!(false)));
+        let msg = crate::mcp::message_statut("unlinked", &st.relays.device(7, 1), &l);
+        assert!(
+            msg.contains("jamais") && msg.contains("PC-TEST (Testeur)"),
+            "{msg}"
+        );
+        // B, lui, pilote son propre PC.
+        exec(&st, o(&cb), "compile", json!({})).await.unwrap();
+        assert_eq!(actions(&chez_b), ["compile"]);
+        assert_eq!(statut(&st, 7, 2).await.unwrap(), "connected");
+        // A relie son PC : ses actions en attente partent chez lui, pas chez B.
+        ex("INSERT INTO relay_devices (map_id, user_id, token_hash) VALUES (7, 1, 'ha')").await;
+        let chez_a = relais_de_test(&st, 7, 1, ok);
+        flush_queue(&st, 7).await;
+        assert_eq!(actions(&chez_a), ["compile", "write_file"]);
+        assert_eq!(actions(&chez_b), ["compile"], "toujours rien de A chez B");
+        // Critère 1 : quel que soit l'ordre de connexion, même avec un relais de B plus récent.
+        let chez_b2 = relais_de_test(&st, 7, 2, ok);
+        exec(&st, o(&ca), "compile", json!({})).await.unwrap();
+        assert_eq!(actions(&chez_a).len(), 3);
+        assert!(actions(&chez_b2).is_empty());
+        assert_eq!(actions(&chez_b), ["compile"]);
+        assert_eq!(st.relays.relays(7, 1)[0]["mine"], true, "le sien d'abord");
     }
 }
