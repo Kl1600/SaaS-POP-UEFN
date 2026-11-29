@@ -254,6 +254,9 @@ jobs:
       # Traductions (#584) : aucun texte de l'interface sans anglais, aucun français écrit en dur.
       - name: traductions complètes
         run: python3 tools/i18n.py --check
+      # Documentation publique (#784) : chaque page en français et en anglais, liens valides, llms.txt à jour.
+      - name: documentation complète
+        run: python3 tools/docs.py --check
       # web/dist est versionné pour lancer POP sans Node : il doit correspondre aux sources.
       - name: web/dist correspond aux sources
         run: |

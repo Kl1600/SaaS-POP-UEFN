@@ -34,6 +34,7 @@ import { BillingSettings, Paywall } from './components/Billing'
 import { AnalyseGate, AnalyseVideos, StudioMarket } from './components/Access'
 import { tr } from './i18n/t'
 const Landing = lazy(() => import('./pages/Landing'))
+const Docs = lazy(() => import('./pages/Docs'))
 const Admin = lazy(() => import('./pages/Admin'))
 const Authorize = lazy(() => import('./pages/Authorize'))
 const Organizer = lazy(() => import('./pages/Organizer'))
@@ -46,6 +47,10 @@ function Gate() {
   const loc = useLocation()
   // Pages légales : lisibles avec ou sans compte, sans passer par l'application.
   if (isLegalPath(loc.pathname)) return <Legal />
+  // Documentation (#784) : publique, avec ou sans compte, hors de l'application.
+  if (loc.pathname === '/docs' || loc.pathname.startsWith('/docs/')) return <Suspense fallback={<div className="auth" />}><Routes>
+    <Route path="/docs" element={<Docs />} /><Route path="/docs/:lang" element={<Docs />} /><Route path="/docs/:lang/:slug" element={<Docs />} />
+  </Routes></Suspense>
   if (loading) return <div className="auth" />
   if (!me) return <Routes>
     <Route path="/" element={<Suspense fallback={<div className="auth" />}><Landing /></Suspense>} />
