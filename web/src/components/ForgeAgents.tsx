@@ -311,7 +311,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
       <h1 className="forge-h1" style={{ margin: 0, fontSize: 20 }}>{tr("Agents")}</h1>
       {res?.equipe?.phrase && <span className="muted small">{txPhrase(res.equipe.phrase)}</span>}
       <div style={{ flex: 1 }} />
-      {data.length > 1 && <Equipe mapId={mapId} />}
+      {[...affiches, ...horsForge].length > 1 && <Equipe mapId={mapId} agents={[...affiches, ...horsForge].map(a => a.id)} directs={directs} invoke={invoke} />}
     </div>
     {interrompus.filter(i => i.map === (app.map?.name ?? i.map)).length > 0 && app.canEdit && <div className="card stack" role="alert" style={{ padding: '12px 16px', gap: 8 }}>
       <b>{tr("Agents interrompus")}</b>
@@ -976,12 +976,20 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
 }
 
 /** Message à toutes ses IA de la map (#381). */
-function Equipe({ mapId }: { mapId: number }) {
+function Equipe({ mapId, agents, directs, invoke }: { mapId: number; agents: number[]; directs: number[]; invoke?: Invoke }) {
   const app = useApp()
   const [texte, setTexte] = useState('')
+  // #801 : seulement les agents affichés ; un agent en direct dans Forge le reçoit dans sa conversation.
   const envoyer = async (e: React.FormEvent) => {
     e.preventDefault()
-    try { const r = await api.post(`/api/maps/${mapId}/agents/messages`, { body: texte }); setTexte(''); app.toast(tr("Envoyé à {0} IA", [r.agents])) } catch (er: any) { app.toast(er.message, true) }
+    const enDirect = invoke ? agents.filter(id => directs.includes(id)) : []
+    const autres = agents.filter(id => !enDirect.includes(id))
+    try {
+      let n = 0
+      for (const id of enDirect) { try { await invoke!('direct_ecrire', { agent: id, texte }); n++ } catch { autres.push(id) } }
+      if (autres.length) { const r = await api.post(`/api/maps/${mapId}/agents/messages`, { body: texte, agents: autres }); n += r.agents }
+      setTexte(''); app.toast(tr("Envoyé à {0} IA", [n]))
+    } catch (er: any) { app.toast(er.message, true) }
   }
   return <form className="forge-ligne" onSubmit={envoyer}>
     <input className="field" style={{ flex: 1 }} value={texte} maxLength={4000} placeholder={tr("Écrire à toute l’équipe…")} aria-label={tr("Message à toute l’équipe")} onChange={e => setTexte(e.target.value)} />
