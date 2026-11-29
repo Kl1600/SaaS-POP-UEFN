@@ -378,7 +378,7 @@ fn annoter(mut t: Value) -> Value {
 
 /// Début de la description d'un outil d'écriture pour une clé en lecture seule (#594).
 const MENTION_LECTURE_SEULE: &str =
-    "(lecture seule pour l'instant : un humain peut autoriser les modifications dans Forge → Agents) ";
+    "(lecture seule pour l'instant : un humain peut autoriser les modifications dans Forge → Agents ou Forge → Équipe, sur la fiche de l'agent) ";
 
 /// Clé en lecture seule (#594) : les outils d'écriture restent listés, car un client MCP ne relit la liste qu'à la
 /// connexion ; un passage en « agit » prend ainsi effet au prochain appel, sans reconnexion. Le refus à l'appel reste
@@ -394,7 +394,7 @@ fn en_lecture_seule(mut t: Value) -> Value {
 
 /// Refus d'un outil d'écriture pour une clé en lecture seule : dit où l'humain change le mode, et pour quel agent.
 fn refus_lecture_seule(agent: &str) -> String {
-    format!("L'agent « {agent} » est en lecture seule dans POP : un humain peut autoriser les modifications dans POP Forge → Agents (bouton « Agit »). Le changement prend effet à votre prochain appel, sans reconnexion.")
+    format!("L'agent « {agent} » est en lecture seule dans POP : un humain peut autoriser les modifications dans POP Forge → Agents (bouton « Agit » sur sa fenêtre ou sur sa ligne « hors de Forge ») ou Forge → Équipe (cliquer sur l'agent dans la salle, puis « Agit »), ou sur le site : Paramètres → IA connectées. Le changement prend effet à votre prochain appel, sans reconnexion.")
 }
 
 #[derive(Deserialize)]
@@ -2792,6 +2792,7 @@ mod tests_compte {
         assert!(
             err && msg.contains("lecture seule")
                 && msg.contains("Forge → Agents")
+                && msg.contains("Forge → Équipe")
                 && msg.contains("« IA »"),
             "{msg}"
         );

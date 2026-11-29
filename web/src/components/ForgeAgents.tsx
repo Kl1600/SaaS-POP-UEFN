@@ -9,11 +9,11 @@ import { iaActive, nomAgent } from './StudioScene'
 import { ExternalLink, Plus, X } from '../icons'
 import { ConnectAiButton, useAccountAI } from './ConnectAI'
 import { ClientLogo, clientName } from './AiTokens'
+import { ModeAgent, modeAgent } from './ModeAgent'
 
 // Écran Agents de Forge (#94) : les IA connectées à la map, leur tâche et son étape, leur résumé en français (#321),
 // leur journal d'appels MCP en direct ; attribuer une tâche, passer en lecture seule ou couper un agent.
 const ETAPES: Record<string, string> = { ecrit: tr("écrit"), compile: tr("compilé"), teste: tr("testé"), relu: tr("relu") }
-const MODES: [string, string][] = [['write', tr("Agit")], ['read', tr("Lecture seule")], ['off', tr("Coupé")]]
 const ROLES: Record<string, string> = { orchestrateur: tr("Orchestrateur"), codeur_verse: tr("Codeur Verse"), level_designer: tr("Level designer"), ui: tr("Interface"), testeur: tr("Testeur"), relecteur: tr("Relecteur"), analyste: tr("Analyste") }
 /** Nom de l'IA, sans le nom technique de sa clé (#481) : Claude, Codex, ChatGPT, Cursor. */
 export function famille(a: { kind?: string; name?: string }): string {
@@ -244,6 +244,8 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
   const fermer = (id: number) => changer(affiches.map(a => a.id).filter(x => x !== id))
 
   const { cols, rows } = grille(affiches.length)
+  // Hors de Forge et sans fenêtre : connecté en ce moment, ou réglé autrement que « Agit » (pour pouvoir le rétablir).
+  const horsForge = data.filter(a => !a.forge && !affiches.includes(a) && (iaActive(a.last_used, a.fini) || a.scope === 'read' || a.scope === 'off'))
   const sansTerminal = questions.filter(q => !affiches.some(a => a.id === q.agent_id))
   return <div className="term-page">
     <div className="term-haut">
@@ -280,7 +282,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
       </div>}
     </div>}
     {/* Agents sans terminal qui tiennent encore une tâche (#670) : Forge fermé, IA partie sans release_task. */}
-    {data.filter(a => !affiches.includes(a) && a.task && a.task.status !== 'done' && !iaActive(a.last_used)).map(a => <div key={'h' + a.id} className="card forge-ligne" style={{ padding: '10px 14px' }} role="status">
+    {data.filter(a => !affiches.includes(a) && !horsForge.includes(a) && a.task && a.task.status !== 'done' && !iaActive(a.last_used)).map(a => <div key={'h' + a.id} className="card forge-ligne" style={{ padding: '10px 14px' }} role="status">
       <span className="forge-point" aria-hidden="true" />
       <span style={{ flex: 1 }}>
         <b style={{ fontWeight: 500 }}>{nomAgent(a.owner, a.id)}</b>
@@ -288,6 +290,17 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
       </span>
       <button className="btn pri" onClick={() => agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/release`, {}), tr("Tâche #{0} libérée", [a.task.number]))}>{tr("Libérer la tâche")}</button>
       <button className="btn" onClick={() => confirm(tr("Libérer #{0} et couper « {1} » ? Il ne pourra plus rien faire tant qu’un humain ne l’aura pas réactivé.", [a.task.number, nomAgent(a.owner, a.id)])) && agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/release`, { couper: true }), tr("Agent coupé"))}>{tr("Couper")}</button>
+    </div>)}
+    {/* Agents connectés hors de Forge sans terminal ouvert (#723) : visibles ici avec leur mode, même fermés ou coupés. */}
+    {horsForge.map(a => <div key={'x' + a.id} className="card forge-ligne" style={{ padding: '10px 14px', flexWrap: 'wrap' }} role="group" aria-label={nomAgent(a.owner, a.id)}>
+      <span className="forge-point" style={{ background: a.scope === 'off' ? 'var(--red)' : iaActive(a.last_used, a.fini) ? 'var(--tg)' : undefined }} aria-hidden="true" />
+      <ClientLogo kind={a.kind ?? 'autre'} size={14} />
+      <span style={{ flex: 1, minWidth: 180 }}>
+        <b style={{ fontWeight: 500 }}>{nomAgent(a.owner, a.id)}</b>
+        <span className="muted"> · {tr("hors de Forge")}{a.last_used ? ' · ' + tr("dernier appel {0}", [ago(a.last_used)]) : ''}{a.task && a.task.status !== 'done' ? ' · ' + tr("tient #{0} {1}", [a.task.number, a.task.title]) : ''}</span>
+      </span>
+      <ModeAgent mapId={mapId} a={a} agir={agir} />
+      <button className="btn" onClick={() => ouvrir(a.id)}>{tr("Ouvrir sa fenêtre")}</button>
     </div>)}
     {!data.length ? <p className="muted">{tr("Aucune IA connectée à cette map. Connectez votre IA (Claude Code, Codex, Cursor…) depuis POP : IA connectées, ou lancez-en une avec « + Terminal ».")}</p>
       : !affiches.length ? <p className="muted">{tr("Aucun terminal ouvert : « + Terminal » en ouvre un.")}</p>
@@ -315,7 +328,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
   /** Tâche que l'agent vient de finir (#591) et le choix de la suite. */
   fin?: { number: number; title: string }; finir?: (choix: 'suivante' | 'discuter' | 'fermer') => void }) {
   const app = useApp()
-  const mode = a.scope === 'off' ? 'off' : a.scope === 'read' ? 'read' : 'write'
+  const mode = modeAgent(a.scope)
   // Questions à boutons de cet agent (#590), au-dessus de son terminal ; le dernier message écrit est proposé comme réponse.
   const { enAttente, peut } = useQuestionsIA(mapId)
   const questions = enAttente.filter(q => q.agent_id === a.id)
@@ -348,10 +361,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
       <span className="term-doux term-coupe">{[a.orchestrator ? tr("Orchestrateur") : a.role === 'relecteur' ? ROLES.relecteur : null, a.owner].filter(Boolean).join(' · ')}{a.last_used ? ' · ' + tr("dernier appel {0}", [ago(a.last_used)]) : ''}</span>
       <div style={{ flex: 1 }} />
       {mode === 'read' && <span className="term-lecture" title={tr("Il peut lire la map mais pas la modifier.")}>{tr("lecture seule")}</span>}
-      <div className="term-modes" role="group" aria-label={tr("Mode de l’agent {0}", [a.name])} title={tr("Le changement s’applique au prochain appel de l’IA, sans la reconnecter.")}>
-        {MODES.map(([k, l]) => <button key={k} className={(mode === k ? 'on' : '') + (mode === 'read' && k === 'write' ? ' conseil' : '')} disabled={!app.canEdit}
-          onClick={() => mode !== k && (k !== 'off' || confirm(tr("Couper « {0} » ? Il ne pourra plus rien faire tant qu’un humain ne l’aura pas réactivé.", [a.name]))) && agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/mode`, { mode: k }), tr("Mode changé"))}>{l}</button>)}
-      </div>
+      <ModeAgent mapId={mapId} a={a} agir={agir} sombre />
       {aPart && <button className="term-bouton" title={tr("Ouvrir dans une fenêtre à part")} aria-label={tr("Ouvrir {0} dans une fenêtre à part", [a.name])} onClick={aPart}><ExternalLink size={14} /></button>}
       {fermer && <button className="term-bouton" title={tr("Fermer le terminal (l’agent continue)")} aria-label={tr("Fermer le terminal de {0}", [a.name])} onClick={fermer}><X size={14} /></button>}
     </div>
