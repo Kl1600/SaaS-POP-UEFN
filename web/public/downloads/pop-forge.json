@@ -1,1 +1,1 @@
-{"version": "0.3.56", "date": "2026-11-29", "notes": "· Réglages → « Vérifier les mises à jour » marche aussi sans adresse de POP enregistrée (plus de « Forge n’est relié à aucun POP »)."}
+{"version": "0.3.57", "date": "2026-11-29", "notes": "· Après un plantage de Forge, la page Agents propose « Reprendre » : l’agent revient avec sa conversation et sa tâche."}
