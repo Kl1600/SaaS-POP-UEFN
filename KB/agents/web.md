@@ -2,6 +2,11 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-11-29 · #738 · Bandeau « Prise par » pour une tâche seulement attribuée
+- Fait : ForgeAgents : « Prise par » seulement si l'agent tient la tâche (`task`) ; attribuée seulement (`attribuees`), le bandeau dit ce qu'elle attend (deps pas faites de /tasks) et quelle tâche l'agent fait d'abord.
+- Piège : `porteur` mêle tenue et attribution : comparer `porteur.task.number` à la tâche avant de dire « Prise ».
+- Vérifié : tsc, vite build, i18n ; logique confrontée aux vraies données (agent 5 tient #44, #35 attend #34) ; vrai Forge pas essayé.
+
 ### 2026-11-29 · #670 et #688 · Agents hors ligne qui gardent une tâche
 - Fait : Forge : alerte « <humain> Agent #N ne répond plus (tâche #T) » + « Libérer la tâche » ; page Agents : ligne par agent sans terminal qui tient une tâche (Libérer, Couper) ; Membres : tâche grisée « agent hors ligne · dernier appel il y a X » (#688 : libellé corrigé, ago() dit déjà « il y a »).
 - Vérifié : Forge simulé dans le navigateur (alerte, libération, coupure) ; vrai Forge pas essayé.
