@@ -1,1 +1,1 @@
-{"version": "0.3.53", "date": "2026-11-29", "notes": "· Agents : cliquer sur un agent met le curseur dans sa barre d’écriture ; on peut ranger les agents en les glissant (ou Alt+← / Alt+→), « Disposition par défaut » remet l’ordre d’origine."}
+{"version": "0.3.54", "date": "2026-11-29", "notes": "· Correctif important : un acteur déplacé, tourné ou redimensionné par une IA est maintenant enregistré. Avant, il bougeait dans l'éditeur mais n'était ni sauvegardé, ni archivé, ni envoyé en session, et revenait à sa place à la fermeture d'UEFN."}
