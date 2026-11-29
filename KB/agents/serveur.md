@@ -294,3 +294,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : descriptions de update_actors, delete_actors, duplicate_actors (« tous les ids en UN SEUL appel », update_actors renvoie vers delete_actors) ; règle 6 dans la compétence rangement (titre « Ranger le niveau et modifier les acteurs par lot ») ; lots.rs : 3e appel à un seul id en moins de 30 s par le même agent sur la même map → champ « conseil » dans le résultat (mémoire du processus, rien n'est refusé ; un appel à plusieurs ids remet le compte à zéro)
 Reste : voir sur une vraie map si les agents groupent bien les ids
 ```
+
+```
+FAIT | #751 MCP · ask_user : la réponse et la description parlent de la bulle de l'agent, plus du terminal | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : MESSAGE_ASK (questions.rs) et description de l'outil ask_user (mcp.rs) : badge sur l'icône de l'agent et question dans sa bulle (page Agents de Forge depuis #739) ; test mcp::tests::ask_user_parle_de_la_bulle. Le fil « terminal » de send_message garde son nom (identifiant technique)
+Reste : rien
+```
