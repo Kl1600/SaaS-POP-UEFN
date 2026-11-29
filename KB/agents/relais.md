@@ -3,6 +3,14 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #763 Relais : les acteurs déplacés par une IA ne sont jamais enregistrés | 29/11 18:00
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : modify() sur l'acteur (et son composant racine) avant tout changement dans PY_PATCH, PY_POSER, PY_MESH ; vérifié avec le vrai UEFN (paquet marqué puis réécrit) ; Forge 0.3.54 ; piège noté dans KB/UEFN.md
+Reste : refaire un déplacement par Forge 0.3.54 installé puis rouvrir UEFN (étape 2 de la PR #764). GrassCutter : 986 acteurs restaurés à la main le 29/11 ; réglages de l'île de 16:30 (brouillard, lumière) perdus
+Bloque : rien
+```
+
+```
 EN COURS | #81 Forge F7 · Relais et serveur : poser un appareil classique | 21/11 01:30
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : action actor_spawn (asset ou modèle du niveau), MCP place_device, annulation par IA soumise à validation
