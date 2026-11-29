@@ -3,7 +3,7 @@
 // Forge montre la miniature, « Conforme Discover », et « Utiliser », « Refaire », « Modifier ». Le site montre les
 // versions choisies (`versions`).
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
-import { Box, Minimize2, Shapes, Type, Check, Download, ImagePlus, RefreshCw, Pencil, Paperclip, X } from '../icons'
+import { Box, Minimize2, Shapes, Type, Check, Download, ImagePlus, RefreshCw, Pencil, Paperclip, X, Loader2 } from '../icons'
 import { ForgeBlender } from './ForgeBlender'
 import { ForgeTexte } from './ForgeTexte'
 import { ForgeLowMesh } from './ForgeLowMesh'
@@ -11,7 +11,7 @@ const ForgeTexte3D = lazy(() => import('./ForgeTexte3D').then(m => ({ default: m
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { tr } from '../i18n/t'
-import { IA_DIRECTES, ouvrirClaudeDirect, TerminalDirect } from './ForgeAgents'
+import { IA_DIRECTES, ouvrirClaudeDirect, TerminalDirect, type EtatDirect } from './ForgeAgents'
 
 type Invoke = <T = any>(cmd: string, args?: Record<string, unknown>) => Promise<T>
 /** IA choisie pour la miniature et son agent en direct (#707), gardés sur ce PC pour chaque map. */
@@ -31,6 +31,8 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }:
   const { data, reload } = useLoad<Liste>(`/api/maps/${mapId}/miniatures`, [mapId])
   useLive(['miniatures', 'tasks'], reload)
   const [modif, setModif] = useState<string | null>(null)
+  // Ce que fait l'IA de la miniature (#766), lu dans sa conversation cachée.
+  const [etat, setEtat] = useState<EtatDirect | null>(null)
   const [occupe, setOccupe] = useState(false)
   const [attente, setAttente] = useState<EnAttente | null>(null)
   // Dans Forge (#707) : on choisit l'IA installée sur le PC et on lui parle en direct, comme un agent.
@@ -117,9 +119,20 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }:
         </div>
         {allerAgents && <button className="linkbtn small" onClick={allerAgents}>{tr("Connecter une autre IA")}</button>}
       </div>
-      {agentIa && <div className="term"><TerminalDirect a={{ id: choix.agent, name: nomAgent(agentIa), kind: IA_DIRECTES[agentIa]?.kind ?? IA_DIRECTES[agentIa]?.outil }} invoke={invoke!} /></div>}
-      <Composer occupe={occupe} base={modif !== null ? derniere : undefined} annulerBase={() => setModif(null)}
-        envoyer={(texte, exemples, photos) => demander(modif !== null && derniere ? derniere.id : undefined, texte, exemples, photos)} />
+      {/* Une seule zone (#766) : la conversation de l'IA tourne cachée, on ne montre que ce qu'elle fait ; le terminal
+          complet s'ouvre à part si besoin (question, autorisation, détail). */}
+      {agentIa && <div hidden><TerminalDirect a={{ id: choix.agent, name: nomAgent(agentIa), kind: IA_DIRECTES[agentIa]?.kind ?? IA_DIRECTES[agentIa]?.outil }} invoke={invoke!} conversation onEtat={setEtat} /></div>}
+      {agentIa && (etat?.attend || etat?.demandes?.length || etat?.phrase) && <div className="card row" role="status" style={{ padding: '10px 14px', gap: 10, alignItems: 'center' }}>
+        {etat?.attend && !etat?.demandes?.length ? <Loader2 size={16} className="spin" aria-hidden="true" /> : null}
+        <span style={{ flex: 1, minWidth: 0 }}>
+          {etat?.demandes?.length ? tr("{0} attend votre réponse.", [agentIa]) : etat?.attend ? tr("{0} prépare la miniature…", [agentIa]) : tr("{0} :", [agentIa])}
+          {etat?.phrase?.texte && <span className="muted"> {etat.phrase.texte}</span>}
+        </span>
+        <button className="linkbtn small" onClick={() => invoke!('fenetre_terminal', { map: mapId, agent: choix.agent, titre: nomAgent(agentIa) }).catch(() => {})}>{etat?.demandes?.length ? tr("Répondre") : tr("Voir le détail")}</button>
+      </div>}
+      {/* Après une première miniature, la même zone envoie une modification à la même IA. */}
+      <Composer occupe={occupe} base={derniere && modif !== 'nouvelle' ? derniere : undefined} annulerBase={() => setModif('nouvelle')}
+        envoyer={(texte, exemples, photos) => demander(derniere && modif !== 'nouvelle' ? derniere.id : undefined, texte, exemples, photos)} />
     </> : !data.ia ? <div className="card stack" style={{ padding: 20, gap: 10 }} role="status">
       <b>{tr("Aucune IA connectée à cette map")}</b>
       <span className="muted">{tr("Cet outil parle à votre IA : lancez-en une depuis Agents → + Terminal, ou connectez la vôtre (POP → IA connectées), puis revenez ici.")}</span>
@@ -138,7 +151,7 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }:
         <div style={{ flex: 1 }} />
         <button className="btn pri" disabled={!!derniere.used_at || !app.canEdit} onClick={() => utiliser(derniere)}>{derniere.used_at ? tr("Utilisée") : tr("Utiliser cette miniature")}</button>
         <button className="btn" disabled={occupe || !app.canEdit || !parle} onClick={() => demander(undefined, tr("Refais une autre miniature."))}><RefreshCw size={15} strokeWidth={1.6} />{tr("Refaire")}</button>
-        <button className="btn" disabled={!app.canEdit || !parle} onClick={() => setModif(m => m === null ? '' : null)}><Pencil size={15} strokeWidth={1.6} />{tr("Modifier")}</button>
+        {!direct && <button className="btn" disabled={!app.canEdit || !parle} onClick={() => setModif(m => m === null ? '' : null)}><Pencil size={15} strokeWidth={1.6} />{tr("Modifier")}</button>}
       </div>
       {derniere.used_at && <div className="row" style={{ gap: 8 }}>
         {derniere.url && <a className="btn" href={derniere.url} download><Download size={15} strokeWidth={1.6} />{tr("Image 1920 × 1080")}</a>}
@@ -187,7 +200,7 @@ function Composer({ occupe, base, annulerBase, envoyer }: { occupe: boolean; bas
   return <form className="card stack" style={{ padding: 12, gap: 8 }} onSubmit={go}>
     {base && <div className="row small" style={{ gap: 8, alignItems: 'center' }}>
       <span>{tr("Modifier « {0} » :", [base.title])}</span>
-      <button type="button" className="linkbtn small" onClick={annulerBase}>{tr("Annuler")}</button>
+      <button type="button" className="linkbtn small" onClick={annulerBase}>{tr("Faire plutôt une nouvelle miniature")}</button>
     </div>}
     <textarea className="field" rows={3} value={texte} maxLength={300} disabled={!app.canEdit}
       onChange={e => setTexte(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(e as any) } }}
