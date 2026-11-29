@@ -774,6 +774,55 @@ fn preparer(app: &AppHandle, outil: &str, token: &str, map: &str) -> Result<Prep
 }
 
 /// Terminal en direct (#466) : Claude Code tourne dans Forge, sans fenêtre ; son terminal lui parle directement.
+/// Agents en direct gardés sur le PC (#776) : s'ils sont encore là au lancement de Forge, c'est que Forge s'est
+/// fermé sans les arrêter (plantage) ; on peut les reprendre.
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+struct Interrompu {
+    agent: i64,
+    outil: String,
+    map: String,
+    session: Option<String>,
+    auto: bool,
+}
+
+#[derive(Default)]
+struct Reprises(Mutex<Option<std::collections::HashMap<i64, Interrompu>>>);
+
+fn fichier_reprises(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|d| d.join("agents_en_direct.json"))
+}
+
+/// Modifie la liste gardée sur le PC (chargée au premier usage) et l'enregistre si elle change.
+fn reprises<R>(
+    app: &AppHandle,
+    f: impl FnOnce(&mut std::collections::HashMap<i64, Interrompu>) -> R,
+) -> R {
+    let r = app.state::<Reprises>();
+    let mut g = r.0.lock().unwrap();
+    let liste = g.get_or_insert_with(|| {
+        fichier_reprises(app)
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|t| serde_json::from_str::<Vec<Interrompu>>(&t).ok())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|i| (i.agent, i))
+            .collect()
+    });
+    let avant = liste.clone();
+    let res = f(liste);
+    if *liste != avant {
+        if let Some(p) = fichier_reprises(app) {
+            let _ = std::fs::create_dir_all(p.parent().unwrap_or(&p));
+            let v: Vec<&Interrompu> = liste.values().collect();
+            let _ = std::fs::write(p, serde_json::to_string(&v).unwrap_or_default());
+        }
+    }
+    res
+}
+
 #[tauri::command]
 async fn direct_ouvrir(
     app: AppHandle,
@@ -784,6 +833,89 @@ async fn direct_ouvrir(
     agent: i64,
     auto: Option<bool>,
 ) -> Result<(), String> {
+    ouvrir_agent(
+        &app,
+        &d,
+        &outil,
+        &token,
+        &map,
+        agent,
+        auto.unwrap_or(false),
+        None,
+    )?;
+    reprises(&app, |l| {
+        l.insert(
+            agent,
+            Interrompu {
+                agent,
+                outil: outil.clone(),
+                map: map.clone(),
+                session: None,
+                auto: auto.unwrap_or(false),
+            },
+        );
+    });
+    Ok(())
+}
+
+/// Agents en direct interrompus (#776) : gardés sur le PC mais plus ouverts dans Forge.
+#[tauri::command]
+fn direct_interrompus(app: AppHandle, d: tauri::State<'_, direct::Directs>) -> Vec<Interrompu> {
+    let actifs = direct::actifs(&d);
+    reprises(&app, |l| {
+        l.values()
+            .filter(|i| !actifs.contains(&i.agent))
+            .cloned()
+            .collect()
+    })
+}
+
+/// Reprend un agent interrompu (#776) avec sa session de conversation et le nouveau secret de sa clé.
+#[tauri::command]
+async fn direct_reprendre(
+    app: AppHandle,
+    d: tauri::State<'_, direct::Directs>,
+    agent: i64,
+    token: String,
+) -> Result<(), String> {
+    let i =
+        reprises(&app, |l| l.get(&agent).cloned()).ok_or("Cet agent n'est plus à reprendre.")?;
+    ouvrir_agent(
+        &app,
+        &d,
+        &i.outil,
+        &token,
+        &i.map,
+        agent,
+        i.auto,
+        i.session.as_deref(),
+    )
+}
+
+#[tauri::command]
+fn direct_oublier(app: AppHandle, agent: i64) {
+    reprises(&app, |l| {
+        l.remove(&agent);
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn ouvrir_agent(
+    app: &AppHandle,
+    d: &direct::Directs,
+    outil: &str,
+    token: &str,
+    map: &str,
+    agent: i64,
+    auto: bool,
+    reprise: Option<&str>,
+) -> Result<(), String> {
+    let (app, outil, token, map) = (
+        app.clone(),
+        outil.to_string(),
+        token.to_string(),
+        map.to_string(),
+    );
     if !matches!(
         outil.as_str(),
         "claude_code" | "codex" | "cursor_agent" | "antigravity"
@@ -817,6 +949,9 @@ async fn direct_ouvrir(
             &token,
             &consigne,
         );
+        if let Some(r) = reprise {
+            direct::reprendre_session(d, agent, r);
+        }
         return Ok(());
     }
     if outil == "cursor_agent" {
@@ -837,6 +972,9 @@ async fn direct_ouvrir(
             &token,
             &consigne,
         );
+        if let Some(r) = reprise {
+            direct::reprendre_session(d, agent, r);
+        }
         return Ok(());
     }
     if outil == "codex" {
@@ -850,16 +988,17 @@ async fn direct_ouvrir(
             &token,
             &consigne,
         );
+        if let Some(r) = reprise {
+            direct::reprendre_session(d, agent, r);
+        }
         return Ok(());
     }
-    direct::ouvrir(
-        &d,
-        agent,
-        &p.exe,
-        &direct::arguments_claude(&p.config, &consigne, auto.unwrap_or(false)),
-        &p.dossier,
-        &token,
-    )
+    let args = direct::arguments_claude(&p.config, &consigne, auto);
+    let args = match reprise {
+        Some(s) => direct::avec_mode(&args, auto, Some(s)),
+        None => args,
+    };
+    direct::ouvrir(d, agent, &p.exe, &args, &p.dossier, &token)
 }
 
 #[tauri::command]
@@ -891,16 +1030,38 @@ fn direct_autoriser(
 
 /// Mode d'autorisation d'un terminal Claude (#663) : `auto` le relance en mode auto, sinon il demande à chaque fois.
 #[tauri::command]
-fn direct_mode(d: tauri::State<'_, direct::Directs>, agent: i64, auto: bool) -> Result<(), String> {
-    direct::changer_mode(&d, agent, auto)
+fn direct_mode(
+    app: AppHandle,
+    d: tauri::State<'_, direct::Directs>,
+    agent: i64,
+    auto: bool,
+) -> Result<(), String> {
+    direct::changer_mode(&d, agent, auto)?;
+    reprises(&app, |l| {
+        if let Some(i) = l.get_mut(&agent) {
+            i.auto = auto;
+        }
+    });
+    Ok(())
 }
 
 #[tauri::command]
 fn direct_lire(
+    app: AppHandle,
     d: tauri::State<'_, direct::Directs>,
     agent: i64,
     depuis: usize,
 ) -> Option<direct::Lecture> {
+    // Session de conversation gardée sur le PC dès qu'elle est connue (#776), pour reprendre après un plantage.
+    if let Some(s) = direct::session_de(&d, agent) {
+        reprises(&app, |l| {
+            if let Some(i) = l.get_mut(&agent) {
+                if i.session.as_deref() != Some(&s) {
+                    i.session = Some(s);
+                }
+            }
+        });
+    }
     direct::lire(&d, agent, depuis)
 }
 
@@ -1311,7 +1472,11 @@ fn creation_garder(
 }
 
 #[tauri::command]
-fn direct_fermer(d: tauri::State<'_, direct::Directs>, agent: i64) {
+fn direct_fermer(app: AppHandle, d: tauri::State<'_, direct::Directs>, agent: i64) {
+    // Arrêté normalement : plus à reprendre (#776).
+    reprises(&app, |l| {
+        l.remove(&agent);
+    });
     direct::fermer(&d, agent)
 }
 
@@ -1542,6 +1707,7 @@ fn main() {
         .manage(Cible::default())
         .manage(dictee::Dictee::default())
         .manage(direct::Directs::default())
+        .manage(Reprises::default())
         .invoke_handler(tauri::generate_handler![
             capture_jeu,
             bilan_poste,
@@ -1574,6 +1740,9 @@ fn main() {
             direct_ecrire,
             direct_lire,
             direct_fermer,
+            direct_interrompus,
+            direct_reprendre,
+            direct_oublier,
             direct_relancer,
             direct_mode,
             direct_autoriser,

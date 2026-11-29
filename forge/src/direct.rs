@@ -159,7 +159,7 @@ fn sans_option(args: &[String], nom: &str) -> Vec<String> {
 
 /// Arguments de Claude Code dans le mode voulu (#663) : `--permission-mode auto` ou rien (il demande alors à Forge),
 /// et `--resume <session>` pour reprendre la conversation quand on change de mode.
-fn avec_mode(args: &[String], auto: bool, reprise: Option<&str>) -> Vec<String> {
+pub(crate) fn avec_mode(args: &[String], auto: bool, reprise: Option<&str>) -> Vec<String> {
     let mut v = sans_option(&sans_option(args, "--permission-mode"), "--resume");
     if auto {
         v.extend(["--permission-mode".into(), "auto".into()]);
@@ -610,6 +610,25 @@ pub fn fermer(d: &Directs, agent: i64) {
         if let Some(t) = s.tour.as_mut() {
             let _ = t.kill();
         }
+    }
+}
+
+/// Session de conversation d'un agent en direct (#776), pour le reprendre après un plantage de Forge.
+pub fn session_de(d: &Directs, agent: i64) -> Option<String> {
+    if let Some(s) = d.0.lock().unwrap().get(&agent) {
+        return s.etat.lock().unwrap().session.clone();
+    }
+    d.1.lock()
+        .unwrap()
+        .get(&agent)
+        .and_then(|s| s.session.lock().unwrap().clone())
+}
+
+/// Reprise d'une IA par tours (#776) : sa session repart d'où elle en était, sans consigne de départ.
+pub fn reprendre_session(d: &Directs, agent: i64, session: &str) {
+    if let Some(s) = d.1.lock().unwrap().get_mut(&agent) {
+        *s.session.lock().unwrap() = Some(session.to_string());
+        s.consigne = None;
     }
 }
 

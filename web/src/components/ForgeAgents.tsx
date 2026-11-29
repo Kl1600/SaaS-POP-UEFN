@@ -104,6 +104,24 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
   const relireDirects = () => { invoke?.('direct_actifs').then((l: number[]) => setDirects(l ?? [])).catch(() => setDirects([])) }
   useEffect(() => { relireDirects(); const t = setInterval(relireDirects, 3000); return () => clearInterval(t) }, [invoke])
   useEffect(() => setChoisis(lireOuverts(mapId)), [mapId])
+  // Agents interrompus (#776) : Forge s'est fermé (plantage) sans les arrêter ; on peut les reprendre.
+  const [interrompus, setInterrompus] = useState<{ agent: number; outil: string; map: string }[]>([])
+  const relireInterrompus = () => { invoke?.('direct_interrompus').then((l: any[]) => setInterrompus(l ?? [])).catch(() => setInterrompus([])) }
+  useEffect(() => { relireInterrompus() }, [invoke])
+  const [reprise, setReprise] = useState<number | null>(null)
+  const reprendre = async (agent: number) => {
+    setReprise(agent)
+    try {
+      const { token } = await api.post<{ token: string }>(`/api/tokens/${agent}/secret`)
+      await invoke!('direct_reprendre', { agent, token })
+      relireDirects(); relireInterrompus(); changer([...affiches.map(a => a.id).filter(x => x !== agent), agent]); basculer(agent, true); reload()
+      app.toast(tr("Agent repris : il retrouve sa conversation et sa tâche."))
+    } catch (e: any) {
+      if (/introuvable|not found|404/i.test(String(e?.message ?? e))) { await invoke!('direct_oublier', { agent }).catch(() => {}); relireInterrompus(); app.toast(tr("Cet agent n’existe plus : il a été retiré."), true) }
+      else app.toast(String(e?.message ?? e), true)
+    } finally { setReprise(null) }
+  }
+  const oublier = (agent: number) => { invoke?.('direct_oublier', { agent }).then(relireInterrompus).catch(() => {}) }
   // IA connectées au compte (#600) : « + Terminal » en crée un nouvel agent ; sans IA, on propose d'en connecter une.
   const ia = useAccountAI(false)
   const [connecter, setConnecter] = useState(false)
@@ -290,6 +308,18 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
       <div style={{ flex: 1 }} />
       {data.length > 1 && <Equipe mapId={mapId} />}
     </div>
+    {interrompus.filter(i => i.map === (app.map?.name ?? i.map)).length > 0 && app.canEdit && <div className="card stack" role="alert" style={{ padding: '12px 16px', gap: 8 }}>
+      <b>{tr("Agents interrompus")}</b>
+      <span className="small muted">{tr("Forge s’est fermé sans les arrêter (plantage ?). Reprenez-les : ils retrouvent leur conversation et leur tâche.")}</span>
+      {interrompus.filter(i => i.map === (app.map?.name ?? i.map)).map(i => {
+        const a = data.find(x => x.id === i.agent)
+        return <div key={i.agent} className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ flex: 1, minWidth: 200 }}>{a?.name ?? i.outil}{a?.task && a.task.status !== 'done' ? ' · ' + tr("tient #{0} {1}", [a.task.number, a.task.title]) : ''}</span>
+          <button className="btn pri" disabled={reprise !== null || !invoke} onClick={() => reprendre(i.agent)}>{reprise === i.agent ? tr("Reprise…") : tr("Reprendre")}</button>
+          <button className="btn" onClick={() => oublier(i.agent)}>{tr("Oublier")}</button>
+        </div>
+      })}
+    </div>}
     {connecter && <div className="card stack" style={{ gap: 10 }}>
       <div className="row" style={{ justifyContent: 'space-between' }}><b style={{ fontWeight: 500 }}>{tr("Connectez une IA pour créer vos agents")}</b><button className="iconbtn" aria-label={tr("Fermer")} onClick={() => setConnecter(false)}><X size={16} /></button></div>
       <ConnectAiButton />

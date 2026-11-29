@@ -73,6 +73,28 @@ pub async fn create_token(
     Ok(Json(json!({ "token": token, "id": id })))
 }
 
+/// `POST /api/tokens/{id}/secret` (#776) : nouveau secret pour une de ses clés d'agent de Forge, pour reprendre l'agent
+/// après un plantage (même agent, même tâche, même historique). L'ancien secret ne marche plus.
+pub async fn nouveau_secret(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Value> {
+    let token = format!("pop_{}", random_token());
+    let r = sqlx::query(
+        "UPDATE api_tokens SET token_hash = ? WHERE id = ? AND user_id = ? AND forge = 1",
+    )
+    .bind(sha256_hex(&token))
+    .bind(id)
+    .bind(u.id)
+    .execute(&st.db)
+    .await?;
+    if r.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    Ok(Json(json!({ "token": token, "id": id })))
+}
+
 /// Jetons du compte, avec leur map de travail (seulement si le compte y a encore accès).
 pub async fn tokens(State(st): State<AppState>, u: AuthUser) -> ApiResult<Value> {
     // Clés d'agents de Forge inutilisées depuis un jour : retirées (#487), leur tâche avec (#717).
@@ -1684,6 +1706,38 @@ async fn aide_compilation(st: &AppState, mid: i64, r: &mut Value) {
 
 #[cfg(test)]
 mod tests {
+    /// #776 : nouveau secret pour sa propre clé de Forge seulement ; l'ancien ne marche plus.
+    #[tokio::test]
+    async fn nouveau_secret_de_sa_cle_forge() {
+        let st = crate::test_state().await;
+        let q = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql);
+        let moi = q("INSERT INTO users (email, name, password_hash) VALUES ('a@a.fr', 'A', 'x') RETURNING id").fetch_one(&st.db).await.unwrap();
+        let autre = q("INSERT INTO users (email, name, password_hash) VALUES ('b@a.fr', 'B', 'x') RETURNING id").fetch_one(&st.db).await.unwrap();
+        let cle: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, name, token_hash, forge) VALUES (?, 'Claude · agent 1', 'ancien', 1) RETURNING id").bind(moi).fetch_one(&st.db).await.unwrap();
+        let pas_forge: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, name, token_hash, forge) VALUES (?, 'Claude', 'autre', 0) RETURNING id").bind(moi).fetch_one(&st.db).await.unwrap();
+        let u = |id: i64| AuthUser {
+            id,
+            email: String::new(),
+            name: "X".into(),
+            sid: String::new(),
+        };
+        assert!(nouveau_secret(State(st.clone()), u(autre), Path(cle))
+            .await
+            .is_err());
+        assert!(nouveau_secret(State(st.clone()), u(moi), Path(pas_forge))
+            .await
+            .is_err());
+        let Json(r) = nouveau_secret(State(st.clone()), u(moi), Path(cle))
+            .await
+            .unwrap();
+        let h: String = sqlx::query_scalar("SELECT token_hash FROM api_tokens WHERE id = ?")
+            .bind(cle)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(h, sha256_hex(r["token"].as_str().unwrap()));
+    }
+
     use super::*;
 
     /// #751 : depuis #739, une question s'affiche dans la bulle de l'agent (badge sur son icône), plus au-dessus d'un

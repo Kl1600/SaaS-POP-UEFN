@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.57 · 29/11/2026
+- Après un plantage de Forge, la page Agents propose « Reprendre » : l’agent revient avec sa conversation et sa tâche.
+
 ## 0.3.56 · 29/11/2026
 - Réglages → « Vérifier les mises à jour » marche aussi sans adresse de POP enregistrée (plus de « Forge n’est relié à aucun POP »).
 
