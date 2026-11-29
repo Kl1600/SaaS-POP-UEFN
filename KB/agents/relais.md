@@ -180,3 +180,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : fenêtre principale `.background_color(tauri::window::Color(0,0,0,255))` ; forge/ui : écran #demarrage (logo, roue, phrases PHRASES.connexion puis PHRASES.ouverture) ; carte() le remplace pour injoignable / changer / relier ; Forge 0.3.49
 Piège : forge/ui se teste dans le navigateur avec un faux window.__TAURI__ (invoke('start') retardé) servi en http (le panneau n'agit pas sur un file://)
 ```
+
+```
+FAIT | #667 Forge · Blockout en couleurs : place_mesh accepte une couleur et une compétence « blockout » guide les IA | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : color (13 rôles ou #RRGGBB) → MI_Blockout_<nom> dans /<projet>/POP/Blockout, réutilisée ; skills/blockout.md ; Forge 0.3.50 ; couleur vérifiée dans le vrai UEFN (PY_MESH lancé par execute_python)
+Piège : un message de commit qui commence par « #667 » perd cette ligne quand git ouvre un éditeur (rebase) : git -c core.commentChar=';'
+```
