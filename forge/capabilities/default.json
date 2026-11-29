@@ -44,8 +44,6 @@
     "allow-dictee-fin",
     "allow-dictee-partiel",
     "allow-dictee-preparer",
-    "allow-dictee-diagnostic",
-    "allow-dictee-comparer-processeur",
     "allow-blender-etat",
     "allow-blender-installer",
     "allow-blender-tester",

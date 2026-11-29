@@ -1829,3 +1829,7 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .term-choix-mode .term-modes button{color:var(--text2);font-size:12.5px;padding:4px 12px}
 .term-choix-mode .term-modes button:hover{color:var(--text);background:var(--hover)}
 .term-choix-mode .term-modes button.on{background:var(--text);color:var(--surface)}
+
+/* Dictée (#765) : juste un micro, qui grossit avec la voix. */
+.forge-dictee.forge-dictee-seul{padding:0;width:44px;height:44px;border-radius:50%;justify-content:center;gap:0;box-shadow:0 0 0 calc(var(--niveau,0) * 10px) rgba(255,122,48,.35);transition:box-shadow .12s linear}
+.forge-dictee.forge-dictee-seul.ecrit{opacity:.6}

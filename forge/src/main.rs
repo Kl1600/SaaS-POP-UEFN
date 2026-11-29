@@ -1592,8 +1592,6 @@ fn main() {
             dictee::dictee_fin,
             dictee::dictee_partiel,
             dictee::dictee_preparer,
-            dictee::dictee_diagnostic,
-            dictee::dictee_comparer_processeur,
             blender_etat,
             blender_installer,
             blender_tester,

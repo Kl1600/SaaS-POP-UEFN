@@ -28,8 +28,6 @@ pub struct Dictee {
     modele: Mutex<Option<Arc<WhisperContext>>>,
     /// Micro ouvert à l'avance (#734).
     micro: Mutex<Option<Micro>>,
-    /// Dernière dictée, pour le diagnostic (#734) : gardée en mémoire seulement.
-    dernier: Mutex<Option<Diagnostic>>,
 }
 
 /// Micro ouvert à l'avance (#734) : dès qu'un champ de texte prend le focus, il capte en continu en ne gardant que les
@@ -43,93 +41,6 @@ struct Micro {
     jusqua: Arc<Mutex<Instant>>,
     taux: u32,
     nom: String,
-    /// Temps d'ouverture du micro (0 s'il était déjà ouvert).
-    ouverture_ms: u64,
-}
-
-/// Dernière dictée (#734) : ce que Whisper a reçu et rendu, pour comprendre une mauvaise transcription.
-#[derive(Clone, Serialize)]
-pub struct Diagnostic {
-    micro: String,
-    ouverture_ms: u64,
-    duree_s: f32,
-    pic: f32,
-    transcription_ms: u64,
-    /// Texte de Whisper avant le filtre des phrases inventées.
-    brut: String,
-    texte: String,
-    #[serde(skip)]
-    son_16k: Vec<f32>,
-}
-
-#[derive(Serialize)]
-pub struct DiagnosticVu {
-    #[serde(flatten)]
-    d: Diagnostic,
-    /// Le son envoyé à Whisper, en WAV (data URL), pour l'écouter.
-    wav: String,
-}
-
-/// WAV mono 16 bits du son.
-fn wav(son: &[f32], taux: u32) -> Vec<u8> {
-    let n = son.len() as u32 * 2;
-    let mut w = Vec::with_capacity(44 + n as usize);
-    w.extend_from_slice(b"RIFF");
-    w.extend_from_slice(&(36 + n).to_le_bytes());
-    w.extend_from_slice(b"WAVEfmt ");
-    w.extend_from_slice(&16u32.to_le_bytes());
-    w.extend_from_slice(&1u16.to_le_bytes());
-    w.extend_from_slice(&1u16.to_le_bytes());
-    w.extend_from_slice(&taux.to_le_bytes());
-    w.extend_from_slice(&(taux * 2).to_le_bytes());
-    w.extend_from_slice(&2u16.to_le_bytes());
-    w.extend_from_slice(&16u16.to_le_bytes());
-    w.extend_from_slice(b"data");
-    w.extend_from_slice(&n.to_le_bytes());
-    for x in son {
-        w.extend_from_slice(&((x.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
-    }
-    w
-}
-
-/// Réglages → Dictée vocale (#734) : la dernière dictée, à écouter.
-#[tauri::command]
-pub fn dictee_diagnostic(d: tauri::State<'_, Dictee>) -> Option<DiagnosticVu> {
-    use base64::Engine;
-    let g = d.dernier.lock().unwrap().clone()?;
-    let w = base64::engine::general_purpose::STANDARD.encode(wav(&g.son_16k, 16_000));
-    Some(DiagnosticVu {
-        d: g,
-        wav: format!("data:audio/wav;base64,{w}"),
-    })
-}
-
-/// Diagnostic (#734) : retranscrit la dernière dictée sur le processeur, sans la carte graphique, pour savoir si une
-/// mauvaise transcription vient de la carte (pilote Vulkan) ou du son.
-#[tauri::command]
-pub async fn dictee_comparer_processeur(
-    app: AppHandle,
-    d: tauri::State<'_, Dictee>,
-    langue: Option<String>,
-) -> Result<String, String> {
-    let son = d
-        .dernier
-        .lock()
-        .unwrap()
-        .as_ref()
-        .map(|g| g.son_16k.clone())
-        .ok_or("Aucune dictée à comparer.")?;
-    let p = chemin(&app)?;
-    let langue = langue_sure(langue);
-    tokio::task::spawn_blocking(move || {
-        let mut cp = WhisperContextParameters::default();
-        cp.use_gpu(false);
-        let m = WhisperContext::new_with_params(&p, cp)
-            .map_err(|e| format!("Modèle de dictée illisible : {e}"))?;
-        transcrire_brut(&m, &son, &langue, false).map(|(brut, _)| brut)
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 const GARDE: Duration = Duration::from_secs(20);
@@ -157,6 +68,55 @@ fn ajouter_au_tampon(
     }
 }
 
+/// Niveau de la voix (#765) : crête des tranches à 90 % (un clic du clavier, plus fort que la voix mais très court,
+/// ne compte pas).
+fn niveau_voix(son: &[f32], pas: usize) -> f32 {
+    let mut cretes: Vec<f32> = son.chunks(pas.max(1)).map(crete).collect();
+    if cretes.is_empty() {
+        return 0.0;
+    }
+    cretes.sort_by(|a, b| a.total_cmp(b));
+    cretes[(cretes.len() * 9 / 10).min(cretes.len() - 1)]
+}
+
+/// Volume normalisé (#765) : les passages de voix (tranches de 20 ms au-dessus de 10 % du plus fort) sont amenés à
+/// un niveau moyen d'environ 0,1, avec un gain de 1 à 30 ; au-delà de 0,8, un limiteur doux garde la crête sous 0,95
+/// (un clic du clavier ne bride pas le gain de la voix). Une voix basse ou un micro lointain n'obligent plus à parler
+/// fort ; un son déjà fort n'est pas baissé.
+fn normaliser(son: &[f32]) -> Vec<f32> {
+    let fort = crete(son);
+    if fort < SILENCE {
+        return son.to_vec();
+    }
+    let reference = niveau_voix(son, 320);
+    let blocs: Vec<&[f32]> = son
+        .chunks(320)
+        .filter(|c| crete(c) >= reference * 0.25)
+        .collect();
+    let n: usize = blocs.iter().map(|c| c.len()).sum();
+    let rms = (blocs
+        .iter()
+        .flat_map(|c| c.iter())
+        .map(|x| x * x)
+        .sum::<f32>()
+        / n.max(1) as f32)
+        .sqrt();
+    let gain = (0.1 / rms.max(1e-6)).clamp(1.0, 30.0);
+    if gain <= 1.0 && fort <= 0.95 {
+        return son.to_vec();
+    }
+    son.iter()
+        .map(|x| {
+            let y = x * gain;
+            if y.abs() <= 0.8 {
+                y
+            } else {
+                y.signum() * (0.8 + 0.15 * ((y.abs() - 0.8) / 0.15).tanh())
+            }
+        })
+        .collect()
+}
+
 /// Retire le silence du début et de la fin (#734) : en dessous de 10 % du plus fort niveau (par tranches de 20 ms),
 /// en gardant 0,25 s de marge de chaque côté pour ne pas couper une consonne.
 fn rogner(son: &[f32], taux: u32) -> Vec<f32> {
@@ -165,7 +125,7 @@ fn rogner(son: &[f32], taux: u32) -> Vec<f32> {
     if fort < SILENCE {
         return vec![];
     }
-    let seuil = (fort * 0.1).max(SILENCE * 3.0);
+    let seuil = (niveau_voix(son, pas) * 0.1).max(SILENCE * 2.0);
     let blocs: Vec<bool> = son.chunks(pas).map(|c| crete(c) >= seuil).collect();
     let (Some(a), Some(b)) = (
         blocs.iter().position(|&x| x),
@@ -189,7 +149,6 @@ fn garder_avant(v: &mut Vec<f32>, taux: u32) {
 }
 
 fn ouvrir_micro() -> Result<Micro, String> {
-    let t0 = Instant::now();
     let tampon = Arc::new(Mutex::new(Vec::<f32>::new()));
     let enregistre = Arc::new(AtomicBool::new(false));
     let vivant = Arc::new(AtomicBool::new(true));
@@ -291,7 +250,6 @@ fn ouvrir_micro() -> Result<Micro, String> {
         jusqua,
         taux,
         nom,
-        ouverture_ms: t0.elapsed().as_millis() as u64,
     })
 }
 
@@ -300,10 +258,7 @@ fn micro_pret(d: &Dictee) -> Result<Micro, String> {
     let mut g = d.micro.lock().unwrap();
     if let Some(m) = g.as_ref().filter(|m| m.vivant.load(Ordering::SeqCst)) {
         *m.jusqua.lock().unwrap() = Instant::now() + GARDE;
-        return Ok(Micro {
-            ouverture_ms: 0,
-            ..m.clone()
-        });
+        return Ok(m.clone());
     }
     let m = ouvrir_micro()?;
     *g = Some(m.clone());
@@ -331,7 +286,6 @@ pub async fn dictee_preparer(app: AppHandle, d: tauri::State<'_, Dictee>) -> Res
 struct Enregistrement {
     /// Le micro (ouvert à l'avance) enregistre pour cette dictée (#734).
     enregistre: Arc<AtomicBool>,
-    ouverture_ms: u64,
     /// Texte en direct (#477, #685) : phrases finies gardées, phrase en cours retranscrite.
     direct: Arc<Mutex<Direct>>,
     echantillons: Arc<Mutex<Vec<f32>>>,
@@ -487,8 +441,9 @@ pub async fn dictee_debut(
     // transcription précédente est finie ; une phrase suivie d'une pause est gardée. La page affiche ce texte.
     let direct = Arc::new(Mutex::new(Direct::default()));
     let en_cours = Arc::new(AtomicBool::new(true));
-    let modele = charger(&app, &d).ok();
-    let transcripteur = modele.map(|m| {
+    // Sans attendre le modèle (#765) : l'appui rend la main tout de suite, la transcription en direct le charge de son
+    // côté (il est d'habitude déjà prêt, préchargé au focus du champ).
+    let transcripteur = {
         let (p, c, ech, tx) = (
             direct.clone(),
             en_cours.clone(),
@@ -496,7 +451,12 @@ pub async fn dictee_debut(
             taux_partage.clone(),
         );
         let langue = langue_sure(langue);
-        std::thread::spawn(move || {
+        let a = app.clone();
+        Some(std::thread::spawn(move || {
+            let d = a.state::<Dictee>();
+            let Ok(m) = charger(&a, &d) else {
+                return;
+            };
             let mut deja = 0usize;
             while c.load(Ordering::SeqCst) {
                 let taux = tx.load(Ordering::SeqCst) as usize;
@@ -532,11 +492,10 @@ pub async fn dictee_debut(
                     g.couvert = total;
                 }
             }
-        })
-    });
+        }))
+    };
     *e = Some(Enregistrement {
         enregistre: m.enregistre.clone(),
-        ouverture_ms: m.ouverture_ms,
         direct,
         echantillons,
         en_cours,
@@ -660,67 +619,35 @@ pub async fn dictee_fin(
     }
     let modele = charger(&app, &d)?;
     let langue = langue_sure(langue);
-    let t0 = Instant::now();
     // Silences du début et de la fin retirés (#734), avec une marge pour ne pas couper les consonnes ; moins de 0,5 s
     // de voix : rien n'est transcrit (Whisper inventerait).
     let voix = rogner(&reste, taux);
     if voix.len() < taux as usize / 2 {
         return Ok(direct.valide.clone());
     }
-    let son_16k_envoye = a_16k(&voix, taux);
-    let envoye = son_16k_envoye.clone();
-    let (brut, t) =
-        tokio::task::spawn_blocking(move || transcrire_brut(&modele, &envoye, &langue, false))
-            .await
-            .map_err(|e| e.to_string())??;
+    let t = tokio::task::spawn_blocking(move || transcrire(&modele, &a_16k(&voix, taux), &langue))
+        .await
+        .map_err(|e| e.to_string())??;
     let texte = joindre(&direct.valide, &t);
-    // Diagnostic (#734) : ce que Whisper a reçu (toute la dictée, à 16 kHz) et rendu.
-    *d.dernier.lock().unwrap() = Some(Diagnostic {
-        micro: e.micro.clone(),
-        ouverture_ms: e.ouverture_ms,
-        duree_s: son.len() as f32 / taux.max(1) as f32,
-        pic: crete(&son),
-        transcription_ms: t0.elapsed().as_millis() as u64,
-        brut: joindre(&direct.valide, &brut),
-        texte: texte.clone(),
-        son_16k: son_16k_envoye,
-    });
-    // debug.wav (#734) : le son exact envoyé à Whisper pour la transcription finale, pour le rejouer avec whisper-cli.
-    if let Ok(dossier) = app.path().app_data_dir() {
-        let _ = std::fs::create_dir_all(&dossier);
-        if let Some(g) = d.dernier.lock().unwrap().as_ref() {
-            let _ = std::fs::write(dossier.join("debug.wav"), wav(&g.son_16k, 16_000));
-        }
-    }
     // La transcription finale remplace le texte provisoire de la phrase en cours, même vide (#713).
     Ok(texte)
 }
 
-/// Passage en direct : rapide (une seule hypothèse).
 fn transcrire(modele: &WhisperContext, son: &[f32], langue: &str) -> Result<String, String> {
-    transcrire_brut(modele, son, langue, false).map(|(_, t)| t)
+    transcrire_brut(modele, son, langue).map(|(_, t)| t)
 }
 
 /// Amorce en français (#734) : oriente Whisper vers une phrase française ponctuée, comme une consigne à une IA.
 const AMORCE: &str = "Bonjour. Voici une consigne dictée en français, avec la ponctuation.";
 
 /// (texte de Whisper avant le filtre des phrases inventées, texte final).
-/// `precis` : transcription finale, recherche en faisceau (5 hypothèses, #734) au lieu d'une seule.
 fn transcrire_brut(
     modele: &WhisperContext,
     son: &[f32],
     langue: &str,
-    precis: bool,
 ) -> Result<(String, String), String> {
     let mut etat = modele.create_state().map_err(|e| e.to_string())?;
-    let mut p = FullParams::new(if precis {
-        SamplingStrategy::BeamSearch {
-            beam_size: 5,
-            patience: -1.0,
-        }
-    } else {
-        SamplingStrategy::Greedy { best_of: 1 }
-    });
+    let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     p.set_language(Some(langue));
     p.set_translate(false);
     if langue == "fr" {
@@ -745,7 +672,8 @@ fn transcrire_brut(
     p.set_suppress_nst(true);
     // Pas de fenêtre audio réduite (#488) : avec large-v3-turbo, elle rendait souvent un texte vide. Et whisper
     // ignore un son de moins d'une seconde : on le complète par du silence.
-    let mut son = son.to_vec();
+    // Voix basse (#765) : volume remonté avant Whisper.
+    let mut son = normaliser(son);
     if son.len() < 17_600 {
         son.resize(17_600, 0.0);
     }
@@ -864,6 +792,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn voix_basse_remontee() {
+        let basse: Vec<f32> = (0..16_000).map(|i| (i as f32 / 7.0).sin() * 0.01).collect();
+        let r = normaliser(&basse);
+        let rms = (r.iter().map(|x| x * x).sum::<f32>() / r.len() as f32).sqrt();
+        assert!(
+            rms > 0.08 && crete(&r) <= 0.951,
+            "rms {rms}, crête {}",
+            crete(&r)
+        );
+        // Un son fort n'est ni baissé ni écrêté.
+        let fort: Vec<f32> = (0..16_000).map(|i| (i as f32 / 7.0).sin() * 0.8).collect();
+        assert_eq!(normaliser(&fort), fort);
+        // Un clic isolé ne bride pas le gain de la voix, et reste sous 0,95.
+        let mut pic = basse.clone();
+        pic[100] = 0.5;
+        let r = normaliser(&pic);
+        assert!(crete(&r) <= 0.951 && r[5000].abs() > basse[5000].abs() * 5.0);
+        assert!(normaliser(&vec![0.0; 100]).iter().all(|&x| x == 0.0));
+    }
+
+    #[test]
     fn silences_rognes() {
         let taux = 16_000;
         let mut son = vec![0.0005f32; taux];
@@ -925,10 +874,6 @@ mod tests {
         // Pendant la dictée : tout est gardé.
         ajouter_au_tampon(&mut v, &mut std::iter::repeat(0.2).take(3000), true, taux);
         assert_eq!(v.len(), 3500);
-        let w = wav(&[0.0, 1.0, -1.0], 16_000);
-        assert_eq!(&w[..4], b"RIFF");
-        assert_eq!(w.len(), 44 + 6);
-        assert_eq!(i16::from_le_bytes([w[46], w[47]]), 32767);
     }
 
     #[test]
