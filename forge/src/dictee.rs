@@ -418,11 +418,8 @@ pub async fn dictee_fin(
     if crete(&son) < SILENCE {
         return Err(muet(&e.micro));
     }
-    // Le texte en direct couvre déjà presque tout (à 0,6 s près) : c'est le texte final, tout de suite.
-    if !deja.is_empty() && son.len().saturating_sub(direct.couvert) <= taux as usize * 3 / 5 {
-        return Ok(deja);
-    }
-    // Sinon, seule la phrase en cours est transcrite ; les phrases finies sont déjà là.
+    // La phrase en cours est toujours retranscrite au relâchement (#713) : le texte en direct a pu venir d'un bout de
+    // son trop court, où Whisper invente (« Merci. »). Les phrases finies sont déjà là.
     let reste = son[direct.debut.min(son.len())..].to_vec();
     if crete(&reste) < SILENCE {
         return Ok(deja);
@@ -432,12 +429,8 @@ pub async fn dictee_fin(
     let t = tokio::task::spawn_blocking(move || transcrire(&modele, &a_16k(&reste, taux), &langue))
         .await
         .map_err(|e| e.to_string())??;
-    // Transcription finale vide : on garde le texte en direct (#488).
-    Ok(if t.is_empty() {
-        deja
-    } else {
-        joindre(&direct.valide, &t)
-    })
+    // La transcription finale remplace le texte provisoire de la phrase en cours, même vide (#713).
+    Ok(joindre(&direct.valide, &t))
 }
 
 fn transcrire(modele: &WhisperContext, son: &[f32], langue: &str) -> Result<String, String> {
@@ -459,6 +452,8 @@ fn transcrire(modele: &WhisperContext, son: &[f32], langue: &str) -> Result<Stri
     p.set_no_timestamps(true);
     p.set_single_segment(true);
     p.set_temperature_inc(0.0);
+    // Pas de jetons hors parole (« [musique] », « ♪ ») : une des sources des phrases inventées (#713).
+    p.set_suppress_nst(true);
     // Pas de fenêtre audio réduite (#488) : avec large-v3-turbo, elle rendait souvent un texte vide. Et whisper
     // ignore un son de moins d'une seconde : on le complète par du silence.
     let mut son = son.to_vec();
@@ -473,7 +468,50 @@ fn transcrire(modele: &WhisperContext, son: &[f32], langue: &str) -> Result<Stri
             texte.push_str(&t);
         }
     }
-    Ok(nettoyer(&texte))
+    let texte = nettoyer(&texte);
+    Ok(if inventee(&texte) {
+        String::new()
+    } else {
+        texte
+    })
+}
+
+/// Phrases que Whisper invente sur un son court ou calme (#713) : elles viennent des sous-titres de son entraînement.
+/// Écartées seulement quand elles sont tout le texte.
+fn inventee(t: &str) -> bool {
+    let n: String = t
+        .to_lowercase()
+        .replace('’', "'")
+        .chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '\'' | '-' | '.'))
+        .collect();
+    let n = n.split_whitespace().collect::<Vec<_>>().join(" ");
+    let n = n
+        .trim_end_matches(|c: char| c == '.' || c == ' ')
+        .to_string();
+    const CONNUES: &[&str] = &[
+        "merci",
+        "merci beaucoup",
+        "merci à tous",
+        "merci d'avoir regardé",
+        "merci d'avoir regardé cette vidéo",
+        "merci de votre attention",
+        "sous-titrage st' 501",
+        "sous-titrage st 501",
+        "sous-titrage société radio-canada",
+        "sous-titrage societe radio-canada",
+        "thank you",
+        "thanks for watching",
+        "you",
+        "bye",
+    ];
+    !n.is_empty()
+        && (CONNUES.contains(&n.as_str())
+            || n.starts_with("sous-titres réalisés")
+            || n.starts_with("sous-titres par")
+            || n.starts_with("sous-titrage")
+            || n.contains("amara.org")
+            || n.contains("amaraorg"))
 }
 
 /// Retire les marques de whisper qui ne sont pas des mots : « [BLANK_AUDIO] », « (musique) »…
@@ -497,6 +535,28 @@ fn a_16k(son: &[f32], taux: u32) -> Vec<f32> {
         return son.to_vec();
     }
     let ratio = taux as f64 / 16_000.0;
+    // Passe-bas avant de réduire (#713) : moyenne glissante sur la largeur d'un échantillon de sortie, sinon les aigus
+    // se replient dans la voix et la brouillent.
+    let largeur = ratio.round().max(1.0) as usize;
+    let filtre: Vec<f32>;
+    let son: &[f32] = if largeur > 1 {
+        // Fenêtre centrée (pas de décalage) : sommes cumulées.
+        let mut cumul = Vec::with_capacity(son.len() + 1);
+        cumul.push(0.0f64);
+        for &x in son {
+            cumul.push(cumul.last().unwrap() + x as f64);
+        }
+        let demi = largeur / 2;
+        filtre = (0..son.len())
+            .map(|i| {
+                let (lo, hi) = (i.saturating_sub(demi), (i + demi + 1).min(son.len()));
+                ((cumul[hi] - cumul[lo]) / (hi - lo) as f64) as f32
+            })
+            .collect();
+        &filtre
+    } else {
+        son
+    };
     let n = (son.len() as f64 / ratio) as usize;
     (0..n)
         .map(|i| {
@@ -513,6 +573,38 @@ fn a_16k(son: &[f32], taux: u32) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phrases_inventees_ecartees() {
+        for t in [
+            "Merci.",
+            "merci !",
+            "Merci beaucoup.",
+            "Sous-titrage ST' 501",
+            "Sous-titres réalisés par la communauté d'Amara.org",
+            "Merci d’avoir regardé.",
+        ] {
+            assert!(inventee(t), "{t}");
+        }
+        for t in ["Test", "Merci pour le blockout, ajoute un arbre.", ""] {
+            assert!(!inventee(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn reechantillonnage_filtre() {
+        // Un son à 20 kHz (au-dessus de ce que garde le 16 kHz) disparaît presque, une voix à 300 Hz reste.
+        let aigu: Vec<f32> = (0..48_000)
+            .map(|i| ((i as f32) * std::f32::consts::PI * 2.0 * 20_000.0 / 48_000.0).sin())
+            .collect();
+        let grave: Vec<f32> = (0..48_000)
+            .map(|i| ((i as f32) * std::f32::consts::PI * 2.0 * 300.0 / 48_000.0).sin())
+            .collect();
+        let rms = |v: &[f32]| (v.iter().map(|x| x * x).sum::<f32>() / v.len() as f32).sqrt();
+        assert!(rms(&a_16k(&aigu, 48_000)) < 0.35);
+        assert!(rms(&a_16k(&grave, 48_000)) > 0.6);
+        assert_eq!(a_16k(&grave, 48_000).len(), 16_000);
+    }
 
     #[test]
     fn marques_retirees() {
@@ -552,7 +644,7 @@ mod tests {
         let s: Vec<f32> = (0..48_000).map(|i| (i as f32 / 48.0).sin()).collect();
         let r = a_16k(&s, 48_000);
         assert_eq!(r.len(), 16_000);
-        assert!((r[100] - s[300]).abs() < 1e-6);
+        assert!((r[100] - s[300]).abs() < 1e-3);
         assert_eq!(a_16k(&s[..10], 16_000).len(), 10);
     }
 }
