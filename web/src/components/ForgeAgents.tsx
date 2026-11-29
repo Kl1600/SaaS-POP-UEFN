@@ -57,6 +57,16 @@ export async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Inv
   catch (e) { await api.del(`/api/tokens/${cle.id}`).catch(() => {}); throw e }
 }
 
+/** Numéro du nouvel agent d'une IA (#769) : le plus petit libre parmi les agents encore présents (affichés ou en
+ *  direct) ; un agent supprimé libère le sien. « Claude · agent 2 » si « Claude · agent 1 » est là, etc. */
+export function numeroLibre(agents: any[], ia: string, presents: number[]): number {
+  const pris = new Set(agents.filter(a => presents.includes(a.id))
+    .map(a => new RegExp(`^${ia.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · agent (\\d+)$`).exec(a.name ?? '')?.[1]).filter(Boolean).map(Number))
+  let n = 1
+  while (pris.has(n)) n++
+  return n
+}
+
 /** Par défaut, un terminal par IA connectée (#481) : la plus récemment active de chaque famille (Claude, Codex…). */
 const idsParDefaut = (agents: any[]) => agents.filter(a => a.last_used && !a.forge)
   .sort((x, y) => String(y.last_used).localeCompare(String(x.last_used)))
@@ -147,7 +157,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
       if (choix) {
         const [n, c] = choix
         nom = n
-        const rang = agents.filter(a => a.forge && famille(a) === n).length + 1
+        const rang = numeroLibre(agents, n, [...vivants, ...affiches.map(a => a.id)])
         id = await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke, tr("{0} · agent {1}", [n, rang]), c.outil, c.kind ?? c.outil)
       }
     }
@@ -274,7 +284,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
   const sansTerminal = questions.filter(q => !affiches.some(a => a.id === q.agent_id))
   return <div className="term-page">
     <div className="term-haut">
-      {app.canEdit && <PlusTerminal mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.map(a => a.id), id]); basculer(id, true); reload() }} iaCompte={ia.live} numeros={Object.fromEntries(Object.keys(IA_DIRECTES).map(n => [n, data.filter(a => a.forge && famille(a) === n).length + 1]))} demanderConnexion={() => setConnecter(true)} />}
+      {app.canEdit && <PlusTerminal mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.map(a => a.id), id]); basculer(id, true); reload() }} iaCompte={ia.live} numeros={Object.fromEntries(Object.keys(IA_DIRECTES).map(n => [n, numeroLibre(data, n, [...directs, ...affiches.map(a => a.id)])]))} demanderConnexion={() => setConnecter(true)} />}
       <h1 className="forge-h1" style={{ margin: 0, fontSize: 20 }}>{tr("Agents")}</h1>
       {res?.equipe?.phrase && <span className="muted small">{txPhrase(res.equipe.phrase)}</span>}
       <div style={{ flex: 1 }} />
