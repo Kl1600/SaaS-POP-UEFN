@@ -94,13 +94,6 @@ const ETAPES = (): Record<string, Etape[]> => ({
     { sel: '.term-invite', titre: tr("Lui écrire"), texte: tr("Tapez votre demande et Entrée. Ctrl+Espace pour dicter.") },
     { sel: '.term-pied', titre: tr("Attribuer une tâche"), texte: tr("Donnez à cet agent une tâche de la map.") },
   ],
-  'forge-terminal': [
-    { sel: '@.term-barre', titre: tr("La barre de l’agent"), texte: tr("Son nom, son rôle et son dernier appel ; le point vert dit qu’il travaille.") },
-    { sel: '@.term-modes', titre: tr("Le mode de l’agent"), texte: tr("Il peut agir, seulement lire, ou être coupé : un agent coupé ne fait plus rien jusqu’à ce qu’un humain le réactive.") },
-    { sel: '@.term-corps', titre: tr("Le terminal de l’agent"), texte: tr("Ce que l’agent fait et vous répond, en direct.") },
-    { sel: '@.term-invite', titre: tr("Lui écrire"), texte: tr("Tapez votre demande et Entrée. Ctrl+Espace pour dicter.") },
-    { sel: '@.term-pied', titre: tr("Attribuer une tâche"), texte: tr("Donnez à cet agent une tâche de la map.") },
-  ],
   'forge-verifier': [
     { sel: '.card', txt: tr("Cette map n'est pas reliée à UEFN"), titre: tr("Relier UEFN"), texte: tr("Tant que la map n’est pas reliée à son projet UEFN, POP et vos IA ne peuvent rien y faire. « Relier » et suivez les étapes ; « Pourquoi ? » dit ce qui manque.") },
     { sel: '.verif-feu', titre: tr("Prête à publier ?"), texte: tr("Le verdict de POP sur la map ; « Creator Portal » ouvre la page de publication d’Epic.") },
@@ -148,7 +141,6 @@ const ACCUEIL = (): Record<string, [string, string]> => ({
   remunerer: [tr("Rémunérer"), tr("Ce qu’Epic vous verse et la part de chacun, calculée par POP.")],
   'forge-accueil': [tr("POP Forge"), tr("Vos maps, leurs projets UEFN et vos IA, depuis votre PC.")],
   'forge-agents': [tr("Agents"), tr("Vos IA connectées au travail sur la map, chacune dans son terminal.")],
-  'forge-terminal': [tr("Terminal"), tr("Le terminal d’un agent dans sa propre fenêtre : suivez-le et écrivez-lui.")],
   'forge-verifier': [tr("Vérifications"), tr("Ce qui empêche la map d’être publiée, et les tests que rejouent vos agents.")],
   'forge-plan': [tr("Plan 2D"), tr("Le plan de la map à l’échelle, étage par étage, avec le vrai niveau UEFN.")],
   'forge-bibliotheque': [tr("Bibliothèque"), tr("Ce que le studio réutilise d’une map à l’autre : modules Verse, assets et leçons.")],
