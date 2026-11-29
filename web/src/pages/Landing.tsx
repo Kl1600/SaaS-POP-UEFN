@@ -3,9 +3,10 @@ import { LEGAL_PAGES } from './Legal'
 import { tr } from '../i18n/t'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useApp } from '../state'
 import {
   ArrowRight, Check, ChevronDown, Compass, ListChecks, Boxes, PenTool, LineChart, Coins, Bot, Minus, Sparkles, AlertTriangle, AlertCircle,
-  FileText, Users, Link2, Hammer, Flame, Rocket, MessagesSquare, Monitor,
+  FileText, Users, Link2, Hammer, Flame, Rocket, MessagesSquare, Monitor, LayoutGrid,
 } from '../icons'
 import '../landing.css'
 import { WaitlistModal } from '../components/Waitlist'
@@ -124,6 +125,7 @@ function FeaturesMenu({ t, go }: { t: Dict; go: (id: string) => (e: React.MouseE
 
 export default function Landing() {
   const nav = useNavigate()
+  const { me } = useApp()
   const { t, lang } = useI18n()
   const root = useRef<HTMLDivElement>(null)
   const [faq, setFaq] = useState<number | null>(0)
@@ -133,13 +135,15 @@ export default function Landing() {
   useEffect(() => resetHtmlLang, [])
   const go = (id: string) => (e: React.MouseEvent) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
   const [wait, setWait] = useState(false)
-  const signup = () => setWait(true)
+  // Connecté (vitrine ouverte depuis le logo de l'application, #663) : les boutons d'inscription mènent au Dashboard.
+  const signup = () => me ? nav('/') : setWait(true)
   const P = t.pricing
   const cell = (v: string | boolean) => v === true ? <Check size={16} className="ok" /> : v === false ? <Minus size={16} className="no" />
     : v === 'S' ? <span className="ltag soon">{P.soon}</span> : <span>{v === 'U' ? P.unlimited : v}</span>
   return <div className="lp" ref={root} dir={lang.rtl ? 'rtl' : 'ltr'} lang={lang.html} onScroll={e => setScrolled((e.target as HTMLDivElement).scrollTop > 10)}>
     <nav className={'lnav' + (scrolled ? ' solid' : '')}>
       <a href="#top" onClick={go('top')} className="lbrand" aria-label={t.nav.home}><img src="/logo.png" alt="POP" /></a>
+      {me && <button className="lpill ldash" onClick={() => nav('/')}><LayoutGrid size={16} />Dashboard</button>}
       <div className="llinks">
         <FeaturesMenu t={t} go={go} />
         <a href="#tarifs" onClick={go('tarifs')}>{t.nav.pricing}</a>
@@ -147,8 +151,8 @@ export default function Landing() {
       </div>
       <div className="lacts">
         <LangPicker />
-        <button className="lghost" onClick={() => nav('/connexion')}>{t.nav.login}</button>
-        <button className="lpill" onClick={signup}>{t.nav.join}</button>
+        {!me && <button className="lghost" onClick={() => nav('/connexion')}>{t.nav.login}</button>}
+        {!me && <button className="lpill" onClick={signup}>{t.nav.join}</button>}
       </div>
     </nav>
 
@@ -227,7 +231,7 @@ export default function Landing() {
       <div className="lglow" />
       <h2>{t.final.h2a}<br /><span className="grad">{t.final.h2b}</span></h2>
       <p>{t.final.p}</p>
-      <div className="lctas"><button className="lbtn pri" onClick={signup}>{t.hero.cta} <ArrowRight size={18} /></button><button className="lbtn" onClick={() => nav('/connexion')}>{t.nav.login}</button></div>
+      <div className="lctas"><button className="lbtn pri" onClick={signup}>{t.hero.cta} <ArrowRight size={18} /></button>{!me && <button className="lbtn" onClick={() => nav('/connexion')}>{t.nav.login}</button>}</div>
     </section>
 
     {wait && <WaitlistModal onClose={() => setWait(false)} />}

@@ -65,6 +65,8 @@ function Gate() {
   return (
     <Routes>
       {/* POP Forge (#78) : interface propre de l'application de bureau, sans la barre du site. */}
+      {/* La vitrine reste visible quand on est connecté (#777) : logo POP de la barre latérale → /vitrine. */}
+      <Route path="vitrine" element={<Suspense fallback={<div className="auth" />}><Landing /></Suspense>} />
       <Route path="forge" element={L(Forge)} />
       <Route path="forge/terminal" element={L(ForgeTerminal)} />
       <Route element={<Layout />}>

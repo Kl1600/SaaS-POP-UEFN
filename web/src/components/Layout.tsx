@@ -1,5 +1,5 @@
 import { deconnecter } from '../session'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cssRect } from '../zoom'
 import { LeoVisage } from './LeoVisage'
@@ -191,7 +191,7 @@ export default function Layout() {
       {showMap || ecran === 'analyse' ? <Didacticiel key={ecran} page={ecran} /> : null}
       <a href="#contenu" className="skip">{tr("Aller au contenu")}</a>
       <aside className="side">
-        <div className="brand"><img src="/logo.png" alt="POP" /></div>
+        <div className="brand"><Link to="/vitrine" title={tr("Voir le site de POP")} aria-label={tr("Voir le site de POP")}><img src="/logo.png" alt="POP" /></Link></div>
         <nav className="nav" aria-label={tr("Accueil")}>
         </nav>
         <MapSwitcher />
