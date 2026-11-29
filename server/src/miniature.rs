@@ -787,6 +787,9 @@ pub struct DemandeIn {
     /// « Modifier » : la miniature de départ et la phrase de changement.
     #[serde(default)]
     base: Option<i64>,
+    /// Agent choisi dans Forge (#707) : une IA en direct sur le PC, à qui l'humain parle dans son terminal.
+    #[serde(default)]
+    agent: Option<i64>,
     /// Images d'exemple (data URL ou base64 PNG/JPEG), 4 au plus (#468).
     #[serde(default)]
     exemples: Vec<String>,
@@ -808,8 +811,20 @@ async fn ia_connectee(
 }
 
 /// Consigne de la tâche donnée à l'IA du client.
-pub fn consigne(idee: &str, base: Option<(i64, &str)>, exemples: &[String]) -> String {
+pub fn consigne(
+    idee: &str,
+    base: Option<(i64, &str)>,
+    exemples: &[String],
+    direct: bool,
+) -> String {
     let mut c = String::from("Fais la miniature de cette map, en suivant la compétence « miniature » (get_skill) :\n1. capture_island : 2 ou 3 vraies photos de l'île qui montrent le gameplay.\n2. get_thumbnail_kit : regarde des inspirations du même genre (sans les recopier).\n3. compose_thumbnail avec la meilleure photo et un titre court ; si POP refuse, corrige et recommence.\n4. submit_thumbnail avec l'id rendu et cette tâche, puis passe la tâche en done. Pour parler à l'humain pendant ce travail : send_message avec canal « miniature » (il est dans l'outil Miniature, pas dans votre terminal).\nUne seule miniature finie : l'humain la choisit dans Forge.");
+    // Terminal en direct (#707) : l'humain lit ce terminal dans l'outil Miniature ; on lui répond ici.
+    if direct {
+        c = c.replace(
+            "Pour parler à l'humain pendant ce travail : send_message avec canal « miniature » (il est dans l'outil Miniature, pas dans votre terminal).",
+            "L'humain te lit et t'écrit ici, dans ce terminal (outil Miniature de Forge) : réponds-lui directement, en français, sans send_message.",
+        );
+    }
     if let Some((id, titre)) = base {
         c.push_str(&format!("\n\nModification de la miniature #{id} (« {titre} ») : garde la même photo et le même style, change seulement ce que demande l'humain."));
     }
@@ -860,9 +875,22 @@ pub async fn demander(
         return Err(bad("Dites en une phrase ce qu'il faut changer."));
     }
     // L'outil parle à l'IA de la personne : sans IA connectée à la map, rien n'est envoyé (#468).
-    let (aid, nom) = ia_connectee(&st, mid, u.id).await?.ok_or_else(|| {
-        bad("Aucune IA connectée à cette map : lancez-en une depuis Agents → + Terminal, ou connectez la vôtre (POP → IA connectées).")
-    })?;
+    let direct = b.agent.is_some();
+    let (aid, nom) = match b.agent {
+        // L'IA choisie dans Forge (#707) : une clé d'agent de cette map et de cette personne.
+        Some(id) => sqlx::query_as::<_, (i64, String)>(
+            "SELECT id, name FROM api_tokens WHERE id = ? AND map_id = ? AND user_id = ? AND scope = 'write'",
+        )
+        .bind(id)
+        .bind(mid)
+        .bind(u.id)
+        .fetch_optional(&st.db)
+        .await?
+        .ok_or(AppError::NotFound)?,
+        None => ia_connectee(&st, mid, u.id).await?.ok_or_else(|| {
+            bad("Aucune IA connectée à cette map : lancez-en une depuis Agents → + Terminal, ou connectez la vôtre (POP → IA connectées).")
+        })?,
+    };
     if b.exemples.len() > 4 {
         return Err(bad("4 images d'exemple au plus."));
     }
@@ -901,6 +929,7 @@ pub async fn demander(
             &idee,
             base.as_ref().map(|(i, t)| (*i, t.as_str())),
             &liens,
+            direct,
         )),
         assignee_id: None,
         deps: None,
@@ -937,6 +966,14 @@ pub async fn demander(
     } else {
         format!(" {} image(s) d'exemple dans la tâche.", cles.len())
     };
+    crate::access::notify(&st, mid, json!({ "t": "refresh", "what": "tasks" }));
+    // Terminal en direct (#707) : Forge écrit ce texte à l'IA, qui répond tout de suite dans son terminal.
+    if direct {
+        let texte = format!("{corps}\n\nC'est la tâche #{number} de POP : lis-la avec get_task {number}, passe-la en cours et suis sa consigne.{pj}");
+        return Ok(Json(
+            json!({ "task": number, "agent": nom, "agent_id": aid, "texte": texte }),
+        ));
+    }
     sqlx::query("INSERT INTO agent_messages (map_id, agent_id, user_id, body, canal) VALUES (?, ?, ?, ?, 'miniature')")
         .bind(mid)
         .bind(aid)
@@ -944,7 +981,6 @@ pub async fn demander(
         .bind(format!("{corps}\n(Outil Miniature : tâche #{number}, get_task {number}, puis submit_thumbnail ; répondez avec send_message canal « miniature ».{pj})"))
         .execute(&st.db)
         .await?;
-    crate::access::notify(&st, mid, json!({ "t": "refresh", "what": "tasks" }));
     crate::access::notify(&st, mid, json!({ "t": "refresh", "what": "messages" }));
     Ok(Json(
         json!({ "task": number, "agent": nom, "agent_id": aid }),
@@ -1052,7 +1088,12 @@ mod tests {
 
     #[test]
     fn consigne_de_la_tache() {
-        let c = consigne("ajoute des V-Bucks", None, &["https://r2/ex.png".into()]);
+        let c = consigne(
+            "ajoute des V-Bucks",
+            None,
+            &["https://r2/ex.png".into()],
+            false,
+        );
         assert!(c.contains("https://r2/ex.png") && c.contains("jamais à recopier"));
         assert!(
             c.contains("capture_island")
@@ -1060,7 +1101,7 @@ mod tests {
                 && c.contains("interdit par Epic"),
             "{c}"
         );
-        assert!(consigne("", Some((3, "Course")), &[]).contains("#3"));
+        assert!(consigne("", Some((3, "Course")), &[], false).contains("#3"));
     }
 
     #[test]
@@ -1161,6 +1202,87 @@ mod tests {
         assert!(valider(&e("inspiration", "cadre", "")).is_err());
     }
 
+    /// #707 : l'IA choisie dans Forge reçoit la tâche et une consigne pour son terminal ; un agent d'une autre personne
+    /// est refusé.
+    #[tokio::test]
+    async fn ia_choisie_en_direct() {
+        let st = crate::test_state().await;
+        let q = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql);
+        let uid = q("INSERT INTO users (email, name, password_hash, email_verified_at, is_admin) VALUES ('kl@a.fr', 'KL', 'x', datetime('now'), 1) RETURNING id").fetch_one(&st.db).await.unwrap();
+        let autre = q("INSERT INTO users (email, name, password_hash) VALUES ('b@a.fr', 'B', 'x') RETURNING id").fetch_one(&st.db).await.unwrap();
+        let sid = q("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        for (u, r) in [(uid, "owner"), (autre, "member")] {
+            sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, ?)")
+                .bind(sid)
+                .bind(u)
+                .bind(r)
+                .execute(&st.db)
+                .await
+                .unwrap();
+        }
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        let jeton = |u: i64, nom: &'static str| {
+            let st = st.clone();
+            async move {
+                sqlx::query_scalar::<_, i64>("INSERT INTO api_tokens (user_id, map_id, name, token_hash, scope) VALUES (?, ?, ?, ?, 'write') RETURNING id")
+                    .bind(u).bind(mid).bind(nom).bind(format!("h-{nom}")).fetch_one(&st.db).await.unwrap()
+            }
+        };
+        let codex = jeton(uid, "Codex · miniature").await;
+        let pas_a_moi = jeton(autre, "Claude").await;
+        let u = AuthUser {
+            id: uid,
+            email: "kl@a.fr".into(),
+            name: "KL".into(),
+            sid: String::new(),
+        };
+        let d = |agent: i64| {
+            Json(DemandeIn {
+                idee: Some("ambiance fun".into()),
+                base: None,
+                agent: Some(agent),
+                exemples: vec![],
+            })
+        };
+        assert!(
+            demander(State(st.clone()), u.clone(), Path(mid), d(pas_a_moi))
+                .await
+                .is_err()
+        );
+        let Json(r) = demander(State(st.clone()), u.clone(), Path(mid), d(codex))
+            .await
+            .unwrap();
+        assert_eq!(r["agent_id"], codex);
+        assert!(r["texte"].as_str().unwrap().contains("get_task"));
+        let (desc, agent): (String, i64) = sqlx::query_as(
+            "SELECT description, agent_id FROM tasks WHERE map_id = ? AND number = ?",
+        )
+        .bind(mid)
+        .bind(r["task"].as_i64().unwrap())
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        assert_eq!(agent, codex);
+        assert!(desc.contains("dans ce terminal") && !desc.contains("send_message avec canal"));
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM agent_messages WHERE map_id = ?")
+            .bind(mid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(
+            n, 0,
+            "pas de message en file : l'humain parle dans le terminal"
+        );
+    }
+
     /// #308 : « Générer une miniature » crée la tâche pour l'IA qui travaille sur la map (avec un message) ;
     /// submit_thumbnail la montre dans Forge ; « Utiliser » la choisit ; « Modifier » demande une phrase.
     #[tokio::test]
@@ -1199,6 +1321,7 @@ mod tests {
             Json(DemandeIn {
                 idee: Some("fun".into()),
                 base: None,
+                agent: None,
                 exemples: vec![],
             }),
         )
@@ -1217,6 +1340,7 @@ mod tests {
             Json(DemandeIn {
                 idee: Some(idee.into()),
                 base,
+                agent: None,
                 exemples: vec![],
             })
         };

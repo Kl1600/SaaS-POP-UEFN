@@ -11,19 +11,54 @@ const ForgeTexte3D = lazy(() => import('./ForgeTexte3D').then(m => ({ default: m
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { tr } from '../i18n/t'
+import { IA_DIRECTES, ouvrirClaudeDirect, TerminalDirect } from './ForgeAgents'
+
+type Invoke = <T = any>(cmd: string, args?: Record<string, unknown>) => Promise<T>
+/** IA choisie pour la miniature et son agent en direct (#707), gardés sur ce PC pour chaque map. */
+type Choix = { ia?: string; agent?: number; agentIa?: string }
+const cleChoix = (mapId: number) => `pop.forge.miniature.${mapId}`
+const lireChoix = (mapId: number): Choix => { try { return JSON.parse(localStorage.getItem(cleChoix(mapId)) ?? '{}') } catch { return {} } }
+const garderChoix = (mapId: number, c: Choix) => { try { localStorage.setItem(cleChoix(mapId), JSON.stringify(c)) } catch { /* stockage indisponible */ } }
+const nomAgent = (ia: string) => tr("{0} · miniature", [ia])
 
 type Mini = { id: number; title: string; url?: string; logo?: string; bytes: number; submitted_at: string; used_at?: string | null; created_at: string }
 type Liste = { ia: { id: number; name: string } | null; miniatures: Mini[]; en_cours: { task: number; status: string; idea: string }[] }
 
-export function ForgeMiniature({ mapId, versions, retour, allerAgents }: { mapId: number; versions?: boolean; retour?: () => void; allerAgents?: () => void }) {
+export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }: { mapId: number; versions?: boolean; retour?: () => void; allerAgents?: () => void; invoke?: Invoke }) {
   const app = useApp()
   const { data, reload } = useLoad<Liste>(`/api/maps/${mapId}/miniatures`, [mapId])
   useLive(['miniatures', 'tasks'], reload)
   const [modif, setModif] = useState<string | null>(null)
   const [occupe, setOccupe] = useState(false)
+  // Dans Forge (#707) : on choisit l'IA installée sur le PC et on lui parle en direct, comme un agent.
+  const [installes, setInstalles] = useState<string[] | null>(invoke ? null : [])
+  const [choix, setChoix] = useState<Choix>(() => lireChoix(mapId))
+  const [vivant, setVivant] = useState(false)
+  useEffect(() => {
+    if (!invoke) return
+    invoke<any[]>('outils_ia').then(l => setInstalles(Object.entries(IA_DIRECTES).filter(([, c]) => l?.find(o => o.id === c.outil && o.lancable)).map(([n]) => n))).catch(() => setInstalles([]))
+    const c = lireChoix(mapId)
+    setChoix(c)
+    invoke<number[]>('direct_actifs').then(v => setVivant(!!c.agent && !!v?.includes(c.agent))).catch(() => setVivant(false))
+  }, [mapId])
   if (!data) return null
+  const direct = !!invoke && !!installes?.length
+  const ia = direct ? (choix.ia && installes!.includes(choix.ia) ? choix.ia : installes![0]) : ''
   const demander = async (base: number | undefined, idee: string, exemples: string[] = []): Promise<boolean> => {
     setOccupe(true)
+    if (direct) try {
+      // L'agent en direct de cette IA s'il tourne encore, sinon un nouveau (« Codex · miniature »).
+      let id = vivant && choix.agentIa === ia ? choix.agent : undefined
+      if (!id) {
+        const c = IA_DIRECTES[ia]
+        id = await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke!, nomAgent(ia), c.outil, c.kind ?? c.outil)
+      }
+      const c: Choix = { ia, agent: id, agentIa: ia }
+      garderChoix(mapId, c); setChoix(c); setVivant(true)
+      const r = await api.post(`/api/maps/${mapId}/miniatures/demandes`, { idee, base, exemples, agent: id })
+      await invoke!('direct_ecrire', { agent: id, texte: r.texte })
+      setModif(null); reload(); setOccupe(false); return true
+    } catch (e: any) { app.toast(/not allowed|not found|unknown/i.test(String(e?.message ?? e)) ? tr("Mettez Forge à jour (pop-uefn.com/forge).") : (e?.message ?? String(e)), true); setOccupe(false); return false }
     try {
       const r = await api.post(`/api/maps/${mapId}/miniatures/demandes`, { idee, base, exemples })
       app.toast(tr("{0} fait la miniature (tâche #{1}).", [r.agent, r.task]))
@@ -45,19 +80,32 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents }: { mapId
         <span className="small muted">{tr("choisie {0}", [ago(m.used_at!)])}</span>
       </div>)}</div>}
   </section>
-  const ia = data.ia
+  const choisir = (n: string) => { const c = { ...choix, ia: n }; garderChoix(mapId, c); setChoix(c) }
+  const agentIa = vivant && choix.agent && choix.agentIa ? choix.agentIa : ''
+  const parle = direct ? ia : data.ia?.name
   return <section className="stack" style={{ gap: 14 }} aria-label={tr("Miniature")}>
     <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
       {retour && <button className="btn" onClick={retour}>{tr("← Outils")}</button>}
       <h1 className="forge-h1" style={{ margin: 0 }}>{tr("Miniature")}</h1>
-      <span className="small muted">{ia ? tr("Vous parlez à {0}. Il s'aide des compétences et de la bibliothèque miniature de POP.", [ia.name]) : ''}</span>
+      <span className="small muted">{parle ? tr("Vous parlez à {0}. Il s'aide des compétences et de la bibliothèque miniature de POP.", [parle]) : ''}</span>
     </div>
-    {!ia ? <div className="card stack" style={{ padding: 20, gap: 10 }} role="status">
+    {direct ? <>
+      <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span className="small muted" id="mini-ia">{tr("Avec quelle IA ?")}</span>
+        <div className="term-modes" role="group" aria-labelledby="mini-ia">
+          {installes!.map(n => <button key={n} className={ia === n ? 'on' : ''} aria-pressed={ia === n} onClick={() => choisir(n)}>{n}</button>)}
+        </div>
+        {allerAgents && <button className="linkbtn small" onClick={allerAgents}>{tr("Connecter une autre IA")}</button>}
+      </div>
+      {agentIa && <div className="term"><TerminalDirect a={{ id: choix.agent, name: nomAgent(agentIa), kind: IA_DIRECTES[agentIa]?.kind ?? IA_DIRECTES[agentIa]?.outil }} invoke={invoke!} /></div>}
+      <Composer occupe={occupe} base={modif !== null ? derniere : undefined} annulerBase={() => setModif(null)}
+        envoyer={(texte, exemples) => demander(modif !== null && derniere ? derniere.id : undefined, texte, exemples)} />
+    </> : !data.ia ? <div className="card stack" style={{ padding: 20, gap: 10 }} role="status">
       <b>{tr("Aucune IA connectée à cette map")}</b>
       <span className="muted">{tr("Cet outil parle à votre IA : lancez-en une depuis Agents → + Terminal, ou connectez la vôtre (POP → IA connectées), puis revenez ici.")}</span>
       {allerAgents && <div><button className="btn pri" onClick={allerAgents}>{tr("Aller aux Agents")}</button></div>}
     </div> : <>
-      <Discussion mapId={mapId} aid={ia.id} nom={ia.name} />
+      <Discussion mapId={mapId} aid={data.ia.id} nom={data.ia.name} />
       <Composer occupe={occupe} base={modif !== null ? derniere : undefined} annulerBase={() => setModif(null)}
         envoyer={(texte, exemples) => demander(modif !== null && derniere ? derniere.id : undefined, texte, exemples)} />
     </>}
@@ -69,8 +117,8 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents }: { mapId
         <span className="small muted">{derniere.title} · {ago(derniere.submitted_at)}{derniere.used_at ? ' · ' + tr("utilisée") : ''}</span>
         <div style={{ flex: 1 }} />
         <button className="btn pri" disabled={!!derniere.used_at || !app.canEdit} onClick={() => utiliser(derniere)}>{derniere.used_at ? tr("Utilisée") : tr("Utiliser cette miniature")}</button>
-        <button className="btn" disabled={occupe || !app.canEdit || !ia} onClick={() => demander(undefined, tr("Refais une autre miniature."))}><RefreshCw size={15} strokeWidth={1.6} />{tr("Refaire")}</button>
-        <button className="btn" disabled={!app.canEdit || !ia} onClick={() => setModif(m => m === null ? '' : null)}><Pencil size={15} strokeWidth={1.6} />{tr("Modifier")}</button>
+        <button className="btn" disabled={occupe || !app.canEdit || !parle} onClick={() => demander(undefined, tr("Refais une autre miniature."))}><RefreshCw size={15} strokeWidth={1.6} />{tr("Refaire")}</button>
+        <button className="btn" disabled={!app.canEdit || !parle} onClick={() => setModif(m => m === null ? '' : null)}><Pencil size={15} strokeWidth={1.6} />{tr("Modifier")}</button>
       </div>
       {derniere.used_at && <div className="row" style={{ gap: 8 }}>
         {derniere.url && <a className="btn" href={derniere.url} download><Download size={15} strokeWidth={1.6} />{tr("Image 1920 × 1080")}</a>}
@@ -139,7 +187,7 @@ function Composer({ occupe, base, annulerBase, envoyer }: { occupe: boolean; bas
 /** Onglet Outils de Forge (#468) : une carte par outil. */
 export function ForgeOutils({ mapId, allerAgents, invoke }: { mapId: number; allerAgents: () => void; invoke: any }) {
   const [outil, setOutil] = useState<'' | 'miniature' | 'blender' | 'texte' | 'texte3d' | 'lowmesh'>('')
-  if (outil === 'miniature') return <ForgeMiniature mapId={mapId} retour={() => setOutil('')} allerAgents={allerAgents} />
+  if (outil === 'miniature') return <ForgeMiniature mapId={mapId} retour={() => setOutil('')} allerAgents={allerAgents} invoke={invoke} />
   if (outil === 'blender') return <ForgeBlender invoke={invoke} retour={() => setOutil('')} />
   if (outil === 'texte3d') return <Suspense fallback={null}><ForgeTexte3D invoke={invoke} mapId={mapId} retour={() => setOutil('')} allerBlender={() => setOutil('blender')} /></Suspense>
   if (outil === 'lowmesh') return <ForgeLowMesh invoke={invoke} mapId={mapId} retour={() => setOutil('')} allerBlender={() => setOutil('blender')} />
