@@ -435,6 +435,36 @@ impl Link {
                     out[k] = v;
                 }
             }
+            "asset_import" if a["files"].as_array().is_some_and(|f| !f.is_empty()) => {
+                // Asset en dossier (#779) : tous ses fichiers dans un même dossier temporaire (chemins gardés), puis
+                // import des fichiers importables, mesh d'abord (ses textures sont à côté).
+                self.need_uefn()?;
+                let (dir, fichiers) = dossier_a_importer(&self.cfg.server, a).await?;
+                let mut importes = vec![];
+                let mut erreur = None;
+                for f in &fichiers {
+                    match self
+                        .mcp
+                        .import(
+                            &f.to_string_lossy(),
+                            a["folder"].as_str().unwrap_or(""),
+                            &self.cfg.project,
+                        )
+                        .await
+                    {
+                        Ok(v) => importes.extend(v),
+                        Err(e) => {
+                            erreur = Some(e);
+                            break;
+                        }
+                    }
+                }
+                std::fs::remove_dir_all(&dir).ok();
+                if let Some(e) = erreur {
+                    return Err(e);
+                }
+                out["imported"] = json!(importes);
+            }
             "asset_import" => {
                 self.need_uefn()?;
                 let (file, temp) = fichier_a_importer(&self.cfg.server, a).await?;
@@ -754,6 +784,88 @@ async fn fichier_a_importer(server: &str, a: &Value) -> Result<(PathBuf, bool)> 
     let path = dir.join(name);
     std::fs::write(&path, &bytes)?;
     Ok((path, true))
+}
+
+/// Asset en dossier (#779) : télécharge chaque fichier (`files` : `url` sur le serveur POP, `path` relatif) dans un
+/// dossier temporaire neuf, en gardant les chemins. Rend le dossier et les fichiers à importer, meshes d'abord.
+async fn dossier_a_importer(server: &str, a: &Value) -> Result<(PathBuf, Vec<PathBuf>)> {
+    let base = server.trim_end_matches('/');
+    let files = a["files"].as_array().cloned().unwrap_or_default();
+    if files.len() > 200 {
+        bail!("Trop de fichiers dans cet asset (200 au plus).");
+    }
+    let dir = std::env::temp_dir()
+        .join("pop-link-import")
+        .join(format!("{:016x}", rand::random::<u64>()));
+    std::fs::create_dir_all(&dir)?;
+    let r = telecharger_dossier(base, &files, &dir).await;
+    if r.is_err() {
+        std::fs::remove_dir_all(&dir).ok();
+    }
+    let mut a_importer = r?;
+    if a_importer.is_empty() {
+        std::fs::remove_dir_all(&dir).ok();
+        bail!("Aucun fichier importable dans cet asset.");
+    }
+    a_importer.sort_by_key(|p| !est_mesh(p));
+    Ok((dir, a_importer))
+}
+
+fn est_mesh(p: &std::path::Path) -> bool {
+    p.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| matches!(e.to_lowercase().as_str(), "fbx" | "obj"))
+}
+
+/// Chemin relatif propre (pas de « .. », de chemin absolu ni de caractère spécial), sinon `None`.
+fn chemin_relatif(p: &str) -> Option<PathBuf> {
+    let mut out = PathBuf::new();
+    for c in p.split(['/', '\\']).filter(|c| !c.is_empty() && *c != ".") {
+        let c: String = c
+            .chars()
+            .filter(|c| c.is_alphanumeric() || "._- ".contains(*c))
+            .collect();
+        if c.is_empty() || c.starts_with('.') {
+            return None;
+        }
+        out.push(c);
+    }
+    (!out.as_os_str().is_empty()).then_some(out)
+}
+
+async fn telecharger_dossier(
+    base: &str,
+    files: &[Value],
+    dir: &std::path::Path,
+) -> Result<Vec<PathBuf>> {
+    let mut total = 0u64;
+    let mut a_importer = vec![];
+    for f in files {
+        let url = f["url"].as_str().unwrap_or("");
+        if !url.starts_with(&format!("{base}/")) {
+            bail!("Import refusé : le fichier doit venir du serveur POP ({base}).");
+        }
+        let rel = chemin_relatif(f["path"].as_str().unwrap_or(""))
+            .ok_or_else(|| anyhow!("Chemin de fichier invalide : {}", f["path"]))?;
+        let r = reqwest::get(url).await.context("POP injoignable")?;
+        if !r.status().is_success() {
+            bail!("Téléchargement refusé par POP ({}).", r.status());
+        }
+        let bytes = r.bytes().await?;
+        total += bytes.len() as u64;
+        if bytes.len() as u64 > IMPORT_MAX || total > 4 * IMPORT_MAX {
+            bail!("Asset trop gros pour l'import.");
+        }
+        let path = dir.join(&rel);
+        if let Some(p) = path.parent() {
+            std::fs::create_dir_all(p)?;
+        }
+        std::fs::write(&path, &bytes)?;
+        if verifier_extension(&rel.to_string_lossy()).is_ok() {
+            a_importer.push(path);
+        }
+    }
+    Ok(a_importer)
 }
 
 // ---------- Boucle principale ----------
@@ -1589,6 +1701,21 @@ pub fn pause() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asset_en_dossier_chemins_et_ordre() {
+        // #779 : chemins relatifs gardés, rien hors du dossier ; mesh importé avant ses textures.
+        assert_eq!(
+            chemin_relatif("Arbre/textures/ecorce.png"),
+            Some(PathBuf::from("Arbre").join("textures").join("ecorce.png"))
+        );
+        assert!(chemin_relatif("../secret.png").is_none());
+        assert!(chemin_relatif("").is_none());
+        assert!(chemin_relatif("/etc/passwd").is_some_and(|p| p.is_relative()));
+        let mut v = vec![PathBuf::from("a/peau.png"), PathBuf::from("a/arbre.FBX")];
+        v.sort_by_key(|p| !est_mesh(p));
+        assert_eq!(v[0], PathBuf::from("a/arbre.FBX"));
+    }
 
     #[test]
     fn echec_note_en_erreur_dans_le_journal() {

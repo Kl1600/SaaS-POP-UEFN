@@ -15,8 +15,8 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   try { res = await fetch(url, {
     method,
     credentials: 'same-origin',
-    headers: { 'x-pop': '1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    headers: { 'x-pop': '1', ...(body instanceof Blob ? { 'content-type': 'application/octet-stream' } : body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    body: body instanceof Blob ? body : body !== undefined ? JSON.stringify(body) : undefined,
   }) } catch {
     // « Load failed » (Safari) / « Failed to fetch » (Chrome) : le serveur POP ne répond pas.
     throw new ApiError(0, tr("Le serveur POP ne répond pas. Vérifiez qu’il tourne toujours dans le terminal (./start.sh), puis réessayez."))
@@ -34,6 +34,8 @@ export const api = {
   get: <T = any>(u: string) => req<T>('GET', u),
   post: <T = any>(u: string, b?: unknown) => req<T>('POST', u, b ?? {}),
   put: <T = any>(u: string, b?: unknown) => req<T>('PUT', u, b ?? {}),
+  /** Envoi brut d'un morceau de fichier (bibliothèque de Forge, #779). */
+  putRaw: <T = any>(u: string, b: Blob) => req<T>('PUT', u, b),
   patch: <T = any>(u: string, b?: unknown) => req<T>('PATCH', u, b ?? {}),
   del: <T = any>(u: string, b?: unknown) => req<T>('DELETE', u, b),
 }

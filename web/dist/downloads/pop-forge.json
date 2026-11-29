@@ -1,1 +1,1 @@
-{"version": "0.3.58", "date": "2026-11-29", "notes": "· Outils → Blender : choisissez le disque d’installation (C:, D:…), avec sa place libre ; Blender va dans `<disque>:\\POP Forge\\blender` et les outils 3D l’y retrouvent. Un disque trop plein est refusé avec un message clair."}
+{"version": "0.3.59", "date": "2026-11-29", "notes": "· Bibliothèque : l’envoi d’un asset passe par POP (plus de « Failed to fetch ») ; on peut envoyer un dossier entier (mesh et textures) avec un titre.\n· « Ajouter au projet » d’un asset en dossier importe tous ses fichiers dans UEFN."}

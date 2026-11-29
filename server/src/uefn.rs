@@ -1497,10 +1497,15 @@ async fn prepare(
             ];
             // Asset de la bibliothèque (#382) : lien d'import de 15 min, si le compte peut le lire.
             if let Some(aid) = args["asset_id"].as_i64() {
-                let (url, nom) = crate::assets::lien_import(st, &o.ctx.user, aid).await?;
-                args["url"] = json!(url);
-                args["filename"] = json!(nom);
+                let l = crate::assets::lien_import(st, &o.ctx.user, aid).await?;
+                args["url"] = json!(l.url);
+                args["filename"] = json!(l.name);
+                // Asset en dossier (#779) : le relais télécharge tous ses fichiers dans un même dossier.
+                if !l.files.is_empty() {
+                    args["files"] = json!(l.files);
+                }
             }
+            let fichiers = args["files"].as_array().map(|f| f.len()).unwrap_or(0);
             let src = args["local_path"]
                 .as_str()
                 .filter(|s| !s.is_empty())
@@ -1515,7 +1520,7 @@ async fn prepare(
                 .unwrap_or_else(|| src.rsplit(['/', '\\']).next().unwrap_or(&src))
                 .to_string();
             let ext = nom.rsplit('.').next().unwrap_or("").to_lowercase();
-            if !nom.contains('.') || !EXT.contains(&ext.as_str()) {
+            if fichiers == 0 && (!nom.contains('.') || !EXT.contains(&ext.as_str())) {
                 return Err(bad(format!(
                     "Type de fichier non importé ({nom}) : {}.",
                     EXT.join(", ")
@@ -1534,6 +1539,11 @@ async fn prepare(
                 "dossier POP du projet".to_string()
             } else {
                 dossier
+            };
+            let nom = if fichiers > 0 {
+                format!("{nom} ({fichiers} fichiers)")
+            } else {
+                nom
             };
             Ok((format!("Import : {nom} → {vers}"), Value::Null, None))
         }

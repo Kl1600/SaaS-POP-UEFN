@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.59 · 29/11/2026
+- Bibliothèque : l’envoi d’un asset passe par POP (plus de « Failed to fetch ») ; on peut envoyer un dossier entier (mesh et textures) avec un titre.
+- « Ajouter au projet » d’un asset en dossier importe tous ses fichiers dans UEFN.
+
 ## 0.3.58 · 29/11/2026
 - Outils → Blender : choisissez le disque d’installation (C:, D:…), avec sa place libre ; Blender va dans `<disque>:\POP Forge\blender` et les outils 3D l’y retrouvent. Un disque trop plein est refusé avec un message clair.
 

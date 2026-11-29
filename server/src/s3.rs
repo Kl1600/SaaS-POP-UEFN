@@ -20,6 +20,18 @@ pub struct S3 {
 }
 
 impl S3 {
+    /// Stockage de test (#779) : un faux S3 local, sans toucher aux variables d'environnement partagées.
+    #[cfg(test)]
+    pub fn test(endpoint: &str) -> S3 {
+        S3 {
+            endpoint: endpoint.into(),
+            bucket: "pop-assets".into(),
+            region: "auto".into(),
+            key_id: "cle".into(),
+            secret: "secret".into(),
+        }
+    }
+
     pub fn from_env() -> Option<S3> {
         let v = |k: &str| std::env::var(k).ok().filter(|s| !s.trim().is_empty());
         Some(S3 {

@@ -1,6 +1,6 @@
 # Écrire du Verse pour UEFN avec POP
 
-1. **Bibliothèque d'abord** : `search_library` puis `get_library_module`. Réutilisez un module du studio quand il convient ; n'écrivez du neuf que s'il n'y a rien.
+1. **Bibliothèque d'abord** : `search_library` puis `get_library_module`. Réutilisez un module du studio quand il convient ; n'écrivez du neuf que s'il n'y a rien. La même recherche montre aussi les assets de la bibliothèque (meshes, textures, sons : `import_asset` avec `asset_id`).
 2. **Fichiers** : `list_verse_files`, `read_verse_file`, puis `write_verse_file` (chemin relatif au projet, ex. `Content/jeu.verse`). Indiquez `task` (numéro de la tâche POP) pour que l'écriture soit rattachée à la tâche.
 3. **Structure d'un appareil Verse** :
    ```verse
