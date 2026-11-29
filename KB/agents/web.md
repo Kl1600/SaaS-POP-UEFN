@@ -543,3 +543,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : web/src/components/jetons.ts (usage par tour ; total_cost_usd cumulé par processus → coût du tour = différence, remis à 0 aux lignes fin/mode de Forge, pas à system/init qui revient à chaque tour) ; ligne de fin et « Session » dans l'en-tête (ForgeAgents)
 Reste : jetons de Codex/Gemini (forge/src/direct.rs les jette) ; essai dans le vrai Forge
 ```
+
+```
+FAIT | #739 Forge · Agents : une icône par agent avec sa bulle de dialogue, à la place des terminaux | 29/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : ForgeAgents : PosteAgent (icône + bulle, classes .postes/.poste/.bulle aux couleurs du thème) remplace la grille de Fenetre ; Terminal et TerminalDirect ont un mode `conversation` (texte seul, autorisations en attente seulement) et TerminalDirect remonte `onEtat` (réfléchit, autorisation, vivant) ; la bulle reste montée quand elle est fermée (la lecture en direct continue) ; question ou autorisation → badge et bulle ouverte. Tout agent en direct a son icône. Fenetre reste pour /forge/terminal (fenêtre à part)
+Reste : essai dans le vrai POP Forge (testé avec un pont Tauri simulé) ; le message renvoyé par ask_user (server/src/mcp.rs) parle encore du « terminal »
+```
