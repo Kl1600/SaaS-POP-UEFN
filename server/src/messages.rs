@@ -41,6 +41,9 @@ pub async fn fil(st: &AppState, aid: i64, canal: Option<&str>) -> Result<Value, 
 #[derive(Deserialize)]
 pub struct MessageIn {
     body: String,
+    /// « Envoyer à toutes » (#801) : seulement les agents affichés sur la page (toujours parmi les siens).
+    #[serde(default)]
+    agents: Option<Vec<i64>>,
 }
 
 fn texte(b: &str) -> Result<String, AppError> {
@@ -97,6 +100,7 @@ pub async fn route_equipe(
 ) -> ApiResult<Value> {
     crate::billing::require_forge(&st, u.id).await?;
     map_ctx(&st, &u, mid).await?;
+    let choix = b.agents.clone();
     let b = texte(&b.body)?;
     let ids: Vec<i64> = sqlx::query_scalar(
         "SELECT id FROM api_tokens WHERE map_id = ? AND user_id = ? AND scope <> 'off'",
@@ -105,6 +109,10 @@ pub async fn route_equipe(
     .bind(u.id)
     .fetch_all(&st.db)
     .await?;
+    let ids: Vec<i64> = match &choix {
+        Some(choix) => ids.into_iter().filter(|i| choix.contains(i)).collect(),
+        None => ids,
+    };
     if ids.is_empty() {
         return Err(bad("Aucune de vos IA ne travaille sur cette map."));
     }
@@ -232,7 +240,12 @@ mod tests {
             ag.push(id);
         }
         let s = || State(st.clone());
-        let m = |t: &str| Json(MessageIn { body: t.into() });
+        let m = |t: &str| {
+            Json(MessageIn {
+                body: t.into(),
+                agents: None,
+            })
+        };
         let _ = route_ecrire(
             s(),
             us[0].clone(),
@@ -301,6 +314,17 @@ mod tests {
             .unwrap();
         assert_eq!(e["agents"], 2);
         assert_eq!(non_lus(&st, ag[1]).await.unwrap(), 1);
+        assert_eq!(non_lus(&st, ag[2]).await.unwrap(), 0);
+        // #801 : seulement les agents affichés, jamais ceux d'un autre même demandés.
+        let choix = Json(MessageIn {
+            body: "Seulement toi".into(),
+            agents: Some(vec![ag[1], ag[2]]),
+        });
+        let Json(e) = route_equipe(s(), us[0].clone(), Path(mid), choix)
+            .await
+            .unwrap();
+        assert_eq!(e["agents"], 1);
+        assert_eq!(non_lus(&st, ag[1]).await.unwrap(), 2);
         assert_eq!(non_lus(&st, ag[2]).await.unwrap(), 0);
         // Ben ne lit ni n'écrit dans le fil de mes IA.
         assert!(route_fil(
