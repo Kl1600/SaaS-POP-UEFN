@@ -422,7 +422,15 @@ pub async fn pour_next_task(st: &AppState, agent: i64, mid: i64) -> Result<Value
     .await?;
     let mienne = match mienne {
         Some((id, n, titre)) => {
-            json!({ "number": n, "title": titre, "reprise": reprise(st, id).await? })
+            let mut v = json!({ "number": n, "title": titre, "reprise": reprise(st, id).await? });
+            // #731 : sa tâche s'est retrouvée en attente (ordre changé) : la mettre en pause.
+            if let Some(att) = crate::ordre::attente(st, id).await? {
+                v["en_attente"] = json!(format!(
+                    "{} Notez où vous en êtes (save_progress) et passez à la tâche à faire avant.",
+                    att.phrase(n)
+                ));
+            }
+            v
         }
         None => Value::Null,
     };
@@ -455,8 +463,13 @@ pub async fn pour_next_task(st: &AppState, agent: i64, mid: i64) -> Result<Value
         .bind(id)
         .fetch_all(&st.db)
         .await?;
-        attribuees
-            .push(json!({ "number": n, "title": titre, "status": statut, "waiting_on": attend, "description": consigne }));
+        let mut v = json!({ "number": n, "title": titre, "status": statut, "waiting_on": attend, "description": consigne });
+        // #731 : pas encore faisable : dire laquelle prendre d'abord, pas la proposer comme à faire.
+        if let Some(att) = crate::ordre::attente(st, id).await? {
+            v["pas_encore"] = json!(att.phrase(n));
+            v["a_faire_avant"] = json!(att.avant);
+        }
+        attribuees.push(v);
     }
     Ok(json!({ "ta_tache": mienne, "a_reprendre": a_reprendre, "attribuees": attribuees }))
 }
@@ -474,6 +487,10 @@ pub async fn claim(st: &AppState, agent: i64, mid: i64, number: i64) -> Result<V
         t.ok_or_else(|| bad(format!("Tâche #{number} introuvable dans cette map.")))?;
     if status == "done" {
         return Err(bad(format!("La tâche #{number} est déjà faite.")));
+    }
+    // #731 : une tâche qui attend encore une autre tâche ne se réserve pas : elle ne pourrait pas être finie.
+    if let Some(att) = crate::ordre::attente(st, tid).await? {
+        return Err(AppError::Conflict(att.phrase(number)));
     }
     // #112 : une tâche attribuée par l'Orchestrateur ne se réserve que par son agent.
     let attribuee: Option<(i64, String)> = sqlx::query_as(

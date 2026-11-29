@@ -164,7 +164,7 @@ async fn check_assignee(st: &AppState, ctx: &MapCtx, a: Option<i64>) -> Result<(
     Ok(())
 }
 
-async fn set_deps(
+pub(crate) async fn set_deps(
     st: &AppState,
     map_id: i64,
     task_id: i64,

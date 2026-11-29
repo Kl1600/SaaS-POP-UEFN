@@ -40,6 +40,7 @@ struct T {
     assignee: Option<String>,
     planned_day: Option<String>,
     since: Option<String>,
+    origin: Option<String>,
 }
 
 fn day(s: &Option<String>) -> Option<NaiveDate> {
@@ -103,7 +104,7 @@ pub async fn guide(
 
     let tasks: Vec<T> = sqlx::query_as(
         "SELECT t.id, t.number, t.title, t.tag, t.status, t.assignee_id, u.name AS assignee, t.planned_day,
-                (SELECT MAX(e.at) FROM task_events e WHERE e.task_id = t.id) AS since
+                (SELECT MAX(e.at) FROM task_events e WHERE e.task_id = t.id) AS since, t.origin
          FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id WHERE t.map_id = ? AND t.status != 'done'",
     ).bind(mid).fetch_all(&st.db).await?;
     let deps: Vec<(i64, i64, String)> = sqlx::query_as(
@@ -403,6 +404,15 @@ pub async fn guide(
             } else {
                 format!("débloque {}", plural(un, "autre tâche", "autres tâches"))
             })
+        }
+        // #731 : un retour (bug, régression, test raté) passe avant la finition.
+        if crate::ordre::est_retour(&t.title, t.origin.as_deref()) {
+            score += 70;
+            why.push(ls(
+                en,
+                "retour à traiter avant la finition",
+                "feedback to handle before polishing",
+            ))
         }
         if t.assignee_id == Some(me) {
             score += 10
