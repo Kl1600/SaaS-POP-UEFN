@@ -51,7 +51,7 @@ pub async fn diagnostic(st: &AppState, mid: i64, uid: i64) -> Result<Value, AppE
             json!({ "code": code, "title": titre, "help": page, "action": action, "label": label }),
         );
     };
-    match st.relays.status(mid) {
+    match st.relays.status(mid, uid) {
         "offline" => ajoute(
             "liaison",
             "Cette map n'est pas reliée à UEFN".into(),
@@ -66,7 +66,7 @@ pub async fn diagnostic(st: &AppState, mid: i64, uid: i64) -> Result<Value, AppE
         ),
         _ => {}
     }
-    if st.relays.stale(mid) {
+    if st.relays.stale(mid, uid) {
         ajoute(
             "relais-a-mettre-a-jour",
             "Relais à mettre à jour".into(),

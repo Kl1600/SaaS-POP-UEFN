@@ -4,8 +4,9 @@ import { useApp } from './state'
 import { tr } from './i18n/t'
 
 /** Un relais connecté à la map (#603) : son PC, son propriétaire, l'état d'UEFN chez lui. */
-export type Relais = { name: string; owner: string; uefn: string; project: string; app: string }
-/** PC et membre du relais qui représente la map (#603), `null` sans relais connecté. */
+/** `mine` : relais de la personne connectée ; ceux des autres membres ne reçoivent jamais ses actions (#795). */
+export type Relais = { name: string; owner: string; uefn: string; project: string; app: string; mine?: boolean }
+/** Votre PC et votre relais pour la map (#603, #795), `null` si votre POP Forge n'y est pas connecté. */
 export type Appareil = { name: string; owner: string } | null
 
 /** État du relais POP Forge pour la map courante, tenu à jour par le WebSocket. */
@@ -29,4 +30,4 @@ export const chezQui = (d: { name?: string; owner?: string } | null | undefined)
 
 /** Les relais connectés, un par ligne, pour une bulle d'aide. */
 export const listeRelais = (relays: Relais[]) =>
-  relays.map(r => `${chezQui(r)} · ${r.uefn === 'connected' ? tr("UEFN ouvert") : tr("UEFN fermé")}`).join('\n')
+  relays.map(r => `${chezQui(r)} · ${r.uefn === 'connected' ? tr("UEFN ouvert") : tr("UEFN fermé")}${r.mine === false ? ` · ${tr("pas votre PC")}` : ''}`).join('\n')

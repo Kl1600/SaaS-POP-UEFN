@@ -42,10 +42,12 @@ fn nom_propre(n: &str) -> String {
         .to_string()
 }
 
-/// Outil MCP `blender_build` : exécute le script sur le PC du créateur (Forge, isolé) et propose le modèle.
+/// Outil MCP `blender_build` : exécute le script sur le PC du membre `uid` (son Forge, isolé ; jamais celui d'un
+/// autre membre, #795) et propose le modèle.
 pub async fn construire(
     st: &AppState,
     mid: i64,
+    uid: i64,
     agent: Option<i64>,
     a: &Value,
 ) -> Result<Value, AppError> {
@@ -59,12 +61,13 @@ pub async fn construire(
             "Script Blender vide ou trop long (60 000 caractères au plus).",
         ));
     }
-    if st.relays.status(mid) == "offline" {
-        return Err(bad("POP Forge n'est pas ouvert sur le PC du créateur : Blender tourne dans Forge. Demandez à l'humain d'ouvrir Forge."));
+    if st.relays.status(mid, uid) == "offline" {
+        return Err(bad("POP Forge n'est pas ouvert sur le PC de votre humain : Blender tourne dans son Forge (jamais sur le PC d'un autre membre). Demandez-lui d'ouvrir Forge."));
     }
     let r = relay_call(
         st,
         mid,
+        uid,
         "blender_run",
         &json!({ "script": format!("{script}{EXPORT_FBX}"), "keep": true, "name": nom, "timeout_s": 120 }),
         330,
@@ -188,6 +191,18 @@ pub async fn accepter(
     if statut != "propose" {
         return Err(bad("Ce modèle a déjà été accepté ou refusé."));
     }
+    // Le modèle est resté sur le PC de l'humain de l'agent : seul lui peut l'importer, par son propre Forge (#795).
+    if let Some(ag) = agent {
+        let proprio: Option<(i64, String)> = sqlx::query_as(
+            "SELECT t.user_id, u.name FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.id = ?",
+        )
+        .bind(ag)
+        .fetch_optional(&st.db)
+        .await?;
+        if let Some((_, nom)) = proprio.filter(|(qui, _)| *qui != u.id) {
+            return Err(bad(format!("Ce modèle est resté sur le PC de {nom} : c'est {nom} qui doit l'accepter (POP n'agit jamais sur le PC d'un autre membre).")));
+        }
+    }
     let r = exec(
         &st,
         Origin {
@@ -286,6 +301,7 @@ mod tests {
         let sans_forge = construire(
             &st,
             7,
+            1,
             None,
             &json!({ "name": "Arbre", "script": "import bpy" }),
         )
@@ -295,7 +311,7 @@ mod tests {
             format!("{sans_forge:?}").contains("Forge"),
             "{sans_forge:?}"
         );
-        let recues = crate::uefn::relais_de_test(&st, 7, |action, a| {
+        let recues = crate::uefn::relais_de_test(&st, 7, 1, |action, a| {
             assert_eq!(action, "blender_run");
             if a["script"].as_str().unwrap().contains("raise") {
                 return Err("Le script Blender a échoué : NameError".into());
@@ -307,6 +323,7 @@ mod tests {
         let r = construire(
             &st,
             7,
+            1,
             None,
             &json!({ "name": "Arbre", "script": "import bpy\nbpy.ops.mesh.primitive_cone_add()" }),
         )
@@ -320,7 +337,7 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("export_scene.fbx"));
-        let e = construire(&st, 7, None, &json!({ "name": "X", "script": "raise" }))
+        let e = construire(&st, 7, 1, None, &json!({ "name": "X", "script": "raise" }))
             .await
             .unwrap_err();
         assert!(format!("{e:?}").contains("NameError"));

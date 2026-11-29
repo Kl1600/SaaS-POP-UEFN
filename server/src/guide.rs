@@ -1212,7 +1212,7 @@ pub async fn ask(
         "status",
         "is",
     ]) {
-        let s = crate::uefn::statut(&st, mid).await?;
+        let s = crate::uefn::statut(&st, mid, u.id).await?;
         let text = match s {
             "online" => ls(
                 en,

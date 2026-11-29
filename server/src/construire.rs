@@ -54,7 +54,7 @@ pub async fn etat(
         .next()
         .unwrap_or(false);
     Ok(Json(
-        json!({ "compile": compile, "session": session, "session_running": en_cours, "relay": st.relays.status(mid) }),
+        json!({ "compile": compile, "session": session, "session_running": en_cours, "relay": st.relays.status(mid, u.id) }),
     ))
 }
 

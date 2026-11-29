@@ -227,7 +227,7 @@ pub async fn studio_status(
             .fetch_all(&st.db)
             .await?;
     Ok(Json(
-        json!({ "maps": maps.iter().map(|(id, n)| json!({ "id": id, "name": n, "status": st.relays.status(*id) })).collect::<Vec<_>>() }),
+        json!({ "maps": maps.iter().map(|(id, n)| json!({ "id": id, "name": n, "status": st.relays.status(*id, u.id) })).collect::<Vec<_>>() }),
     ))
 }
 
