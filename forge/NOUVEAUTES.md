@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.69 · 30/11/2026
+- Correction interne des tests du relais (aucun changement visible).
+
 ## 0.3.68 · 30/11/2026
 - Level design : nouvelles méthodes pour les IA (compétences « level-design » et « habillage ») ; outils d'essai du relais seulement, rien ne change pour vous.
 
