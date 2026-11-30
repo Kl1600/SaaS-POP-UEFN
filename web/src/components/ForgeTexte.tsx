@@ -73,7 +73,7 @@ export function ForgeTexte({ invoke, mapId, retour }: { invoke: Invoke | null; m
       app.toast(tr("{0} : import envoyé à UEFN (annulable dans le journal)", [g.nom]))
     } catch (er: any) {
       const m = er?.message ?? String(er)
-      setErreur(/not allowed|not found|unknown/i.test(m) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour importer le texte.") : m)
+      setErreur(/not allowed|not found|unknown/i.test(m) ? tr("Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour importer le texte.") : m)
     }
     setOccupe(false)
   }

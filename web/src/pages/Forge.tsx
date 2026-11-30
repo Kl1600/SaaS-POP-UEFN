@@ -401,8 +401,8 @@ function ProfileMenu({ invoke, onReglages, actif }: { invoke: Invoke; onReglages
   </div>
 }
 
-/** Cloche : les notifications du compte (les mêmes que sur le site), lues dans Forge ; seul le lien d'une
- * notification ouvre POP dans le navigateur (retour de Kl1600 du 24/11). */
+/** Cloche : les notifications du compte, lues dans Forge ; le lien d'une notification ouvre son écran dans Forge
+ * (#846, #874). */
 function Cloche() {
   const { data, reload } = useLoad<{ unread: number; items: { id: number; text: string; link: string; read: boolean; at: string }[] }>('/api/notifications', [])
   const [ouvert, setOuvert] = useState(false)
@@ -514,8 +514,8 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
       </nav>
       <div className="forge-reglages-cartes">
         {carte('compte', tr("Compte"), tr("Le compte POP utilisé par Forge et les IA qui y sont connectées."), <>
-          {ligne(app.me?.user.name ?? '', app.me?.user.email ?? '', <button className="linkbtn" onClick={() => ouvrirSite('/parametres')}>{tr("Gérer dans POP")}</button>)}
-          {ligne(tr("IA connectées"), tr("Les mêmes que dans POP : clés, lecture seule"), <button className="linkbtn" onClick={() => ouvrirPOP('/parametres?onglet=ia')}>{tr("Gérer dans POP")}</button>)}
+          {ligne(app.me?.user.name ?? '', app.me?.user.email ?? '', <button className="linkbtn" title={tr("S'ouvre dans le navigateur")} onClick={() => ouvrirSite('/parametres')}>{tr("Gérer mon compte")}</button>)}
+          {ligne(tr("IA connectées"), tr("Clés et mode lecture seule de chaque IA"), <button className="linkbtn" onClick={() => ouvrirPOP('/parametres?onglet=ia')}>{tr("Gérer")}</button>)}
         </>)}
         {/* Réglages rangés par catégories (#768). */}
         {carte('apparence', tr("Apparence"), tr("La langue, le thème et ce que Forge montre à l’ouverture."), <>
@@ -536,7 +536,7 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
           </select>)}
         </>)}
         {carte('maj', tr("Mises à jour"), tr("La version installée de Forge ; les mises à jour s’installent en un clic."), <>
-          {ligne(tr("Version"), version ? `POP Forge ${version}` : tr("Version inconnue : réinstallez Forge depuis pop-uefn.com/forge"), version && <button className="btn" disabled={verif === 'encours'} onClick={verifier}>{verif === 'encours' ? tr("Vérification…") : tr("Vérifier les mises à jour")}</button>)}
+          {ligne(tr("Version"), version ? `POP Forge ${version}` : tr("Version inconnue : cliquez « Vérifier les mises à jour »."), (!!version || !!invoke) && <button className="btn" disabled={verif === 'encours'} onClick={verifier}>{verif === 'encours' ? tr("Vérification…") : tr("Vérifier les mises à jour")}</button>)}
           {verif === 'ajour' && <p className="small" role="status" style={{ margin: '0 0 6px' }}>{tr("Forge est à jour.")}</p>}
         </>)}
         {carte('aide', tr("Aide"), tr("De quoi joindre à une demande d’aide quand quelque chose ne marche pas."), <>
@@ -559,8 +559,8 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
 
 /** Accueil (retour de Kl1600 du 24/11) : toutes les maps du compte, celles du site, chacune avec son projet UEFN ;
  * relier une map à un projet trouvé tout seul (Documents, projets récents d'UEFN, projet ouvert) ou choisi avec
- * « Parcourir… » ; plusieurs projets reliés à la fois. Forge ne crée pas de map : « Créer la map dans POP » ouvre le
- * site (critère 7 de #78). */
+ * « Parcourir… » ; plusieurs projets reliés à la fois. « Créer une map » crée la map dans Forge
+ * (#846, #874). */
 function Accueil({ invoke, etat, liaison, relire, aller, prendre, retour }: { invoke: Invoke; etat: string; liaison: Liaison; relie: boolean; relire: () => Promise<void>; aller: (s: Section) => void; prendre: (n: number) => void; retour?: () => void }) {
   const app = useApp()
   const [ouvert, setOuvert] = useState<string | null>(null)
@@ -651,12 +651,12 @@ function Accueil({ invoke, etat, liaison, relire, aller, prendre, retour }: { in
         <h2 className="forge-h2" style={{ margin: 0 }}>{tr("Vos maps et leurs projets UEFN")}</h2>
         <div className="row" style={{ gap: 8 }}>
           <button className="btn" onClick={() => { chercher(); app.reload(); relire() }}><RefreshCw size={16} strokeWidth={1.5} />{tr("Actualiser")}</button>
-          <button className="btn" onClick={() => openCreate({ kind: 'map' })}><Plus size={16} strokeWidth={1.5} />{tr("Créer la map dans POP")}</button>
+          <button className="btn" onClick={() => openCreate({ kind: 'map' })}><Plus size={16} strokeWidth={1.5} />{tr("Créer une map")}</button>
         </div>
       </div>
-      <p className="small muted" style={{ margin: 0 }}>{tr("Les mêmes maps que sur le site. Reliez chacune à son projet UEFN : Forge cherche les projets dans vos Documents et parmi ceux ouverts récemment dans UEFN.")}</p>
+      <p className="small muted" style={{ margin: 0 }}>{tr("Reliez chaque map à son projet UEFN : Forge cherche les projets dans vos Documents et parmi ceux ouverts récemment dans UEFN.")}</p>
       <div className="forge-maps">
-        {maps.length === 0 && <p className="muted" style={{ margin: 0, padding: 14 }}>{tr("Aucune map pour l'instant : créez-la dans POP, elle apparaîtra ici.")}</p>}
+        {maps.length === 0 && <p className="muted" style={{ margin: 0, padding: 14 }}>{tr("Aucune map pour l'instant : « Créer une map », elle apparaîtra ici.")}</p>}
         {maps.map(m => {
           const p = projetDe(m.nom)
           const sel = proposer(m.nom)
@@ -766,7 +766,7 @@ function ActionsContexte({ etat, ouvert, projetsLus, maps, projetDe, ouvrirUefn,
     faire: () => { if (cible) ouvrirUefn(cible.id, projetDe(cible.nom)!) },
   }
   const ouvrir: Action = { titre: tr("Ouvrir une map"), texte: tr("Choisissez une de vos maps et ouvrez-la dans UEFN."), Icon: FolderOpen, faire: versMaps }
-  const creer: Action = { titre: tr("Créer une nouvelle map"), texte: tr("Dans POP, puis reliez son projet UEFN ici."), Icon: Plus, faire: () => openCreate({ kind: 'map' }) }
+  const creer: Action = { titre: tr("Créer une nouvelle map"), texte: tr("Créez la map, puis reliez son projet UEFN ici."), Icon: Plus, faire: () => openCreate({ kind: 'map' }) }
   const m = ouverteMap
   const actions: Action[] = ctx === 'ferme' ? [reprendre, ouvrir, creer]
     : ctx === 'concept' ? [
@@ -835,7 +835,7 @@ function Ouverture({ invoke, liaison, choisir, gerer }: {
       <h1 className="forge-h1" style={{ margin: 0, textAlign: 'center' }}>{tr("Bonjour {0}, que voulez-vous faire ?", [prenom])}</h1>
       <div className="forge-cta">
         {carte(tr("Choisir un projet"), maps.length ? tr("Reprendre une de vos {0} maps.", [maps.length]) : tr("Aucune map pour l'instant."), FolderOpen, () => setEtape('projets'), true)}
-        {carte(tr("Créer un nouveau projet"), tr("Une nouvelle map dans POP, reliée à UEFN."), Plus, () => setEtape('creer'))}
+        {carte(tr("Créer un nouveau projet"), tr("Une nouvelle map, reliée à UEFN."), Plus, () => setEtape('creer'))}
         {carte(tr("Gérer mes maps et mon studio"), tr("Le tableau de bord complet de Forge."), Building2, gerer)}
       </div>
       <MajForge invoke={invoke} />
@@ -855,9 +855,9 @@ function Ouverture({ invoke, liaison, choisir, gerer }: {
     {etape === 'creer' && <section className="forge-ouverture-liste stack" style={{ gap: 12 }}>
       <h1 className="forge-h1" style={{ margin: 0 }}>{tr("Créer un nouveau projet")}</h1>
       {cree ? <>
-        <p style={{ margin: 0 }}>{tr("La map « {0} » est créée dans POP. Dans UEFN, créez un projet nommé « {0} » : Forge le reliera tout seul.", [cree.nom])}</p>
+        <p style={{ margin: 0 }}>{tr("La map « {0} » est créée. Dans UEFN, créez un projet nommé « {0} » : Forge le reliera tout seul.", [cree.nom])}</p>
         <button className="btn pri" style={{ alignSelf: 'flex-start' }} onClick={() => choisir(cree.id, cree.nom)}>{tr("Continuer sur {0}", [cree.nom])}</button>
-      </> : admins.length === 0 ? <p className="muted">{tr("Il faut être admin d'un studio pour y créer une map. Demandez à un admin, ou créez-la dans votre espace sur le site.")}</p> : <form className="stack" style={{ gap: 10 }} onSubmit={creer}>
+      </> : admins.length === 0 ? <p className="muted">{tr("Il faut être admin d'un studio pour y créer une map : demandez à un admin du studio.")}</p> : <form className="stack" style={{ gap: 10 }} onSubmit={creer}>
         <label className="stack" style={{ gap: 4 }}><span className="small muted">{tr("Nom de la map (le même que le projet UEFN)")}</span>
           <input className="field" autoFocus value={nom} onChange={e => setNom(e.target.value)} maxLength={60} placeholder="GrassCutter" /></label>
         {admins.length > 1 && <label className="stack" style={{ gap: 4 }}><span className="small muted">{tr("Studio")}</span>
@@ -962,7 +962,7 @@ function DocAccueil({ mapId, ouvrir }: { mapId: number; ouvrir: (id: number | nu
   </section>
 }
 
-/** Les agents de la map et leur tâche (registre #93), avec « Voir dans POP » sur chaque tâche. */
+/** Les agents de la map et leur tâche (registre #93), avec « Voir la tâche » sur chaque tâche. */
 function EnCeMoment({ mapId }: { mapId: number }) {
   const { data, reload } = useLoad<any[]>(`/api/maps/${mapId}/agents`, [mapId])
   // Résumés en français fabriqués par POP à partir du journal MCP (#321) : équipe, agents, tâches terminées.
@@ -980,7 +980,7 @@ function EnCeMoment({ mapId }: { mapId: number }) {
         <span>{a.task ? `#${a.task.number} ${a.task.title}` : tr("Pas de tâche réservée")}</span>
         <span className="small muted">{a.name}{phraseDe(a.id) ? ' · ' + phraseDe(a.id) : a.last_action ? ' · ' + txAction(a.last_action) : ''}</span>
       </span>
-      {a.task && <button className="linkbtn" onClick={() => ouvrirPOP(`/map/${mapId}/taches?q=%23${a.task.number}`)}>{tr("Voir dans POP")}</button>}
+      {a.task && <button className="linkbtn" onClick={() => ouvrirPOP(`/map/${mapId}/taches?q=%23${a.task.number}`)}>{tr("Voir la tâche")}</button>}
     </div>)}
     {(res?.taches ?? []).slice(0, 3).map((x: any) => <div key={x.number} className="li">
       <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--text3)' }} />

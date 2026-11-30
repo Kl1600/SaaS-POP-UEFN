@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.71 · 30/11/2026
+- Page de connexion de Forge : « Retour au studio » et un code d'appairage sans renvoi à l'ancien Organiseur du site.
+- Les consignes données à vos IA disent « POP Forge » ; plus de bouton « Télécharger Forge » dans Forge.
+
 ## 0.3.70 · 30/11/2026
 - Terrain : votre IA peut peindre le sol de votre terrain d'après le plan (gravier sur la place, terre sur les chemins…), en une action annulable qui remet le terrain à l'identique.
 

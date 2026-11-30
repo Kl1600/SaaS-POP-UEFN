@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Hammer, X } from '../icons'
 import { tr } from '../i18n/t'
+import { estForge } from '../session'
 
 // « Ouvrir dans Forge » (#297) : lien pop-forge://map/{id}[/tache/{n}], que Forge déclare à l'installation. Si la
 // page garde la main quelques secondes (aucun logiciel n'a pris le lien), une bulle propose de télécharger Forge.
@@ -29,7 +30,8 @@ export function OuvrirForge({ mapId, tache, compact }: { mapId: number; tache?: 
     </button>
     {bulle && <span className="ouvrir-forge-bulle" role="dialog" aria-label={tr("Forge ne s’est pas ouvert")}>
       <span>{tr("Forge ne s’est pas ouvert ? Il n’est peut-être pas installé sur ce PC.")}</span>
-      <a className="btn pri" href="/forge" target="_blank" rel="noopener">{tr("Télécharger Forge")}</a>
+      {/* Dans Forge, pas de lien de téléchargement (#874) : il ne sert que sur le site. */}
+      {!estForge() && <a className="btn pri" href="/forge" target="_blank" rel="noopener">{tr("Télécharger Forge")}</a>}
       <button className="iconbtn" onClick={() => setBulle(false)} aria-label={tr("Fermer")}><X size={16} /></button>
     </span>}
   </span>

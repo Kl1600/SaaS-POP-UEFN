@@ -7,7 +7,7 @@ l'habillage (`dress_zone`). Un blockout tout blanc ne montre rien : **chaque blo
 
 ## Partir du plan validé
 
-- Le blockout se construit **d'après le plan 2D que l'humain a validé** dans POP : `blockout_from_plan` le pose d'un
+- Le blockout se construit **d'après le plan 2D que l'humain a validé** dans POP Forge : `blockout_from_plan` le pose d'un
   coup (une dalle par zone, colorée selon son usage, les murs, les chemins, les repères, les apparitions, les
   objectifs). Il refuse un plan non validé : montrez d'abord `render_plan` à votre humain.
 - Ce qui manque au plan s'ajoute **dans le plan** (`edit_plan`), puis on le refait valider : pas de bloc inventé à

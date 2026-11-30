@@ -53,7 +53,7 @@ export function ForgeAssistant({ invoke, liens, etat }: {
       action: b.demarrage_auto === false ? [tr("Activer"), activer] : undefined },
     { id: 'toolsets', titre: tr("Réglage du projet : UEFN MCP Toolsets"), ok: mcpOff ? null : (b.toolsets ?? 0) > 0, aide: tr("Activez les toolsets MCP d'UEFN dans les paramètres du projet, puis redémarrez le serveur MCP.") },
     { id: 'python', titre: tr("Réglage du projet : Python Editor Scripting"), ok: mcpOff ? null : b.python ?? null, aide: tr("Activez « Enable Project Python Scripts » dans les paramètres du projet, puis redémarrez UEFN.") },
-    { id: 'map', titre: tr("Projet relié à une map POP"), ok: relie, aide: ouvert ? tr("Choisissez sa map ci-dessous et cliquez Relier, ou « Créer la map dans POP ».") : tr("Ouvrez d'abord le projet dans UEFN.") },
+    { id: 'map', titre: tr("Projet relié à une map POP"), ok: relie, aide: ouvert ? tr("Choisissez sa map ci-dessous et cliquez Relier, ou « Créer une map ».") : tr("Ouvrez d'abord le projet dans UEFN.") },
   ]
   const fini = etapes.every(e => e.ok !== false)
   const diagnostic = () => {

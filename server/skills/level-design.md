@@ -10,7 +10,7 @@ props au hasard donne un blockout blanc ou un bric-à-brac. Cette méthode est o
 |---|---|---|---|
 | 1 | **Brief de style** | `get_style_brief`, `set_style_brief` | l'expérience en une phrase, le thème, **un** kit Fortnite principal (`list_kits`, `search_assets`), 3 à 5 couleurs, l'ambiance, les interdits sont écrits avec votre humain |
 | 2 | **Plan 2D** | `get_plan`, `edit_plan` | chaque zone a un nom, un **usage** (place, rue, jardin, bureau, salon…) et la bonne taille ; les repères sont marqués ; chemins, portes, escaliers, apparitions et objectifs sont dessinés |
-| 3 | **Critique du plan** | `render_plan` (voir) | l'humain a regardé les images, vous avez corrigé, et **il a validé le plan dans POP** (« Valider le plan ») |
+| 3 | **Critique du plan** | `render_plan` (voir) | l'humain a regardé les images, vous avez corrigé, et **il a validé le plan dans POP Forge** (« Valider le plan ») |
 | 4 | **Blockout depuis le plan** | `blockout_from_plan` | le blockout en couleurs suit le plan validé ; rien d'inventé hors du plan |
 | 5 | **Conversion modulaire** | `list_kits`, `build_modular` | les murs, sols, plafonds, escaliers et immeubles sont de vraies pièces Fortnite du kit du brief ; plus de mesh plat là où une pièce existe |
 | 5 bis | **Sol du terrain** | `uefn_status` (champ `terrain`), `ask_user`, `paint_terrain` | dehors, le sol raconte l'usage (gravier sur la place, terre sur les chemins, herbe au jardin) ; voir « Le sol » ci-dessous |

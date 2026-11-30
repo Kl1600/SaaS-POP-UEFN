@@ -16,7 +16,7 @@ export function ForgeScenarios({ mapId, capturer }: { mapId: number; capturer?: 
       <h3 style={{ margin: 0, fontWeight: 500, fontSize: 16 }}>{tr("Scénarios de test")}</h3>
     </div>
     {joue ? <Passage s={joue} capturer={capturer} onClose={() => { setJoue(null); reload() }} />
-      : prets.length === 0 ? <p className="muted" style={{ margin: 0 }}>{tr("Aucun scénario validé pour cette map. Écrivez-en un sur le site : Lancer et suivre, onglet Test.")}</p>
+      : prets.length === 0 ? <p className="muted" style={{ margin: 0 }}>{tr("Aucun scénario validé pour cette map. Écrivez-en un dans Lancer et suivre, onglet Test.")}</p>
       : prets.map(s => <div key={s.id} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         <div style={{ flex: 1, minWidth: 0 }}>{s.title} <small className="muted">· {tr("{0} étape(s)", [s.steps?.length ?? 0])}</small></div>
         <button className="btn" onClick={() => setJoue(s)}><Play size={14} strokeWidth={1.5} />{tr("Jouer")}</button>

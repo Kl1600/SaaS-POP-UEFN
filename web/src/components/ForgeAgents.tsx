@@ -32,7 +32,7 @@ const garderOuverts = (mapId: number, v: number[]) => { try { localStorage.setIt
 
 /** Consigne envoyée à l'IA quand on clique sur « Prendre » (#570), la même que celle des agents lancés par Forge. */
 export const consigneTache = (map: string, t: { number: number; title: string }) =>
-  tr("Tu travailles sur POP, map {0}. Prends la tâche #{1} ({2}) : lis-la avec get_task, passe-la en cours, avance en notant ta progression avec save_progress, puis termine-la. Une fois finie, résume en deux phrases ce que tu as fait et demande si tu dois continuer : ne prends pas d'autre tâche de toi-même. Réponds en français.", [map, t.number, t.title])
+  tr("Tu travailles sur POP Forge, map {0}. Prends la tâche #{1} ({2}) : lis-la avec get_task, passe-la en cours, avance en notant ta progression avec save_progress, puis termine-la. Une fois finie, résume en deux phrases ce que tu as fait et demande si tu dois continuer : ne prends pas d'autre tâche de toi-même. Réponds en français.", [map, t.number, t.title])
 
 /** IA qu'on fait parler en direct sur le PC (#607, #621) : outil de Forge, commandes d'installation et de connexion. */
 export const IA_DIRECTES: Record<string, { outil: string; installer: string; connecter: string; compte: string; kind?: string }> = {
@@ -379,7 +379,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
       <ModeAgent mapId={mapId} a={a} agir={agir} />
       <button className="btn" onClick={() => ouvrir(a.id)}>{tr("Ouvrir sa fenêtre")}</button>
     </div>)}
-    {!data.length ? <p className="muted">{tr("Aucune IA connectée à cette map. Connectez votre IA (Claude Code, Codex, Cursor…) depuis POP : IA connectées, ou lancez-en une avec « + Agent ».")}</p>
+    {!data.length ? <p className="muted">{tr("Aucune IA connectée à cette map. Connectez votre IA (Claude Code, Codex, Cursor…) dans IA connectées (menu du profil), ou lancez-en une avec « + Agent ».")}</p>
       : !affiches.length ? <p className="muted">{tr("Aucun agent affiché : « + Agent » en crée un.")}</p>
       : <>
         {ordre.length > 0 && <div className="row" style={{ justifyContent: 'flex-end' }}><button className="linkbtn small" onClick={() => changerOrdre([])}>{tr("Disposition par défaut")}</button></div>}
@@ -398,7 +398,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
             }
             fermer(a.id)
           }}
-          aPart={invoke ? () => invoke('fenetre_terminal', { map: mapId, agent: a.id, titre: a.name }).catch(() => app.toast(tr("Mettez Forge à jour (pop-uefn.com/forge) pour ouvrir un terminal dans une fenêtre à part."), true)) : () => window.open(`/forge/terminal?map=${mapId}&agent=${a.id}`, '_blank')} />)}
+          aPart={invoke ? () => invoke('fenetre_terminal', { map: mapId, agent: a.id, titre: a.name }).catch(() => app.toast(tr("Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour ouvrir un terminal dans une fenêtre à part."), true)) : () => window.open(`/forge/terminal?map=${mapId}&agent=${a.id}`, '_blank')} />)}
       </div></>}
   </div>
 }
@@ -420,7 +420,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
   const changerAuto = async (v: boolean) => {
     if (!direct) return
     try { await direct('direct_mode', { agent: a.id, auto: v }); garderModeAuto(v); setAuto(v) }
-    catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour choisir le mode auto.") : String(er?.message ?? er), true) }
+    catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour choisir le mode auto.") : String(er?.message ?? er), true) }
   }
   // La réponse part aussi à l'agent : dans son terminal en direct, sinon en message POP (read_messages).
   const transmettre = (q: { id: number; question: string }, rep: string) => {
@@ -452,7 +452,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
       <ClientLogo kind={a.kind ?? 'autre'} size={14} />
       <span className="term-coupe" title={a.name}>{tr("Clé « {0} »", [a.name])}</span>
       <span className="term-doux">· {clientName(a.kind ?? 'autre')}</span>
-      <span className="term-doux">· {a.forge ? tr("lancé par Forge") : tr("clé créée sur le site")}</span>
+      <span className="term-doux">· {a.forge ? tr("lancé par Forge") : tr("clé créée dans IA connectées")}</span>
       <span className="term-doux">· {a.last_used ? tr("dernier appel {0}", [ago(a.last_used)]) : tr("jamais appelé")}</span>
       {!direct
         ? <span className="term-doux" title={tr("Lancé hors de Forge : POP ne voit pas ses jetons. Regardez-les dans l’app de l’IA.")}>· {tr("jetons non communiqués")}</span>
@@ -529,11 +529,11 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
   const changerAuto = async (v: boolean) => {
     if (!direct) return
     try { await direct('direct_mode', { agent: a.id, auto: v }); garderModeAuto(v); setAuto(v) }
-    catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour choisir le mode auto.") : String(er?.message ?? er), true) }
+    catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour choisir le mode auto.") : String(er?.message ?? er), true) }
   }
   const autoriser = async (id: string, decision: string) => {
     try { await direct?.('direct_autoriser', { agent: a.id, id, decision }) }
-    catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour répondre aux demandes de Claude.") : String(er?.message ?? er), true) }
+    catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour répondre aux demandes de Claude.") : String(er?.message ?? er), true) }
   }
   const transmettre = (q: { id: number; question: string }, rep: string) => {
     const texte = tr("Réponse à ta question n° {0} (« {1} ») : {2}", [q.id, q.question, rep])
@@ -962,7 +962,7 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
   const relancer = async () => { try { await invoke('direct_relancer', { agent: a.id }); setVivant(true) } catch (er: any) { app.toast(String(er?.message ?? er), true) } }
   const repondre = async (id: string, decision: string) => {
     try { await invoke('direct_autoriser', { agent: a.id, id, decision }) }
-    catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour répondre aux demandes de Claude.") : String(er?.message ?? er), true) }
+    catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour répondre aux demandes de Claude.") : String(er?.message ?? er), true) }
   }
   repondreRef.current = repondre
   const joindre = async (fichiers: File[]) => {
@@ -1006,7 +1006,7 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
           ? tr("Connectez {0} à Forge, une seule fois : cliquez « Connecter », choisissez votre compte {1} dans le navigateur, puis revenez ici et écrivez de nouveau.", [nom, IA_DIRECTES[nom]?.compte ?? nom])
           : tr("Connectez Claude à Forge, une seule fois : cliquez « Connecter ». Dans la fenêtre qui s’ouvre, choisissez votre compte Claude (ou tapez /login), autorisez dans le navigateur, puis revenez ici et cliquez « Relancer ».")}</div>
         <div className="row" style={{ gap: 8, marginTop: 6, fontFamily: 'Plus Jakarta Sans, Inter, system-ui, sans-serif' }}>
-          <button className="btn pri" onClick={() => invoke(IA_DIRECTES[nom]?.connecter ?? 'connexion_claude').catch((er: any) => app.toast(/not allowed|not found|unknown/i.test(String(er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge).") : String(er), true))}>{tr("Connecter")}</button>
+          <button className="btn pri" onClick={() => invoke(IA_DIRECTES[nom]?.connecter ?? 'connexion_claude').catch((er: any) => app.toast(/not allowed|not found|unknown/i.test(String(er)) ? tr("Mettez Forge à jour (Réglages → Vérifier les mises à jour).") : String(er), true))}>{tr("Connecter")}</button>
           {nom === 'Claude' && <button className="btn" onClick={relancer}>{tr("Relancer")}</button>}
         </div>
       </div>}
@@ -1082,7 +1082,7 @@ function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numer
     setOccupe('demarrage')
     // Chaque agent a son nom (« Claude · agent 2 ») : plusieurs agents de la même IA se distinguent dans la grille.
     try { lance(await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke!, tr("{0} · agent {1}", [n, numeros[n] ?? 1]), IA_DIRECTES[n].outil, IA_DIRECTES[n].kind ?? IA_DIRECTES[n].outil)) }
-    catch (e: any) { app.toast(vieux(e) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour ouvrir un terminal en direct.") : (e?.message ?? String(e)), true) }
+    catch (e: any) { app.toast(vieux(e) ? tr("Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour ouvrir un terminal en direct.") : (e?.message ?? String(e)), true) }
     setOccupe('')
   }
   // Installe l'outil puis ouvre la connexion au compte (une seule fois) ; l'agent se crée ensuite d'un clic.
@@ -1096,7 +1096,7 @@ function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numer
       await invoke(c.connecter)
       setInstalles(x => ({ ...x, [n]: true }))
       app.toast(tr("{0} est installé. Connectez votre compte {1} dans la fenêtre qui s’ouvre, puis « + Agent » → {0}.", [n, c.compte]))
-    } catch (e: any) { app.toast(vieux(e) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour installer {0}.", [n]) : (e?.message ?? String(e)), true) }
+    } catch (e: any) { app.toast(vieux(e) ? tr("Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour installer {0}.", [n]) : (e?.message ?? String(e)), true) }
     setOccupe('')
   }
   return <div ref={ref} style={{ position: 'relative' }}>
