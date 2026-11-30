@@ -145,6 +145,8 @@ export function CreateHost() {
 function CreateModal({ c, onClose }: { c: Create; onClose: () => void }) {
   const { me, studio, reload, setMapId, toast } = useApp()
   const nav = useNavigate()
+  // Dans POP Forge (#873), la nouvelle map s'ouvre sur l'écran en cours ; le studio, sous /forge.
+  const forge = useLocation().pathname.startsWith('/forge')
   const all = me?.studios ?? []
   const personal = all.find(s => s.personal)
   const teams = all.filter(s => !s.personal && (s.role === 'owner' || s.role === 'admin'))
@@ -171,7 +173,7 @@ function CreateModal({ c, onClose }: { c: Create; onClose: () => void }) {
         ? await api.post(`/api/studios/${sid}/maps`, { name: f.name, genre: f.genre, release_date: f.release_date || null, team: { start_date: debut, margin_pct: 20, ai_share_pct: partIa, staff: versEnvoi(equipe) } })
         : await api.post('/api/studios', f.name.trim() ? { name: f.studio, map_name: f.name, genre: f.genre, release_date: f.release_date || null } : { name: f.studio })
       await reload()
-      if (r.map_id) { setMapId(r.map_id); nav(`/map/${r.map_id}`) } else nav(`/studio/${r.studio_id}/equipe`)
+      if (r.map_id) { setMapId(r.map_id); if (!forge) nav(`/map/${r.map_id}`) } else nav(`${forge ? '/forge' : ''}/studio/${r.studio_id}/equipe`)
       toast(kind === 'map' ? tr('Map « {0} » créée', [f.name]) : tr('Studio « {0} » créé', [f.studio]))
       for (const o of r.avis?.overloads ?? []) toast(tx(o.text), true)
       onClose()

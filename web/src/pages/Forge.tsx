@@ -9,9 +9,10 @@ import NOUVEAUTES from '../../../forge/NOUVEAUTES.md?raw'
 import { Routes, useLocation, useNavigate } from 'react-router-dom'
 import { navSite } from '../components/Layout'
 import { CreateHost, openCreate } from '../components/MapSwitcher'
+import { ForgeMapPicker } from '../components/ForgeMapPicker'
 import { siteRoutes } from '../siteRoutes'
 import { TelechargerForge } from './EspaceSite'
-import { AlertTriangle, Bell, Lock, Bot, Building2, CalendarDays, FileText, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, User, Users, Wrench, X } from '../icons'
+import { AlertTriangle, Bell, Lock, Bot, Building2, CalendarDays, FileText, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, Users, Wrench, X } from '../icons'
 import LangPicker from '../components/LangPicker'
 import { ForgeAgents, type Mission } from '../components/ForgeAgents'
 import { ForgeEquipe } from '../components/ForgeEquipe'
@@ -38,7 +39,6 @@ import { GuideDrawer } from '../components/Guide'
 import { LeoVisage } from '../components/LeoVisage'
 import { resolvePath } from '../routes'
 import { cssRect } from '../zoom'
-import { ConfirmMove, isAdmin, previewMove, type Drag, type Pending } from '../components/MoveMap'
 
 type Invoke = <T = any>(cmd: string, args?: Record<string, unknown>) => Promise<T>
 /** Version installée de Forge (#437) ; `null` pour une Forge d'avant 0.3.2 (pas de commande) ou hors Forge. */
@@ -106,7 +106,6 @@ const A_VENIR: Partial<Record<Section, [string, string]>> = {
   outils: [tr("Assets inutilisés, ambiances lumineuses, renommer et supprimer sans risque."), tr("issues à créer après les écrans principaux")],
 }
 
-const ROLES: Record<string, string> = { owner: tr("propriétaire"), admin: tr("admin"), member: tr("membre"), viewer: tr("invité") }
 const nomDossier = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 const memeServeur = (a: string, b: string) => a.replace(/\/+$/, '').toLowerCase() === b.replace(/\/+$/, '').toLowerCase()
 /** Ouvre un écran du site dans Forge (#846), sous /forge/… ; hors de Forge, dans la page. */
@@ -274,7 +273,7 @@ export default function Forge() {
         <img src="/logo.png" alt="POP" style={{ height: 40 }} />
         <span style={{ fontSize: 12, letterSpacing: '.14em', textTransform: 'uppercase', color: 'rgb(163,163,163)' }}>Forge</span>
       </div>
-      <MapPicker />
+      <ForgeMapPicker ouvrir={ouvrirPOP} />
       <NavForge section={site ? null : section} site={site} aller={setSection} badges={{ agents: questionsIA.length }} />
       <div style={{ flex: 1 }} />
       {/* #576 : lien Discord comme sur le site ; dans Forge, la navigation vers un site externe l'ouvre dans le
@@ -341,78 +340,6 @@ function TitleBar({ invoke }: { invoke: Invoke }) {
     <button aria-label={tr("Réduire")} title={tr("Réduire")} onClick={() => fen('reduire')}><Minus size={16} strokeWidth={1.5} /></button>
     <button aria-label={tr("Agrandir")} title={tr("Agrandir")} onClick={() => fen('agrandir')}><Square size={13} strokeWidth={1.5} /></button>
     <button className="fermer" aria-label={tr("Fermer")} title={tr("Fermer")} onClick={() => fen('fermer')}><X size={17} strokeWidth={1.5} /></button>
-  </div>
-}
-
-/** Sélecteur de map sur le modèle de celui du site (groupes perso et studios, map ouverte cochée). Forge ne gère pas
- * les maps (décision du 24/11) : créer, renommer ou déplacer se fait dans POP. */
-function MapPicker() {
-  const app = useApp()
-  const [ouvert, setOuvert] = useState(false)
-  const btn = useRef<HTMLButtonElement>(null)
-  const pop = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState({ top: 0, left: 0, width: 280 })
-  useLayoutEffect(() => {
-    if (!ouvert || !btn.current) return
-    // Comme sur le site (#539, #549) : à droite de la barre latérale, aligné sur le haut du bouton, s'il y a la place.
-    const r = cssRect(btn.current)
-    const side = btn.current.closest('.side')
-    const sr = side ? cssRect(side) : null
-    const vw = window.innerWidth / r.k, vh = window.innerHeight / r.k, w = Math.max(320, r.width)
-    if (sr && sr.right + 8 + w <= vw - 8) setPos({ top: Math.max(8, Math.min(r.top, vh - 540)), left: sr.right + 8, width: w })
-    else setPos({ top: r.bottom + 6, left: r.left, width: Math.max(280, r.width) })
-  }, [ouvert])
-  useEffect(() => {
-    if (!ouvert) return
-    const down = (e: MouseEvent) => { if (!pop.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOuvert(false) }
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOuvert(false) }
-    document.addEventListener('mousedown', down); document.addEventListener('keydown', key)
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key) }
-  }, [ouvert])
-  const studios = app.me?.studios ?? []
-  // Glisser une map vers un autre groupe la déplace, après confirmation (comme sur le site, #549).
-  const [drag, setDrag] = useState<Drag | null>(null)
-  const [over, setOver] = useState<number | null>(null)
-  const [attente, setAttente] = useState<Pending | null>(null)
-  const deposer = async (to: number) => {
-    const d = drag; setDrag(null); setOver(null)
-    if (!d || d.from === to) return
-    setOuvert(false)
-    try { setAttente(await previewMove(d, to)) } catch (er: any) { app.toast(er.message, true) }
-  }
-  if (!studios.length) return null
-  return <div className="mapsw lbl">
-    {attente && app.me && <ConfirmMove p={attente} studios={app.me.studios} onClose={() => setAttente(null)} />}
-    <button ref={btn} className="mapsw-btn" onClick={() => setOuvert(o => !o)} aria-haspopup="menu" aria-expanded={ouvert} title={tr("Changer de map")}>
-      <span className="mapsw-txt"><b>{app.map?.name ?? tr("Choisir une map")}</b><small>{app.studio ? studioName(app.studio) : ''}</small></span>
-      <ChevronsUpDown size={16} strokeWidth={1.75} />
-    </button>
-    {ouvert && <div ref={pop} className="mapsw-pop" role="menu" style={{ top: pos.top, left: pos.left, width: pos.width }}>
-      {studios.map(s => { const peut = isAdmin(s) && !!drag && drag.from !== s.id; return <div key={s.id}
-        className={'mapsw-group' + (peut ? ' drop-ok' : '') + (peut && over === s.id ? ' drop-over' : '')}
-        onDragOver={e => { if (!peut) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== s.id) setOver(s.id) }}
-        onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && over === s.id) setOver(null) }}
-        onDrop={e => { if (!peut) return; e.preventDefault(); deposer(s.id) }}>
-        <div className="mapsw-studio">
-          <span className="mapsw-gico">{s.personal ? <User size={14} /> : <Building2 size={14} />}</span>
-          <span className="mapsw-gname">{s.personal ? tr('Mes maps (seul)') : s.name}</span>
-          {!s.personal && <span className="mapsw-role">{ROLES[s.role] ?? s.role}</span>}
-          <span className="mapsw-count">{s.maps.length}</span>
-        </div>
-        {s.maps.map(m => { const cur = m.id === app.map?.id; return <div key={m.id} className="mapsw-row">
-          <button role="menuitem" aria-current={cur ? 'true' : undefined} className={'mapsw-item' + (cur ? ' on' : '') + (drag?.id === m.id ? ' dragging' : '')} onClick={() => { setOuvert(false); app.setMapId(m.id) }}
-            draggable={isAdmin(s)} title={isAdmin(s) && studios.length > 1 ? tr('Glissez la map vers un autre groupe pour la déplacer') : undefined}
-            onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(m.id)); setDrag({ id: m.id, name: m.name, from: s.id }) }}
-            onDragEnd={() => { setDrag(null); setOver(null) }}>
-            <span>{m.name}</span>{cur && <em className="mapsw-cur"><Check size={13} />{tr('Ouverte')}</em>}
-          </button>
-        </div> })}
-        {s.maps.length === 0 && <div className="mapsw-empty">{s.personal ? tr('Les maps que vous faites seul.') : tr('Aucune map dans ce studio.')}</div>}
-      </div> })}
-      <div className="mapsw-foot">
-        <button role="menuitem" className="mapsw-item" onClick={() => { setOuvert(false); ouvrirPOP('/parametres?onglet=maps') }}><ExternalLink size={15} /><span>{tr("Gérer les maps dans POP")}</span></button>
-      </div>
-    </div>}
   </div>
 }
 

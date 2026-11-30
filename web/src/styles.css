@@ -1118,6 +1118,16 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .mapsw-menu button.danger:hover{background:rgba(229,72,77,.16);color:#FF9A9C}
 .mapsw-note{font-size:12px;color:rgb(140,140,140);padding:6px 8px;line-height:1.35}
 .mapsw-rename{display:flex;gap:6px;padding:4px}
+/* #873 : poignée ⋮⋮ des maps dans le sélecteur de Forge, et maps archivées. */
+.mapsw-grip{position:absolute;right:32px;top:5px;height:26px;margin:0}
+.mapsw-row:has(.mapsw-grip) .mapsw-item{padding-right:58px}
+.mapsw-row:hover .mapsw-grip,.mapsw-row.dragging .mapsw-grip{opacity:1}
+.mapsw-row.dragging{position:relative;z-index:2;background:rgb(18,18,18);border-radius:8px}
+.mapsw-tri{user-select:none}
+.mapsw-tri .mapsw-item,.mapsw-tri .mapsw-more{pointer-events:none}
+.mapsw-item.archivee{color:rgb(140,140,140)}
+.mapsw-archives{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;color:rgb(130,130,130);font:inherit;font-size:12px;padding:4px 10px 6px;cursor:pointer;text-align:left}
+.mapsw-archives:hover{color:rgb(220,220,220)}
 .mapsw-rename .field{flex:1;height:30px;background:rgb(18,18,18);color:#fff;border-color:rgb(60,60,60)}
 .iconbtn:disabled{opacity:.35;cursor:not-allowed}
 
