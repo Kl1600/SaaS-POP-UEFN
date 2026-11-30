@@ -430,7 +430,8 @@ async fn recevoir(
             "Morceau inattendu : POP attend la suite à partir de l’octet {recu}."
         )));
     }
-    let tmp = dossier_tmp().join(format!("{id}-{n}"));
+    // La clé (aléatoire) dans le nom : deux envois ne partagent jamais un fichier temporaire (#838).
+    let tmp = dossier_tmp().join(format!("{id}-{n}-{}", &crate::auth::sha256_hex(&key)[..16]));
     let remettre = || async {
         let _ = tokio::fs::remove_file(&tmp).await;
         let _ = sqlx::query("UPDATE asset_files SET recu = 0 WHERE asset_id = ? AND n = ?")
