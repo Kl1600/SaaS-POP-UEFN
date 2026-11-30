@@ -1445,7 +1445,7 @@ async fn prepare(
             ))
         }
 
-        "modular_build" => {
+        "modular_build" | "dress_build" => {
             // Kit modulaire (#817) : pièces calculées par `modulaire::construire`, posées d'un coup ; le blockout
             // d'origine est masqué (pas supprimé). Une seule action, annulée en bloc par `modular_undo`.
             let items = args["items"].as_array().cloned().unwrap_or_default();
@@ -1487,17 +1487,24 @@ async fn prepare(
             for id in &hide {
                 check_lock(id)?;
             }
-            Ok((
+            // Habillage d'une zone (#818) : même pose par lot que les kits modulaires, annulée de la même façon.
+            let resume = if action == "dress_build" {
+                format!(
+                    "Habillage de « {} » : {} prop(s) posés (dossier « {} »)",
+                    args["zone"].as_str().unwrap_or(""),
+                    items.len(),
+                    args["folder"].as_str().unwrap_or("")
+                )
+            } else {
                 format!(
                     "Kit modulaire {} : {} pièces posées (dossier « {} »), {} volume(s) du blockout masqué(s)",
                     args["kit"].as_str().unwrap_or(""),
                     items.len(),
                     args["folder"].as_str().unwrap_or(""),
                     hide.len()
-                ),
-                Value::Null,
-                None,
-            ))
+                )
+            };
+            Ok((resume, Value::Null, None))
         }
 
         "modular_undo" => {
@@ -1953,7 +1960,10 @@ async fn run_action(
             | "asset_import"
     ) {
         120
-    } else if matches!(action, "start_session" | "modular_build" | "modular_undo") {
+    } else if matches!(
+        action,
+        "start_session" | "modular_build" | "dress_build" | "modular_undo"
+    ) {
         // Démarrer une session peut prendre plusieurs minutes (chargement du niveau) ; un kit modulaire pose jusqu'à
         // 1 200 pièces en un script.
         300
@@ -2000,7 +2010,7 @@ async fn run_action(
                 let mut extra_undo = None;
                 // Un import s'annule en retirant les assets créés (refusé par UEFN s'ils sont utilisés).
                 // Un kit modulaire s'annule en retirant ses pièces et en réaffichant le blockout masqué (#817).
-                if action == "modular_build" {
+                if action == "modular_build" || action == "dress_build" {
                     extra_undo = Some(
                         json!({ "action": "modular_undo", "args": { "ids": data["created_ids"], "show": data["hidden"] } })
                             .to_string(),

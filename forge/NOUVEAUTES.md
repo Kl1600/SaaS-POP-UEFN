@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.66 · 30/11/2026
+- Habillage par zones : les IA habillent une zone du plan selon son usage (place, rue, bureau…), en groupes, sans rien poser sur les chemins ni les portes. Les plantes se traversent.
+
 ## 0.3.65 · 30/11/2026
 - Plan 2D : chaque zone a un usage (place, jardin, rue…) et peut être un repère ; « Valider le plan » et l'image de chaque étage. Les IA ne construisent le blockout que d'après un plan que vous avez validé.
 

@@ -53,6 +53,8 @@ with unreal.ScopedEditorTransaction('POP kit modulaire'):
             act.set_actor_label(A['name'])
             act.set_folder_path(A['folder'])
             if not indestructible(act): abimables += 1
+            # Plantes que balles et joueurs traversent (#818 ; plantes de la jungle d'Escape qui arrêtaient les tirs).
+            if A.get('collision') is False: act.set_actor_enable_collision(False)
             crees.append(act)
         except Exception as e:
             for a in crees:

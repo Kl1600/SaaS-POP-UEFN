@@ -27,6 +27,7 @@ const NIVEAU: &[&str] = &[
     "place_device",
     "place_mesh",
     "build_modular",
+    "dress_zone",
     "duplicate_actors",
     "delete_actors",
     "set_island_settings",

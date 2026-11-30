@@ -349,3 +349,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : style_briefs + style_refs (S3), get/set_style_brief, carte « Brief de style » de la map ; usage et repère des zones ; render_plan (image PNG par étage, image + ab_glyph) ; validation par empreinte du plan (plan_validations) ; blockout_from_plan → mesh_lot (relais) ; Forge 0.3.65
 Reste : envoi réel d'une image de référence (pas de S3 en local) ; boutons du Plan 2D vus seulement dans Forge
 ```
+
+```
+FAIT | #818 Level design : habillage par zones (dress_zone) | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : habillage.rs : kits par usage (Escape pour les pièces, nouveaux pour l'extérieur), props vérifiés du catalogue (thème du brief d'abord), pose déterministe (bords face à la zone, groupes dehors, mural à 1,60 m, objets sur la table, chaise en face, tapis sous les meubles), passages du plan gardés libres ; dress_build (relais : pose par lot des kits, plantes sans collision) ; scatter_props refuse une classe hors catalogue ; props d'extérieur classés dans la graine ; Forge 0.3.66
+Reste : rendu encore hétéroclite sans thème dans le brief ; à juger par l'humain (point prévu après #818)
+```

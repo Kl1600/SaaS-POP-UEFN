@@ -107,12 +107,27 @@ pub async fn seed(db: &SqlitePool) -> Result<(), sqlx::Error> {
         serde_json::from_str(include_str!("../data/catalogue_escape.json")).unwrap_or_default();
     let mut tx = db.begin().await?;
     // Une pièce validée depuis (par exemple les kits modulaires, #817) passe « verifie » dans une base déjà remplie ;
-    // un statut donné par un scan ou une validation de ce serveur n'est jamais écrasé.
+    // un statut donné par un scan ou une validation de ce serveur n'est pas écrasé, sauf par un refus d'Epic constaté
+    // depuis (#818 : un tableau d'Escape refusé à l'envoi).
     for e in items.iter().filter(|e| e["status"] != "inconnu") {
-        sqlx::query("UPDATE fortnite_assets SET status = ?, checked_at = ?, updated_at = datetime('now') WHERE class = ? AND source = 'escape' AND status = 'inconnu'")
+        sqlx::query("UPDATE fortnite_assets SET status = ?, checked_at = ?, updated_at = datetime('now') WHERE class = ? AND source = 'escape' AND status != ? AND (status = 'inconnu' OR ? = 'refuse')")
             .bind(e["status"].as_str().unwrap_or("inconnu"))
             .bind(e["checked_at"].as_str().unwrap_or("2026-10-28"))
             .bind(e["class"].as_str().unwrap_or(""))
+            .bind(e["status"].as_str().unwrap_or("inconnu"))
+            .bind(e["status"].as_str().unwrap_or("inconnu"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    // Catégorie d'habillage (#818, props d'extérieur classés depuis) : celle de la graine pour ses propres lignes,
+    // et pour une ligne venue d'un scan qui n'en a pas encore (une catégorie vide de la graine ne s'y applique pas).
+    for e in &items {
+        let cat = e["category"].as_str().unwrap_or("");
+        sqlx::query("UPDATE fortnite_assets SET category = ?, updated_at = datetime('now') WHERE class = ? AND category != ? AND (source = 'escape' OR (category = '' AND ? != ''))")
+            .bind(cat)
+            .bind(e["class"].as_str().unwrap_or(""))
+            .bind(cat)
+            .bind(cat)
             .execute(&mut *tx)
             .await?;
     }

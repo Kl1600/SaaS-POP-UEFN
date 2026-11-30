@@ -691,7 +691,8 @@ impl Link {
                 self.need_uefn()?;
                 out = catalogue::validate(&mut self.mcp, a).await?;
             }
-            "modular_build" => {
+            // Habillage d'une zone (#818) : même pose par lot que les kits modulaires.
+            "modular_build" | "dress_build" => {
                 self.need_uefn()?;
                 out = modulaire::poser(&mut self.mcp, a).await?;
             }

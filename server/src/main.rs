@@ -37,6 +37,7 @@ mod error;
 mod faisabilite;
 mod fil;
 mod guide;
+mod habillage;
 mod ideas;
 mod integrations;
 mod lancement;
