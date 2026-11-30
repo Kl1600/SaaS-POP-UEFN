@@ -295,7 +295,7 @@ fn tools() -> Value {
         tool("list_tasks", "Liste les tâches de la map (numéro, titre, statut, étiquette, personne, jour prévu, dépendances en attente ; agent : l'agent qui la tient en ce moment, assigned_agent : celui à qui elle est attribuée). Filtres facultatifs : status (todo, doing, blocked, done), mine (vos tâches seulement), query (texte).", json!({ "status": { "type": "string" }, "mine": { "type": "boolean" }, "query": { "type": "string" } }), &[]),
         tool("get_task", "Détail d'une tâche par son numéro : description, dépendances, sous-tâches, commentaires.", json!({ "number": { "type": "integer" } }), &["number"]),
         tool("next_task", "Ce que Léo conseille de faire maintenant : retards, tâches du jour et tâches qui en débloquent d'autres.", json!({}), &[]),
-        tool("create_task", "Crée une tâche d'environ une heure. tag : code, carte, conception ou test. depends_on : numéros des tâches sans lesquelles celle-ci ne peut être ni faite ni testée ; pas l'ordre dans lequel le joueur découvre les choses ; si seule une partie a besoin d'une autre tâche, découpez. lot : fonctionnalité de la tâche (ex. « Herbe », « Boutique ») : les tâches d'une même fonctionnalité sont groupées dans la vue Dépendances. assign_to_me : vous l'assigner. uefn : tâche qui touche le projet UEFN (elle ne se ferme qu'avec un check-in Lore « #n … »).", json!({ "title": { "type": "string" }, "description": { "type": "string" }, "tag": { "type": "string" }, "planned_day": { "type": "string", "description": "AAAA-MM-JJ" }, "depends_on": { "type": "array", "items": { "type": "integer" }, "description": "Tâches sans lesquelles celle-ci ne peut être ni faite ni testée (pas l'ordre du jeu)" }, "lot": { "type": "string" }, "assign_to_me": { "type": "boolean" }, "uefn": { "type": "boolean" } }), &["title"]),
+        tool("create_task", "Crée une tâche d'environ une heure. tag : code, carte, conception ou test. depends_on : numéros des tâches sans lesquelles celle-ci ne peut être ni faite ni testée ; pas l'ordre dans lequel le joueur découvre les choses ; si seule une partie a besoin d'une autre tâche, découpez. lot : fonctionnalité de la tâche (ex. « Herbe », « Boutique ») : les tâches d'une même fonctionnalité sont groupées dans la vue Dépendances. assign_to_me : l'assigner à votre humain. claim : la créer et la réserver pour vous en un appel (en cours, à votre nom) quand votre humain vous donne un travail qui n'a pas de tâche ; refusé si vous en tenez déjà une. uefn : tâche qui touche le projet UEFN (elle ne se ferme qu'avec un check-in Lore « #n … »).", json!({ "title": { "type": "string" }, "description": { "type": "string" }, "tag": { "type": "string" }, "planned_day": { "type": "string", "description": "AAAA-MM-JJ" }, "depends_on": { "type": "array", "items": { "type": "integer" }, "description": "Tâches sans lesquelles celle-ci ne peut être ni faite ni testée (pas l'ordre du jeu)" }, "lot": { "type": "string" }, "assign_to_me": { "type": "boolean" }, "claim": { "type": "boolean", "description": "Créer et réserver pour vous (vous ne devez tenir aucune autre tâche)" }, "uefn": { "type": "boolean" } }), &["title"]),
         tool("set_task_lot", "Range une tâche dans une fonctionnalité (lot), par exemple « Herbe » ou « Boutique ». lot vide : « Sans fonctionnalité ».", json!({ "number": { "type": "integer" }, "lot": { "type": "string" } }), &["number", "lot"]),
         tool("set_task_status", "Change le statut d'une tâche : todo (à faire), doing (en cours), blocked (bloquée), done (faite). Passer en cours exige que ses dépendances soient faites. note : commentaire facultatif (ce qui a été fait, ce qui bloque). Une tâche UEFN ne passe à done qu'avec un check-in Lore réellement archivé sur la map : checkin = son message exact (« #n … »), ou celui du check-in d'une autre tâche où son travail est parti (noté dans l'historique). Inutile si vous avez archivé par lore_checkin « #n … » depuis que vous l'avez réservée : un check-in « #3 #5 … » ferme d'ailleurs seul chaque tâche UEFN en cours qu'il cite.", json!({ "number": { "type": "integer" }, "status": { "type": "string", "enum": ["todo", "doing", "blocked", "done"] }, "note": { "type": "string" }, "checkin": { "type": "string" } }), &["number", "status"]),
         tool("claim_task", "Réserve une tâche POP pour vous (agent IA) : une seule tâche à la fois, et une tâche n'a qu'un agent. À faire avant de travailler dessus ; refusé si un autre agent l'a déjà. Vos fichiers Verse de cette tâche ne peuvent pas être modifiés par un autre agent.", json!({ "number": { "type": "integer" } }), &["number"]),
@@ -549,7 +549,7 @@ pub async fn mcp(
                 "protocolVersion": req["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "pop", "version": "0.1.0" },
-                "instructions": consignes(role.as_deref(), orch, "Commencez par list_maps puis use_map pour choisir la map de travail (gardée par POP). Outils POP : gérer les tâches de la map (list_tasks, next_task, create_task, set_task_status, comment_task) et piloter UEFN via le relais du créateur. Avant de travailler, lisez les compétences utiles (list_skills, get_skill : la méthode de POP et les règles du studio), prenez une tâche avec next_task et passez-la en cours ; notez votre progression avec save_progress à chaque étape et avant de vous arrêter (un autre agent pourra reprendre) ; quand elle est finie : une tâche UEFN se termine par lore_checkin « #n ce qui a été fait », qui la passe seule en done (sans check-in Lore elle reste en cours, même si vous dites qu'elle est finie) ; une autre tâche, avec set_task_status done et une note ; quand votre humain valide que le travail est fini et que vous vous arrêtez, appelez end_session. Votre humain peut vous écrire depuis POP Forge : lisez vos messages (read_messages) entre deux actions et répondez avec send_message. Toute action UEFN est journalisée et annulable ; les suppressions attendent une validation humaine.")
+                "instructions": consignes(role.as_deref(), orch, "Commencez par list_maps puis use_map pour choisir la map de travail (gardée par POP). Outils POP : gérer les tâches de la map (list_tasks, next_task, create_task, set_task_status, comment_task) et piloter UEFN via le relais du créateur. Avant de travailler, lisez les compétences utiles (list_skills, get_skill : la méthode de POP et les règles du studio), prenez une tâche avec next_task et passez-la en cours ; si votre humain vous donne un travail qui n'a pas de tâche, créez-la et réservez-la avec create_task claim: true ; notez votre progression avec save_progress à chaque étape et avant de vous arrêter (un autre agent pourra reprendre) ; quand elle est finie : une tâche UEFN se termine par lore_checkin « #n ce qui a été fait », qui la passe seule en done (sans check-in Lore elle reste en cours, même si vous dites qu'elle est finie) ; une autre tâche, avec set_task_status done et une note ; quand votre humain valide que le travail est fini et que vous vous arrêtez, appelez end_session. Votre humain peut vous écrire depuis POP Forge : lisez vos messages (read_messages) entre deux actions et répondez avec send_message. Toute action UEFN est journalisée et annulable ; les suppressions attendent une validation humaine.")
             }),
         ),
         m if m.starts_with("notifications/") => StatusCode::ACCEPTED.into_response(),
@@ -1368,6 +1368,40 @@ async fn call_outil(
         }
         "create_task" => {
             ctx.can_edit()?;
+            // #852 : créer et réserver en un appel, pour un agent qui n'a pas de tâche.
+            let claim = a["claim"].as_bool().unwrap_or(false);
+            let deps: Vec<i64> = a["depends_on"]
+                .as_array()
+                .map(|d| d.iter().filter_map(|x| x.as_i64()).collect())
+                .unwrap_or_default();
+            if claim {
+                let ag = agent_requis()?;
+                let tenue: Option<i64> = sqlx::query_scalar(
+                    "SELECT t.number FROM api_tokens a JOIN tasks t ON t.id = a.task_id WHERE a.id = ?",
+                )
+                .bind(ag)
+                .fetch_optional(&st.db)
+                .await?;
+                if let Some(n) = tenue {
+                    return Err(AppError::Conflict(format!(
+                        "Vous avez déjà la tâche #{n} : notez où vous en êtes (save_progress) et rendez-la (release_task) avant d'en prendre une autre."
+                    )));
+                }
+                for d in &deps {
+                    let st_dep: Option<String> = sqlx::query_scalar(
+                        "SELECT status FROM tasks WHERE map_id = ? AND number = ?",
+                    )
+                    .bind(mid)
+                    .bind(d)
+                    .fetch_optional(&st.db)
+                    .await?;
+                    if st_dep.is_some_and(|s| s != "done") {
+                        return Err(AppError::Conflict(format!(
+                            "La tâche attendrait encore #{d} : elle ne peut pas être réservée. Créez-la sans claim, ou réservez #{d}."
+                        )));
+                    }
+                }
+            }
             let b = crate::tasks::NewTask {
                 title: a["title"].as_str().unwrap_or("").to_string(),
                 tag: a["tag"].as_str().map(String::from),
@@ -1377,12 +1411,10 @@ async fn call_outil(
                 } else {
                     None
                 },
-                deps: a["depends_on"]
-                    .as_array()
-                    .map(|d| d.iter().filter_map(|x| x.as_i64()).collect()),
+                deps: a["depends_on"].as_array().map(|_| deps.clone()),
                 planned_day: a["planned_day"].as_str().map(String::from),
                 lot: a["lot"].as_str().map(|l| l.trim().chars().take(60).collect()),
-                status: None,
+                status: claim.then(|| "doing".to_string()),
                 ai: Some(true),
                 origin: Some("ia".into()),
                 uefn: a["uefn"].as_bool(),
@@ -1391,6 +1423,16 @@ async fn call_outil(
                 return Err(crate::error::bad("Titre manquant."));
             }
             let (tid, number) = crate::tasks::insert_task(st, &ctx, &b).await?;
+            if claim {
+                let ag = agent_requis()?;
+                sqlx::query("UPDATE tasks SET agent_id = ? WHERE id = ?")
+                    .bind(ag)
+                    .bind(tid)
+                    .execute(&st.db)
+                    .await?;
+                crate::agents::claim(st, ag, mid, number).await?;
+                return Ok(json!({ "id": tid, "number": number, "message": format!("Tâche #{number} créée, en cours et réservée pour vous : notez votre progression avec save_progress.") }));
+            }
             crate::access::notify(st, mid, json!({ "t": "refresh", "what": "tasks" }));
             Ok(json!({ "id": tid, "number": number, "message": format!("Tâche #{number} créée.") }))
         }
@@ -3006,6 +3048,105 @@ mod tests_compte {
             .await
             .unwrap();
         t
+    }
+
+    /// #852 : un agent sans tâche crée la sienne et se la réserve (create_task claim) ; refus s'il en tient déjà une.
+    #[tokio::test]
+    async fn create_task_claim() {
+        let m = monde().await;
+        let t = jeton(&m, Some(m.equipe), "write").await;
+        let ag: i64 = sqlx::query_scalar("SELECT id FROM api_tokens WHERE token_hash = ?")
+            .bind(sha256_hex(&t))
+            .fetch_one(&m.st.db)
+            .await
+            .unwrap();
+        // Critère 3 : sans tâche, save_progress cite create_task claim: true.
+        let (err, msg) = mcp_call(
+            &m.st,
+            &t,
+            "save_progress",
+            json!({ "done": "Fontaine posée" }),
+        )
+        .await;
+        assert!(err && msg.contains("create_task claim: true"), "{msg}");
+        // Une dépendance pas faite : refus, rien de créé.
+        let (err, msg) = mcp_call(
+            &m.st,
+            &t,
+            "create_task",
+            json!({ "title": "Bancs", "claim": true, "depends_on": [1] }),
+        )
+        .await;
+        assert!(err && msg.contains("#1"), "{msg}");
+        // Critère 1 : créée, en cours, réservée à l'agent ; save_progress passe juste après.
+        let (err, msg) = mcp_call(
+            &m.st,
+            &t,
+            "create_task",
+            json!({ "title": "Place de la fontaine", "claim": true }),
+        )
+        .await;
+        assert!(
+            !err && msg.contains("#2") && msg.contains("réservée"),
+            "{msg}"
+        );
+        let (status, origin, agent_id): (String, String, Option<i64>) = sqlx::query_as(
+            "SELECT status, origin, agent_id FROM tasks WHERE map_id = ? AND number = 2",
+        )
+        .bind(m.equipe)
+        .fetch_one(&m.st.db)
+        .await
+        .unwrap();
+        assert_eq!(
+            (status.as_str(), origin.as_str(), agent_id),
+            ("doing", "ia", Some(ag))
+        );
+        let tenue: Option<i64> = sqlx::query_scalar(
+            "SELECT t.number FROM api_tokens a JOIN tasks t ON t.id = a.task_id WHERE a.id = ?",
+        )
+        .bind(ag)
+        .fetch_one(&m.st.db)
+        .await
+        .unwrap();
+        assert_eq!(tenue, Some(2));
+        let (err, msg) = mcp_call(
+            &m.st,
+            &t,
+            "save_progress",
+            json!({ "done": "Fontaine posée", "todo": "Bancs" }),
+        )
+        .await;
+        assert!(!err, "{msg}");
+        let (_, liste) = mcp_call(&m.st, &t, "list_tasks", json!({})).await;
+        assert!(liste.contains("\"agent\": \"IA\""), "{liste}");
+        // Critère 2 : déjà une tâche réservée → refus avec le message, aucune tâche créée.
+        let (err, msg) = mcp_call(
+            &m.st,
+            &t,
+            "create_task",
+            json!({ "title": "Autre", "claim": true }),
+        )
+        .await;
+        assert!(
+            err && msg.contains("Vous avez déjà la tâche #2") && msg.contains("release_task"),
+            "{msg}"
+        );
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tasks WHERE map_id = ?")
+            .bind(m.equipe)
+            .fetch_one(&m.st.db)
+            .await
+            .unwrap();
+        assert_eq!(n, 2);
+        // Sans claim, rien ne change : la tâche est créée, à faire, sans réservation.
+        let (err, _) = mcp_call(&m.st, &t, "create_task", json!({ "title": "Plus tard" })).await;
+        assert!(!err);
+        let st3: String =
+            sqlx::query_scalar("SELECT status FROM tasks WHERE map_id = ? AND number = 3")
+                .bind(m.equipe)
+                .fetch_one(&m.st.db)
+                .await
+                .unwrap();
+        assert_eq!(st3, "todo");
     }
 
     /// #717 : list_tasks distingue l'agent qui tient la tâche (agent) de celui à qui elle est attribuée.

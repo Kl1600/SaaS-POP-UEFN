@@ -42,9 +42,11 @@ pub struct TaskRow {
     pub origin: String,
     pub done_at: Option<String>,
     pub uefn: i64,
+    /// L'agent IA qui tient la tâche (claim_task), sinon celui à qui elle est attribuée (#852).
+    pub agent_name: Option<String>,
 }
 
-const TASK_SELECT: &str = "SELECT t.id, t.map_id, t.number, t.title, t.description, t.tag, t.status, t.assignee_id, u.name AS assignee_name, t.minutes, t.planned_day, t.lot, t.ai, t.origin, t.done_at, t.uefn FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id";
+const TASK_SELECT: &str = "SELECT t.id, t.map_id, t.number, t.title, t.description, t.tag, t.status, t.assignee_id, u.name AS assignee_name, t.minutes, t.planned_day, t.lot, t.ai, t.origin, t.done_at, t.uefn, COALESCE((SELECT h.name FROM api_tokens h WHERE h.task_id = t.id), (SELECT g.name FROM api_tokens g WHERE g.id = t.agent_id)) AS agent_name FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id";
 
 async fn deps_of(st: &AppState, task_id: i64) -> Result<Vec<(i64, String)>, AppError> {
     Ok(sqlx::query_as("SELECT d.number, d.status FROM task_deps x JOIN tasks d ON d.id = x.depends_on WHERE x.task_id = ? ORDER BY d.number")

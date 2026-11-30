@@ -1,7 +1,7 @@
 import { OuvrirForge } from '../components/OuvrirForge'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ArrowRight, X , AlertTriangle } from '../icons'
+import { ArrowRight, X , AlertTriangle, Bot } from '../icons'
 import { ago, api, frDate } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { Avatar, CardHead, Drawer, Modal, PageHead, STATUS, TAGS, Tabs, tagLabel } from '../components/ui'
@@ -13,7 +13,7 @@ import { BoutonRetour } from '../components/Retour'
 export const DEP_HELP = "Une dépendance = une tâche sans laquelle celle-ci ne peut être ni faite ni testée. Pas l’ordre dans lequel le joueur découvre le jeu : si seule une partie en a besoin, découpez la tâche."
 
 type Task = {
-  id: number; number: number; title: string; tag: string; status: string; assignee_id: number | null; assignee_name: string | null
+  id: number; number: number; title: string; tag: string; status: string; assignee_id: number | null; assignee_name: string | null; agent_name?: string | null
   planned_day: string | null; deps: number[]; comments: number; subtasks: { total: number; done: number }; lot: string; ai: number; uefn: number
 }
 const COLS = ['todo', 'doing', 'blocked', 'done']
@@ -95,7 +95,9 @@ export default function Tasks() {
                       {blockedBy.length > 0 && c !== 'done' && <div className="small kwait" style={{ marginBottom: 10 }}>{tr("Attend")} <span className="mono">#{blockedBy.join(', #')}</span> · {tr("ne peut pas être prise")}</div>}
                       <div className="row" style={{ justifyContent: 'space-between' }}>
                         <span className="row" style={{ gap: 6 }}><span className="badge">{tagLabel(t.tag)}</span>{t.comments > 0 && <span className="small muted">{t.comments} comm.</span>}{t.subtasks.total > 0 && <span className="small muted">{t.subtasks.done}/{t.subtasks.total}</span>}</span>
-                        {t.assignee_name && <span className="row small" style={{ gap: 6, minWidth: 0 }}><Avatar name={t.assignee_name} small /><span className="kwho">{t.assignee_name}</span></span>}
+                        {t.agent_name && c !== 'done'
+                          ? <span className="row small" style={{ gap: 6, minWidth: 0 }} data-tip={tr("Agent IA « {0} »", [t.agent_name])}><Bot size={16} strokeWidth={1.75} /><span className="kwho">{t.agent_name}</span></span>
+                          : t.assignee_name && <span className="row small" style={{ gap: 6, minWidth: 0 }}><Avatar name={t.assignee_name} small /><span className="kwho">{t.assignee_name}</span></span>}
                       </div>
                     </button>
                   )

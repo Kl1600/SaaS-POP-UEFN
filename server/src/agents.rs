@@ -363,6 +363,9 @@ pub async fn reprise(st: &AppState, task_id: i64) -> Result<Value, AppError> {
     })
 }
 
+/// Refus d'un outil qui exige une tâche réservée (#852) : il dit comment en avoir une.
+pub const AUCUNE_TACHE: &str = "Aucune tâche réservée : réservez-en une (claim_task) ou, si votre humain vous a donné un travail qui n'en a pas, créez-la avec create_task claim: true.";
+
 /// `save_progress` : l'agent note où il en est sur sa tâche réservée (fait, reste, fichiers).
 pub async fn save_progress(st: &AppState, agent: i64, a: &Value) -> Result<Value, AppError> {
     let t: Option<(Option<i64>, String)> =
@@ -371,9 +374,7 @@ pub async fn save_progress(st: &AppState, agent: i64, a: &Value) -> Result<Value
             .fetch_optional(&st.db)
             .await?;
     let (Some(tid), nom) = t.unwrap_or((None, String::new())) else {
-        return Err(bad(
-            "Aucune tâche réservée : réservez-la d'abord (claim_task).",
-        ));
+        return Err(bad(AUCUNE_TACHE));
     };
     let texte = |k: &str| -> Result<String, AppError> {
         let v = a[k].as_str().unwrap_or("").trim().to_string();
