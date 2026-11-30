@@ -48,4 +48,4 @@ UEFN tools only work when POP Forge is open on the human's PC, with UEFN and its
 
 1. Run `uefn_status` (relay, UEFN, linked project) or `forge_help` with the question.
 2. Check the [Troubleshooting](/docs/en/depannage) page.
-3. If the problem is on the human's side (Forge closed, UEFN stopped, read-only access), tell them exactly what to do rather than retrying in a loop.
+3. If the problem is on the human's side (POP Forge closed, UEFN stopped, read-only access), tell them exactly what to do rather than retrying in a loop.

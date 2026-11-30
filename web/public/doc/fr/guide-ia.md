@@ -48,4 +48,4 @@ Les outils UEFN ne marchent que si POP Forge est ouvert sur le PC de l'humain, a
 
 1. Lancez `uefn_status` (relais, UEFN, projet relié) ou `forge_help` avec la question.
 2. Consultez la page [Dépannage](/docs/fr/depannage).
-3. Si le problème vient de l'humain (Forge fermé, UEFN arrêté, accès en lecture seule), dites-lui exactement quoi faire plutôt que de réessayer en boucle.
+3. Si le problème vient de l'humain (POP Forge fermé, UEFN arrêté, accès en lecture seule), dites-lui exactement quoi faire plutôt que de réessayer en boucle.

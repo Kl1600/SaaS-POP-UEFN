@@ -1,11 +1,11 @@
 import type { Dict } from './fr'
 const cs: Dict = {
-  meta: { title: 'POP · SaaS pro tvůrce v UEFN' },
+  meta: { title: 'POP Forge · Pracovní prostor tvůrců v UEFN' },
   nav: { features: 'Funkce', pricing: 'Ceník', faq: 'Otázky', login: 'Přihlásit se', join: 'Do bety', home: 'POP, domů', lang: 'Jazyk', search: 'Hledat zemi' },
-  menu: { groups: ['Organizace', 'Propojení s UEFN', 'Růst mapy'], items: [{ t: 'Úkoly a plánování', d: 'Hodinové úkoly, milníky, sledované zpoždění.' }, { t: 'Stránky', d: 'Dokumenty, pravidla a databáze mapy.' }, { t: 'Tabule', d: 'Lístečky, tvary a šipky, společně naživo.' }, { t: 'Tým a role', d: 'Pozvěte, přidělte roli, každý ví, co dělat.' }, { t: 'Organizér', d: 'Aktéři úrovně uklizení a upravovaní hromadně.' }, { t: 'UEFN Link', d: 'Vaše projekty UEFN synchronizované s POP.' }, { t: 'Připojené AI', d: 'Claude, Cursor nebo Codex plní vaše úkoly.' }, { t: 'POP Forge', d: 'Desktopová aplikace, která staví v UEFN.' }, { t: 'Analýza trhu', d: 'Žánry, které přitahují, a ty nasycené.' }, { t: 'Video trendy', d: 'Co frčí na TikToku a YouTube Shorts.' }, { t: 'Playtesty a vydání', d: 'Nechte mapu otestovat a připravte vydání.' }, { t: 'Výplaty', d: 'Dělení výdělků a výpis pro každého.' }], bottom: ['Propojený Discord a GitHub', 'Na Macu i PC'], all: 'Všechny funkce' },
+  menu: { groups: ['Organizace', 'Propojení s UEFN', 'Růst mapy'], items: [{ t: 'Úkoly a plánování', d: 'Hodinové úkoly, milníky, sledované zpoždění.' }, { t: 'Stránky', d: 'Dokumenty, pravidla a databáze mapy.' }, { t: 'Tabule', d: 'Lístečky, tvary a šipky, společně naživo.' }, { t: 'Tým a role', d: 'Pozvěte, přidělte roli, každý ví, co dělat.' }, { t: 'Organizér', d: 'Aktéři úrovně uklizení a upravovaní hromadně.' }, { t: 'Projekty UEFN', d: 'Vaše projekty UEFN synchronizované s POP.' }, { t: 'Připojené AI', d: 'Claude, Cursor nebo Codex plní vaše úkoly.' }, { t: 'POP Forge', d: 'Desktopová aplikace, která staví v UEFN.' }, { t: 'Analýza trhu', d: 'Žánry, které přitahují, a ty nasycené.' }, { t: 'Video trendy', d: 'Co frčí na TikToku a YouTube Shorts.' }, { t: 'Playtesty a vydání', d: 'Nechte mapu otestovat a připravte vydání.' }, { t: 'Výplaty', d: 'Dělení výdělků a výpis pro každého.' }], bottom: ['Propojený Discord a GitHub', 'Na PC s Windows'], all: 'Všechny funkce' },
   hero: {
-    announce: 'Uzavřená beta otevřená tvůrcům v UEFN', h1a: 'Tvořte v UEFN.', h1b: 'Sami nebo v týmu, bez chaosu.',
-    subA: 'POP je SaaS, který pomáhá tvůrcům v UEFN od nápadu po vydání: ', subB: 'hodinové úkoly', subC: ', tabule, připojené AI, analýza trhu a dělení výdělků.',
+    announce: 'Uzavřená beta otevřená tvůrcům v UEFN', h1a: 'POP Forge,', h1b: 'pracovní prostor tvůrců v UEFN, na tvém PC.',
+    subA: 'POP Forge pomáhá tvůrcům v UEFN od nápadu po vydání: ', subB: 'hodinové úkoly', subC: ', tabule, připojené AI, analýza trhu a dělení výdělků.',
     cta: 'Zapsat se na čekací listinu', see: 'Zobrazit funkce', micro1: 'Uzavřená beta', micro2: 'Přístup přes čekací listinu', micro3: 'Propojeno s UEFN',
   },
   marquee: { label: 'Funguje s vašimi nástroji', epic: 'Fortnite API od Epicu' },
@@ -33,14 +33,14 @@ const cs: Dict = {
       { name: 'Starter', tag: "Pro tvorbu", desc: "Celý pracovní prostor pro tvorbu map, sám nebo v týmu.", cta: 'Zapsat se' },
       { name: 'Pro', tag: "Nejúplnější", desc: "Vše ze Starteru a navíc analýza: nápady na mapy, trh, sledování Discover.", cta: 'Zapsat se' },
     ],
-    rows: ['Organizace', 'Hodinové úkoly, Kanban, závislosti', 'Vestavěný asistent (shrnutí dne, zpoždění)', 'Stránky, tabule, plánování a milníky', 'Mapy', 'Členové', 'UEFN', 'UEFN Link: synchronizované projekty', 'Organizér aktérů a hromadné úpravy', 'Připojené AI (Claude, Cursor, Codex…)', 'POP Forge: asistované stavění v UEFN', 'Růst', "Nápady na mapy, analýza trhu, sledování Discover", 'Video trendy TikTok a YouTube Shorts', 'Výměna playtestů a den vydání', 'Dělení výdělků a výpisy', 'Discord, GitHub, Lore'],
+    rows: ['Organizace', 'Hodinové úkoly, Kanban, závislosti', 'Vestavěný asistent (shrnutí dne, zpoždění)', 'Stránky, tabule, plánování a milníky', 'Mapy', 'Členové', 'UEFN', 'POP Forge: synchronizované projekty', 'Organizér aktérů a hromadné úpravy', 'Připojené AI (Claude, Cursor, Codex…)', 'POP Forge: asistované stavění v UEFN', 'Růst', "Nápady na mapy, analýza trhu, sledování Discover", 'Video trendy TikTok a YouTube Shorts', 'Výměna playtestů a den vydání', 'Dělení výdělků a výpisy', 'Discord, GitHub, Lore'],
     perDay: ["Méně než 0,50 € denně", "Méně než 1 € denně"],
     hints: ["", "Mapa rozdělená na hodinové úkoly, včetně toho, co co blokuje", "Každé ráno: co má zpoždění a čím začít", "Dokumentace mapy, nápady naživo a kalendář", "Tolik map, kolik chcete", "Pozvěte celý tým bez příplatku", "", "Vaše AI vidí skutečný projekt UEFN: aktéry a Verse", "", "Připojte svou AI přes MCP; každou akci lze vrátit", "Stavění v UEFN podle jednoduchého zadání", "", "Žánry, které lákají hráče, a kde je ještě místo", "Co právě roste na TikToku a YouTube Shorts", "Najděte testery a připravte den vydání", "Kdo dostane kolik, s výpisem pro každého", "Oznámení a odkazy na vaše nástroje"],
   },
   faq: {
     eyebrow: 'Otázky', h2: 'Na co se nás ptáte.',
     items: [
-      ['Potřebuji PC s Windows?', 'Pro propojení s UEFN ano: UEFN běží jen na Windows a UEFN Link se spouští na tomto PC. Zbytek POP funguje v jakémkoli prohlížeči, i na Macu.'],
+      ['Potřebuji PC s Windows?', 'Ano: POP Forge běží na PC s Windows, stejně jako UEFN. Web slouží k účtu, předplatnému a jeho zrušení, stažení POP Forge a dokumentaci.'],
       ['Publikuje POP moji mapu?', 'Ne. POP vše připraví (kontrola před publikací, playtesty, plán dne vydání), ale publikace vždy probíhá na portálu tvůrců Epicu.'],
       ['Funguje POP, i když tvořím sám?', "Ano. POP slouží sólo tvůrcům i týmům už od plánu Starter: členy můžete pozvat později, aniž byste cokoli měnili."],
       ['Jaké AI můžu připojit?', 'Ty, které podporují servery MCP: Claude Code, Claude Desktop, Cursor, Codex, Windsurf, VS Code (GitHub Copilot), Gemini CLI. Claude Desktop vyžaduje, aby byl POP online přes HTTPS. Předplatné vaší AI není součástí POP. Chatovací AI v prohlížeči (ChatGPT, Gemini, Copilot na webu) zatím podporované nejsou. Po připojení v „Připojené AI“ vaše AI čte a upravuje úkoly a aktéry v UEFN, píše Verse a každá akce je zaznamenaná a vratná.'],

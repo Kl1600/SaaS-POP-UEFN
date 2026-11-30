@@ -1,6 +1,6 @@
 # Troubleshooting
 
-The most common problems and how to fix them. A connected AI can also use `forge_help` (Forge and UEFN diagnosis) and `uefn_status`.
+The most common problems and how to fix them. A connected AI can also use `forge_help` (POP Forge and UEFN diagnosis) and `uefn_status`.
 
 ## POP Forge and UEFN
 
@@ -8,16 +8,16 @@ The most common problems and how to fix them. A connected AI can also use `forge
 The relay is offline when POP Forge isn't running, or UEFN or its MCP server isn't started.
 1. Check that POP Forge is open on the PC.
 2. In UEFN: **Edit → Editor Preferences → Agentic Workflows → Model Context Protocol → Start Server**.
-3. Still nothing: **Forge → Settings → Diagnostics**, and keep the result.
+3. Still nothing: **POP Forge → Settings → Diagnostics**, and keep the result.
 
-### Forge says the relay needs an update
-Forge updates itself: close it and open it again. Otherwise, reinstall it from [pop-uefn.com/forge](https://pop-uefn.com/forge).
+### POP Forge says the relay needs an update
+POP Forge updates itself: close it and open it again. Otherwise, reinstall it from [pop-uefn.com/forge](https://pop-uefn.com/forge).
 
 ### No UEFN project linked
-In Forge, **Home** tab, click **Link** next to the map and choose the project. See [Install and link POP Forge](/docs/en/forge).
+In POP Forge, **Home** tab, click **Link** next to the map and choose the project. See [Install and link POP Forge](/docs/en/forge).
 
 ### Python scripts or UEFN tools are refused
-In the UEFN project settings, turn on **Enable Project Python Scripts** and **UEFN MCP Toolsets**, then restart UEFN. The assistant on Forge's Home screen shows which setting is missing.
+In the UEFN project settings, turn on **Enable Project Python Scripts** and **UEFN MCP Toolsets**, then restart UEFN. The assistant on POP Forge's Home screen shows which setting is missing.
 
 ### A Verse compile error points to the wrong line
 UEFN's compiler counts lines and columns **from 0**: add 1 to find the line in the editor.
@@ -65,4 +65,4 @@ That's expected: it's an estimate based on minutes played. Import the actual amo
 
 ## Still stuck?
 
-Write to us on the [POP Discord](https://discord.gg/UVhrZKMUE) with Forge's diagnostics result if the problem involves UEFN.
+Write to us on the [POP Discord](https://discord.gg/UVhrZKMUE) with POP Forge's diagnostics result if the problem involves UEFN.

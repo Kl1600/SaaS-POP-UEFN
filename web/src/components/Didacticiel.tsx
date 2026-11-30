@@ -69,14 +69,14 @@ const ETAPES = (): Record<string, Etape[]> => ({
   // Écrans de POP Forge (#522, #577) : chaque carte, barre d'outils et bouton important ; une étape dont la zone n'existe
   // pas (map non reliée, aucun terminal ouvert…) est sautée.
   'forge-accueil': [
-    { sel: '.forge-h1', titre: tr("Vos maps et votre studio"), texte: tr("L’écran de départ de Forge : où en est la map, les projets UEFN du PC et ce que font vos IA.") },
+    { sel: '.forge-h1', titre: tr("Vos maps et votre studio"), texte: tr("L’écran de départ de POP Forge : où en est la map, les projets UEFN du PC et ce que font vos IA.") },
     { sel: '.card', txt: tr("Cette map n'est pas reliée à UEFN"), titre: tr("Relier UEFN"), texte: tr("Tant que la map n’est pas reliée à son projet UEFN, POP et vos IA ne peuvent rien y faire. « Relier » et suivez les étapes ; « Pourquoi ? » dit ce qui manque.") },
     { sel: '.btn', txt: tr("Revenir à"), titre: tr("Revenir à la map"), texte: tr("Retournez directement au travail sur la map en cours.") },
     { sel: 'section', txt: tr("Que faire maintenant"), titre: tr("Que faire maintenant"), texte: tr("La feuille de route de la map et ses tâches en cours et à faire : par où commencer.") },
     { sel: 'section', txt: tr("Vos maps et leurs projets UEFN"), titre: tr("Vos maps et leurs projets UEFN"), texte: tr("Chaque map POP face à son projet UEFN sur ce PC. Reliez-les, créez dans POP la map d’un nouveau projet ; « Actualiser » relit les projets.") },
     { sel: 'section', txt: tr("En ce moment"), titre: tr("En ce moment"), texte: tr("Ce que chaque IA fait sur la map : sa tâche et sa dernière action.") },
-    { sel: '@.forge .side nav[aria-label="Forge"]', titre: tr("Les écrans de Forge"), texte: tr("Agents, Plan 2D, Outils, Vérifications, Bibliothèque. Repliez une catégorie au clic sur son titre ; réordonnez en tenant les points ⋮⋮.") },
-    { sel: '@.forge .side .mapsw-btn', titre: tr("Changer de map"), texte: tr("Choisissez la map sur laquelle Forge travaille.") },
+    { sel: '@.forge .side nav[aria-label="Forge"]', titre: tr("Les écrans de POP Forge"), texte: tr("Agents, Plan 2D, Outils, Vérifications, Bibliothèque. Repliez une catégorie au clic sur son titre ; réordonnez en tenant les points ⋮⋮.") },
+    { sel: '@.forge .side .mapsw-btn', titre: tr("Changer de map"), texte: tr("Choisissez la map sur laquelle POP Forge travaille.") },
     { sel: '@.forge .top .badge', titre: tr("L’état du relais"), texte: tr("Vert : UEFN est relié et POP peut agir. Rouge : ouvrez UEFN et son serveur MCP, puis reliez le projet.") },
     { sel: '@.forge .popy-fab', titre: tr("Léo, l’assistant"), texte: tr("Demandez-lui « crée une tâche pour demain », « ouvre les agents », « liste moi les tâches »… Il vous montre ce qu’il va faire avant de le faire.") },
     { sel: '@.forge .side .discord-lien', titre: tr("Le Discord de POP"), texte: tr("Posez vos questions et partagez vos idées avec la communauté ; il s’ouvre dans votre navigateur.") },

@@ -1,7 +1,7 @@
 <!-- https://pop-uefn.com/docs/fr/bienvenue -->
 # Bienvenue dans la documentation de POP
 
-POP est l'espace de travail des créateurs de maps Fortnite (UEFN) et de leurs studios. Cette documentation s'adresse **aux humains** qui utilisent POP et **aux IA** qui travaillent avec eux : elle explique comment tout marche et comment résoudre les problèmes.
+POP Forge est l'espace de travail des créateurs de maps Fortnite (UEFN) et de leurs studios, sur votre PC. Cette documentation s'adresse **aux humains** qui utilisent POP et **aux IA** qui travaillent avec eux : elle explique comment tout marche et comment résoudre les problèmes.
 
 ## Ce que fait POP
 
@@ -26,7 +26,7 @@ POP est l'espace de travail des créateurs de maps Fortnite (UEFN) et de leurs s
 
 Chaque page existe en Markdown brut : ajoutez `.md` sous `/doc/` (par exemple `/doc/fr/guide-ia.md`). La liste de toutes les pages est dans [/llms.txt](/llms.txt) et le texte complet dans [/llms-full.txt](/llms-full.txt).
 
-> **Bon à savoir** : POP fonctionne dans le navigateur, sur Windows comme sur Mac. Seul POP Forge doit tourner sur le PC Windows où UEFN est ouvert.
+> **Bon à savoir** : POP Forge tourne sur le PC Windows où UEFN est ouvert. Le site sert au compte, à l'abonnement et à sa résiliation, au téléchargement de POP Forge et à cette documentation.
 
 ---
 
@@ -200,7 +200,7 @@ Les outils UEFN ne marchent que si POP Forge est ouvert sur le PC de l'humain, a
 
 1. Lancez `uefn_status` (relais, UEFN, projet relié) ou `forge_help` avec la question.
 2. Consultez la page [Dépannage](/docs/fr/depannage).
-3. Si le problème vient de l'humain (Forge fermé, UEFN arrêté, accès en lecture seule), dites-lui exactement quoi faire plutôt que de réessayer en boucle.
+3. Si le problème vient de l'humain (POP Forge fermé, UEFN arrêté, accès en lecture seule), dites-lui exactement quoi faire plutôt que de réessayer en boucle.
 
 ---
 
@@ -209,49 +209,49 @@ Les outils UEFN ne marchent que si POP Forge est ouvert sur le PC de l'humain, a
 
 POP Forge est l'application de bureau de POP. Elle contient le **relais** qui relie le site POP au projet UEFN ouvert sur votre PC : vos IA voient alors le vrai niveau (acteurs, appareils, Verse) et peuvent le modifier, avec chaque action journalisée et annulable.
 
-> Forge est gratuit en mode relais. UEFN n'existe que sur Windows : Forge s'installe sur le PC Windows où UEFN est ouvert. Le reste de POP marche dans le navigateur, sur Mac comme sur Windows.
+> POP Forge est gratuit en mode relais. UEFN n'existe que sur Windows : POP Forge s'installe sur le PC Windows où UEFN est ouvert. Le site sert au compte, à l'abonnement et à sa résiliation, au téléchargement de POP Forge et à cette documentation.
 
 ## Pourquoi un relais ?
 
-Le serveur MCP d'UEFN n'écoute que sur votre PC (`http://127.0.0.1:8000/mcp`) et refuse les demandes venant d'un site en ligne. Le site POP ne peut donc pas parler directement à UEFN : Forge fait le lien depuis votre PC.
+Le serveur MCP d'UEFN n'écoute que sur votre PC (`http://127.0.0.1:8000/mcp`) et refuse les demandes venant d'un site en ligne. Le site POP ne peut donc pas parler directement à UEFN : POP Forge fait le lien depuis votre PC.
 
 ## Installer
 
 1. Téléchargez POP Forge depuis [pop-uefn.com/forge](https://pop-uefn.com/forge) (ou « Installer Forge » en bas de la barre latérale de POP).
 2. Installez-le, ouvrez-le et connectez-vous avec votre compte POP.
-3. Forge se met à jour tout seul quand une nouvelle version sort.
+3. POP Forge se met à jour tout seul quand une nouvelle version sort.
 
 ## Préparer UEFN
 
 Dans UEFN, une fois le projet ouvert :
 
 1. Dans les paramètres du projet, activez **UEFN MCP Toolsets** et **Enable Project Python Scripts**, puis redémarrez UEFN.
-2. **Édition → Préférences de l'éditeur → Agentic Workflows → Model Context Protocol → Start Server**. Le démarrage automatique du serveur est actif par défaut ; s'il a été désactivé, Forge propose de le réactiver.
+2. **Édition → Préférences de l'éditeur → Agentic Workflows → Model Context Protocol → Start Server**. Le démarrage automatique du serveur est actif par défaut ; s'il a été désactivé, POP Forge propose de le réactiver.
 
-L'assistant de l'Accueil de Forge vérifie chacun de ces points et dit quoi faire.
+L'assistant de l'Accueil de POP Forge vérifie chacun de ces points et dit quoi faire.
 
 ## Relier une map à son projet UEFN
 
-1. Dans Forge, onglet **Accueil** : chaque map du site a son bouton **Relier**.
-2. Forge propose le projet ouvert dans UEFN et ceux trouvés dans Documents ; « Parcourir… » pour un autre dossier.
+1. Dans POP Forge, onglet **Accueil** : chaque map du site a son bouton **Relier**.
+2. POP Forge propose le projet ouvert dans UEFN et ceux trouvés dans Documents ; « Parcourir… » pour un autre dossier.
 3. Une map n'est reliée qu'à un projet à la fois.
 
-Laissez Forge ouvert pendant que vous ou vos IA travaillez : le badge en haut passe à **Relais en ligne**.
+Laissez POP Forge ouvert pendant que vous ou vos IA travaillez : le badge en haut passe à **Relais en ligne**.
 
 ## Diagnostic
 
-**Forge → Réglages → Diagnostic** vérifie le relais, UEFN, son serveur MCP et le projet relié. Gardez le résultat pour l'envoyer au support si besoin. Une IA connectée peut obtenir le même diagnostic avec l'outil `forge_help`.
+**POP Forge → Réglages → Diagnostic** vérifie le relais, UEFN, son serveur MCP et le projet relié. Gardez le résultat pour l'envoyer au support si besoin. Une IA connectée peut obtenir le même diagnostic avec l'outil `forge_help`.
 
-## Ouvrir une tâche dans Forge
+## Ouvrir une tâche dans POP Forge
 
-Dans le détail d'une tâche, **Ouvrir dans Forge** ouvre directement la map (et la tâche) dans l'application. Si rien ne s'ouvre, Forge n'est peut-être pas installé sur ce PC.
+Dans le détail d'une tâche, **Ouvrir dans Forge** ouvre directement la map (et la tâche) dans l'application. Si rien ne s'ouvre, POP Forge n'est peut-être pas installé sur ce PC.
 
 ---
 
 <!-- https://pop-uefn.com/docs/fr/depannage -->
 # Dépannage
 
-Les problèmes les plus fréquents et leur solution. Une IA connectée peut aussi utiliser `forge_help` (diagnostic de Forge et d'UEFN) et `uefn_status`.
+Les problèmes les plus fréquents et leur solution. Une IA connectée peut aussi utiliser `forge_help` (diagnostic de POP Forge et d'UEFN) et `uefn_status`.
 
 ## POP Forge et UEFN
 
@@ -259,16 +259,16 @@ Les problèmes les plus fréquents et leur solution. Une IA connectée peut auss
 Le relais est hors ligne quand POP Forge n'est pas lancé, ou qu'UEFN ou son serveur MCP n'est pas démarré.
 1. Vérifiez que POP Forge est ouvert sur le PC.
 2. Dans UEFN : **Édition → Préférences de l'éditeur → Agentic Workflows → Model Context Protocol → Start Server**.
-3. Toujours rien : **Forge → Réglages → Diagnostic**, et gardez le résultat.
+3. Toujours rien : **POP Forge → Réglages → Diagnostic**, et gardez le résultat.
 
-### Forge dit que le relais est à mettre à jour
-Forge se met à jour tout seul : fermez-le et rouvrez-le. Sinon, réinstallez-le depuis [pop-uefn.com/forge](https://pop-uefn.com/forge).
+### POP Forge dit que le relais est à mettre à jour
+POP Forge se met à jour tout seul : fermez-le et rouvrez-le. Sinon, réinstallez-le depuis [pop-uefn.com/forge](https://pop-uefn.com/forge).
 
 ### Aucun projet UEFN relié
-Dans Forge, onglet **Accueil**, cliquez sur **Relier** à côté de la map et choisissez le projet. Voir [Installer et relier POP Forge](/docs/fr/forge).
+Dans POP Forge, onglet **Accueil**, cliquez sur **Relier** à côté de la map et choisissez le projet. Voir [Installer et relier POP Forge](/docs/fr/forge).
 
 ### Les scripts Python ou les outils UEFN sont refusés
-Dans les paramètres du projet UEFN, activez **Enable Project Python Scripts** et **UEFN MCP Toolsets**, puis redémarrez UEFN. L'assistant de l'Accueil de Forge indique le réglage qui manque.
+Dans les paramètres du projet UEFN, activez **Enable Project Python Scripts** et **UEFN MCP Toolsets**, puis redémarrez UEFN. L'assistant de l'Accueil de POP Forge indique le réglage qui manque.
 
 ### Une erreur de compilation Verse indique une mauvaise ligne
 Le compilateur d'UEFN compte les lignes et les colonnes **à partir de 0** : ajoutez 1 pour retrouver la ligne dans l'éditeur.
@@ -316,14 +316,14 @@ C'est normal : c'est une estimation à partir des minutes jouées. Importez le v
 
 ## Toujours bloqué ?
 
-Écrivez-nous sur le [Discord de POP](https://discord.gg/UVhrZKMUE) avec le résultat du diagnostic de Forge si le problème touche UEFN.
+Écrivez-nous sur le [Discord de POP](https://discord.gg/UVhrZKMUE) avec le résultat du diagnostic de POP Forge si le problème touche UEFN.
 
 ---
 
 <!-- https://pop-uefn.com/docs/en/bienvenue -->
 # Welcome to the POP documentation
 
-POP is the workspace for Fortnite (UEFN) map creators and their studios. This documentation is for **humans** using POP and for **AIs** working with them: it explains how everything works and how to solve problems.
+POP Forge is the workspace for Fortnite (UEFN) map creators and their studios, on your PC. This documentation is for **humans** using POP and for **AIs** working with them: it explains how everything works and how to solve problems.
 
 ## What POP does
 
@@ -348,7 +348,7 @@ POP is the workspace for Fortnite (UEFN) map creators and their studios. This do
 
 Every page is available as raw Markdown: add `.md` under `/doc/` (for example `/doc/en/guide-ia.md`). The list of all pages is in [/llms.txt](/llms.txt) and the full text in [/llms-full.txt](/llms-full.txt).
 
-> **Good to know**: POP runs in the browser, on Windows and Mac. Only POP Forge has to run on the Windows PC where UEFN is open.
+> **Good to know**: POP Forge runs on the Windows PC where UEFN is open. The website is for your account, your subscription and cancelling it, downloading POP Forge and this documentation.
 
 ---
 
@@ -522,7 +522,7 @@ UEFN tools only work when POP Forge is open on the human's PC, with UEFN and its
 
 1. Run `uefn_status` (relay, UEFN, linked project) or `forge_help` with the question.
 2. Check the [Troubleshooting](/docs/en/depannage) page.
-3. If the problem is on the human's side (Forge closed, UEFN stopped, read-only access), tell them exactly what to do rather than retrying in a loop.
+3. If the problem is on the human's side (POP Forge closed, UEFN stopped, read-only access), tell them exactly what to do rather than retrying in a loop.
 
 ---
 
@@ -531,49 +531,49 @@ UEFN tools only work when POP Forge is open on the human's PC, with UEFN and its
 
 POP Forge is POP's desktop app. It contains the **relay** that links the POP website to the UEFN project open on your PC: your AIs then see the real level (actors, devices, Verse) and can edit it, with every action logged and reversible.
 
-> Forge is free in relay mode. UEFN only exists on Windows: Forge installs on the Windows PC where UEFN is open. The rest of POP works in the browser, on Mac and Windows.
+> POP Forge is free in relay mode. UEFN only exists on Windows: POP Forge installs on the Windows PC where UEFN is open. The website is for your account, your subscription and cancelling it, downloading POP Forge and this documentation.
 
 ## Why a relay?
 
-UEFN's MCP server only listens on your PC (`http://127.0.0.1:8000/mcp`) and rejects requests coming from an online website. The POP website therefore can't talk to UEFN directly: Forge makes the link from your PC.
+UEFN's MCP server only listens on your PC (`http://127.0.0.1:8000/mcp`) and rejects requests coming from an online website. The POP website therefore can't talk to UEFN directly: POP Forge makes the link from your PC.
 
 ## Install
 
 1. Download POP Forge from [pop-uefn.com/forge](https://pop-uefn.com/forge) (or "Install Forge" at the bottom of POP's sidebar).
 2. Install it, open it and sign in with your POP account.
-3. Forge updates itself when a new version comes out.
+3. POP Forge updates itself when a new version comes out.
 
 ## Prepare UEFN
 
 In UEFN, with the project open:
 
 1. In the project settings, turn on **UEFN MCP Toolsets** and **Enable Project Python Scripts**, then restart UEFN.
-2. **Edit → Editor Preferences → Agentic Workflows → Model Context Protocol → Start Server**. Automatic server start is on by default; if it was turned off, Forge offers to turn it back on.
+2. **Edit → Editor Preferences → Agentic Workflows → Model Context Protocol → Start Server**. Automatic server start is on by default; if it was turned off, POP Forge offers to turn it back on.
 
-The assistant on Forge's Home screen checks each of these points and tells you what to do.
+The assistant on POP Forge's Home screen checks each of these points and tells you what to do.
 
 ## Link a map to its UEFN project
 
-1. In Forge, **Home** tab: each map from the website has a **Link** button.
-2. Forge suggests the project open in UEFN and those found in Documents; "Browse…" for another folder.
+1. In POP Forge, **Home** tab: each map from the website has a **Link** button.
+2. POP Forge suggests the project open in UEFN and those found in Documents; "Browse…" for another folder.
 3. A map is linked to one project at a time.
 
-Keep Forge open while you or your AIs work: the badge at the top switches to **Relay online**.
+Keep POP Forge open while you or your AIs work: the badge at the top switches to **Relay online**.
 
 ## Diagnostics
 
-**Forge → Settings → Diagnostics** checks the relay, UEFN, its MCP server and the linked project. Keep the result to send to support if needed. A connected AI can get the same diagnosis with the `forge_help` tool.
+**POP Forge → Settings → Diagnostics** checks the relay, UEFN, its MCP server and the linked project. Keep the result to send to support if needed. A connected AI can get the same diagnosis with the `forge_help` tool.
 
-## Open a task in Forge
+## Open a task in POP Forge
 
-In a task's details, **Open in Forge** opens the map (and the task) straight in the app. If nothing opens, Forge may not be installed on this PC.
+In a task's details, **Open in Forge** opens the map (and the task) straight in the app. If nothing opens, POP Forge may not be installed on this PC.
 
 ---
 
 <!-- https://pop-uefn.com/docs/en/depannage -->
 # Troubleshooting
 
-The most common problems and how to fix them. A connected AI can also use `forge_help` (Forge and UEFN diagnosis) and `uefn_status`.
+The most common problems and how to fix them. A connected AI can also use `forge_help` (POP Forge and UEFN diagnosis) and `uefn_status`.
 
 ## POP Forge and UEFN
 
@@ -581,16 +581,16 @@ The most common problems and how to fix them. A connected AI can also use `forge
 The relay is offline when POP Forge isn't running, or UEFN or its MCP server isn't started.
 1. Check that POP Forge is open on the PC.
 2. In UEFN: **Edit → Editor Preferences → Agentic Workflows → Model Context Protocol → Start Server**.
-3. Still nothing: **Forge → Settings → Diagnostics**, and keep the result.
+3. Still nothing: **POP Forge → Settings → Diagnostics**, and keep the result.
 
-### Forge says the relay needs an update
-Forge updates itself: close it and open it again. Otherwise, reinstall it from [pop-uefn.com/forge](https://pop-uefn.com/forge).
+### POP Forge says the relay needs an update
+POP Forge updates itself: close it and open it again. Otherwise, reinstall it from [pop-uefn.com/forge](https://pop-uefn.com/forge).
 
 ### No UEFN project linked
-In Forge, **Home** tab, click **Link** next to the map and choose the project. See [Install and link POP Forge](/docs/en/forge).
+In POP Forge, **Home** tab, click **Link** next to the map and choose the project. See [Install and link POP Forge](/docs/en/forge).
 
 ### Python scripts or UEFN tools are refused
-In the UEFN project settings, turn on **Enable Project Python Scripts** and **UEFN MCP Toolsets**, then restart UEFN. The assistant on Forge's Home screen shows which setting is missing.
+In the UEFN project settings, turn on **Enable Project Python Scripts** and **UEFN MCP Toolsets**, then restart UEFN. The assistant on POP Forge's Home screen shows which setting is missing.
 
 ### A Verse compile error points to the wrong line
 UEFN's compiler counts lines and columns **from 0**: add 1 to find the line in the editor.
@@ -638,4 +638,4 @@ That's expected: it's an estimate based on minutes played. Import the actual amo
 
 ## Still stuck?
 
-Write to us on the [POP Discord](https://discord.gg/UVhrZKMUE) with Forge's diagnostics result if the problem involves UEFN.
+Write to us on the [POP Discord](https://discord.gg/UVhrZKMUE) with POP Forge's diagnostics result if the problem involves UEFN.
