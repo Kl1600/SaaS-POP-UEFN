@@ -356,3 +356,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : habillage.rs : kits par usage (Escape pour les pièces, nouveaux pour l'extérieur), props vérifiés du catalogue (thème du brief d'abord), pose déterministe (bords face à la zone, groupes dehors, mural à 1,60 m, objets sur la table, chaise en face, tapis sous les meubles), passages du plan gardés libres ; dress_build (relais : pose par lot des kits, plantes sans collision) ; scatter_props refuse une classe hors catalogue ; props d'extérieur classés dans la graine ; Forge 0.3.66
 Reste : rendu encore hétéroclite sans thème dans le brief ; à juger par l'humain (point prévu après #818)
 ```
+
+```
+FAIT | #819 Level design : audit d'habillage (audit_level) | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : audit_habillage.rs (local) : comptes par zone face au kit, flotte, mural loin du mur, chaise loin, devant vers un mur (lacet corrigé), passages/escalier/mur/bâtiment, escalier vers le vide, Verse visible, classe refusée ; level_audits (0083) ; outil MCP audit_level ; carte « Audit d'habillage » (Vérifications de Forge et page de la map) ; usages du plan = kits de pièces
+Reste : StaticMesh brut de /Game pas détectable (la fiche ne donne pas le chemin du mesh) ; « page Analyse » de l'issue = Vérifications de Forge + page de la map
+```

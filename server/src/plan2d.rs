@@ -30,6 +30,19 @@ pub const USAGES: &[&str] = &[
     "escalier",
     "eau",
     "vide",
+    // Kits de pièces et d'extérieur de l'habillage (#818, #819) : une zone peut être un bureau, un salon…
+    "parc",
+    "bureau",
+    "securite",
+    "controle",
+    "reserve",
+    "labo",
+    "galerie",
+    "salon",
+    "couloir",
+    "tresor",
+    "serre",
+    "banque",
 ];
 /// 10 km : au-delà, c'est une faute de frappe (une île UEFN fait au plus quelques kilomètres).
 const LIMITE_CM: f64 = 1_000_000.0;
@@ -159,7 +172,8 @@ fn verifier(o: &Objet) -> Result<(), AppError> {
     if let Some(u) = o.usage.as_deref().filter(|u| !u.is_empty()) {
         if !USAGES.contains(&u) {
             return Err(bad(format!(
-                "Usage de zone inconnu : {u} (place, jardin, rue, interieur, arene, base, chemin, point-de-vue, repere, escalier, eau, vide)."
+                "Usage de zone inconnu : {u} ({}).",
+                USAGES.join(", ")
             )));
         }
     }

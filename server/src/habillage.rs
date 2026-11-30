@@ -193,7 +193,7 @@ pub const KITS: &[(&str, &[(&str, &str)])] = &[
 ];
 
 /// Usages du plan qui sont des extérieurs (pas de décoration murale, lumières au sol).
-fn exterieur(kit: &str) -> bool {
+pub fn exterieur(kit: &str) -> bool {
     matches!(
         kit,
         "place" | "jardin" | "parc" | "rue" | "arene" | "base" | "point-de-vue" | "chemin"
@@ -256,17 +256,17 @@ pub struct Zone {
 
 impl Zone {
     /// Repère de la zone → monde.
-    fn monde(&self, u: f64, v: f64) -> (f64, f64) {
+    pub fn monde(&self, u: f64, v: f64) -> (f64, f64) {
         let (s, c) = self.rot.to_radians().sin_cos();
         (self.cx + u * c - v * s, self.cy + u * s + v * c)
     }
     /// Monde → repère de la zone.
-    fn local(&self, x: f64, y: f64) -> (f64, f64) {
+    pub fn local(&self, x: f64, y: f64) -> (f64, f64) {
         let (s, c) = self.rot.to_radians().sin_cos();
         let (dx, dy) = (x - self.cx, y - self.cy);
         (dx * c + dy * s, -dx * s + dy * c)
     }
-    fn dedans(&self, x: f64, y: f64, marge: f64) -> bool {
+    pub fn dedans(&self, x: f64, y: f64, marge: f64) -> bool {
         let (u, v) = self.local(x, y);
         u.abs() <= self.du + marge && v.abs() <= self.dv + marge
     }
@@ -798,6 +798,73 @@ pub async fn props(
     Ok(tous)
 }
 
+/// Une zone du plan (zone tournée, cercle dans son carré inscrit, polygone dans son emprise) et son étage `e`, avec
+/// son nom et son usage ; `None` pour un objet qui n'est pas une zone.
+pub fn zone_du_plan(o: &Value, e: &Value) -> Option<Zone> {
+    let f = |o: &Value, k: &str| o[k].as_f64().unwrap_or(0.0);
+    let pts: Vec<(f64, f64)> = o["points"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| Some((p[0].as_f64()?, p[1].as_f64()?)))
+        .collect();
+    let z = match o["kind"].as_str().unwrap_or("") {
+        "zone" => Zone {
+            nom: String::new(),
+            kit: String::new(),
+            cx: f(o, "x"),
+            cy: f(o, "y"),
+            z: 0.0,
+            du: f(o, "w") / 2.0,
+            dv: f(o, "h") / 2.0,
+            rot: f(o, "rotation"),
+        },
+        // Un cercle est habillé dans son carré inscrit.
+        "cercle" => Zone {
+            nom: String::new(),
+            kit: String::new(),
+            cx: f(o, "x"),
+            cy: f(o, "y"),
+            z: 0.0,
+            du: f(o, "w") * 0.35,
+            dv: f(o, "w") * 0.35,
+            rot: 0.0,
+        },
+        "polygone" if pts.len() >= 3 => {
+            let (x0, x1) = (
+                pts.iter().map(|p| p.0).fold(f64::MAX, f64::min),
+                pts.iter().map(|p| p.0).fold(f64::MIN, f64::max),
+            );
+            let (y0, y1) = (
+                pts.iter().map(|p| p.1).fold(f64::MAX, f64::min),
+                pts.iter().map(|p| p.1).fold(f64::MIN, f64::max),
+            );
+            Zone {
+                nom: String::new(),
+                kit: String::new(),
+                cx: (x0 + x1) / 2.0,
+                cy: (y0 + y1) / 2.0,
+                z: 0.0,
+                du: (x1 - x0) / 2.0,
+                dv: (y1 - y0) / 2.0,
+                rot: 0.0,
+            }
+        }
+        _ => return None,
+    };
+    let nom = o["name"]
+        .as_str()
+        .filter(|n| !n.trim().is_empty())
+        .map(String::from)
+        .unwrap_or_else(|| format!("zone {}", o["id"]));
+    Some(Zone {
+        nom,
+        kit: o["usage"].as_str().unwrap_or("").to_string(),
+        z: e["z_min"].as_f64().unwrap_or(0.0),
+        ..z
+    })
+}
+
 /// `dress_zone` : la zone (objet du plan `zone_id`, ou `box` {min, max, name}), son kit (`kit`, sinon l'usage de la
 /// zone), ce qu'elle a déjà et ce qui doit rester libre ; rend les arguments de l'action `dress_build`, ou `None` si la
 /// zone est déjà complète, et un résumé.
@@ -820,74 +887,12 @@ pub async fn preparer(
             .find(|e| e["id"] == o["floor_id"])
             .cloned()
             .unwrap_or_default();
-        let pts: Vec<(f64, f64)> = o["points"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|p| Some((p[0].as_f64()?, p[1].as_f64()?)))
-            .collect();
-        let z = match o["kind"].as_str().unwrap_or("") {
-            "zone" => Zone {
-                nom: String::new(),
-                kit: String::new(),
-                cx: f(o, "x"),
-                cy: f(o, "y"),
-                z: 0.0,
-                du: f(o, "w") / 2.0,
-                dv: f(o, "h") / 2.0,
-                rot: f(o, "rotation"),
-            },
-            // Un cercle est habillé dans son carré inscrit.
-            "cercle" => Zone {
-                nom: String::new(),
-                kit: String::new(),
-                cx: f(o, "x"),
-                cy: f(o, "y"),
-                z: 0.0,
-                du: f(o, "w") * 0.35,
-                dv: f(o, "w") * 0.35,
-                rot: 0.0,
-            },
-            "polygone" if pts.len() >= 3 => {
-                let (x0, x1) = (
-                    pts.iter().map(|p| p.0).fold(f64::MAX, f64::min),
-                    pts.iter().map(|p| p.0).fold(f64::MIN, f64::max),
-                );
-                let (y0, y1) = (
-                    pts.iter().map(|p| p.1).fold(f64::MAX, f64::min),
-                    pts.iter().map(|p| p.1).fold(f64::MIN, f64::max),
-                );
-                Zone {
-                    nom: String::new(),
-                    kit: String::new(),
-                    cx: (x0 + x1) / 2.0,
-                    cy: (y0 + y1) / 2.0,
-                    z: 0.0,
-                    du: (x1 - x0) / 2.0,
-                    dv: (y1 - y0) / 2.0,
-                    rot: 0.0,
-                }
-            }
-            _ => {
-                return Err(refus(format!(
-                    "L'objet {id} du plan n'est pas une zone (zone, cercle ou polygone)."
-                )))
-            }
-        };
-        let nom = o["name"]
-            .as_str()
-            .filter(|n| !n.trim().is_empty())
-            .map(String::from)
-            .unwrap_or_else(|| format!("zone {id}"));
-        (
-            Zone {
-                nom,
-                kit: o["usage"].as_str().unwrap_or("").to_string(),
-                z: e["z_min"].as_f64().unwrap_or(0.0),
-                ..z
-            },
-            e,
-        )
+        let z = zone_du_plan(o, &e).ok_or_else(|| {
+            refus(format!(
+                "L'objet {id} du plan n'est pas une zone (zone, cercle ou polygone)."
+            ))
+        })?;
+        (z, e)
     } else if let (Some(min), Some(max)) = (a["box"]["min"].as_array(), a["box"]["max"].as_array())
     {
         let g = |v: &Vec<Value>, i: usize| v.get(i).and_then(|x| x.as_f64()).unwrap_or(0.0);

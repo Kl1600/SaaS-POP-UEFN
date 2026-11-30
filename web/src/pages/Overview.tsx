@@ -11,6 +11,7 @@ import { AvisFaisabilite } from '../components/Faisabilite'
 import { BoutonRetour } from '../components/Retour'
 import { QuestionsEnAttente } from '../components/QuestionsIA'
 import { BriefStyle } from '../components/BriefStyle'
+import { ForgeAudit } from '../components/ForgeAudit'
 
 const ICON: Record<string, [any, string]> = {
   checkin: [Upload, 'i-g'], board: [PenTool, 'i-n'], page: [FileText, 'i-n'], blocked: [Ban, 'i-r'], done: [CheckCircle2, 'i-g'],
@@ -111,6 +112,8 @@ export default function Overview() {
       {map && <FilAvancement mapId={map.id} />}
 
       {map && <BriefStyle mapId={map.id} />}
+
+      {map && <ForgeAudit mapId={map.id} />}
 
       <section className="card">
         <CardHead icon={<Activity size={22} strokeWidth={1.5} />} title={tr("Journal d'activités")} sub={tr("Dernières actions et événements de l'équipe")} />
