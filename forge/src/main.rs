@@ -693,11 +693,21 @@ async fn ouvrir_uefn(projet: String) -> Result<String, String> {
             ))
         };
     }
-    tokio::task::spawn_blocking(move || pop_link::poste::ouvrir_uefn(&p))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    // UEFN lancé mais pas encore relié (projet en cours de choix ou de chargement, #812) : ce n'est pas une erreur,
+    // la demande précédente est en train d'aboutir.
+    tokio::task::spawn_blocking(move || {
+        if pop_link::poste::uefn_ouvert() {
+            return Ok(UEFN_DEMARRE.to_string());
+        }
+        pop_link::poste::ouvrir_uefn(&p).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
+
+/// Réponse à une demande de lancement pendant qu'UEFN démarre déjà (#812).
+const UEFN_DEMARRE: &str =
+    "UEFN démarre : choisissez le projet dans UEFN, il se reliera tout seul.";
 
 /// Outils d'IA installés sur ce PC, lançables ou non depuis Forge (#95).
 #[tauri::command]

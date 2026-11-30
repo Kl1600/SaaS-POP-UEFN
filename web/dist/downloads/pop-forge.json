@@ -1,1 +1,1 @@
-{"version": "0.3.61", "date": "2026-11-29", "notes": "· Session de test lancée par un agent : jamais deux lancements à la fois, rien d’autre n’est envoyé à UEFN pendant le lancement, et un message clair si UEFN se ferme pendant ce temps."}
+{"version": "0.3.62", "date": "2026-11-30", "notes": "· « Reprendre là où j’en étais » et « Ouvrir UEFN » : plus d’erreur « UEFN est déjà ouvert » pendant qu’UEFN démarre ; les boutons attendent qu’il soit relié."}

@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.62 · 30/11/2026
+- « Reprendre là où j’en étais » et « Ouvrir UEFN » : plus d’erreur « UEFN est déjà ouvert » pendant qu’UEFN démarre ; les boutons attendent qu’il soit relié.
+
 ## 0.3.61 · 29/11/2026
 - Session de test lancée par un agent : jamais deux lancements à la fois, rien d’autre n’est envoyé à UEFN pendant le lancement, et un message clair si UEFN se ferme pendant ce temps.
 
