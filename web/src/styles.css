@@ -1908,6 +1908,14 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .brief-style dd{margin:0}
 .brief-style .brief-palette{display:flex;gap:6px}
 .brief-style .brief-palette span{width:22px;height:22px;border-radius:6px;border:1px solid var(--border)}
+.brief-style .brief-palette-edit{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.brief-style .brief-couleur{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:10px;padding:4px 6px}
+.brief-style .brief-couleur.faux{border-color:var(--red)}
+.brief-style .brief-couleur input[type=color]{width:30px;height:30px;padding:0;border:1px solid var(--border);border-radius:6px;background:none;cursor:pointer}
+.brief-style .brief-couleur input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.brief-style .brief-couleur input[type=color]::-webkit-color-swatch{border:none;border-radius:5px}
+.brief-style .brief-couleur .field{width:92px;font-family:monospace;text-transform:uppercase}
+.brief-style .brief-erreur{color:var(--red);display:block;margin-top:4px}
 .brief-style .brief-refs{margin-top:16px;border-top:1px solid var(--border);padding-top:12px}
 .brief-style .brief-vignettes{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
 .brief-style figure{position:relative;margin:0;width:140px;height:96px;border:1px solid var(--border);border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center}
