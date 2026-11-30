@@ -11,6 +11,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #861 : nouvelle vitrine façon Raycast (version E validée par Kl1600 sur le canevas « Vitrine POP Forge, propositions ») : barre flottante avec le logo POP Forge (logo + FORGE), traînées orange, vraies captures de POP Forge dans web/public/vitrine/{fr,en}-{taches,plan,tableau,gains}.webp (prises en local avec un faux pont Tauri : window.__TAURI__.core.invoke qui rend '' ; base de test seed.py ; thème sombre pop.dark=1). Textes dans le bloc v des 16 dictionnaires (menu, hero, marquee, pain, feat, stats, mock, final retirés). Nouveautés : les 3 dernières entrées « nouveau ». Les anciennes classes de landing.css restent pour la liste d'attente (lw*, lbtn, ltable).
 
+#863 : vitrine, menu Fonctionnalités au survol (t.menu.items, Organiseur et « POP Forge » retirés de la liste), liste « Toutes les fonctionnalités » sous les onglets, onglet Lancer et suivre (captures vitrine/{fr,en}-lancer.webp), scroll-margin-top:120px sur les sections pour ne plus cacher les titres sous la barre flottante.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.

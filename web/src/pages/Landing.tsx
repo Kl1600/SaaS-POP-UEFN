@@ -2,10 +2,11 @@
 // orange, vraies captures de POP Forge (web/public/vitrine, en français ou en anglais), textes dans src/i18n (bloc v).
 import { LEGAL_PAGES } from './Legal'
 import { tr } from '../i18n/t'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../state'
-import { Check, ChevronDown, Minus, LayoutGrid } from '../icons'
+import { Check, ChevronDown, Minus, LayoutGrid, ListChecks, FileText, PenTool, Users, Link2, Bot, LineChart, Flame, Rocket, Coins, ArrowRight, MessagesSquare, Monitor } from '../icons'
+import type { Dict } from '../i18n'
 import '../landing.css'
 import { WaitlistModal } from '../components/Waitlist'
 import LangPicker from '../components/LangPicker'
@@ -26,12 +27,53 @@ const ROWS: (string | boolean)[][] = [
 // Ligne « Organiseur d'acteurs » du comparatif, retirée avec l'Organiseur (#371).
 const ORGANISEUR_ROW = 8
 // Écrans de POP Forge montrés par les onglets « Tout pour ta map », dans l'ordre de v.tabs.
-const ECRANS = ['taches', 'plan', 'tableau', 'gains']
+const ECRANS = ['taches', 'plan', 'tableau', 'lancer', 'gains']
 
 // Lien « Documentation » de la barre (#784) : le mot dans chaque langue ; la doc est en français ou en anglais.
 const DOCS: Record<string, string> = { fr: 'Documentation', en: 'Documentation', es: 'Documentación', de: 'Dokumentation', it: 'Documentazione',
   nl: 'Documentatie', pt: 'Documentação', ptpt: 'Documentação', 'pt-pt': 'Documentação', pl: 'Dokumentacja', cs: 'Dokumentace', hu: 'Dokumentáció',
   ro: 'Documentație', ru: 'Документация', tr: 'Dokümantasyon', ar: 'التوثيق', th: 'เอกสาร' }
+
+// Fonctionnalités (#863) : textes dans t.menu.items, même ordre. `tab` = onglet de la section Fonctionnalités à ouvrir,
+// `to` = section visée. L'Organiseur (4, retiré le 22/11) et « POP Forge » (7, c'est le produit) ne sont plus listés.
+type Fonction = { icon: typeof ListChecks; tab?: number; to?: string }
+const FONCTIONS: (Fonction | null)[] = [
+  { icon: ListChecks, tab: 0 }, { icon: FileText, to: 'toutes' }, { icon: PenTool, tab: 2 }, { icon: Users, to: 'toutes' },
+  null, { icon: Link2, to: 'ia' }, { icon: Bot, to: 'ia' }, null,
+  { icon: LineChart, to: 'toutes' }, { icon: Flame, to: 'toutes' }, { icon: Rocket, tab: 3 }, { icon: Coins, tab: 4 },
+]
+const listeFonctions = (t: Dict) => t.menu.items.map((it, k) => ({ it, f: FONCTIONS[k] })).filter((x): x is { it: Dict['menu']['items'][number]; f: Fonction } => !!x.f)
+
+// Menu « Fonctionnalités » de la barre : s'ouvre au survol (et au clic, pour le tactile et le clavier).
+function MenuFonctions({ t, ouvrir }: { t: Dict; ouvrir: (f: Fonction) => void }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const timer = useRef<number>()
+  const show = () => { window.clearTimeout(timer.current); setOpen(true) }
+  const hide = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setOpen(false), 160) }
+  useEffect(() => {
+    if (!open) return
+    const down = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', down); document.addEventListener('keydown', key)
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key) }
+  }, [open])
+  const liste = listeFonctions(t)
+  return <div className="vmenu" ref={box} onMouseEnter={show} onMouseLeave={hide}>
+    <button className={'vmenu-btn' + (open ? ' on' : '')} onClick={() => setOpen(true)} aria-expanded={open} aria-haspopup="true">{t.nav.features}<ChevronDown size={14} /></button>
+    {open && <div className="vmega">
+      <div className="vmega-grille">{liste.map(({ it, f }) => <a key={it.t} href="#fonctionnalites" className="vmega-item" onClick={e => { e.preventDefault(); setOpen(false); ouvrir(f) }}>
+        <span className="vmega-ic"><f.icon size={18} strokeWidth={1.7} /></span>
+        <span><b>{it.t}</b><small>{it.d}</small></span>
+      </a>)}</div>
+      <div className="vmega-pied">
+        <span><MessagesSquare size={16} />{t.menu.bottom[0]}</span>
+        <span><Monitor size={16} />{t.menu.bottom[1]}</span>
+        <a href="#toutes" onClick={e => { e.preventDefault(); setOpen(false); ouvrir({ icon: ListChecks, to: 'toutes' }) }}>{t.menu.all} <ArrowRight size={14} /></a>
+      </div>
+    </div>}
+  </div>
+}
 
 const Windows = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3zM11.5 4.4L21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z" /></svg>
 const Trainees = ({ fin }: { fin?: boolean }) => <div className={'vstreaks' + (fin ? ' fin' : '')} aria-hidden><i /><i /><i /><i /></div>
@@ -49,7 +91,9 @@ export default function Landing() {
   const [wait, setWait] = useState(false)
   useEffect(() => { document.title = t.meta.title }, [t])
   useEffect(() => resetHtmlLang, [])
-  const go = (id: string) => (e: React.MouseEvent) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+  const aller = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const go = (id: string) => (e: React.MouseEvent) => { e.preventDefault(); aller(id) }
+  const ouvrir = (f: Fonction) => { if (f.tab !== undefined) { setOnglet(f.tab); aller('fonctionnalites') } else aller(f.to ?? 'fonctionnalites') }
   // Connecté (vitrine ouverte depuis le logo de l'application, #663) : les boutons d'inscription mènent au Dashboard.
   const signup = () => me ? nav('/') : setWait(true)
   const docs = `/docs/${lang.code === 'fr' ? 'fr' : 'en'}/bienvenue`
@@ -72,7 +116,7 @@ export default function Landing() {
       <a href="#top" onClick={go('top')} className="vbrand" aria-label={t.nav.home}><LogoForge /></a>
       <div className="vlinks">
         <a href="#ia" onClick={go('ia')}>{v.ia}</a>
-        <a href="#fonctionnalites" onClick={go('fonctionnalites')}>{t.nav.features}</a>
+        <MenuFonctions t={t} ouvrir={ouvrir} />
         <a href="#tarifs" onClick={go('tarifs')}>{t.nav.pricing}</a>
         <a href="#nouveautes" onClick={go('nouveautes')}>{v.news}</a>
         <a href={docs} onClick={e => { e.preventDefault(); nav(docs) }}>{DOCS[lang.code] ?? 'Documentation'}</a>
@@ -126,6 +170,12 @@ export default function Landing() {
           <ul>{tab.pts.map(p => <li key={p}><Check size={16} />{p}</li>)}</ul>
         </div>
         <figure className="vshot"><img src={img(ECRANS[onglet])} alt={tab.label} width={2000} height={1222} /></figure>
+      </div>
+      <div className="vtoutes" id="toutes">
+        <b className="vtoutes-titre">{t.menu.all}</b>
+        <div className="vtoutes-grille">{listeFonctions(t).map(({ it, f }) => <button key={it.t} className="vtoute" onClick={() => ouvrir(f)}>
+          <span className="vmega-ic"><f.icon size={18} strokeWidth={1.7} /></span><span><b>{it.t}</b><small>{it.d}</small></span>
+        </button>)}</div>
       </div>
     </section>
 
