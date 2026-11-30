@@ -380,3 +380,18 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
 - **Piège** : `render_weightmap` relu juste après un import rend l'état **précédent** (une étape de retard) : ne pas
   s'en servir pour vérifier un import ; vérifier par capture.
 
+
+## Kits de construction de la bibliothèque (#893, **vérifié avec le vrai UEFN le 30/11/2026**, UEFN 43.12)
+
+- 38 ensembles du registre ont des murs et des sols (`/Game/Environments/{Helios,Asteria,Artemis,Apollo}/Sets/…`,
+  `/Game/Creative/Sets/…`) ; mesurer leurs 2 701 pièces candidates (pose à Y = -600 m, bornes, retrait dans le même
+  script) prend 6 s.
+- **Refusés par Epic à l'envoi en session** (pièces de base : murs, sols) : Explorer (tout l'ensemble), GreenTown
+  (intérieurs), FloatMax (murs, sols), ScrapHeap (sols) ; aussi des pièces isolées de LightCastle (murs-fenêtres),
+  Brimstone (porte de cellule), GenericSet (un escalier). Ces ensembles ne servent pas de kit.
+- Écartés à l'œil (bâtiment témoin) : Glass (pièces triangulaires), Dojo (murs en barrières), Yacht (motifs incohérents).
+- Retenus (pièces toutes validées) : Ancients, Brimstone, BurntTires, Estate, GenericSet, GrandStation, GrayBox,
+  LightCastle, Oak, PrincessCastle, Quarry, RealityFortress, SharkBait, SunGold, Vaults, Village, plus ArtDeco_Bank et
+  HLOD_City. Captures des témoins dans `web/public/kits`, aperçus dans `server/data/kits_apercu.json`.
+- Les pièces de 5,12 m se repèrent par leur taille (mur 512 × <120 × 300–560 cm, sol 512 × 512 × <90 cm) ; le nom seul
+  trompe (« Crn » = angle, « Half », « Thin »).

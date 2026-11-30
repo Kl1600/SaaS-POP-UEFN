@@ -232,3 +232,11 @@ Fait : serveur terrain.rs (zones du rez-de-chaussée → couche de l'usage, chem
 Piège : la sauvegarde reste sur le PC qui a peint : l'annulation depuis un autre PC est refusée
 Reste : carte de hauteur (option du périmètre, non faite) ; aide Forge et ask_user (#855)
 ```
+
+```
+FAIT | #893 Passer en revue tous les kits Fortnite | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : 38 ensembles sondés, 2 701 pièces mesurées sur le vrai UEFN ; choix des pièces par taille ; 16 nouveaux kits (18 au total) dont toutes les pièces sont validées par envoi en session (3 tours de remplacement des pièces refusées) ; bâtiment témoin posé, capturé (trois quarts, face) et retiré pour chaque kit ; palettes tirées des captures ; list_kits rend preview {title, mood, palette, images}
+Piège : des ensembles entiers sont refusés par Epic (Explorer) : toujours valider avant de proposer un kit
+Reste : galerie dans Forge (#894)
+```
