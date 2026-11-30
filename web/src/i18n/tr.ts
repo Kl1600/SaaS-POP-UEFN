@@ -2,30 +2,7 @@ import type { Dict } from './fr'
 const tr: Dict = {
   meta: { title: 'POP Forge · UEFN üreticilerinin çalışma alanı' },
   nav: { features: 'Özellikler', pricing: 'Fiyatlar', faq: 'SSS', login: 'Giriş yap', join: 'Betaya katıl', home: 'POP, ana sayfa', lang: 'Dil', search: 'Ülke ara' },
-  menu: { groups: ['Düzenli çalış', 'UEFN’i bağla', 'Haritanı büyüt'], items: [{ t: 'Görevler ve planlama', d: 'Bir saatlik görevler, kilometre taşları, gecikme takibi.' }, { t: 'Sayfalar', d: 'Haritanın belgeleri, kuralları ve veritabanları.' }, { t: 'Beyaz tahta', d: 'Notlar, şekiller ve oklar, birlikte canlı.' }, { t: 'Ekip ve roller', d: 'Davet et, rol ver, herkes ne yapacağını bilsin.' }, { t: 'Düzenleyici', d: 'Seviyedeki aktörler düzenli ve toplu düzenlenir.' }, { t: 'UEFN projeleri', d: 'UEFN projelerin POP ile senkronize.' }, { t: 'Bağlı yapay zekâlar', d: 'Claude, Cursor veya Codex görevlerini ilerletir.' }, { t: 'POP Forge', d: 'UEFN içinde inşa eden masaüstü uygulaması.' }, { t: 'Pazar analizi', d: 'Oyuncu çeken ve doymuş türler.' }, { t: 'Video trendleri', d: 'TikTok ve YouTube Shorts’ta ne trend.' }, { t: 'Playtest ve çıkış günü', d: 'Haritanı test ettir, çıkışa hazırlan.' }, { t: 'Ödemeler', d: 'Gelir paylaşımı ve herkese döküm.' }], bottom: ['Discord ve GitHub bağlı', 'Windows PC’de'], all: 'Tüm özellikler' },
-  hero: {
-    announce: 'Kapalı beta UEFN üreticilerine açık', h1a: 'POP Forge,', h1b: 'UEFN üreticilerinin çalışma alanı, kendi PC’nde.',
-    subA: 'POP Forge, UEFN üreticilerine fikirden çıkışa kadar yardım eder: ', subB: 'bir saatlik görevler', subC: ', beyaz tahta, bağlı yapay zekâlar, pazar analizi ve gelir paylaşımı.',
-    cta: 'Bekleme listesine katıl', see: 'Özellikleri gör', micro1: 'Kapalı beta', micro2: 'Bekleme listesiyle erişim', micro3: 'UEFN’e bağlı',
-  },
-  marquee: { label: 'Araçlarınızla çalışır', epic: 'Epic’in Fortnite API’si' },
-  pain: {
-    eyebrow: 'Sorun', h2a: 'Discord, Google Docs, her yerde dosyalar…', h2b: 've harita ilerlemiyor.', without: 'POP olmadan', with: 'POP ile',
-    bad: ['“Spawner’a kim dokundu?”', 'Fikirler Discord’da kayboluyor', 'Google Doc’ta bir görev listesi', 'Gelir tablosu, sürüm 7', '“Ne zaman çıkıyorduk?”', 'Türün işe yarayıp yaramadığını bilmeden inşa etmek'],
-    good: ['Her işlem kaydedilir ve geri alınabilir', 'Tahtadaki fikirler göreve dönüşür', 'Bağımlılıklarıyla bir saatlik görevler', 'Herkes için net bir döküm', 'Kilometre taşları ve gecikmeler otomatik izlenir', 'Gerçek rakamlarla tür başına karar'],
-  },
-  feat: {
-    eyebrow: 'Özellikler', h2: 'Fikirden çıkış gününe kadar UEFN’de üretmek için her şey.', p: 'Burada gördükleriniz POP’un gerçek ekranlarının sadeleştirilmiş hâli.',
-    items: [
-      { tag: 'Görevler ve planlama', h: 'Bir saatlik görevler. Tutan bir plan.', p: 'Oluşturucu haritayı bağımlılıklarıyla bir saatlik görevlere böler. Plan kilometre taşlarını izler ve gecikmeleri bildirir; yerleşik bir asistan günü özetler.', pts: ['Kanban ve bağımlılıklar', 'Kilometre taşı ve gecikme takibi', 'Günün özeti'] },
-      { tag: 'Düzenleyici', h: 'Tüm cihazlarınız. Üç saniyede düzenli.', p: 'Etiket, tür veya klasöre göre arayın, yirmisini seçin ve tek seferde yeniden adlandırın, taşıyın ya da çoğaltın. Ctrl+Z geri alır. UEFN kapalıysa değişiklikler bekler.', pts: ['tag:, type:, klasör: ile arama', 'Toplu düzenleme', 'Her şey geri alınabilir'] },
-      { tag: 'Beyaz tahta', h: 'Haritayı birlikte çizin.', p: 'Yapışkan notlar, şekiller, oklar, renkler, kalın, altı çizili: fikirleri yerleştirmek için her şey. Oylayın, en iyi notları göreve dönüştürün.', pts: ['Tam biçimlendirme', 'Gerçek zamanlı ortak çalışma', 'Notlar → görevler'] },
-      { tag: 'Analiz', h: 'İnşa etmeden önce neyi inşa edeceğinizi bilin.', p: 'Hangi türler oyuncu çekiyor, nerede boşluk var, hangi haritalar çıkışta uçuyor ve videoda ne trend. Epic’in resmî API’sinden rakamlar.', pts: ['Tür başına karar', 'İşe yarayan haritalar', 'TikTok ve Shorts trendleri'] },
-      { tag: 'Ödemeler', h: 'Herkes ne kazandığını bilir.', p: 'Yüzde, sabit tutar veya görev başına paylaşım kuralları, gelir içe aktarma, kişi başına döküm. Discord’da kaybolan tablolara son.', pts: ['Yüzde, sabit, görev başına', 'CSV içe aktarma', 'Herkese döküm'] },
-    ],
-    aiB: 'Zaten bir yapay zekâ mı kullanıyorsunuz?', aiText: 'Claude, Cursor, Codex veya MCP uyumlu başka bir yapay zekâyı bağlayın: görevi alır, Verse yazar, derler ve görevi bir notla kapatır. Her işlem kaydedilir ve geri alınabilir. Uyumlu: Claude Code, Claude Desktop, Cursor, Codex, Windsurf, VS Code (GitHub Copilot), Gemini CLI.',
-  },
-  stats: [['1 sa', 'görev başına, her gün ilerlemek için'], ['0', 'zorunlu harici yapay zekâ hizmeti'], ['7 gün', 'harita başına istatistik, Epic API’sinden'], ['%100', 'UEFN işlemleri geri alınabilir']],
+  v: {"ia": "YZ", "news": "Yenilikler", "h1a": "UEFN içerik üreticilerinin", "h1b": "aracı.", "sub": "Haritanı planla, yapay zekâna UEFN’de inşa ettir ve kazancı paylaş. İlk yapışkan nottan çıkışa kadar her şey POP Forge’da.", "req": "Windows 10 ve 11 · UEFN’e bağlı · 7 gün ücretsiz Pro", "winB": "Daha az dolambaç, daha çok harita.", "winS": "Bir adanın tüm işi için tek bir uygulama.", "shot": "POP Forge’un Görevler ekranı", "iaB": "Yapay zekân UEFN’in içinde.", "iaS": "Görevi o alır, kontrol sende kalır.", "steps": [{"t": "POP Forge → Ajanlar’ı aç", "d": "Yapay zekânı ve rolünü seç. POP Forge ona anahtarını verir."}, {"t": "Onu bir göreve başlat", "d": "Stüdyo kurallarını okur, Verse yazar, derler ve ne yaptığını not eder."}, {"t": "Onayla ya da geri al", "d": "Her işlem kaydedilir. Silme işlemi onayını bekler."}], "working": "çalışıyor", "ask": "Haritadaki sıradaki görevi al.", "done": "#42 tamam: eleme başına +1 puan, ekranın üstünde. #43’ün kilidi açıldı.", "ok": "Onayla", "undo": "İşlemi geri al", "featB": "Haritan için her şey.", "featS": "İlk yapışkan nottan çıkış gününe kadar.", "tabs": [{"label": "Görevler", "t": "Bir saatlik görevler.", "d": "Harita küçük görevlere bölünmüş, neyin neyi engellediği belli. Her değişiklik kayıt altında.", "pts": ["Kanban ve bağımlılıklar", "Üye ve etikete göre filtre", "Yapay zekân boştaki görevleri alır"]}, {"label": "Planla", "t": "Tutan bir plan.", "d": "Hedefler, görevler ve Fortnite tarihleri tek takvimde. Bir görevi bir güne sürükle.", "pts": ["Hedeflenecek Fortnite tarihleri", "Gecikmeler kendiliğinden fark edilir", "Hafta, ay, yıl"]}, {"label": "Beyaz tahta", "t": "Haritayı birlikte çizin.", "d": "Yapışkan notlar, şekiller, oklar. Fikirlere oy verin, en iyilerini göreve çevirin.", "pts": ["Ekiple canlı", "Fikirlere oylama", "Notlardan görev ya da sayfa"]}, {"label": "Ödemeler", "t": "Herkes ne alacağını bilir.", "d": "Epic’in ödediğini içe aktar: POP herkesin payını hesaplar. Havale yok, sadece hesap.", "pts": ["Yüzde, sabit ya da görev başına", "Aylık içe aktarma ya da CSV", "Kişi başına döküm"]}], "strip": [["Hızlı.", "Bir saatlik görevler, ilerlemek için tek tık."], ["Geri alınabilir.", "UEFN’deki her işlem geri alınır."], ["Güvenli.", "Lore’da kilitli dosyalara dokunulmaz."], ["Özgür.", "Harici yapay zekâ zorunlu değil."]], "priceB": "Planını seç.", "priceS": "7 gün ücretsiz Pro, kart gerekmez.", "pts": [["Yapay zekân UEFN’de inşa eder", "Görevler, planlama, sayfalar, beyaz tahta", "Sınırsız harita ve üye", "Kazanç paylaşımı ve playtest takası"], ["Starter’daki her şey", "Harita fikirleri ve pazar analizi", "Discover takibi ve video trendleri"]], "compare": "Planları ayrıntılı karşılaştır", "newsB": "POP her gün ilerliyor.", "newsS": "En son yenilikler.", "faqB": "Sık sorulan sorular.", "finalB": "Kestirmeden git.", "finalS": "Sıradaki haritan POP Forge’da başlıyor.", "finalReq": "Windows 10 ve 11 · UEFN’e bağlı"},
   pricing: {
     eyebrow: 'Fiyatlar', h2: 'Planınızı seçin.', p: "POP kapalı betada: erişim bekleme listesiyle. Açılışta her hesap kartsız 7 günlük ücretsiz Pro denemesiyle başlar.",
     perMonth: '/ ay', compare: 'Planları karşılaştır', unlimited: 'Sınırsız', soon: 'Yakında',
@@ -49,19 +26,7 @@ const tr: Dict = {
       ['Ne kadar tutuyor?', 'Fiyatlar yukarıda. POP açıldığında geçerli olur; beta üyelerine herhangi bir ödemeden önce haber verilir.'],
     ],
   },
-  final: { h2a: 'Bir sonraki haritanız', h2b: 'burada başlıyor.', p: 'Bekleme listesine katılın: bir yer açılır açılmaz erişiminizi gönderelim.' },
   foot: { legalTitle: 'Yasal', made: 'Fortnite üreticileri tarafından, Fortnite üreticileri için yapıldı.', legal: 'Fortnite ve UEFN, Epic Games’in ticari markalarıdır. POP, Epic Games ile bağlantılı değildir ve onun tarafından onaylanmamıştır.', product: 'Ürün', help: 'Yardım', account: 'Hesap' },
-  mock: {
-    overview: 'Genel bakış', nav: ['Genel bakış', 'Sayfalar', 'Beyaz tahta', 'Görevler', 'Düzenleyici', 'Pazar'],
-    hello: 'Merhaba Léa, #42 ile başlamanızı öneririm.', late: '2 görev gecikmede (en eskisi 12 Kasım’a planlanmıştı).', mile: '“Beta” kilometre taşına 5 gün: 9 görev kaldı, beklenen gecikme 1 gün.',
-    take: 'Al', start: 'Başla', unlocks: '3 görevin önünü açar', today: 'bugün teslim', waits: '#42’yi bekliyor',
-    todo: 'Yapılacak', doing: 'Sürüyor', done: 'Bitti', tasks: ['Puan sistemi', 'Bölge 2 dekoru', 'Bitiş ekranı', 'İç playtest', 'Oyuncu spawn’ı', 'Fırtına'],
-    sent: 'UEFN’e gönderildi', err: 'Satır 12: int ve float toplanamaz.', fix: 'Düzelt: Points += 1',
-    red: 'Kırmızı takım', selected: '2 seçili', rename: 'Yeniden adlandır', move: 'Taşı', dup: 'Çoğalt',
-    s1: '4v4 takım modu', s2a: 'Son boss', s2b: 'ortada', s3: 'Ekonomi: 1 jeton / eleme',
-    verdicts: ['İyi fırsat', 'Popüler ama kalabalık', 'Doymuş', 'Niş'], typical: 'oyuncu / tipik harita',
-    earnings: 'Ekim gelirleri', roles: ['Kod · %40', 'Harita · %35', 'Müzik · sabit', 'Kalan'], noTransfer: 'POP hesaplar, asla para transferi yapmaz.',
-  },
   wl: {
     eyebrow: 'Kapalı beta', title: 'Bekleme listesine katıl', intro: 'Her üreticiye destek olabilmek için POP’u adım adım açıyoruz. Kim olduğunuzu anlatın, erişiminizi en kısa sürede gönderelim.',
     pageIntro: 'Beta süresince POP hesaplarını ekip oluşturur. Kim olduğunuzu anlatın: erişiminiz onaylanınca kullanıcı adınızı ve geçici bir şifre alacaksınız.',

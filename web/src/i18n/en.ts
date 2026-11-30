@@ -2,30 +2,7 @@ import type { Dict } from './fr'
 const en: Dict = {
   meta: { title: 'POP Forge · The workspace for UEFN creators' },
   nav: { features: 'Features', pricing: 'Pricing', faq: 'FAQ', login: 'Log in', join: 'Join the beta', home: 'POP, home', lang: 'Language', search: 'Search a country' },
-  menu: { groups: ['Get organized', 'Connect UEFN', 'Grow your map'], items: [{ t: 'Tasks and planning', d: 'One-hour tasks, milestones, delays tracked.' }, { t: 'Pages', d: 'The map’s docs, rules and databases.' }, { t: 'Whiteboard', d: 'Sticky notes, shapes and arrows, live together.' }, { t: 'Team and roles', d: 'Invite, assign roles, everyone knows what to do.' }, { t: 'Organizer', d: 'The level’s actors sorted and edited in bulk.' }, { t: 'UEFN projects', d: 'Your UEFN projects synced with POP.' }, { t: 'Connected AIs', d: 'Claude, Cursor or Codex work through your tasks.' }, { t: 'POP Forge', d: 'The desktop app that builds inside UEFN.' }, { t: 'Market analysis', d: 'Genres that attract players and those that are saturated.' }, { t: 'Video trends', d: 'What’s trending on TikTok and YouTube Shorts.' }, { t: 'Playtests and launch day', d: 'Get your map tested and prepare the release.' }, { t: 'Payouts', d: 'Revenue sharing and everyone’s statement.' }], bottom: ['Discord and GitHub connected', 'On Windows PC'], all: 'All features' },
-  hero: {
-    announce: 'Private beta open to UEFN creators', h1a: 'POP Forge,', h1b: 'the workspace for UEFN creators, on your PC.',
-    subA: 'POP Forge helps UEFN creators from idea to launch: ', subB: 'one-hour tasks', subC: ', whiteboard, connected AIs, market analysis and revenue sharing.',
-    cta: 'Join the waitlist', see: 'See the features', micro1: 'Private beta', micro2: 'Waitlist access', micro3: 'Linked to UEFN',
-  },
-  marquee: { label: 'Works with your tools', epic: 'Epic’s Fortnite API' },
-  pain: {
-    eyebrow: 'The problem', h2a: 'Discord, Google Docs, files everywhere…', h2b: 'and the map isn’t moving.', without: 'Without POP', with: 'With POP',
-    bad: ['“Who touched the spawner?”', 'Ideas get lost in Discord', 'A task list in a Google Doc', 'The revenue spreadsheet, version 7', '“When are we shipping again?”', 'Building without knowing if the genre works'],
-    good: ['Every action is tracked and undoable', 'Whiteboard ideas become tasks', 'One-hour tasks, with dependencies', 'A clear statement for everyone', 'Milestones and delays tracked automatically', 'A verdict per genre, with real numbers'],
-  },
-  feat: {
-    eyebrow: 'Features', h2: 'Everything to create on UEFN, from idea to launch day.', p: 'What you see here are POP’s real screens, simplified.',
-    items: [
-      { tag: 'Tasks and planning', h: 'One-hour tasks. A schedule that holds.', p: 'The generator splits your map into one-hour tasks with their dependencies. The schedule tracks milestones and flags delays, and a built-in assistant sums up the day.', pts: ['Kanban and dependencies', 'Milestones and delays tracked', 'Daily summary'] },
-      { tag: 'Organizer', h: 'All your devices. Sorted in three seconds.', p: 'Search by tag, type or folder, select twenty and rename, move or duplicate them at once. Ctrl+Z undoes. If UEFN is closed, changes wait.', pts: ['Search tag:, type:, folder:', 'Bulk edits', 'Everything is undoable'] },
-      { tag: 'Whiteboard', h: 'Sketch the map together.', p: 'Sticky notes, shapes, arrows, colors, bold, underline: everything you need to lay out ideas. Vote, then turn the best notes into tasks.', pts: ['Full formatting', 'Real-time collaboration', 'Notes → tasks'] },
-      { tag: 'Analytics', h: 'Know what to build before you build it.', p: 'Which genres attract players, where there’s room, which maps take off at launch, and what’s trending on video. Numbers from Epic’s official API.', pts: ['Verdict per genre', 'Maps that work', 'TikTok and Shorts trends'] },
-      { tag: 'Payouts', h: 'Everyone knows what they earn.', p: 'Sharing rules by percentage, fixed amount or per task, revenue import, statement per person. No more spreadsheet lost in Discord.', pts: ['Percentage, fixed, per task', 'CSV import', 'Personal statements'] },
-    ],
-    aiB: 'Already using an AI?', aiText: 'Connect Claude, Cursor, Codex or any MCP-compatible AI: it takes a task, writes the Verse, compiles, then closes the task with a note. Every action is logged and undoable. Compatible: Claude Code, Claude Desktop, Cursor, Codex, Windsurf, VS Code (GitHub Copilot), Gemini CLI.',
-  },
-  stats: [['1 h', 'per task, to move forward every day'], ['0', 'external AI service required'], ['7 days', 'of stats per map, from Epic’s API'], ['100%', 'of UEFN actions undoable']],
+  v: {"ia": "AI", "news": "What’s new", "h1a": "The tool for", "h1b": "UEFN creators.", "sub": "Plan your map, let your AI build it in UEFN and share the earnings. From the first sticky note to release, it’s all in POP Forge.", "req": "Windows 10 and 11 · connected to UEFN · 7-day Pro trial", "winB": "Fewer detours, more maps.", "winS": "One app for all the work on an island.", "shot": "The Tasks screen of POP Forge", "iaB": "Your AI inside UEFN.", "iaS": "It takes the task, you stay in control.", "steps": [{"t": "Open POP Forge → Agents", "d": "Pick your AI and its role. POP Forge gives it its key."}, {"t": "Start it on a task", "d": "It reads the studio rules, writes the Verse, compiles and notes what it did."}, {"t": "Approve or undo", "d": "Every action is logged. A deletion waits for your OK."}], "working": "working", "ask": "Take the next task on the map.", "done": "#42 is done: +1 point per elimination, shown at the top of the screen. #43 is unblocked.", "ok": "Approve", "undo": "Undo the action", "featB": "Everything your map needs.", "featS": "From the first sticky note to launch day.", "tabs": [{"label": "Tasks", "t": "One-hour tasks.", "d": "The map split into small tasks, with what blocks what. Every change is tracked.", "pts": ["Kanban and dependencies", "Filter by member and label", "Your AI picks up open tasks"]}, {"label": "Plan", "t": "A schedule that holds.", "d": "Goals, tasks and Fortnite dates on one calendar. Drag a task onto a day.", "pts": ["Fortnite dates to target", "Delays spotted automatically", "Week, month, year"]}, {"label": "Whiteboard", "t": "Sketch the map together.", "d": "Sticky notes, shapes, arrows. Vote on ideas, then turn the best into tasks.", "pts": ["Live with your team", "Votes on ideas", "Sticky notes into tasks or pages"]}, {"label": "Payouts", "t": "Everyone knows their share.", "d": "Import what Epic paid: POP works out each person’s share. No transfers, just the maths.", "pts": ["Percentage, fixed or per task", "Monthly import or CSV", "A statement for each person"]}], "strip": [["Fast.", "One-hour tasks, one click to move on."], ["Undoable.", "Every action in UEFN can be undone."], ["Safe.", "Nothing on a file locked in Lore."], ["Free.", "No external AI required."]], "priceB": "Choose your plan.", "priceS": "7-day Pro trial, no card.", "pts": [["Your AI building in UEFN", "Tasks, schedule, pages, whiteboard", "Unlimited maps and members", "Earnings split and playtest exchange"], ["Everything in Starter", "Map ideas and market analysis", "Discover tracking and video trends"]], "compare": "Compare plans in detail", "newsB": "POP moves forward every day.", "newsS": "The latest updates.", "faqB": "Frequently asked questions.", "finalB": "Take the shortcut.", "finalS": "Your next map starts in POP Forge.", "finalReq": "Windows 10 and 11 · connected to UEFN"},
   pricing: {
     eyebrow: 'Pricing', h2: 'Choose your plan.', p: "POP is in private beta: access is via the waitlist. At launch, every account starts with a 7-day free trial of Pro, no card needed.",
     perMonth: '/ month', compare: 'Compare plans', unlimited: 'Unlimited', soon: 'Soon',
@@ -49,19 +26,7 @@ const en: Dict = {
       ['How much does it cost?', 'Prices are shown above. They apply when POP opens; beta members are notified before any payment.'],
     ],
   },
-  final: { h2a: 'Your next map', h2b: 'starts here.', p: 'Join the waitlist: we’ll send you access as soon as a spot opens.' },
   foot: { legalTitle: 'Legal', made: 'Made by Fortnite creators, for Fortnite creators.', legal: 'Fortnite and UEFN are trademarks of Epic Games. POP is not affiliated with or endorsed by Epic Games.', product: 'Product', help: 'Help', account: 'Account' },
-  mock: {
-    overview: 'Dashboard', nav: ['Dashboard', 'Plan', 'Tasks', 'Pages', 'Whiteboard', 'Maps to make'],
-    hello: 'Hi Léa, I suggest starting with #42.', late: '2 tasks late (the oldest was due on Nov 12).', mile: '“Beta” milestone in 5 days: 9 tasks left, expected delay of 1 day.',
-    take: 'Take', start: 'Start', unlocks: 'unblocks 3 other tasks', today: 'due today', waits: 'waiting for #42',
-    todo: 'To do', doing: 'In progress', done: 'Done', tasks: ['Score system', 'Zone 2 scenery', 'End screen', 'Internal playtest', 'Player spawn', 'Storm'],
-    sent: 'sent to UEFN', err: 'Line 12: int and float can’t be added.', fix: 'Fix: Points += 1',
-    red: 'Red team', selected: '2 selected', rename: 'Rename', move: 'Move', dup: 'Duplicate',
-    s1: '4v4 team mode', s2a: 'Final boss', s2b: 'in the center', s3: 'Economy: 1 coin / elimination',
-    verdicts: ['Good opportunity', 'Popular but crowded', 'Saturated', 'Niche'], typical: 'players / typical map',
-    earnings: 'October earnings', roles: ['Code · 40%', 'Map · 35%', 'Music · fixed', 'Remainder'], noTransfer: 'POP calculates, it never transfers money.',
-  },
   wl: {
     eyebrow: 'Private beta', title: 'Join the waitlist', intro: 'We’re opening POP gradually to support every creator. Tell us who you are and we’ll send you access as soon as possible.',
     pageIntro: 'POP accounts are created by the team during the beta. Tell us who you are: once your access is approved, you’ll get your username and a temporary password.',

@@ -2,30 +2,7 @@ import type { Dict } from './fr'
 const pl: Dict = {
   meta: { title: 'POP Forge · Przestrzeń robocza twórców UEFN' },
   nav: { features: 'Funkcje', pricing: 'Cennik', faq: 'FAQ', login: 'Zaloguj się', join: 'Dołącz do bety', home: 'POP, strona główna', lang: 'Język', search: 'Szukaj kraju' },
-  menu: { groups: ['Organizacja', 'Połącz UEFN', 'Rozwijaj mapę'], items: [{ t: 'Zadania i planowanie', d: 'Zadania na godzinę, kamienie milowe, śledzone opóźnienia.' }, { t: 'Strony', d: 'Dokumenty, zasady i bazy danych mapy.' }, { t: 'Tablica', d: 'Karteczki, kształty i strzałki, razem na żywo.' }, { t: 'Zespół i role', d: 'Zaproś, nadaj rolę, każdy wie, co robić.' }, { t: 'Organizer', d: 'Aktorzy poziomu uporządkowani i edytowani zbiorczo.' }, { t: 'Projekty UEFN', d: 'Twoje projekty UEFN zsynchronizowane z POP.' }, { t: 'Połączone AI', d: 'Claude, Cursor lub Codex realizują twoje zadania.' }, { t: 'POP Forge', d: 'Aplikacja desktopowa, która buduje w UEFN.' }, { t: 'Analiza rynku', d: 'Gatunki, które przyciągają, i te nasycone.' }, { t: 'Trendy wideo', d: 'Co jest hitem na TikToku i YouTube Shorts.' }, { t: 'Playtesty i premiera', d: 'Daj mapę do testów i przygotuj premierę.' }, { t: 'Wypłaty', d: 'Podział zarobków i zestawienie dla każdego.' }], bottom: ['Discord i GitHub połączone', 'Na PC z Windows'], all: 'Wszystkie funkcje' },
-  hero: {
-    announce: 'Zamknięta beta otwarta dla twórców UEFN', h1a: 'POP Forge,', h1b: 'przestrzeń robocza twórców UEFN, na twoim PC.',
-    subA: 'POP Forge pomaga twórcom UEFN od pomysłu do premiery: ', subB: 'zadania na godzinę', subC: ', tablica, połączone AI, analiza rynku i podział zarobków.',
-    cta: 'Dołącz do listy oczekujących', see: 'Zobacz funkcje', micro1: 'Zamknięta beta', micro2: 'Dostęp z listy oczekujących', micro3: 'Połączony z UEFN',
-  },
-  marquee: { label: 'Działa z twoimi narzędziami', epic: 'API Fortnite od Epic' },
-  pain: {
-    eyebrow: 'Problem', h2a: 'Discord, Google Docs, pliki wszędzie…', h2b: 'a mapa stoi w miejscu.', without: 'Bez POP', with: 'Z POP',
-    bad: ['„Kto ruszał spawner?”', 'Pomysły giną na Discordzie', 'Lista zadań w Google Doc', 'Arkusz zarobków, wersja 7', '„To kiedy w końcu wydajemy?”', 'Budujemy, nie wiedząc, czy gatunek działa'],
-    good: ['Każda akcja jest zapisana i odwracalna', 'Pomysły z tablicy stają się zadaniami', 'Zadania na godzinę, z zależnościami', 'Jasne zestawienie dla każdego', 'Kamienie milowe i opóźnienia śledzone automatycznie', 'Werdykt dla każdego gatunku, na prawdziwych danych'],
-  },
-  feat: {
-    eyebrow: 'Funkcje', h2: 'Wszystko do tworzenia w UEFN, od pomysłu do premiery.', p: 'To, co tu widzisz, to prawdziwe ekrany POP, w uproszczeniu.',
-    items: [
-      { tag: 'Zadania i planowanie', h: 'Zadania na godzinę. Plan, który się trzyma.', p: 'Generator dzieli mapę na zadania na godzinę z zależnościami. Plan śledzi kamienie milowe i zgłasza opóźnienia, a wbudowany asystent podsumowuje dzień.', pts: ['Kanban i zależności', 'Kamienie milowe i opóźnienia', 'Podsumowanie dnia'] },
-      { tag: 'Organizer', h: 'Wszystkie urządzenia. Uporządkowane w trzy sekundy.', p: 'Szukaj po tagu, typie lub folderze, zaznacz dwadzieścia i zmień nazwę, przenieś lub zduplikuj za jednym razem. Ctrl+Z cofa. Gdy UEFN jest zamknięty, zmiany czekają.', pts: ['Wyszukiwanie tag:, type:, folder:', 'Zmiany zbiorcze', 'Wszystko można cofnąć'] },
-      { tag: 'Tablica', h: 'Rysujcie mapę razem.', p: 'Karteczki, kształty, strzałki, kolory, pogrubienie, podkreślenie: wszystko, by rozpisać pomysły. Głosujcie, a najlepsze karteczki zamieńcie w zadania.', pts: ['Pełne formatowanie', 'Współpraca na żywo', 'Karteczki → zadania'] },
-      { tag: 'Analiza', h: 'Wiedz, co budować, zanim zaczniesz.', p: 'Które gatunki przyciągają graczy, gdzie jest miejsce, które mapy startują od premiery i co jest hitem w wideo. Dane z oficjalnego API Epic.', pts: ['Werdykt dla gatunku', 'Mapy, które działają', 'Trendy TikTok i Shorts'] },
-      { tag: 'Wypłaty', h: 'Każdy wie, ile zarabia.', p: 'Zasady podziału procentowe, stałe lub za zadanie, import zarobków, zestawienie dla każdej osoby. Koniec z arkuszem zgubionym na Discordzie.', pts: ['Procent, stała kwota, za zadanie', 'Import CSV', 'Zestawienie dla każdego'] },
-    ],
-    aiB: 'Masz już AI?', aiText: 'Połącz Claude, Cursor, Codex lub inne AI zgodne z MCP: bierze zadanie, pisze Verse, kompiluje i zamyka zadanie z notatką. Każda akcja jest zapisana i odwracalna. Zgodne: Claude Code, Claude Desktop, Cursor, Codex, Windsurf, VS Code (GitHub Copilot), Gemini CLI.',
-  },
-  stats: [['1 h', 'na zadanie, by codziennie iść do przodu'], ['0', 'wymaganych zewnętrznych usług AI'], ['7 dni', 'statystyk na mapę, z API Epic'], ['100%', 'akcji w UEFN do cofnięcia']],
+  v: {"ia": "AI", "news": "Nowości", "h1a": "Narzędzie dla", "h1b": "twórców UEFN.", "sub": "Zaplanuj mapę, pozwól swojej AI zbudować ją w UEFN i podziel zyski. Od pierwszej karteczki do premiery, wszystko w POP Forge.", "req": "Windows 10 i 11 · połączone z UEFN · 7 dni Pro za darmo", "winB": "Mniej objazdów, więcej map.", "winS": "Jedna aplikacja do całej pracy nad wyspą.", "shot": "Ekran Zadania w POP Forge", "iaB": "Twoja AI w UEFN.", "iaS": "Ona bierze zadanie, ty masz kontrolę.", "steps": [{"t": "Otwórz POP Forge → Agenci", "d": "Wybierz AI i jej rolę. POP Forge daje jej klucz."}, {"t": "Daj jej zadanie", "d": "Czyta zasady studia, pisze Verse, kompiluje i notuje, co zrobiła."}, {"t": "Zatwierdź lub cofnij", "d": "Każda akcja jest zapisywana. Usunięcie czeka na twoją zgodę."}], "working": "pracuje", "ask": "Weź następne zadanie z mapy.", "done": "#42 gotowe: +1 punkt za eliminację, widoczny u góry ekranu. #43 odblokowane.", "ok": "Zatwierdź", "undo": "Cofnij akcję", "featB": "Wszystko dla twojej mapy.", "featS": "Od pierwszej karteczki do dnia premiery.", "tabs": [{"label": "Zadania", "t": "Zadania na godzinę.", "d": "Mapa podzielona na małe zadania, z tym, co co blokuje. Każda zmiana jest zapisana.", "pts": ["Kanban i zależności", "Filtr po osobie i etykiecie", "Twoja AI bierze wolne zadania"]}, {"label": "Planuj", "t": "Plan, który się trzyma.", "d": "Cele, zadania i daty Fortnite w jednym kalendarzu. Przeciągnij zadanie na dzień.", "pts": ["Daty Fortnite jako cel", "Opóźnienia wykrywane same", "Tydzień, miesiąc, rok"]}, {"label": "Tablica", "t": "Rysujcie mapę razem.", "d": "Karteczki, kształty, strzałki. Głosujcie na pomysły i zamieniajcie najlepsze w zadania.", "pts": ["Na żywo z zespołem", "Głosy na pomysły", "Karteczki w zadania lub strony"]}, {"label": "Wypłaty", "t": "Każdy wie, ile dostaje.", "d": "Zaimportuj, co wypłacił Epic: POP liczy udział każdego. Bez przelewów, tylko obliczenia.", "pts": ["Procent, stała kwota lub za zadanie", "Import miesięczny lub CSV", "Zestawienie dla każdej osoby"]}], "strip": [["Szybko.", "Zadania na godzinę, jedno kliknięcie dalej."], ["Odwracalnie.", "Każdą akcję w UEFN można cofnąć."], ["Bezpiecznie.", "Nic na plikach zablokowanych w Lore."], ["Swobodnie.", "Żadna zewnętrzna AI nie jest wymagana."]], "priceB": "Wybierz plan.", "priceS": "7 dni Pro za darmo, bez karty.", "pts": [["Twoja AI buduje w UEFN", "Zadania, plan, strony, tablica", "Nielimitowane mapy i członkowie", "Podział zysków i wymiana playtestów"], ["Wszystko ze Starter", "Pomysły na mapy i analiza rynku", "Śledzenie Discover i trendy wideo"]], "compare": "Porównaj plany szczegółowo", "newsB": "POP rozwija się każdego dnia.", "newsS": "Najnowsze zmiany.", "faqB": "Częste pytania.", "finalB": "Idź na skróty.", "finalS": "Twoja następna mapa zaczyna się w POP Forge.", "finalReq": "Windows 10 i 11 · połączone z UEFN"},
   pricing: {
     eyebrow: 'Cennik', h2: 'Wybierz plan.', p: "POP jest w zamkniętej becie: dostęp przez listę oczekujących. Po otwarciu każde konto zaczyna od 7 dni darmowego okresu próbnego Pro, bez karty.",
     perMonth: '/ mies.', compare: 'Porównaj plany', unlimited: 'Bez limitu', soon: 'Wkrótce',
@@ -49,19 +26,7 @@ const pl: Dict = {
       ['Ile to kosztuje?', 'Ceny są podane wyżej. Obowiązują od otwarcia POP; uczestnicy bety zostaną powiadomieni przed każdą płatnością.'],
     ],
   },
-  final: { h2a: 'Twoja następna mapa', h2b: 'zaczyna się tutaj.', p: 'Dołącz do listy oczekujących: wyślemy ci dostęp, gdy tylko zwolni się miejsce.' },
   foot: { legalTitle: 'Informacje prawne', made: 'Stworzone przez twórców Fortnite, dla twórców Fortnite.', legal: 'Fortnite i UEFN są znakami towarowymi Epic Games. POP nie jest powiązany z Epic Games ani przez nie wspierany.', product: 'Produkt', help: 'Pomoc', account: 'Konto' },
-  mock: {
-    overview: 'Przegląd', nav: ['Przegląd', 'Strony', 'Tablica', 'Zadania', 'Organizer', 'Rynek'],
-    hello: 'Cześć Léa, proponuję zacząć od #42.', late: '2 zadania opóźnione (najstarsze miało termin 12 lis.).', mile: 'Kamień milowy „Beta” za 5 dni: zostało 9 zadań, przewidywane opóźnienie 1 dzień.',
-    take: 'Weź', start: 'Zacznij', unlocks: 'odblokowuje 3 inne zadania', today: 'termin dziś', waits: 'czeka na #42',
-    todo: 'Do zrobienia', doing: 'W toku', done: 'Zrobione', tasks: ['System punktów', 'Scenografia strefy 2', 'Ekran końcowy', 'Wewnętrzny playtest', 'Spawn graczy', 'Burza'],
-    sent: 'wysłano do UEFN', err: 'Linia 12: nie można dodać int i float.', fix: 'Popraw: Points += 1',
-    red: 'Drużyna czerwona', selected: '2 zaznaczone', rename: 'Zmień nazwę', move: 'Przenieś', dup: 'Duplikuj',
-    s1: 'Tryb drużynowy 4v4', s2a: 'Boss końcowy', s2b: 'na środku', s3: 'Ekonomia: 1 moneta / eliminacja',
-    verdicts: ['Dobra okazja', 'Popularny, ale zatłoczony', 'Nasycony', 'Nisza'], typical: 'graczy / typowa mapa',
-    earnings: 'Zarobki z października', roles: ['Kod · 40%', 'Mapa · 35%', 'Muzyka · stała', 'Reszta'], noTransfer: 'POP liczy, nigdy nie przelewa pieniędzy.',
-  },
   wl: {
     eyebrow: 'Zamknięta beta', title: 'Dołącz do listy oczekujących', intro: 'Otwieramy POP stopniowo, by zadbać o każdego twórcę. Powiedz nam, kim jesteś, a wyślemy ci dostęp jak najszybciej.',
     pageIntro: 'W czasie bety konta POP zakłada zespół. Powiedz nam, kim jesteś: po zatwierdzeniu dostępu otrzymasz login i tymczasowe hasło.',

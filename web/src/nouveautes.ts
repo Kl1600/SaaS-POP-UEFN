@@ -5,6 +5,7 @@ import { tr } from './i18n/t'
 export type Nouveaute = { date: string; tag: 'nouveau' | 'ameliore' | 'corrige'; titre: string; texte: string; lien?: string }
 
 export const NOUVEAUTES = (): Nouveaute[] => [
+  { date: '2026-11-30', tag: 'ameliore', titre: tr("Une nouvelle vitrine"), texte: tr("pop-uefn.com change de tête : le logo de POP Forge, de vraies captures du logiciel, la section « Ton IA dans UEFN », les onglets Tâches, Planifier, Tableau blanc et Rémunérer, et des tarifs plus clairs."), },
   { date: '2026-11-30', tag: 'nouveau', titre: tr("Le site garde le compte, POP Forge garde le travail"), texte: tr("Dans un navigateur, pop-uefn.com montre maintenant la page « Télécharger POP Forge », Mon compte, Mon abonnement (et sa résiliation) et la documentation. Les maps, tâches, pages et tous les écrans de travail s’ouvrent dans POP Forge."), lien: '/docs/fr/forge' },
   { date: '2026-11-30', tag: 'ameliore', titre: tr("POP Forge dans tous les abonnements"), texte: tr("Starter, Pro, essai ou bêta : tous les écrans de POP Forge (agents, vérifications, bibliothèque, outils) sont ouverts à chaque compte POP."), lien: '/forge' },
   { date: '2026-11-30', tag: 'ameliore', titre: tr("Un seul nom : POP Forge"), texte: tr("Le site, les tarifs, les e-mails et la documentation parlent tous de POP Forge, l’espace de travail des créateurs UEFN, sur ton PC."), lien: '/docs/fr/forge' },

@@ -413,6 +413,8 @@ const EN: Record<string, string> = {
  "Général": "General",
  "Vue d'ensemble": "Overview",
  "Dashboard": "Dashboard",
+ "Une nouvelle vitrine": "A new website",
+ "pop-uefn.com change de tête : le logo de POP Forge, de vraies captures du logiciel, la section « Ton IA dans UEFN », les onglets Tâches, Planifier, Tableau blanc et Rémunérer, et des tarifs plus clairs.": "pop-uefn.com has a new look: the POP Forge logo, real screenshots of the app, the “Your AI inside UEFN” section, the Tasks, Plan, Whiteboard and Payouts tabs, and clearer pricing.",
   "Voir le site de POP": "View the POP website",
   "Installer POP Forge sur ce PC": "Install POP Forge on this PC",
   "Installer Forge": "Install Forge",

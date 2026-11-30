@@ -9,6 +9,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 - Reste : libellés d'écran « Installer Forge », « Ouvrir dans Forge » ; messages sur l'ancien pop-link.exe gardés.
 - Vérifié : tsc, vite, i18n, docs --check, cargo test ; affichage des 16 langues pas vu dans un navigateur.
 
+#861 : nouvelle vitrine façon Raycast (version E validée par Kl1600 sur le canevas « Vitrine POP Forge, propositions ») : barre flottante avec le logo POP Forge (logo + FORGE), traînées orange, vraies captures de POP Forge dans web/public/vitrine/{fr,en}-{taches,plan,tableau,gains}.webp (prises en local avec un faux pont Tauri : window.__TAURI__.core.invoke qui rend '' ; base de test seed.py ; thème sombre pop.dark=1). Textes dans le bloc v des 16 dictionnaires (menu, hero, marquee, pain, feat, stats, mock, final retirés). Nouveautés : les 3 dernières entrées « nouveau ». Les anciennes classes de landing.css restent pour la liste d'attente (lw*, lbtn, ltable).
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.

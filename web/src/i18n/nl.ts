@@ -2,30 +2,7 @@ import type { Dict } from './fr'
 const nl: Dict = {
   meta: { title: 'POP Forge · De werkplek voor UEFN-makers' },
   nav: { features: 'Functies', pricing: 'Prijzen', faq: 'FAQ', login: 'Inloggen', join: 'Doe mee aan de bèta', home: 'POP, home', lang: 'Taal', search: 'Zoek een land' },
-  menu: { groups: ['Organiseren', 'UEFN koppelen', 'Je map laten groeien'], items: [{ t: 'Taken en planning', d: 'Taken van een uur, mijlpalen, vertraging gevolgd.' }, { t: 'Pagina’s', d: 'Docs, regels en databases van de map.' }, { t: 'Whiteboard', d: 'Notities, vormen en pijlen, samen live.' }, { t: 'Team en rollen', d: 'Nodig uit, geef een rol, iedereen weet wat te doen.' }, { t: 'Organizer', d: 'De actors van het level geordend en in bulk bewerkt.' }, { t: 'UEFN-projecten', d: 'Je UEFN-projecten gesynchroniseerd met POP.' }, { t: 'Gekoppelde AI’s', d: 'Claude, Cursor of Codex werken je taken af.' }, { t: 'POP Forge', d: 'De desktop-app die in UEFN bouwt.' }, { t: 'Marktanalyse', d: 'Genres die spelers trekken en verzadigde genres.' }, { t: 'Videotrends', d: 'Wat hot is op TikTok en YouTube Shorts.' }, { t: 'Playtests en release', d: 'Laat je map testen en bereid de release voor.' }, { t: 'Uitbetalingen', d: 'Opbrengstverdeling en overzicht per persoon.' }], bottom: ['Discord en GitHub gekoppeld', 'Op Windows-pc'], all: 'Alle functies' },
-  hero: {
-    announce: 'Besloten bèta open voor UEFN-makers', h1a: 'POP Forge,', h1b: 'de werkplek voor UEFN-makers, op je pc.',
-    subA: 'POP Forge helpt UEFN-makers van idee tot release: ', subB: 'taken van een uur', subC: ', whiteboard, gekoppelde AI’s, marktanalyse en opbrengstverdeling.',
-    cta: 'Op de wachtlijst', see: 'Bekijk de functies', micro1: 'Privébèta', micro2: 'Toegang via wachtlijst', micro3: 'Gekoppeld aan UEFN',
-  },
-  marquee: { label: 'Werkt met je tools', epic: 'Fortnite-API van Epic' },
-  pain: {
-    eyebrow: 'Het probleem', h2a: 'Discord, Google Docs, overal bestanden…', h2b: 'en de map schiet niet op.', without: 'Zonder POP', with: 'Met POP',
-    bad: ['“Wie heeft aan de spawner gezeten?”', 'Ideeën raken kwijt in Discord', 'Een takenlijst in een Google Doc', 'Het inkomstenblad, versie 7', '“Wanneer lanceren we ook alweer?”', 'Bouwen zonder te weten of het genre werkt'],
-    good: ['Elke actie wordt vastgelegd en kan ongedaan', 'Ideeën van het whiteboard worden taken', 'Taken van een uur, met afhankelijkheden', 'Een duidelijk overzicht voor iedereen', 'Mijlpalen en vertraging automatisch gevolgd', 'Een oordeel per genre, met echte cijfers'],
-  },
-  feat: {
-    eyebrow: 'Functies', h2: 'Alles om in UEFN te maken, van idee tot releasedag.', p: 'Wat je hier ziet zijn de echte schermen van POP, vereenvoudigd.',
-    items: [
-      { tag: 'Taken en planning', h: 'Taken van een uur. Een planning die standhoudt.', p: 'De generator verdeelt je map in taken van een uur met hun afhankelijkheden. De planning volgt mijlpalen en meldt vertraging, en een ingebouwde assistent vat de dag samen.', pts: ['Kanban en afhankelijkheden', 'Mijlpalen en vertraging gevolgd', 'Dagoverzicht'] },
-      { tag: 'Organizer', h: 'Al je apparaten. In drie seconden geordend.', p: 'Zoek op tag, type of map, selecteer er twintig en hernoem, verplaats of dupliceer ze in één keer. Ctrl+Z maakt ongedaan. Is UEFN gesloten, dan wachten de wijzigingen.', pts: ['Zoeken op tag:, type:, map:', 'Bulkbewerking', 'Alles kan ongedaan'] },
-      { tag: 'Whiteboard', h: 'Teken de map samen.', p: 'Notities, vormen, pijlen, kleuren, vet, onderstreept: alles om ideeën neer te zetten. Stem en maak van de beste notities taken.', pts: ['Volledige opmaak', 'Realtime samen', 'Notities → taken'] },
-      { tag: 'Analyse', h: 'Weet wat je bouwt voordat je bouwt.', p: 'Welke genres spelers trekken, waar ruimte is, welke maps meteen bij de lancering scoren en wat populair is op video. Cijfers uit de officiële API van Epic.', pts: ['Oordeel per genre', 'Maps die werken', 'TikTok- en Shorts-trends'] },
-      { tag: 'Uitbetalingen', h: 'Iedereen weet wat hij verdient.', p: 'Verdeelregels per percentage, vast bedrag of per taak, import van inkomsten, overzicht per persoon. Geen spreadsheet meer die in Discord verdwijnt.', pts: ['Percentage, vast, per taak', 'CSV-import', 'Overzicht per persoon'] },
-    ],
-    aiB: 'Gebruik je al een AI?', aiText: 'Koppel Claude, Cursor, Codex of een andere MCP-compatibele AI: die pakt een taak op, schrijft de Verse, compileert en sluit de taak af met een notitie. Elke actie wordt vastgelegd en kan ongedaan. Compatibel: Claude Code, Claude Desktop, Cursor, Codex, Windsurf, VS Code (GitHub Copilot), Gemini CLI.',
-  },
-  stats: [['1 u', 'per taak, om elke dag vooruit te gaan'], ['0', 'externe AI-diensten verplicht'], ['7 dagen', 'statistieken per map, uit de API van Epic'], ['100%', 'van de UEFN-acties kan ongedaan']],
+  v: {"ia": "AI", "news": "Nieuw", "h1a": "De tool voor", "h1b": "UEFN-creators.", "sub": "Plan je map, laat je AI hem in UEFN bouwen en deel de opbrengst. Van het eerste plakbriefje tot de release, alles zit in POP Forge.", "req": "Windows 10 en 11 · verbonden met UEFN · 7 dagen Pro gratis", "winB": "Minder omwegen, meer maps.", "winS": "Eén app voor al het werk aan een eiland.", "shot": "Het Taken-scherm van POP Forge", "iaB": "Je AI in UEFN.", "iaS": "Hij pakt de taak, jij houdt de controle.", "steps": [{"t": "Open POP Forge → Agents", "d": "Kies je AI en zijn rol. POP Forge geeft hem zijn sleutel."}, {"t": "Zet hem op een taak", "d": "Hij leest de studioregels, schrijft de Verse, compileert en noteert wat hij deed."}, {"t": "Goedkeuren of ongedaan maken", "d": "Elke actie wordt gelogd. Een verwijdering wacht op jouw akkoord."}], "working": "aan het werk", "ask": "Pak de volgende taak van de map.", "done": "#42 is klaar: +1 punt per eliminatie, bovenaan het scherm. #43 is vrijgegeven.", "ok": "Goedkeuren", "undo": "Actie ongedaan maken", "featB": "Alles voor je map.", "featS": "Van het eerste plakbriefje tot de releasedag.", "tabs": [{"label": "Taken", "t": "Taken van een uur.", "d": "De map opgedeeld in kleine taken, met wat wat blokkeert. Elke wijziging wordt bijgehouden.", "pts": ["Kanban en afhankelijkheden", "Filter op lid en label", "Je AI pakt vrije taken op"]}, {"label": "Plannen", "t": "Een planning die standhoudt.", "d": "Doelen, taken en Fortnite-data in één kalender. Sleep een taak naar een dag.", "pts": ["Fortnite-data om op te mikken", "Vertraging vanzelf gesignaleerd", "Week, maand, jaar"]}, {"label": "Whiteboard", "t": "Teken de map samen.", "d": "Plakbriefjes, vormen, pijlen. Stem op ideeën en maak van de beste taken.", "pts": ["Live met je team", "Stemmen op ideeën", "Plakbriefjes naar taken of pagina’s"]}, {"label": "Uitbetalen", "t": "Iedereen weet wat hij krijgt.", "d": "Importeer wat Epic betaalde: POP berekent ieders deel. Geen overboekingen, alleen de berekening.", "pts": ["Procent, vast of per taak", "Maandimport of CSV", "Een overzicht per persoon"]}], "strip": [["Snel.", "Taken van een uur, één klik om verder te gaan."], ["Omkeerbaar.", "Elke actie in UEFN is terug te draaien."], ["Veilig.", "Niets aan een bestand dat in Lore vergrendeld is."], ["Vrij.", "Geen externe AI verplicht."]], "priceB": "Kies je abonnement.", "priceS": "7 dagen Pro gratis, zonder kaart.", "pts": [["Je AI die bouwt in UEFN", "Taken, planning, pagina’s, whiteboard", "Onbeperkt maps en leden", "Opbrengst delen en playtests ruilen"], ["Alles van Starter", "Map-ideeën en marktanalyse", "Discover volgen en videotrends"]], "compare": "Abonnementen in detail vergelijken", "newsB": "POP gaat elke dag vooruit.", "newsS": "De laatste updates.", "faqB": "Veelgestelde vragen.", "finalB": "Neem de kortere weg.", "finalS": "Je volgende map begint in POP Forge.", "finalReq": "Windows 10 en 11 · verbonden met UEFN"},
   pricing: {
     eyebrow: 'Prijzen', h2: 'Kies je abonnement.', p: "POP zit in een besloten bèta: toegang gaat via de wachtlijst. Bij de lancering begint elk account met 7 dagen gratis Pro, zonder kaart.",
     perMonth: '/ maand', compare: 'Abonnementen vergelijken', unlimited: 'Onbeperkt', soon: 'Binnenkort',
@@ -49,19 +26,7 @@ const nl: Dict = {
       ['Wat kost het?', 'De prijzen staan hierboven. Ze gelden vanaf de lancering van POP; bètaleden worden vóór elke betaling geïnformeerd.'],
     ],
   },
-  final: { h2a: 'Je volgende map', h2b: 'begint hier.', p: 'Zet je op de wachtlijst: we sturen je toegang zodra er een plek vrijkomt.' },
   foot: { legalTitle: 'Juridisch', made: 'Gemaakt door Fortnite-creators, voor Fortnite-creators.', legal: 'Fortnite en UEFN zijn merken van Epic Games. POP is niet gelieerd aan of goedgekeurd door Epic Games.', product: 'Product', help: 'Hulp', account: 'Account' },
-  mock: {
-    overview: 'Overzicht', nav: ['Overzicht', 'Pagina’s', 'Whiteboard', 'Taken', 'Organizer', 'Markt'],
-    hello: 'Hoi Léa, ik stel voor te beginnen met #42.', late: '2 taken lopen achter (de oudste stond gepland op 12 nov.).', mile: 'Mijlpaal “Bèta” over 5 dagen: nog 9 taken, verwachte vertraging 1 dag.',
-    take: 'Oppakken', start: 'Starten', unlocks: 'geeft 3 andere taken vrij', today: 'vandaag gepland', waits: 'wacht op #42',
-    todo: 'Te doen', doing: 'Bezig', done: 'Klaar', tasks: ['Scoresysteem', 'Decor zone 2', 'Eindscherm', 'Interne playtest', 'Spelerspawn', 'Storm'],
-    sent: 'naar UEFN gestuurd', err: 'Regel 12: int en float kunnen niet worden opgeteld.', fix: 'Corrigeren: Points += 1',
-    red: 'Rood team', selected: '2 geselecteerd', rename: 'Hernoemen', move: 'Verplaatsen', dup: 'Dupliceren',
-    s1: 'Teammodus 4v4', s2a: 'Eindbaas', s2b: 'in het midden', s3: 'Economie: 1 munt / eliminatie',
-    verdicts: ['Goede kans', 'Populair maar druk', 'Verzadigd', 'Niche'], typical: 'spelers / typische map',
-    earnings: 'Inkomsten oktober', roles: ['Code · 40%', 'Map · 35%', 'Muziek · vast', 'Rest'], noTransfer: 'POP rekent, maar maakt geen geld over.',
-  },
   wl: {
     eyebrow: 'Privébèta', title: 'Op de wachtlijst', intro: 'We openen POP stap voor stap om elke maker goed te begeleiden. Vertel ons wie je bent, dan sturen we je zo snel mogelijk toegang.',
     pageIntro: 'Tijdens de bèta maakt het team de POP-accounts aan. Vertel ons wie je bent: zodra je toegang is goedgekeurd, krijg je je gebruikersnaam en een tijdelijk wachtwoord.',
