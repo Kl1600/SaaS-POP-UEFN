@@ -1222,11 +1222,35 @@ async fn prepare(
                     }
                     p["transform"] = nt.clone();
                     u["transform"] = a["transform"].clone();
-                    lines.push(format!(
-                        "{name} · position {} → {}",
-                        short(&a["transform"]["location"]),
-                        short(&nt["location"])
-                    ));
+                    // Transformation complète (#788) : chaque partie qui change, la position par défaut.
+                    let parts: Vec<(&str, &str)> = [
+                        ("location", "position"),
+                        ("rotation", "rotation"),
+                        ("scale", "échelle"),
+                    ]
+                    .into_iter()
+                    .filter(|(k, _)| {
+                        // 1 et 1.0 sont la même valeur : on compare les nombres, pas le texte JSON.
+                        let n = |v: &Value| -> Vec<Option<f64>> {
+                            v.as_array()
+                                .map(|x| x.iter().map(|n| n.as_f64()).collect())
+                                .unwrap_or_default()
+                        };
+                        n(&a["transform"][*k]) != n(&nt[*k])
+                    })
+                    .collect();
+                    let parts = if parts.is_empty() {
+                        vec![("location", "position")]
+                    } else {
+                        parts
+                    };
+                    for (k, label) in parts {
+                        lines.push(format!(
+                            "{name} · {label} {} → {}",
+                            short(&a["transform"][k]),
+                            short(&nt[k])
+                        ));
+                    }
                 }
                 for (field, label) in [("options", "option"), ("props", "propriété")] {
                     if let Some(m) = ch[field].as_object() {
@@ -2273,7 +2297,102 @@ pub async fn action(
 #[derive(Deserialize, Default)]
 pub struct JournalQ {
     /// Seulement les actions de cet agent IA (#93).
-    agent: Option<i64>,
+    pub agent: Option<i64>,
+    /// Page suivante (#788) : les actions plus anciennes que cet identifiant.
+    pub before: Option<i64>,
+    /// Taille de la page : 200 par défaut, 500 au plus.
+    pub limit: Option<i64>,
+    /// Période (AAAA-MM-JJ, UTC), bornes comprises.
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// Seulement cette action (ex. actor_update).
+    pub action: Option<String>,
+    /// Avec le détail de chaque action (args, avant, après) : export JSON d'une période.
+    #[serde(default)]
+    pub details: bool,
+}
+
+/// Une date de filtre du journal : AAAA-MM-JJ (ou avec l'heure), rien d'autre.
+fn date_filtre(d: &Option<String>) -> Result<Option<String>, AppError> {
+    match d.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
+        None => Ok(None),
+        Some(d)
+            if d.len() >= 10
+                && d.len() <= 19
+                && d.chars().all(|c| c.is_ascii_digit() || "-: T".contains(c)) =>
+        {
+            Ok(Some(d.replace('T', " ")))
+        }
+        Some(_) => Err(bad("Date invalide : AAAA-MM-JJ.")),
+    }
+}
+
+fn json_ou_null(s: Option<String>) -> Value {
+    s.and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or(Value::Null)
+}
+
+/// Avant / après lisibles d'une modification d'acteurs (#788) : pour chaque acteur, les champs changés avec leur
+/// valeur avant et après ; la transformation est complète (position, rotation, échelle).
+pub fn changements(action: &str, args: &Value, before: &Value) -> Value {
+    if !matches!(
+        action,
+        "actor_update" | "actor_update_raw" | "actor_organize"
+    ) {
+        return Value::Null;
+    }
+    let avant: Vec<Value> = before.as_array().cloned().unwrap_or_default();
+    let list: Vec<Value> = args["patches"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|p| {
+            let b = avant
+                .iter()
+                .find(|x| x["id"] == p["id"])
+                .map(|x| x["changes"].clone())
+                .unwrap_or(Value::Null);
+            json!({ "id": p["id"], "before": b, "after": p["changes"] })
+        })
+        .collect();
+    json!(list)
+}
+
+/// Lignes du journal UEFN d'une map, filtrées et paginées (#788) ; l'accès est vérifié par l'appelant.
+pub async fn journal_lignes(st: &AppState, mid: i64, q: &JournalQ) -> Result<Vec<Value>, AppError> {
+    let limit = q.limit.unwrap_or(200).clamp(1, 500);
+    let from = date_filtre(&q.from)?;
+    let to = date_filtre(&q.to)?;
+    // Une date seule (sans heure) va jusqu'à la fin de ce jour.
+    let to = to.map(|t| {
+        if t.len() == 10 {
+            format!("{t} 23:59:59")
+        } else {
+            t
+        }
+    });
+    let action = q.action.as_deref().map(str::trim).filter(|a| !a.is_empty());
+    let rows: Vec<(i64, Option<String>, String, String, String, Option<i64>, String, Option<String>, String, i64, Option<i64>, Option<String>, String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT a.id, u.name, a.source, a.action, a.summary, a.task_number, a.status, a.error, a.at, a.undo IS NOT NULL, a.agent_id, t.name, a.args, a.before, a.after FROM uefn_actions a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN api_tokens t ON t.id = a.agent_id WHERE a.map_id = ? AND (? IS NULL OR a.agent_id = ?) AND (? IS NULL OR a.id < ?) AND (? IS NULL OR a.at >= ?) AND (? IS NULL OR a.at <= ?) AND (? IS NULL OR a.action = ?) ORDER BY a.id DESC LIMIT ?",
+    ).bind(mid).bind(q.agent).bind(q.agent).bind(q.before).bind(q.before).bind(&from).bind(&from).bind(&to).bind(&to).bind(action).bind(action).bind(limit).fetch_all(&st.db).await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            let mut v = json!({
+                "id": r.0, "who": r.1, "source": r.2, "action": r.3, "summary": r.4, "task": r.5, "status": r.6, "error": r.7, "at": r.8, "undoable": r.9 == 1 && (r.6 == "done" || r.6 == "queued"), "agent": r.10, "agent_name": r.11
+            });
+            if q.details {
+                let args = json_ou_null(Some(r.12));
+                let before = json_ou_null(r.13);
+                v["changes"] = changements(&r.3, &args, &before);
+                v["args"] = args;
+                v["before"] = before;
+                v["after"] = json_ou_null(r.14);
+            }
+            v
+        })
+        .collect())
 }
 
 pub async fn journal(
@@ -2283,12 +2402,33 @@ pub async fn journal(
     Query(q): Query<JournalQ>,
 ) -> ApiResult<Value> {
     map_ctx(&st, &u, mid).await?;
-    let rows: Vec<(i64, Option<String>, String, String, String, Option<i64>, String, Option<String>, String, i64, Option<i64>, Option<String>)> = sqlx::query_as(
-        "SELECT a.id, u.name, a.source, a.action, a.summary, a.task_number, a.status, a.error, a.at, a.undo IS NOT NULL, a.agent_id, t.name FROM uefn_actions a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN api_tokens t ON t.id = a.agent_id WHERE a.map_id = ? AND (? IS NULL OR a.agent_id = ?) ORDER BY a.id DESC LIMIT 200",
-    ).bind(mid).bind(q.agent).bind(q.agent).fetch_all(&st.db).await?;
-    Ok(Json(json!(rows.into_iter().map(|r| json!({
-        "id": r.0, "who": r.1, "source": r.2, "action": r.3, "summary": r.4, "task": r.5, "status": r.6, "error": r.7, "at": r.8, "undoable": r.9 == 1 && (r.6 == "done" || r.6 == "queued"), "agent": r.10, "agent_name": r.11
-    })).collect::<Vec<_>>())))
+    Ok(Json(json!(journal_lignes(&st, mid, &q).await?)))
+}
+
+/// Détail d'une action du journal (#788) : arguments, état avant et après, annulation, et pour une modification
+/// d'acteurs la transformation et les réglages avant / après.
+pub async fn journal_detail_de(st: &AppState, mid: i64, id: i64) -> Result<Value, AppError> {
+    let r: Option<(String, String, String, Option<String>, Option<String>, Option<String>, String, String, Option<i64>)> = sqlx::query_as(
+        "SELECT action, summary, args, before, after, undo, status, at, task_number FROM uefn_actions WHERE id = ? AND map_id = ?",
+    ).bind(id).bind(mid).fetch_optional(&st.db).await?;
+    let (action, summary, args, before, after, undo, status, at, task) =
+        r.ok_or(AppError::NotFound)?;
+    let args = json_ou_null(Some(args));
+    let before = json_ou_null(before);
+    Ok(json!({
+        "id": id, "action": action, "summary": summary, "status": status, "at": at, "task": task,
+        "changes": changements(&action, &args, &before),
+        "args": args, "before": before, "after": json_ou_null(after), "undo": json_ou_null(undo),
+    }))
+}
+
+pub async fn journal_detail(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path((mid, id)): Path<(i64, i64)>,
+) -> ApiResult<Value> {
+    map_ctx(&st, &u, mid).await?;
+    Ok(Json(journal_detail_de(&st, mid, id).await?))
 }
 
 /// Annule une action : envoie l'action inverse (ou retire une action encore en attente).
@@ -2535,6 +2675,142 @@ mod tests {
             french_option_error("Relais hors ligne."),
             "Relais hors ligne."
         );
+    }
+}
+
+#[cfg(test)]
+mod tests_journal {
+    use super::*;
+
+    /// #788 : le journal se lit en entier par pages, et une modification garde la transformation complète.
+    #[tokio::test]
+    async fn journal_complet() {
+        let st = crate::test_state().await;
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash) VALUES ('j@a.fr', 'J', 'x') RETURNING id").fetch_one(&st.db).await.unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')")
+            .bind(sid)
+            .bind(uid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let u = AuthUser {
+            id: uid,
+            email: "j@a.fr".into(),
+            name: "J".into(),
+            sid: String::new(),
+        };
+        for i in 0..250 {
+            sqlx::query("INSERT INTO uefn_actions (map_id, user_id, action, args, summary, status, at) VALUES (?, ?, 'save_level', '{}', ?, 'done', ?)")
+                .bind(mid).bind(uid).bind(format!("n{i}")).bind(if i < 10 { "2026-11-01 10:00:00" } else { "2026-11-29 10:00:00" })
+                .execute(&st.db).await.unwrap();
+        }
+        // Pages de 100 : 100 + 100 + 50, sans trou ni doublon.
+        let mut vus = vec![];
+        let mut before = None;
+        loop {
+            let q = JournalQ {
+                before,
+                limit: Some(100),
+                ..Default::default()
+            };
+            let p = journal_lignes(&st, mid, &q).await.unwrap();
+            if p.is_empty() {
+                break;
+            }
+            before = p.last().unwrap()["id"].as_i64();
+            vus.extend(p.into_iter().map(|r| r["id"].as_i64().unwrap()));
+        }
+        assert_eq!(vus.len(), 250);
+        vus.dedup();
+        assert_eq!(vus.len(), 250);
+        // Période et action.
+        let q = JournalQ {
+            from: Some("2026-11-01".into()),
+            to: Some("2026-11-01".into()),
+            ..Default::default()
+        };
+        assert_eq!(journal_lignes(&st, mid, &q).await.unwrap().len(), 10);
+        let q = JournalQ {
+            action: Some("actor_update".into()),
+            ..Default::default()
+        };
+        assert_eq!(journal_lignes(&st, mid, &q).await.unwrap().len(), 0);
+        let q = JournalQ {
+            from: Some("1; DROP".into()),
+            ..Default::default()
+        };
+        assert!(journal_lignes(&st, mid, &q).await.is_err());
+
+        // Modification de rotation et d'échelle : libellé et détail avec la transformation avant / après complète.
+        snapshot(&st, mid).await.unwrap();
+        let acteurs = json!([{ "id": "L.T", "name": "Terrain", "type": "prop", "class": "T_C", "folder": "", "tags": [], "options": { "vie": 1 }, "props": {},
+            "transform": { "location": [1.0, 2.0, 3.0], "rotation": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0] } }]);
+        sqlx::query("UPDATE uefn_state SET actors = ? WHERE map_id = ?")
+            .bind(acteurs.to_string())
+            .bind(mid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let ctx = map_ctx(&st, &u, mid).await.unwrap();
+        let o = Origin {
+            ctx: &ctx,
+            source: "web",
+            task: None,
+            agent: None,
+        };
+        exec(
+            &st,
+            o,
+            "actor_update",
+            json!({ "ids": ["L.T"], "changes": { "transform": { "rotation": [0.0, 90.0, 0.0], "scale": [2.0, 2.0, 2.0] }, "options": { "vie": 5 } } }),
+        )
+        .await
+        .unwrap();
+        let q = JournalQ {
+            action: Some("actor_update".into()),
+            details: true,
+            ..Default::default()
+        };
+        let l = journal_lignes(&st, mid, &q).await.unwrap();
+        assert_eq!(l.len(), 1);
+        let resume = l[0]["summary"].as_str().unwrap();
+        assert!(
+            resume.contains("Terrain · rotation 0.0, 0.0, 0.0 → 0.0, 90.0, 0.0"),
+            "{resume}"
+        );
+        assert!(resume.contains("Terrain · échelle"), "{resume}");
+        assert!(!resume.contains("position"), "{resume}");
+        let Json(d) = journal_detail(
+            State(st.clone()),
+            u.clone(),
+            Path((mid, l[0]["id"].as_i64().unwrap())),
+        )
+        .await
+        .unwrap();
+        let c = &d["changes"][0];
+        assert_eq!(c["id"], "L.T");
+        assert_eq!(c["before"]["transform"], acteurs[0]["transform"]);
+        assert_eq!(
+            c["after"]["transform"],
+            json!({ "location": [1.0, 2.0, 3.0], "rotation": [0.0, 90.0, 0.0], "scale": [2.0, 2.0, 2.0] })
+        );
+        assert_eq!(c["before"]["options"]["vie"], 1);
+        assert_eq!(c["after"]["options"]["vie"], 5);
+        assert_eq!(l[0]["changes"], d["changes"]);
+        // Une action d'une autre map n'est pas lisible par cette route.
+        assert!(journal_detail(State(st.clone()), u, Path((mid + 1, 1)))
+            .await
+            .is_err());
     }
 }
 

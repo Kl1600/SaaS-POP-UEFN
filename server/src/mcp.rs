@@ -350,6 +350,7 @@ fn tools() -> Value {
         tool("get_library_module", "Lit un module de la bibliothèque Verse du studio : code complet, appareils requis, version.", json!({ "id": { "type": "integer" } }), &["id"]),
         tool("list_skills", "Liste les compétences : méthodes de POP (Verse, appareils, blockout en couleurs, session de test, Lore, rangement) et règles écrites par le studio. Lisez celles qui concernent votre tâche avant de commencer.", json!({}), &[]),
         tool("get_skill", "Lit une compétence par son nom (voir list_skills).", json!({ "name": { "type": "string" } }), &["name"]),
+        tool("read_journal", "Lit le journal des actions UEFN de la map (#788), du plus récent au plus ancien, par pages : before (identifiant : actions plus anciennes), limit (50 par défaut, 200 au plus), from et to (AAAA-MM-JJ, UTC), action (ex. actor_update). Avec id : le détail d'une action (arguments, état avant et après, annulation ; pour une modification d'acteurs, transformation complète et réglages avant / après), de quoi tout défaire ou rejouer.", json!({ "id": { "type": "integer" }, "before": { "type": "integer" }, "limit": { "type": "integer" }, "from": { "type": "string" }, "to": { "type": "string" }, "action": { "type": "string" } }), &[]),
         tool("undo_action", "Annule une action du journal par son identifiant. Une annulation qui retire des acteurs ou des assets attend un humain, sauf si le studio laisse les IA supprimer seules.", json!({ "id": { "type": "integer" } }), &["id"]),
     ])
 }
@@ -375,6 +376,7 @@ fn avec_avertissements(mut r: Value, avert: Vec<String>) -> Result<Value, AppErr
 }
 
 const READ_TOOLS: &[&str] = &[
+    "read_journal",
     "search_assets",
     "list_kits",
     "list_maps",
@@ -1719,6 +1721,26 @@ async fn call_as(
         "push_to_session" => exec(st, o(), "push_session", json!({})).await,
         "save_level" => exec(st, o(), "save_level", json!({})).await,
         "lore_checkin" => exec(st, o(), "lore_checkin", json!({ "message": a["message"] })).await,
+        "read_journal" => {
+            if let Some(id) = a["id"].as_i64() {
+                return crate::uefn::journal_detail_de(st, mid, id).await;
+            }
+            let q = crate::uefn::JournalQ {
+                before: a["before"].as_i64(),
+                limit: Some(a["limit"].as_i64().unwrap_or(50).clamp(1, 200)),
+                from: a["from"].as_str().map(String::from),
+                to: a["to"].as_str().map(String::from),
+                action: a["action"].as_str().map(String::from),
+                ..Default::default()
+            };
+            let rows = crate::uefn::journal_lignes(st, mid, &q).await?;
+            let next = if rows.len() as i64 == q.limit.unwrap_or(50) {
+                rows.last().map(|r| r["id"].clone())
+            } else {
+                None
+            };
+            Ok(json!({ "count": rows.len(), "actions": rows, "next_before": next, "message": "Détail d'une action : read_journal avec id. Page suivante : before = next_before." }))
+        }
         "undo_action" => {
             let id = a["id"].as_i64().ok_or_else(|| bad("id manquant"))?;
             // Annuler une pose, une duplication ou un import supprime des acteurs ou des assets : demandé par une IA, cela attend un humain, sauf réglage du studio (#165).
@@ -4130,6 +4152,52 @@ mod tests_compte {
         let v: Value = serde_json::from_str(&txt).unwrap();
         assert_eq!(v["status"], "unlinked");
         assert!(v["message"].as_str().unwrap().contains("Aucun projet UEFN"));
+    }
+
+    /// #788 : read_journal lit le journal par pages et le détail d'une action, même pour une clé en lecture seule.
+    #[tokio::test]
+    async fn lire_le_journal() {
+        let m = monde().await;
+        for i in 0..60 {
+            sqlx::query("INSERT INTO uefn_actions (map_id, action, args, summary, before, status) VALUES (?, 'actor_update', ?, ?, ?, 'done')")
+                .bind(m.equipe)
+                .bind(json!({ "ids": ["A"], "patches": [{ "id": "A", "changes": { "transform": { "location": [i, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1] } } }] }).to_string())
+                .bind(format!("n{i}"))
+                .bind(json!([{ "id": "A", "changes": { "transform": { "location": [0, 0, 0], "rotation": [0, 0, 0], "scale": [1, 1, 1] } } }]).to_string())
+                .execute(&m.st.db).await.unwrap();
+        }
+        let t = jeton(&m, Some(m.equipe), "read").await;
+        let (err, txt) = mcp_call(&m.st, &t, "read_journal", json!({})).await;
+        assert!(!err, "{txt}");
+        let v: Value = serde_json::from_str(&txt).unwrap();
+        assert_eq!(v["count"], 50);
+        let (_, txt) = mcp_call(
+            &m.st,
+            &t,
+            "read_journal",
+            json!({ "before": v["next_before"] }),
+        )
+        .await;
+        let v2: Value = serde_json::from_str(&txt).unwrap();
+        assert_eq!(v2["count"], 10);
+        assert!(v2["next_before"].is_null());
+        let (err, txt) = mcp_call(
+            &m.st,
+            &t,
+            "read_journal",
+            json!({ "id": v["actions"][0]["id"] }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+        let d: Value = serde_json::from_str(&txt).unwrap();
+        assert_eq!(
+            d["changes"][0]["after"]["transform"]["location"],
+            json!([59, 0, 0])
+        );
+        assert_eq!(
+            d["changes"][0]["before"]["transform"]["scale"],
+            json!([1, 1, 1])
+        );
     }
 
     /// #298, critère 5 : next_task ne propose pas une tâche dont une dépendance n'est pas faite.

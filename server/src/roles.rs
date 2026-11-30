@@ -14,6 +14,7 @@ const COMMUNS: &[&str] = &[
     "get_answer",
     "get_feasibility",
     "uefn_status",
+    "read_journal",
     "check_level",
     "list_actors",
     "get_actor",
