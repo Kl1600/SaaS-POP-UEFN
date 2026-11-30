@@ -35,9 +35,12 @@ const nl: Dict = {
     name: 'Naam of bijnaam', email: 'E-mail', studio: 'Studio', optional: '(optioneel)', studioPh: 'Naam van de studio', team: 'Teamgrootte',
     teams: ['Alleen', '2 tot 3', '4 tot 10', 'Meer dan 10'], exp: 'Ervaring', exps: ['Nieuw in UEFN', 'Een paar maps gepubliceerd', 'Ervaren creator', 'Professionele studio'],
     links: 'Je maps of socials', linksPh: 'Eilandcodes, TikTok, YouTube…', msg: 'Wat je met POP wilt doen', msgPh: 'Bijv.: we zijn met z’n vieren aan een tycoon-map en raken verdwaald tussen Discord en Google Docs.',
-    send: 'Toegang aanvragen', sending: 'Verzenden…', nospam: 'Geen spam: we schrijven je alleen om je toegang te geven.', privacy: 'Privacybeleid',
+    send: 'Toegang aanvragen', sending: 'Verzenden…', nospam: 'Zonder het vakje hierboven mailen we je alleen voor je toegang.', nospamNews: 'We mailen je over je toegang en met nieuws van POP Forge. Afmelden met één klik in elke e-mail.', news: 'Ik wil het nieuws van POP Forge per e-mail ontvangen (een- of tweemaal per maand, afmelden met één klik).', privacy: 'Privacybeleid',
     okTitle: 'Genoteerd, bedankt!', okText: 'Zodra je toegang klaar is, ontvang je een e-mail op het opgegeven adres met een link om je account te activeren. Kijk ook in je spammap.',
     alreadyTitle: 'Je staat al op de lijst.', approvedTitle: 'Je toegang is al goedgekeurd.', approvedText: 'Je account is klaar: je hebt een e-mail ontvangen met een link om het te activeren en je wachtwoord te kiezen. Kijk ook in je spammap.', close: 'Sluiten',
+  },
+  unsub: {
+    title: 'Afmelden voor nieuws', intro: 'Je ontvangt geen nieuwsmails van POP Forge meer. Je toegangsaanvraag en je account blijven hetzelfde.', btn: 'Afmelden', busy: 'Afmelden…', okTitle: 'Klaar.', okText: 'Je ontvangt geen nieuws van POP Forge meer. Je adres is van de lijst gehaald.', badTitle: 'Deze link werkt niet meer.', badText: 'Misschien ben je al afgemeld, of de link is afgebroken. Open de volledige link uit de e-mail of schrijf het POP-team.', home: 'Terug naar home',
   },
 }
 export default nl

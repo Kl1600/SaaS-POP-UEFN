@@ -35,9 +35,12 @@ const de: Dict = {
     name: 'Name oder Nickname', email: 'E-Mail', studio: 'Studio', optional: '(optional)', studioPh: 'Name des Studios', team: 'Teamgröße',
     teams: ['Allein', '2 bis 3', '4 bis 10', 'Mehr als 10'], exp: 'Erfahrung', exps: ['UEFN-Einsteiger', 'Einige veröffentlichte Maps', 'Erfahrener Creator', 'Professionelles Studio'],
     links: 'Deine Maps oder Kanäle', linksPh: 'Insel-Codes, TikTok, YouTube…', msg: 'Was du mit POP vorhast', msgPh: 'Z. B.: Wir sind zu viert an einer Tycoon-Map und verlieren uns zwischen Discord und Google Docs.',
-    send: 'Zugang anfragen', sending: 'Wird gesendet…', nospam: 'Kein Spam: Wir schreiben dir nur, um dir Zugang zu geben.', privacy: 'Datenschutzerklärung',
+    send: 'Zugang anfragen', sending: 'Wird gesendet…', nospam: 'Ohne das Kästchen oben schreiben wir dir nur wegen deines Zugangs.', nospamNews: 'Wir schreiben dir wegen deines Zugangs und mit Neuigkeiten zu POP Forge. Abmeldung mit einem Klick in jeder E-Mail.', news: 'Ich möchte POP-Forge-Neuigkeiten per E-Mail erhalten (ein- bis zweimal im Monat, Abmeldung mit einem Klick).', privacy: 'Datenschutzerklärung',
     okTitle: 'Notiert, danke!', okText: 'Sobald dein Zugang bereit ist, erhältst du eine E-Mail an die angegebene Adresse mit einem Link zur Aktivierung deines Kontos. Schau auch im Spam-Ordner nach.',
     alreadyTitle: 'Du stehst schon auf der Liste.', approvedTitle: 'Dein Zugang ist schon freigegeben.', approvedText: 'Dein Konto ist bereit: Du hast eine E-Mail mit einem Link erhalten, um es zu aktivieren und dein Passwort zu wählen. Schau auch im Spam-Ordner nach.', close: 'Schließen',
+  },
+  unsub: {
+    title: 'Von den Neuigkeiten abmelden', intro: 'Du bekommst keine Neuigkeiten-E-Mails von POP Forge mehr. Deine Zugangsanfrage und dein Konto bleiben unverändert.', btn: 'Abmelden', busy: 'Abmeldung…', okTitle: 'Erledigt.', okText: 'Du bekommst keine Neuigkeiten von POP Forge mehr. Deine Adresse wurde von der Liste entfernt.', badTitle: 'Dieser Link funktioniert nicht mehr.', badText: 'Vielleicht bist du schon abgemeldet, oder der Link wurde abgeschnitten. Öffne den vollständigen Link aus der E-Mail oder schreib dem POP-Team.', home: 'Zur Startseite',
   },
 }
 export default de

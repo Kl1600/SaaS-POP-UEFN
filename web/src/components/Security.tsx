@@ -12,6 +12,7 @@ const ACTIONS: Record<string, string> = {
   admin_déverrouillé: tr("Administration déverrouillée"), admin_confirmation_échouée: tr("Confirmation admin refusée"),
   mot_de_passe_choisi: tr("Mot de passe choisi"), admin_compte_créé: tr("Admin : compte créé"), admin_lien_activation_renvoyé: tr("Admin : lien d’activation renvoyé"), compte_activé: tr("Compte activé"), admin_mot_de_passe_réinitialisé: tr("Admin : mot de passe réinitialisé"),
   admin_lien_mot_de_passe: tr("Admin : lien de nouveau mot de passe"), admin_compte_débloqué: tr("Admin : compte débloqué"), admin_deconnecte_partout: tr("Admin : déconnecté partout"), admin_compte_supprimé: tr("Admin : compte supprimé"),
+  admin_nouveautés_exportées: tr("Admin : export des adresses des nouveautés"),
 }
 export const actionLabel = (a: string) => ACTIONS[a] ?? a.replace(/_/g, ' ').replace(/^admin /, tr("Admin : "))
 

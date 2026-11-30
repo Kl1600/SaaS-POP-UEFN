@@ -116,6 +116,12 @@ pub struct WaitIn {
     /// Champ piège, caché aux humains : rempli, la demande vient d'un robot.
     #[serde(default)]
     pop_hp: String,
+    /// Case « recevoir les nouveautés » (#885), non cochée par défaut ; la demande d'accès marche sans elle.
+    #[serde(default)]
+    news: bool,
+    /// Langue de la vitrine au moment de la demande (pour les nouveautés).
+    #[serde(default)]
+    lang: String,
 }
 
 /// Demandes d'accès acceptées par adresse IP et par heure.
@@ -157,6 +163,11 @@ pub async fn join(
             .take(n)
             .collect::<String>()
     };
+    // Consentement aux nouveautés (#885), enregistré à part et quel que soit le cas ci-dessous (compte existant, déjà
+    // sur la liste) : la réponse reste la même, on ne révèle rien sur l'adresse (#17).
+    if b.news {
+        crate::nouveautes::record(&st.db, &email, &b.lang).await?;
+    }
     let has_account: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE email = ?")
         .bind(&email)
         .fetch_one(&st.db)
@@ -1566,6 +1577,8 @@ mod depannage_tests {
             links: None,
             message: None,
             pop_hp: String::new(),
+            news: false,
+            lang: String::new(),
         };
         let ip = |n: u8| crate::security::ClientIp(format!("10.0.0.{n}"));
         let a = join(State(st.clone()), ip(1), Json(ask("deja@exemple.com")))
@@ -1583,6 +1596,99 @@ mod depannage_tests {
                 .await
                 .unwrap();
         assert_eq!(n, 0);
+    }
+
+    /// #885 : la case des nouveautés n'est enregistrée que cochée, sans changer la réponse (compte existant ou non).
+    #[tokio::test]
+    async fn nouveautes_seulement_si_case_cochee() {
+        let st = crate::test_state().await;
+        user(&st, "deja@exemple.com", false).await;
+        let ask = |email: &str, news: bool| WaitIn {
+            email: email.into(),
+            name: "Test".into(),
+            studio: None,
+            team: None,
+            experience: None,
+            links: None,
+            message: None,
+            pop_hp: String::new(),
+            news,
+            lang: "en".into(),
+        };
+        let ip = |n: u8| crate::security::ClientIp(format!("10.0.1.{n}"));
+        let a = join(
+            State(st.clone()),
+            ip(1),
+            Json(ask("sans@exemple.com", false)),
+        )
+        .await
+        .unwrap()
+        .0;
+        let b = join(
+            State(st.clone()),
+            ip(2),
+            Json(ask("avec@exemple.com", true)),
+        )
+        .await
+        .unwrap()
+        .0;
+        let c = join(
+            State(st.clone()),
+            ip(3),
+            Json(ask("deja@exemple.com", true)),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(a, b);
+        assert_eq!(b, c);
+        let rows: Vec<(String, String)> =
+            sqlx::query_as("SELECT email, lang FROM news_consents ORDER BY email")
+                .fetch_all(&st.db)
+                .await
+                .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                ("avec@exemple.com".to_string(), "en".to_string()),
+                ("deja@exemple.com".to_string(), "en".to_string())
+            ]
+        );
+        // La demande d'accès est bien enregistrée avec ou sans la case.
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM waitlist WHERE email IN ('sans@exemple.com', 'avec@exemple.com')",
+        )
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        assert_eq!(n, 2);
+    }
+
+    /// #885 : le nombre et l'export des adresses des nouveautés sont réservés aux administrateurs, pas aux modérateurs.
+    #[tokio::test]
+    async fn nouveautes_reservees_aux_admins() {
+        let st = crate::test_state().await;
+        let admin = user(&st, "admin@exemple.com", true).await;
+        let modo = user(&st, "modo@exemple.com", false).await;
+        sqlx::query("UPDATE users SET is_moderator = 1 WHERE id = ?")
+            .bind(modo.id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(staff(&st, modo.id).await.unwrap(), Staff::Moderator);
+        let s = || State(st.clone());
+        assert!(matches!(
+            crate::nouveautes::count(s(), modo.clone()).await,
+            Err(AppError::Forbidden)
+        ));
+        assert!(matches!(
+            crate::nouveautes::export(s(), modo.clone())
+                .await
+                .map(|_| ()),
+            Err(AppError::Forbidden)
+        ));
+        assert!(crate::nouveautes::count(s(), admin.clone()).await.is_ok());
+        assert!(crate::nouveautes::export(s(), admin).await.is_ok());
     }
 
     #[tokio::test]

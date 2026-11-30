@@ -35,9 +35,12 @@ const cs: Dict = {
     name: 'Jméno nebo přezdívka', email: 'E-mail', studio: 'Studio', optional: '(nepovinné)', studioPh: 'Název studia', team: 'Velikost týmu',
     teams: ['Sám', '2–3', '4–10', 'Víc než 10'], exp: 'Zkušenosti', exps: ['Nováček v UEFN', 'Pár vydaných map', 'Zkušený tvůrce', 'Profesionální studio'],
     links: 'Vaše mapy nebo sítě', linksPh: 'Kódy ostrovů, TikTok, YouTube…', msg: 'Co chcete s POP dělat', msgPh: 'Např. jsme 4 na tycoon mapě a ztrácíme se mezi Discordem a Google Docs.',
-    send: 'Požádat o přístup', sending: 'Odesílání…', nospam: 'Žádný spam: píšeme jen kvůli přístupu.', privacy: 'Zásady ochrany soukromí',
+    send: 'Požádat o přístup', sending: 'Odesílání…', nospam: 'Bez zaškrtnutí políčka výše vám píšeme jen kvůli přístupu.', nospamNews: 'Píšeme vám kvůli přístupu a s novinkami POP Forge. Odhlášení jedním kliknutím v každém e-mailu.', news: 'Chci dostávat novinky POP Forge e-mailem (jednou až dvakrát měsíčně, odhlášení jedním kliknutím).', privacy: 'Zásady ochrany soukromí',
     okTitle: 'Zapsáno, díky!', okText: 'Jakmile bude váš přístup připraven, obdržíte e-mail na zadanou adresu s odkazem pro aktivaci účtu. Zkontrolujte i složku se spamem.',
     alreadyTitle: 'Už jste na seznamu.', approvedTitle: 'Váš přístup je už schválený.', approvedText: 'Váš účet je připraven: obdrželi jste e-mail s odkazem pro jeho aktivaci a volbu hesla. Zkontrolujte i složku se spamem.', close: 'Zavřít',
+  },
+  unsub: {
+    title: 'Odhlásit se z novinek', intro: 'Už nebudete dostávat e-maily s novinkami POP Forge. Vaše žádost o přístup a účet se nemění.', btn: 'Odhlásit', busy: 'Odhlašuji…', okTitle: 'Hotovo.', okText: 'Už nebudete dostávat novinky POP Forge. Vaše adresa byla ze seznamu odebrána.', badTitle: 'Tento odkaz už nefunguje.', badText: 'Možná jste už odhlášeni, nebo je odkaz useknutý. Otevřete celý odkaz z e-mailu, nebo napište týmu POP.', home: 'Zpět na úvod',
   },
 }
 export default cs

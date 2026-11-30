@@ -35,9 +35,12 @@ const es: Dict = {
     name: 'Nombre o apodo', email: 'Correo electrónico', studio: 'Estudio', optional: '(opcional)', studioPh: 'Nombre del estudio', team: 'Tamaño del equipo',
     teams: ['Solo', '2 a 3', '4 a 10', 'Más de 10'], exp: 'Experiencia', exps: ['Principiante en UEFN', 'Algunos mapas publicados', 'Creador experimentado', 'Estudio profesional'],
     links: 'Tus mapas o redes', linksPh: 'Códigos de isla, TikTok, YouTube…', msg: 'Qué quieres hacer con POP', msgPh: 'Ej.: somos 4 en un mapa tycoon y nos perdemos entre Discord y Google Docs.',
-    send: 'Solicitar acceso', sending: 'Enviando…', nospam: 'Sin spam: solo te escribimos para darte acceso.', privacy: 'Política de privacidad',
+    send: 'Solicitar acceso', sending: 'Enviando…', nospam: 'Sin la casilla de arriba, solo te escribimos para darte acceso.', nospamNews: 'Te escribimos por tu acceso y con las novedades de POP Forge. Baja con un clic en cada correo.', news: 'Quiero recibir las novedades de POP Forge por correo (una o dos veces al mes, baja con un clic).', privacy: 'Política de privacidad',
     okTitle: '¡Anotado, gracias!', okText: 'Recibirás un correo en la dirección indicada en cuanto tu acceso esté listo, con un enlace para activar tu cuenta. Revisa también la carpeta de spam.',
     alreadyTitle: 'Ya estás en la lista.', approvedTitle: 'Tu acceso ya está aprobado.', approvedText: 'Tu cuenta está lista: has recibido un correo con un enlace para activarla y elegir tu contraseña. Revisa también la carpeta de spam.', close: 'Cerrar',
+  },
+  unsub: {
+    title: 'Darse de baja de las novedades', intro: 'Ya no recibirás los correos de novedades de POP Forge. Tu solicitud de acceso y tu cuenta no cambian.', btn: 'Darme de baja', busy: 'Dando de baja…', okTitle: 'Listo.', okText: 'Ya no recibirás las novedades de POP Forge. Tu dirección se ha quitado de la lista.', badTitle: 'Este enlace ya no funciona.', badText: 'Quizá ya te diste de baja, o el enlace está cortado. Abre el enlace completo del correo o escribe al equipo de POP.', home: 'Volver al inicio',
   },
 }
 export default es

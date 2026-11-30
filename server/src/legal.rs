@@ -144,13 +144,15 @@ pub async fn image(
 
 /// Durées de conservation (écrites dans la politique de confidentialité), appliquées une fois par jour :
 /// sessions expirées, journal de sécurité au-delà de 12 mois, demandes de bêta refusées au-delà de 12 mois,
-/// notifications lues au-delà de 6 mois.
+/// notifications lues au-delà de 6 mois, consentements aux nouveautés au-delà de 3 ans.
 pub async fn purge(st: &AppState) {
     for q in [
         "DELETE FROM sessions WHERE expires_at < datetime('now') OR COALESCE(last_seen, created_at) < datetime('now', '-14 days')",
         "DELETE FROM audit_log WHERE at < datetime('now', '-12 months')",
         "DELETE FROM waitlist WHERE status = 'refused' AND created_at < datetime('now', '-12 months')",
         "DELETE FROM notifications WHERE read_at IS NOT NULL AND at < datetime('now', '-6 months')",
+        // Nouveautés de POP Forge (#885) : 3 ans après le dernier consentement, sauf s'il est renouvelé.
+        "DELETE FROM news_consents WHERE consented_at < datetime('now', '-3 years')",
     ] {
         if let Err(e) = sqlx::query(q).execute(&st.db).await { tracing::warn!("purge : {e}") }
     }

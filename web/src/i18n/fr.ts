@@ -36,9 +36,12 @@ const fr = {
     name: 'Nom ou pseudo', email: 'E-mail', studio: 'Studio', optional: '(facultatif)', studioPh: 'Nom du studio', team: 'Taille de l’équipe',
     teams: ['Seul', '2 à 3', '4 à 10', 'Plus de 10'], exp: 'Expérience', exps: ['Débutant UEFN', 'Quelques maps publiées', 'Créateur confirmé', 'Studio professionnel'],
     links: 'Vos maps ou réseaux', linksPh: 'Codes d’îles, TikTok, YouTube…', msg: 'Ce que vous voulez faire avec POP', msgPh: 'Ex. : on est 4 sur une map tycoon et on se perd entre Discord et les Google Docs.',
-    send: 'Demander mon accès', sending: 'Envoi…', nospam: 'Pas de spam : on vous écrit seulement pour vous donner votre accès.', privacy: 'Politique de confidentialité',
+    send: 'Demander mon accès', sending: 'Envoi…', nospam: 'Sans la case ci-dessus, on vous écrit seulement pour vous donner votre accès.', nospamNews: 'On vous écrit pour votre accès et pour les nouveautés de POP Forge. Désinscription en un clic dans chaque e-mail.', news: 'Je veux recevoir les nouveautés de POP Forge par e-mail (une à deux fois par mois, désinscription en un clic).', privacy: 'Politique de confidentialité',
     okTitle: 'C’est noté, merci !', okText: 'Vous recevrez un e-mail à l’adresse indiquée dès que votre accès sera prêt, avec un lien pour activer votre compte. Pensez à vérifier vos spams.',
     alreadyTitle: 'Vous êtes déjà sur la liste.', approvedTitle: 'Votre accès est déjà validé.', approvedText: 'Votre compte est prêt : vous avez reçu un e-mail avec un lien pour l’activer et choisir votre mot de passe. Pensez à vérifier vos spams.', close: 'Fermer',
+  },
+  unsub: {
+    title: 'Se désinscrire des nouveautés', intro: 'Vous ne recevrez plus les e-mails de nouveautés de POP Forge. Votre demande d’accès et votre compte ne changent pas.', btn: 'Me désinscrire', busy: 'Désinscription…', okTitle: 'C’est fait.', okText: 'Vous ne recevrez plus les nouveautés de POP Forge. Votre adresse a été retirée de la liste.', badTitle: 'Ce lien ne marche plus.', badText: 'Vous êtes peut-être déjà désinscrit, ou le lien a été coupé. Ouvrez le lien complet de l’e-mail, ou écrivez à l’équipe POP.', home: 'Retour à l’accueil',
   },
 }
 export type Dict = typeof fr

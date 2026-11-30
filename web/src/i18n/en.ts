@@ -35,9 +35,12 @@ const en: Dict = {
     name: 'Name or nickname', email: 'Email', studio: 'Studio', optional: '(optional)', studioPh: 'Studio name', team: 'Team size',
     teams: ['Solo', '2 to 3', '4 to 10', 'More than 10'], exp: 'Experience', exps: ['New to UEFN', 'A few published maps', 'Experienced creator', 'Professional studio'],
     links: 'Your maps or socials', linksPh: 'Island codes, TikTok, YouTube…', msg: 'What you want to do with POP', msgPh: 'E.g. we’re 4 on a tycoon map and we get lost between Discord and Google Docs.',
-    send: 'Request access', sending: 'Sending…', nospam: 'No spam: we only write to give you access.', privacy: 'Privacy policy',
+    send: 'Request access', sending: 'Sending…', nospam: 'Without the box above, we only write to you to give you access.', nospamNews: 'We write to you about your access and with POP Forge news. One-click unsubscribe in every email.', news: 'Send me POP Forge news by email (once or twice a month, one-click unsubscribe).', privacy: 'Privacy policy',
     okTitle: 'Got it, thanks!', okText: 'You’ll receive an email at the address you gave as soon as your access is ready, with a link to activate your account. Remember to check your spam folder.',
     alreadyTitle: 'You’re already on the list.', approvedTitle: 'Your access is already approved.', approvedText: 'Your account is ready: you’ve received an email with a link to activate it and choose your password. Remember to check your spam folder.', close: 'Close',
+  },
+  unsub: {
+    title: 'Unsubscribe from news', intro: 'You will no longer receive POP Forge news emails. Your access request and your account stay the same.', btn: 'Unsubscribe', busy: 'Unsubscribing…', okTitle: 'Done.', okText: 'You will no longer receive POP Forge news. Your address has been removed from the list.', badTitle: 'This link no longer works.', badText: 'You may already be unsubscribed, or the link was cut. Open the full link from the email, or write to the POP team.', home: 'Back to home',
   },
 }
 export default en

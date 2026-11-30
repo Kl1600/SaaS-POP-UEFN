@@ -56,6 +56,7 @@ mod miniature;
 mod model;
 mod modulaire;
 mod money;
+mod nouveautes;
 mod oauth;
 mod orchestre;
 mod ordre;
@@ -466,6 +467,10 @@ fn api() -> Router<AppState> {
         .route("/api/maps/{mid}/overview", get(plan::overview))
         .route("/api/waitlist", post(admin::join))
         .route("/api/waitlist/access", get(admin::check_access))
+        .route(
+            "/api/nouveautes/desabonnement",
+            post(nouveautes::unsubscribe),
+        )
         .route("/api/auth/verify-email", post(verify::verify))
         .route(
             "/api/activation",
@@ -544,6 +549,8 @@ fn api() -> Router<AppState> {
         )
         .route("/api/announcement/{id}/dismiss", post(announce::dismiss))
         .route("/api/admin/waitlist", get(admin::waitlist))
+        .route("/api/admin/nouveautes", get(nouveautes::count))
+        .route("/api/admin/nouveautes.csv", get(nouveautes::export))
         .route("/api/admin/waitlist/{id}/approve", post(admin::approve))
         .route("/api/admin/waitlist/{id}/refuse", post(admin::refuse))
         .route("/api/admin/waitlist/{id}/reopen", post(admin::reopen))

@@ -36,9 +36,12 @@ const ptBR: Dict = {
     name: 'Nome ou apelido', email: 'E-mail', studio: 'Estúdio', optional: '(opcional)', studioPh: 'Nome do estúdio', team: 'Tamanho da equipe',
     teams: ['Sozinho', '2 a 3', '4 a 10', 'Mais de 10'], exp: 'Experiência', exps: ['Iniciante no UEFN', 'Alguns mapas publicados', 'Criador experiente', 'Estúdio profissional'],
     links: 'Seus mapas ou redes', linksPh: 'Códigos de ilha, TikTok, YouTube…', msg: 'O que você quer fazer com o POP', msgPh: 'Ex.: somos 4 num mapa tycoon e nos perdemos entre o Discord e os Google Docs.',
-    send: 'Pedir acesso', sending: 'Enviando…', nospam: 'Sem spam: só escrevemos para liberar seu acesso.', privacy: 'Política de privacidade',
+    send: 'Pedir acesso', sending: 'Enviando…', nospam: 'Sem a caixa acima, só escrevemos para dar seu acesso.', nospamNews: 'Escrevemos sobre seu acesso e com as novidades do POP Forge. Descadastro com um clique em cada e-mail.', news: 'Quero receber as novidades do POP Forge por e-mail (uma ou duas vezes por mês, descadastro com um clique).', privacy: 'Política de privacidade',
     okTitle: 'Anotado, obrigado!', okText: 'Você vai receber um e-mail no endereço informado assim que seu acesso estiver pronto, com um link para ativar sua conta. Confira também a pasta de spam.',
     alreadyTitle: 'Você já está na lista.', approvedTitle: 'Seu acesso já foi aprovado.', approvedText: 'Sua conta está pronta: você recebeu um e-mail com um link para ativá-la e escolher sua senha. Confira também a pasta de spam.', close: 'Fechar',
+  },
+  unsub: {
+    title: 'Cancelar as novidades', intro: 'Você não vai mais receber os e-mails de novidades do POP Forge. Seu pedido de acesso e sua conta não mudam.', btn: 'Cancelar inscrição', busy: 'Cancelando…', okTitle: 'Pronto.', okText: 'Você não vai mais receber as novidades do POP Forge. Seu endereço foi retirado da lista.', badTitle: 'Este link não funciona mais.', badText: 'Talvez você já tenha cancelado, ou o link foi cortado. Abra o link completo do e-mail ou escreva para a equipe POP.', home: 'Voltar ao início',
   },
 }
 export default ptBR

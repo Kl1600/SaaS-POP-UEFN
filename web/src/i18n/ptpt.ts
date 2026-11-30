@@ -36,9 +36,12 @@ const ptPT: Dict = {
     name: 'Nome ou apelido', email: 'E-mail', studio: 'Estúdio', optional: '(opcional)', studioPh: 'Nome do estúdio', team: 'Tamanho da equipa',
     teams: ['Sozinho', '2 a 3', '4 a 10', 'Mais de 10'], exp: 'Experiência', exps: ['Iniciante no UEFN', 'Alguns mapas publicados', 'Criador experiente', 'Estúdio profissional'],
     links: 'Os seus mapas ou redes', linksPh: 'Códigos de ilha, TikTok, YouTube…', msg: 'O que quer fazer com o POP', msgPh: 'Ex.: somos 4 num mapa tycoon e perdemo-nos entre o Discord e os Google Docs.',
-    send: 'Pedir acesso', sending: 'A enviar…', nospam: 'Sem spam: só escrevemos para liberar o seu acesso.', privacy: 'Política de privacidade',
+    send: 'Pedir acesso', sending: 'A enviar…', nospam: 'Sem a caixa acima, só lhe escrevemos para dar o seu acesso.', nospamNews: 'Escrevemos sobre o seu acesso e com as novidades do POP Forge. Cancelamento com um clique em cada e-mail.', news: 'Quero receber as novidades do POP Forge por e-mail (uma ou duas vezes por mês, cancelamento com um clique).', privacy: 'Política de privacidade',
     okTitle: 'Anotado, obrigado!', okText: 'Vai receber um e-mail no endereço indicado assim que o seu acesso estiver pronto, com uma ligação para ativar a conta. Verifique também a pasta de spam.',
     alreadyTitle: 'Já está na lista.', approvedTitle: 'O o seu acesso já foi aprovado.', approvedText: 'A sua conta está pronta: recebeu um e-mail com uma ligação para a ativar e escolher a palavra-passe. Verifique também a pasta de spam.', close: 'Fechar',
+  },
+  unsub: {
+    title: 'Cancelar as novidades', intro: 'Deixará de receber os e-mails de novidades do POP Forge. O seu pedido de acesso e a sua conta não mudam.', btn: 'Cancelar subscrição', busy: 'A cancelar…', okTitle: 'Feito.', okText: 'Deixará de receber as novidades do POP Forge. O seu endereço foi retirado da lista.', badTitle: 'Esta ligação já não funciona.', badText: 'Talvez já tenha cancelado, ou a ligação foi cortada. Abra a ligação completa do e-mail ou escreva à equipa POP.', home: 'Voltar ao início',
   },
 }
 export default ptPT

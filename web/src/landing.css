@@ -208,6 +208,8 @@
 .lwform select option{background:#141416}
 .lwform input:focus,.lwform select:focus,.lwform textarea:focus{border-color:rgba(237,117,62,.7);box-shadow:0 0 0 3px rgba(237,117,62,.18)}
 .lwform .lbtn{justify-content:center;width:100%;margin-top:4px}
+.lwform label.lwcheck{display:flex;align-items:flex-start;gap:10px;font-weight:400;line-height:1.45;cursor:pointer}
+.lwform .lwcheck input{width:18px;height:18px;flex:none;margin:2px 0 0;padding:0;accent-color:var(--o2)}
 .lwerr{margin:0;color:#F7868A;font-size:14px}
 .lwsmall{margin:0;text-align:center;color:var(--t3);font-size:13px}
 .lwdone{text-align:center;display:grid;justify-items:center;gap:12px;padding:20px 0}
