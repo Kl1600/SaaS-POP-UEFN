@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { LOCALE, tr, txPhrase } from '../i18n/t'
@@ -8,6 +8,7 @@ import { CarteQuestion, useQuestionsIA } from './QuestionsIA'
 import { oublierBrouillon } from './Retour'
 import { iaActive, nomAgent } from './StudioScene'
 import { ExternalLink, Loader2, LogOut, Pencil, Plus, X } from '../icons'
+import { TexteRiche } from './TexteRiche'
 import { ConnectAiButton, useAccountAI } from './ConnectAI'
 import { ClientLogo, clientName } from './AiTokens'
 import { ModeAgent, modeAgent } from './ModeAgent'
@@ -666,7 +667,10 @@ export function Terminal({ mapId, a, phrase, onEnvoi, conversation, onActivite, 
     if (!texte.trim()) return
     try { await api.post(`/api/maps/${mapId}/agents/${a.id}/messages`, { body: texte }); onEnvoi?.(texte.trim()); setTexte(''); relireMsgs() } catch (er: any) { app.toast(er.message, true) }
   }
-  const ligneMoi = (m: any) => <div key={'m' + m.id} className="term-l term-moi">{conversation ? '' : '› '}{m.body}<span className="term-doux"> · {m.team ? tr("à toute l’équipe") + ' · ' : ''}{m.read ? tr("lu") : tr("pas encore lu")}</span></div>
+  const ligneMoi = (m: any) => conversation
+    ? <div key={'m' + m.id} className="term-l term-moi">{m.body}<span className="term-heure" title={ago(m.at)}>{m.team ? tr("à toute l’équipe") + ' · ' : ''}{heure(m.at)}
+        <span className={'term-lu' + (m.read ? ' on' : '')} aria-label={m.read ? tr("lu") : tr("pas encore lu")} title={m.read ? tr("lu") : tr("pas encore lu")}>{m.read ? '✓✓' : '✓'}</span></span></div>
+    : <div key={'m' + m.id} className="term-l term-moi">› {m.body}<span className="term-doux"> · {m.team ? tr("à toute l’équipe") + ' · ' : ''}{m.read ? tr("lu") : tr("pas encore lu")}</span></div>
   return <>
     <div className="term-corps" ref={corps} role="log" aria-label={conversation ? tr("Conversation avec {0}", [a.name]) : tr("Terminal de {0}", [a.name])}>
       {!conversation && <><div className="term-l"><span className="term-etoile">✻</span> {a.task
@@ -681,7 +685,9 @@ export function Terminal({ mapId, a, phrase, onEnvoi, conversation, onActivite, 
             {l.appel.detail && <div className="term-l term-doux">  ⎿  {l.appel.detail}</div>}
           </div>
         : l.msg.from === 'ia'
-          ? <div key={l.k} className={'term-l' + (conversation ? ' term-ia' : '')}>{!conversation && <><span className="term-ia">⏺</span> </>}{l.msg.body}<span className="term-doux"> · {ago(l.msg.at)}</span></div>
+          ? conversation
+            ? <div key={l.k} className="term-l term-ia"><TexteRiche texte={l.msg.body} /><span className="term-heure" title={ago(l.msg.at)}>{heure(l.msg.at)}</span></div>
+            : <div key={l.k} className="term-l"><span className="term-ia">⏺</span> {l.msg.body}<span className="term-doux"> · {ago(l.msg.at)}</span></div>
           : ligneMoi(l.msg))}
       {travaille && <AuTravail texte={activite} />}
     </div>
@@ -691,6 +697,9 @@ export function Terminal({ mapId, a, phrase, onEnvoi, conversation, onActivite, 
     </form>
   </>
 }
+
+/** Heure d'un message (#888), « 14:05 », à partir de la date UTC du serveur. */
+const heure = (at: string) => { const d = new Date(String(at).replace(' ', 'T') + (/([zZ]|[+-]\d\d:?\d\d)$/.test(String(at)) ? '' : 'Z')); return isNaN(d.getTime()) ? '' : d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) }
 
 /** Message de Claude Code quand il n'est connecté à aucun compte Claude (#483). */
 const PAS_CONNECTE = /not logged in|please run \/login|invalid api key|authentication/i
@@ -732,8 +741,8 @@ function etatConversation(lignes: string[]) {
   return { texte, iTexte, activite: outil && iOutil > moi && iOutil >= iTexte ? phraseOutil(outil) : '' }
 }
 
-/** L'agent travaille (#755) : une icône qui tourne et ce qu'il fait. */
-const AuTravail = ({ texte }: { texte: string }) => <div className="bulle-travail" role="status"><Loader2 size={15} className="spin" aria-hidden="true" /><span>{texte}</span></div>
+/** L'agent travaille (#755) : une bulle « en train d'écrire » (trois points, #888) et ce qu'il fait. */
+const AuTravail = ({ texte }: { texte: string }) => <div className="bulle-travail" role="status"><span className="bulle-points" aria-hidden="true"><i /><i /><i /></span><span>{texte}</span></div>
 
 /** Ce qu'un outil va faire, en une ligne : la commande, le fichier, sinon ses paramètres. */
 function resumeOutil(input: any): string {
@@ -790,8 +799,8 @@ function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?:
   if (conv && v.type === 'result') return <div key={i} className="term-l term-ko">{tr("✗ erreur")}</div>
   // Un message de l'IA qui n'a que des outils ne laisse pas de ligne vide (#755).
   if (conv && v.type === 'assistant' && !(v.message?.content ?? []).some((c: any) => c.type === 'text' && c.text?.trim())) return null
-  if (conv && v.type === 'assistant') return <div key={i}>{(v.message?.content ?? []).filter((c: any) => c.type === 'text' && c.text?.trim()).map((c: any, j: number) =>
-    <div key={j} className={'term-l term-ia' + (PAS_CONNECTE.test(c.text) ? ' term-ko' : '')}>{PAS_CONNECTE.test(c.text) ? tr("{0} n’est pas encore connecté à Forge.", [nom]) : c.text}</div>)}</div>
+  if (conv && v.type === 'assistant') return <Fragment key={i}>{(v.message?.content ?? []).filter((c: any) => c.type === 'text' && c.text?.trim()).map((c: any, j: number) =>
+    <div key={j} className={'term-l term-ia' + (PAS_CONNECTE.test(c.text) ? ' term-ko' : '')}>{PAS_CONNECTE.test(c.text) ? tr("{0} n’est pas encore connecté à Forge.", [nom]) : <TexteRiche texte={c.text} />}</div>)}</Fragment>
   const court = (x: any, n = 160) => { const t = typeof x === 'string' ? x : JSON.stringify(x); return t.length > n ? t.slice(0, n) + '…' : t }
   switch (v.type) {
     case 'moi': return <div key={i} className="term-l term-moi">{conv ? '' : '› '}{v.text}

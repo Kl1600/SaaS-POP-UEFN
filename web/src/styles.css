@@ -1622,11 +1622,39 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .bulle .term-modes button.on{background:var(--text);color:var(--bg)}
 .bulle .forge-question{margin:10px 10px 0}
 .bulle .term-direct-zone{flex:none}
-.bulle .term-corps{max-height:360px;min-height:80px;gap:8px;padding:12px;line-height:1.5}
+/* Discussion en bulles façon messagerie (#888) : l'agent à gauche sur carte bordée, vous à droite sur fond plein ;
+   deux messages qui se suivent du même côté se resserrent et perdent leur pointe. */
+.bulle .term-corps{max-height:420px;min-height:80px;gap:3px;padding:14px 12px;line-height:1.45;background:var(--hover);border-radius:0}
 .bulle .term-doux{color:var(--text2)}
 .bulle .term-ia{color:var(--text)}
-.bulle .term-l.term-moi{align-self:flex-end;max-width:85%;padding:7px 11px;border-radius:14px 14px 4px 14px;background:var(--hover);color:var(--text)}
-.bulle .term-l.term-ia{align-self:flex-start;max-width:92%}
+.bulle .term-l.term-moi,.bulle .term-l.term-ia{position:relative;box-sizing:border-box;max-width:min(80%,640px);padding:7px 12px 6px;border-radius:18px;margin-top:8px;box-shadow:0 1px 1px rgba(0,0,0,.05)}
+.bulle .term-l.term-moi{align-self:flex-end;border-bottom-right-radius:5px;background:var(--text);color:var(--bg)}
+.bulle .term-l.term-ia{align-self:flex-start;border-bottom-left-radius:5px;background:var(--surface);border:1px solid var(--border);white-space:normal}
+.bulle .term-l.term-moi+.term-l.term-moi,.bulle .term-l.term-ia+.term-l.term-ia{margin-top:0}
+.bulle .term-l.term-moi:has(+.term-l.term-moi){border-bottom-right-radius:18px}
+.bulle .term-l.term-moi+.term-l.term-moi{border-top-right-radius:5px}
+.bulle .term-l.term-ia:has(+.term-l.term-ia){border-bottom-left-radius:18px}
+.bulle .term-l.term-ia+.term-l.term-ia{border-top-left-radius:5px}
+.bulle .term-l.term-ko{align-self:flex-start;margin-top:8px}
+.bulle .term-l.term-ia.term-ko{color:var(--tr)}
+.bulle .term-corps>.term-l.term-doux:not(.term-moi):not(.term-ia){align-self:center;max-width:90%;text-align:center;font-size:12px;padding:3px 10px;border-radius:10px;background:var(--surface);margin:6px 0}
+.term-heure{float:right;margin:4px 0 -2px 10px;font-size:10.5px;line-height:1;opacity:.6;font-variant-numeric:tabular-nums;white-space:nowrap}
+.term-lu{margin-left:4px;letter-spacing:-3px}
+.term-lu.on{font-weight:700;opacity:1}
+.bulle .term-moi .term-vignettes img{border-color:transparent}
+.bulle .term-moi .term-vignettes .term-doux{color:inherit;opacity:.7}
+/* Texte mis en forme de l'IA (#888). */
+.riche{display:block}
+.bulle .term-l.term-moi::after,.bulle .term-l.term-ia::after{content:'';display:block;clear:both}
+.riche>*{margin:0}
+.riche>*+*{margin-top:6px}
+.riche ul,.riche ol{padding-left:20px}
+.riche li+li{margin-top:2px}
+.riche strong{font-weight:650}
+.riche .riche-titre{font-weight:700}
+.riche code{font-family:'JetBrains Mono',ui-monospace,Consolas,monospace;font-size:.9em;padding:1px 4px;border-radius:5px;background:var(--hover)}
+.riche pre{overflow-x:auto;padding:8px 10px;border-radius:8px;background:var(--hover);white-space:pre;font-size:12px}
+.riche pre code{padding:0;background:none}
 .bulle .term-ko{color:var(--tr)}
 .bulle .term-etoile{color:var(--text2)}
 .bulle .term-autorisation{background:var(--hover);border-color:var(--text);color:var(--text)}
@@ -1641,8 +1669,13 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .bulle .term-invite:focus-within{border-color:var(--text2)}
 .bulle .term-vignettes img,.bulle .term-jointe img{border-color:var(--border)}
 .bulle-travail{display:flex;align-items:center;gap:8px;color:var(--text2);font-size:13px}
-.bulle-travail svg{flex:none}
-@media (prefers-reduced-motion: reduce) { .bulle-travail .spin { animation-duration: 3s; } }
+.bulle .bulle-travail{align-self:flex-start;margin-top:8px;padding:8px 12px;border-radius:18px;border-bottom-left-radius:5px;background:var(--surface);border:1px solid var(--border)}
+.bulle-points{display:inline-flex;gap:3px;flex:none}
+.bulle-points i{width:6px;height:6px;border-radius:50%;background:var(--text2);animation:bulle-points 1.2s ease-in-out infinite}
+.bulle-points i:nth-child(2){animation-delay:.15s}
+.bulle-points i:nth-child(3){animation-delay:.3s}
+@keyframes bulle-points{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion: reduce) { .bulle-points i { animation: none; opacity:.6 } }
 .bulle-pied{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 10px 10px}
 .bulle-pied > :first-child{flex:1;min-width:180px}
 @media (prefers-reduced-motion: reduce) { .poste-badge, .bd { animation: none; } }
