@@ -658,3 +658,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : `Palette` dans BriefStyle.tsx : une pastille `<input type="color">` par couleur, le code #RRGGBB modifiable à côté (bordure rouge + message si faux, Enregistrer refusé), Ajouter (5 au plus) / Retirer. Codes envoyés en majuscules ; serveur inchangé (0 à 5 couleurs). Retrait non bloqué à 3 (choix assumé). Testé en local avec une page de test qui monte le composant sur le serveur de la branche.
 Reste : essai dans le vrai POP Forge sous Windows
 ```
+
+```
+FAIT | #885 Marketing : consentement aux nouveautés de POP Forge sur la liste d'attente, désinscription et export | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : case non cochée dans Waitlist.tsx (`news`, `lang` envoyés à /api/waitlist) ; table `news_consents` (0084, jeton gardé en clair pour écrire le lien), `nouveautes.rs` (record, /api/nouveautes/desabonnement, compteur + CSV admin journalisé `admin_nouveautés_exportées`), page /desabonnement (UnsubscribePage, bouton), ligne dans Legal/LegalEn, purge 3 ans. Testé en local (navigateur + cargo test).
+Reste : brancher un service d'envoi avec SPF/DKIM sur pop-uefn.com avant le premier envoi groupé (issue à créer)
+```
