@@ -665,3 +665,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : case non cochée dans Waitlist.tsx (`news`, `lang` envoyés à /api/waitlist) ; table `news_consents` (0084, jeton gardé en clair pour écrire le lien), `nouveautes.rs` (record, /api/nouveautes/desabonnement, compteur + CSV admin journalisé `admin_nouveautés_exportées`), page /desabonnement (UnsubscribePage, bouton), ligne dans Legal/LegalEn, purge 3 ans. Testé en local (navigateur + cargo test).
 Reste : brancher un service d'envoi avec SPF/DKIM sur pop-uefn.com avant le premier envoi groupé (issue à créer)
 ```
+
+```
+FAIT | #891 Forge · Agents : une question d'agent (ask_user) passe inaperçue quand sa discussion est ouverte | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : discussion ouverte, les questions de l'agent passent en bas du fil (prop `bas` de Terminal et TerminalDirect, carte `fil` encadrée avec icône) et le fil y défile ; fermée, elles restent dans la bulle au-dessus de la tête. L'annonce « X vous pose une question » sort aussi sur la page Agents ; « Voir » passe par `voirQuestion` (QuestionsIA.tsx, gardée jusqu'au montage de la page) et ouvre la discussion sur la question. Répondue : ligne « Vous avez répondu : … » jusqu'à la phrase suivante de l'agent. Testé en local : Forge dans le navigateur en posant un faux `window.__TAURI__` depuis la console puis un popstate (la CSP bloque un script en ligne), agent MCP par /mcp.
+Reste : essai avec un agent en direct (Claude dans le vrai POP Forge sous Windows)
+```
