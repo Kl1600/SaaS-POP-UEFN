@@ -738,7 +738,9 @@ export function Terminal({ mapId, a, phrase, onEnvoi, conversation, onActivite, 
 }
 
 /** Heure d'un message (#888), « 14:05 », à partir de la date UTC du serveur. */
-const heure = (at: string) => { const d = new Date(String(at).replace(' ', 'T') + (/([zZ]|[+-]\d\d:?\d\d)$/.test(String(at)) ? '' : 'Z')); return isNaN(d.getTime()) ? '' : d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) }
+const heure = (at: string | number) => { const d = typeof at === 'number' ? new Date(at) : new Date(String(at).replace(' ', 'T') + (/([zZ]|[+-]\d\d:?\d\d)$/.test(String(at)) ? '' : 'Z')); return isNaN(d.getTime()) ? '' : d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) }
+/** Heure d'une ligne d'un agent en direct (#901) : Forge la date à l'arrivée (`pop_at`, ms) ; sans date, rien. */
+const heureDirecte = (v: any) => typeof v?.pop_at === 'number' ? <span className="term-heure" title={ago(new Date(v.pop_at).toISOString().slice(0, 19).replace('T', ' '))}>{heure(v.pop_at)}</span> : null
 
 /** Message de Claude Code quand il n'est connecté à aucun compte Claude (#483). */
 const PAS_CONNECTE = /not logged in|please run \/login|invalid api key|authentication/i
@@ -838,11 +840,11 @@ function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?:
   if (conv && v.type === 'result') return <div key={i} className="term-l term-ko">{tr("✗ erreur")}</div>
   // Un message de l'IA qui n'a que des outils ne laisse pas de ligne vide (#755).
   if (conv && v.type === 'assistant' && !(v.message?.content ?? []).some((c: any) => c.type === 'text' && c.text?.trim())) return null
-  if (conv && v.type === 'assistant') return <Fragment key={i}>{(v.message?.content ?? []).filter((c: any) => c.type === 'text' && c.text?.trim()).map((c: any, j: number) =>
-    <div key={j} className={'term-l term-ia' + (PAS_CONNECTE.test(c.text) ? ' term-ko' : '')}>{PAS_CONNECTE.test(c.text) ? tr("{0} n’est pas encore connecté à Forge.", [nom]) : <TexteRiche texte={c.text} />}</div>)}</Fragment>
+  if (conv && v.type === 'assistant') return <Fragment key={i}>{(v.message?.content ?? []).filter((c: any) => c.type === 'text' && c.text?.trim()).map((c: any, j: number, tous: any[]) =>
+    <div key={j} className={'term-l term-ia' + (PAS_CONNECTE.test(c.text) ? ' term-ko' : '')}>{PAS_CONNECTE.test(c.text) ? tr("{0} n’est pas encore connecté à Forge.", [nom]) : <TexteRiche texte={c.text} />}{j === tous.length - 1 && heureDirecte(v)}</div>)}</Fragment>
   const court = (x: any, n = 160) => { const t = typeof x === 'string' ? x : JSON.stringify(x); return t.length > n ? t.slice(0, n) + '…' : t }
   switch (v.type) {
-    case 'moi': return <div key={i} className="term-l term-moi">{conv ? '' : '› '}{v.text}
+    case 'moi': return <div key={i} className="term-l term-moi">{conv ? '' : '› '}{v.text}{conv && heureDirecte(v)}
       {v.images > 0 && <div className="term-vignettes">{(v.vignettes ?? []).map((src: string, j: number) => <img key={j} src={src} alt={tr("Image jointe {0}", [j + 1])} />)}
         <span className="term-doux">{v.images === 1 ? tr("1 image jointe") : tr("{0} images jointes", [v.images])}</span></div>}</div>
     case 'erreur': return <div key={i} className="term-l term-ko">{v.text}</div>
