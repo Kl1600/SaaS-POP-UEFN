@@ -35,9 +35,12 @@ const tr: Dict = {
     name: 'Ad veya takma ad', email: 'E-posta', studio: 'Stüdyo', optional: '(isteğe bağlı)', studioPh: 'Stüdyo adı', team: 'Ekip büyüklüğü',
     teams: ['Tek başıma', '2–3', '4–10', '10’dan fazla'], exp: 'Deneyim', exps: ['UEFN’de yeni', 'Birkaç yayımlanmış harita', 'Deneyimli üretici', 'Profesyonel stüdyo'],
     links: 'Haritalarınız veya sosyal medyanız', linksPh: 'Ada kodları, TikTok, YouTube…', msg: 'POP ile ne yapmak istiyorsunuz', msgPh: 'Örn. bir tycoon haritasında 4 kişiyiz ve Discord ile Google Docs arasında kayboluyoruz.',
-    send: 'Erişim iste', sending: 'Gönderiliyor…', nospam: 'Spam yok: yalnızca erişim vermek için yazarız.', privacy: 'Gizlilik politikası',
+    send: 'Erişim iste', sending: 'Gönderiliyor…', nospam: 'Yukarıdaki kutu işaretli değilse sana yalnızca erişimin için yazarız.', nospamNews: 'Sana erişimin için ve POP Forge yenilikleriyle yazarız. Her e-postada tek tıkla abonelikten çıkış.', news: 'POP Forge yeniliklerini e-postayla almak istiyorum (ayda bir ya da iki kez, tek tıkla abonelikten çıkış).', privacy: 'Gizlilik politikası',
     okTitle: 'Kaydedildi, teşekkürler!', okText: 'Erişimin hazır olduğunda belirttiğin adrese, hesabını etkinleştirmen için bir bağlantı içeren bir e-posta alacaksın. Spam klasörünü de kontrol etmeyi unutma.',
     alreadyTitle: 'Zaten listedesiniz.', approvedTitle: 'Erişiminiz zaten onaylandı.', approvedText: 'Hesabın hazır: etkinleştirmek ve şifreni seçmek için bağlantı içeren bir e-posta aldın. Spam klasörünü de kontrol etmeyi unutma.', close: 'Kapat',
+  },
+  unsub: {
+    title: 'Yeniliklerden çık', intro: 'Artık POP Forge yenilik e-postaları almayacaksın. Erişim talebin ve hesabın değişmez.', btn: 'Abonelikten çık', busy: 'Çıkılıyor…', okTitle: 'Tamam.', okText: 'Artık POP Forge yeniliklerini almayacaksın. Adresin listeden çıkarıldı.', badTitle: 'Bu bağlantı artık çalışmıyor.', badText: 'Belki zaten çıktın ya da bağlantı kesik. E-postadaki bağlantının tamamını aç ya da POP ekibine yaz.', home: 'Ana sayfaya dön',
   },
 }
 export default tr

@@ -35,9 +35,12 @@ const it: Dict = {
     name: 'Nome o nickname', email: 'E-mail', studio: 'Studio', optional: '(facoltativo)', studioPh: 'Nome dello studio', team: 'Dimensione del team',
     teams: ['Da solo', 'Da 2 a 3', 'Da 4 a 10', 'Più di 10'], exp: 'Esperienza', exps: ['Principiante UEFN', 'Alcune mappe pubblicate', 'Creator esperto', 'Studio professionale'],
     links: 'Le tue mappe o i tuoi social', linksPh: 'Codici isola, TikTok, YouTube…', msg: 'Cosa vuoi fare con POP', msgPh: 'Es.: siamo in 4 su una mappa tycoon e ci perdiamo tra Discord e i Google Docs.',
-    send: 'Richiedi l’accesso', sending: 'Invio…', nospam: 'Niente spam: ti scriviamo solo per darti l’accesso.', privacy: 'Informativa sulla privacy',
+    send: 'Richiedi l’accesso', sending: 'Invio…', nospam: 'Senza la casella qui sopra, ti scriviamo solo per darti l’accesso.', nospamNews: 'Ti scriviamo per il tuo accesso e con le novità di POP Forge. Disiscrizione con un clic in ogni e-mail.', news: 'Voglio ricevere le novità di POP Forge via e-mail (una o due volte al mese, disiscrizione con un clic).', privacy: 'Informativa sulla privacy',
     okTitle: 'Fatto, grazie!', okText: 'Riceverai un’e-mail all’indirizzo indicato appena il tuo accesso sarà pronto, con un link per attivare l’account. Controlla anche lo spam.',
     alreadyTitle: 'Sei già nella lista.', approvedTitle: 'Il tuo accesso è già approvato.', approvedText: 'Il tuo account è pronto: hai ricevuto un’e-mail con un link per attivarlo e scegliere la password. Controlla anche lo spam.', close: 'Chiudi',
+  },
+  unsub: {
+    title: 'Disiscriviti dalle novità', intro: 'Non riceverai più le e-mail di novità di POP Forge. La tua richiesta di accesso e il tuo account non cambiano.', btn: 'Disiscrivimi', busy: 'Disiscrizione…', okTitle: 'Fatto.', okText: 'Non riceverai più le novità di POP Forge. Il tuo indirizzo è stato tolto dalla lista.', badTitle: 'Questo link non funziona più.', badText: 'Forse sei già disiscritto, oppure il link è stato tagliato. Apri il link completo dell’e-mail o scrivi al team POP.', home: 'Torna alla home',
   },
 }
 export default it

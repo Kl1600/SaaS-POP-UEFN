@@ -35,9 +35,12 @@ const pl: Dict = {
     name: 'Imię lub pseudonim', email: 'E-mail', studio: 'Studio', optional: '(opcjonalnie)', studioPh: 'Nazwa studia', team: 'Wielkość zespołu',
     teams: ['Sam', '2–3', '4–10', 'Ponad 10'], exp: 'Doświadczenie', exps: ['Nowy w UEFN', 'Kilka opublikowanych map', 'Doświadczony twórca', 'Profesjonalne studio'],
     links: 'Twoje mapy lub social media', linksPh: 'Kody wysp, TikTok, YouTube…', msg: 'Co chcesz robić z POP', msgPh: 'Np. jesteśmy w 4 osoby przy mapie tycoon i gubimy się między Discordem a Google Docs.',
-    send: 'Poproś o dostęp', sending: 'Wysyłanie…', nospam: 'Bez spamu: piszemy tylko po to, by dać ci dostęp.', privacy: 'Polityka prywatności',
+    send: 'Poproś o dostęp', sending: 'Wysyłanie…', nospam: 'Bez zaznaczenia pola powyżej piszemy do ciebie tylko w sprawie dostępu.', nospamNews: 'Piszemy w sprawie dostępu i z nowościami POP Forge. Wypisanie jednym kliknięciem w każdym e-mailu.', news: 'Chcę dostawać nowości POP Forge e-mailem (raz lub dwa razy w miesiącu, wypisanie jednym kliknięciem).', privacy: 'Polityka prywatności',
     okTitle: 'Zapisane, dziękujemy!', okText: 'Gdy dostęp będzie gotowy, otrzymasz e-mail na podany adres z linkiem do aktywacji konta. Sprawdź też folder spam.',
     alreadyTitle: 'Jesteś już na liście.', approvedTitle: 'Twój dostęp jest już zatwierdzony.', approvedText: 'Twoje konto jest gotowe: otrzymałeś e-mail z linkiem do jego aktywacji i wyboru hasła. Sprawdź też folder spam.', close: 'Zamknij',
+  },
+  unsub: {
+    title: 'Wypisz się z nowości', intro: 'Nie będziesz już dostawać e-maili z nowościami POP Forge. Twoja prośba o dostęp i konto się nie zmieniają.', btn: 'Wypisz mnie', busy: 'Wypisywanie…', okTitle: 'Gotowe.', okText: 'Nie będziesz już dostawać nowości POP Forge. Twój adres został usunięty z listy.', badTitle: 'Ten link już nie działa.', badText: 'Może już się wypisałeś albo link jest ucięty. Otwórz pełny link z e-maila lub napisz do zespołu POP.', home: 'Wróć na stronę główną',
   },
 }
 export default pl

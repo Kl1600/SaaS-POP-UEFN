@@ -1,6 +1,6 @@
 // Panel administrateur de la plateforme POP : liste d'attente, création des comptes bêta, utilisateurs, vue générale.
 import { useEffect, useState } from 'react'
-import { Check, X, RotateCcw, Trash2, Copy, Mail, Ban, UserPlus, Lock, KeyRound, Link2, LockOpen, LogOut } from '../icons'
+import { Check, X, RotateCcw, Trash2, Copy, Mail, Download, Ban, UserPlus, Lock, KeyRound, Link2, LockOpen, LogOut } from '../icons'
 import { actionLabel } from '../components/Security'
 import { ago, api, frDate } from '../api'
 import { useApp, useLoad } from '../state'
@@ -176,6 +176,30 @@ function Overview() {
       </section>
     </div>
   </>
+}
+
+/** Nouveautés de POP Forge (#885) : nombre d'adresses qui ont coché la case, et export CSV (administrateurs seulement). */
+function NewsConsents() {
+  const { toast } = useApp()
+  const { data } = useLoad<{ count: number; text_version: string }>('/api/admin/nouveautes')
+  const [busy, setBusy] = useState(false)
+  const exporter = async () => {
+    setBusy(true)
+    try {
+      const csv = await api.get<string>('/api/admin/nouveautes.csv')
+      const url = URL.createObjectURL(new Blob(['﻿' + csv.replace(/^﻿/, '')], { type: 'text/csv;charset=utf-8' }))
+      const a = document.createElement('a'); a.href = url; a.download = 'pop-nouveautes.csv'; a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (e: any) { toast(e.message, true) } finally { setBusy(false) }
+  }
+  if (!data) return null
+  return <section className="card row" style={{ justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+    <div style={{ minWidth: 0 }}>
+      <b style={{ fontWeight: 500 }}>{tr("Nouveautés de POP Forge : {0} adresse(s)", [data.count])}</b>
+      <div className="small muted">{tr("Personnes qui ont coché « recevoir les nouveautés » (texte du {0}). Chaque ligne de l’export contient son lien de désinscription, à mettre dans chaque e-mail.", [data.text_version])}</div>
+    </div>
+    <button className="btn" disabled={busy || data.count === 0} onClick={exporter}><Download size={15} />{tr("Exporter en CSV")}</button>
+  </section>
 }
 
 function Waitlist() {
@@ -402,7 +426,7 @@ export default function Admin() {
         {([['overview', tr("Vue générale")], ['waitlist', tr("Liste d’attente{0}", [me.admin_pending ? ` (${me.admin_pending})` : ''])], ['create', tr("Créer un compte")], ['users', tr("Utilisateurs")], ['ia', tr("Apprentissage de l’IA")], ['audit', tr("Sécurité")], ['journal', tr("Journal")], ['announce', tr("Annonce")], ['miniatures', tr("Bibliothèque miniature")]] as const).filter(([k]) => !mod || k === 'waitlist' || k === 'users').map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === 'overview' && <Overview />}
-      {tab === 'waitlist' && <Waitlist />}
+      {tab === 'waitlist' && <>{me.admin && <NewsConsents />}<Waitlist /></>}
       {tab === 'create' && <CreateAccount />}
       {tab === 'users' && <Users />}
       {tab === 'ia' && <Learning />}

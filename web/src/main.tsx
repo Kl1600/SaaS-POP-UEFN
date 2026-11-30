@@ -16,6 +16,7 @@ import { CadreSite, TelechargerForge } from './pages/EspaceSite'
 import { estForge } from './session'
 import { Login, Signup, Onboarding, InviteAccept, PublicPage, ResetPassword, VerifyEmail, Activate, FirstPassword } from './pages/Auth'
 import { Paywall } from './components/Billing'
+import { UnsubscribePage } from './components/Waitlist'
 import { tr } from './i18n/t'
 const Landing = lazy(() => import('./pages/Landing'))
 const Docs = lazy(() => import('./pages/Docs'))
@@ -31,6 +32,8 @@ function Gate() {
   const loc = useLocation()
   // Pages légales : lisibles avec ou sans compte, sans passer par l'application.
   if (isLegalPath(loc.pathname)) return <Legal />
+  // Désinscription des nouveautés (#885) : lien d'un e-mail, ouvert avec ou sans compte.
+  if (loc.pathname === '/desabonnement') return <UnsubscribePage />
   // Documentation (#784) : publique, avec ou sans compte, hors de l'application.
   if (loc.pathname === '/docs' || loc.pathname.startsWith('/docs/')) return <Suspense fallback={<div className="auth" />}><Routes>
     <Route path="/docs" element={<Docs />} /><Route path="/docs/:lang" element={<Docs />} /><Route path="/docs/:lang/:slug" element={<Docs />} />

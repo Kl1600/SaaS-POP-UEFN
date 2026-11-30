@@ -35,9 +35,12 @@ const hu: Dict = {
     name: 'Név vagy becenév', email: 'E-mail', studio: 'Stúdió', optional: '(nem kötelező)', studioPh: 'A stúdió neve', team: 'Csapatméret',
     teams: ['Egyedül', '2–3', '4–10', 'Több mint 10'], exp: 'Tapasztalat', exps: ['Új az UEFN-ben', 'Néhány kiadott pálya', 'Tapasztalt alkotó', 'Profi stúdió'],
     links: 'A pályáid vagy közösségi oldalaid', linksPh: 'Szigetkódok, TikTok, YouTube…', msg: 'Mit szeretnél csinálni a POP-pal', msgPh: 'Pl. négyen dolgozunk egy tycoon pályán, és elveszünk a Discord és a Google Docs között.',
-    send: 'Hozzáférés kérése', sending: 'Küldés…', nospam: 'Nincs spam: csak a hozzáférés miatt írunk.', privacy: 'Adatvédelmi irányelvek',
+    send: 'Hozzáférés kérése', sending: 'Küldés…', nospam: 'A fenti jelölőnégyzet nélkül csak a hozzáférésed miatt írunk.', nospamNews: 'A hozzáférésed miatt és a POP Forge újdonságaival írunk. Leiratkozás egy kattintással minden e-mailben.', news: 'Szeretném e-mailben megkapni a POP Forge újdonságait (havonta egyszer-kétszer, leiratkozás egy kattintással).', privacy: 'Adatvédelmi irányelvek',
     okTitle: 'Megkaptuk, köszönjük!', okText: 'Amint elkészül a hozzáférésed, e-mailt küldünk a megadott címre egy fiókaktiváló linkkel. Nézd meg a spam mappát is.',
     alreadyTitle: 'Már rajta vagy a listán.', approvedTitle: 'A hozzáférésed már jóvá van hagyva.', approvedText: 'A fiókod kész: kaptál egy e-mailt egy linkkel, amellyel aktiválhatod és megadhatod a jelszavad. Nézd meg a spam mappát is.', close: 'Bezárás',
+  },
+  unsub: {
+    title: 'Leiratkozás az újdonságokról', intro: 'Többé nem kapod meg a POP Forge újdonságairól szóló e-maileket. A hozzáférési kérésed és a fiókod nem változik.', btn: 'Leiratkozom', busy: 'Leiratkozás…', okTitle: 'Kész.', okText: 'Többé nem kapod meg a POP Forge újdonságait. A címedet eltávolítottuk a listáról.', badTitle: 'Ez a link már nem működik.', badText: 'Lehet, hogy már leiratkoztál, vagy a link csonka. Nyisd meg az e-mailben lévő teljes linket, vagy írj a POP csapatának.', home: 'Vissza a főoldalra',
   },
 }
 export default hu

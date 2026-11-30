@@ -35,9 +35,12 @@ const ro: Dict = {
     name: 'Nume sau pseudonim', email: 'E-mail', studio: 'Studio', optional: '(opțional)', studioPh: 'Numele studioului', team: 'Mărimea echipei',
     teams: ['Singur', '2–3', '4–10', 'Peste 10'], exp: 'Experiență', exps: ['Începător în UEFN', 'Câteva hărți publicate', 'Creator experimentat', 'Studio profesionist'],
     links: 'Hărțile sau rețelele tale', linksPh: 'Coduri de insulă, TikTok, YouTube…', msg: 'Ce vrei să faci cu POP', msgPh: 'Ex.: suntem 4 pe o hartă tycoon și ne pierdem între Discord și Google Docs.',
-    send: 'Cere acces', sending: 'Se trimite…', nospam: 'Fără spam: îți scriem doar ca să-ți dăm accesul.', privacy: 'Politica de confidențialitate',
+    send: 'Cere acces', sending: 'Se trimite…', nospam: 'Fără căsuța de mai sus, îți scriem doar ca să-ți dăm accesul.', nospamNews: 'Îți scriem pentru acces și cu noutățile POP Forge. Dezabonare cu un clic în fiecare e-mail.', news: 'Vreau să primesc noutățile POP Forge pe e-mail (o dată sau de două ori pe lună, dezabonare cu un clic).', privacy: 'Politica de confidențialitate',
     okTitle: 'Am notat, mulțumim!', okText: 'Vei primi un e-mail la adresa indicată imediat ce accesul tău este gata, cu un link pentru activarea contului. Verifică și dosarul de spam.',
     alreadyTitle: 'Ești deja pe listă.', approvedTitle: 'Accesul tău e deja aprobat.', approvedText: 'Contul tău este gata: ai primit un e-mail cu un link pentru a-l activa și a-ți alege parola. Verifică și dosarul de spam.', close: 'Închide',
+  },
+  unsub: {
+    title: 'Dezabonare de la noutăți', intro: 'Nu vei mai primi e-mailuri cu noutăți POP Forge. Cererea ta de acces și contul nu se schimbă.', btn: 'Dezabonează-mă', busy: 'Se dezabonează…', okTitle: 'Gata.', okText: 'Nu vei mai primi noutățile POP Forge. Adresa ta a fost scoasă din listă.', badTitle: 'Acest link nu mai funcționează.', badText: 'Poate te-ai dezabonat deja sau linkul e tăiat. Deschide linkul complet din e-mail sau scrie echipei POP.', home: 'Înapoi la pagina principală',
   },
 }
 export default ro

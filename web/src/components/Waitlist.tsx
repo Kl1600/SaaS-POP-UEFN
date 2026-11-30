@@ -11,7 +11,7 @@ import '../landing.css'
 export function WaitlistForm({ onDone }: { onDone?: () => void }) {
   const { t, lang } = useI18n()
   const w = t.wl
-  const [f, setF] = useState({ name: '', email: '', studio: '', team: fr.wl.teams[0], experience: fr.wl.exps[0], links: '', message: '', pop_hp: '' })
+  const [f, setF] = useState({ name: '', email: '', studio: '', team: fr.wl.teams[0], experience: fr.wl.exps[0], links: '', message: '', pop_hp: '', news: false })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState<null | { already?: boolean; status?: string }>(null)
@@ -26,7 +26,7 @@ export function WaitlistForm({ onDone }: { onDone?: () => void }) {
   return <form className="lwform" onSubmit={async e => {
     e.preventDefault(); setBusy(true); setErr('')
     const message = lang.code === 'fr' ? f.message : `[${lang.code}] ${f.message}`.trim()
-    try { const r = await api.post('/api/waitlist', { ...f, message }); setDone(r) } catch (er: any) { setErr(er.message) } finally { setBusy(false) }
+    try { const r = await api.post('/api/waitlist', { ...f, message, lang: lang.code }); setDone(r) } catch (er: any) { setErr(er.message) } finally { setBusy(false) }
   }}>
     <div className="lwrow">
       <label>{w.name}<input value={f.name} onChange={up('name')} required maxLength={80} autoComplete="name" placeholder="Léa" /></label>
@@ -41,9 +41,11 @@ export function WaitlistForm({ onDone }: { onDone?: () => void }) {
     <label><span>{w.msg} {opt()}</span><textarea value={f.message} onChange={up('message')} maxLength={1480} rows={3} placeholder={w.msgPh} /></label>
     {/* Champ piège : invisible et hors du parcours clavier, seuls les robots le remplissent. */}
     <input name="pop_hp" value={f.pop_hp} onChange={up('pop_hp')} tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, opacity: 0 }} />
+    {/* Consentement aux nouveautés (#885) : case non cochée par défaut, la demande d'accès marche sans elle. */}
+    <label className="lwcheck"><input type="checkbox" checked={f.news} onChange={e => setF({ ...f, news: e.target.checked })} /><span>{w.news}</span></label>
     {err && <p className="lwerr" role="alert">{err}</p>}
     <button className="lbtn pri" disabled={busy}>{busy ? w.sending : <>{w.send} <ArrowRight size={18} /></>}</button>
-    <p className="lwsmall">{w.nospam} <a href="/confidentialite" target="_blank" rel="noopener">{w.privacy}</a></p>
+    <p className="lwsmall">{f.news ? w.nospamNews : w.nospam} <a href="/confidentialite" target="_blank" rel="noopener">{w.privacy}</a></p>
   </form>
 }
 
@@ -56,6 +58,38 @@ export function WaitlistModal({ onClose }: { onClose: () => void }) {
       <h2>{t.wl.title}</h2>
       <p className="lwintro">{t.wl.intro}</p>
       <WaitlistForm onDone={onClose} />
+    </div>
+  </div>
+}
+
+/** Page /desabonnement?t=… (#885) : retire le consentement aux nouveautés en un clic, sans compte. Un bouton plutôt
+ *  qu'un retrait à l'ouverture : les antivirus et aperçus de messagerie ouvrent les liens tout seuls. */
+export function UnsubscribePage() {
+  const { t, lang } = useI18n()
+  const u = t.unsub
+  const token = new URLSearchParams(window.location.search).get('t') || ''
+  const [state, setState] = useState<'idle' | 'busy' | 'ok' | 'bad'>(token ? 'idle' : 'bad')
+  const [err, setErr] = useState('')
+  useEffect(() => { document.title = u.title + ' · POP Forge' }, [u])
+  useEffect(() => resetHtmlLang, [])
+  const go = async () => {
+    setState('busy'); setErr('')
+    try { const r = await api.post('/api/nouveautes/desabonnement', { token }); setState(r.removed ? 'ok' : 'bad') } catch (er: any) { setErr(er.message); setState('idle') }
+  }
+  return <div className="lp lwpage" dir={lang.rtl ? 'rtl' : 'ltr'} lang={lang.html}>
+    <div className="lwtop"><a href="/"><img src="/logo.png" alt="POP" /></a><div className="lwtopr"><LangPicker /></div></div>
+    <div className="lwbox">
+      {state === 'ok' || state === 'bad' ? <div className="lwdone">
+        <CheckCircle2 size={36} />
+        <h3>{state === 'ok' ? u.okTitle : u.badTitle}</h3>
+        <p>{state === 'ok' ? u.okText : u.badText}</p>
+        <a className="lbtn" href="/">{u.home}</a>
+      </div> : <>
+        <h2>{u.title}</h2>
+        <p className="lwintro">{u.intro}</p>
+        {err && <p className="lwerr" role="alert">{err}</p>}
+        <button className="lbtn pri" style={{ width: '100%', justifyContent: 'center' }} disabled={state === 'busy'} onClick={go}>{state === 'busy' ? u.busy : u.btn}</button>
+      </>}
     </div>
   </div>
 }

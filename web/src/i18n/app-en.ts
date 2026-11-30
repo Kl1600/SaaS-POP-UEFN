@@ -1,6 +1,11 @@
 // Traduction anglaise de l'application. Clé = texte français de l'interface (ou du serveur), valeur = anglais.
 // Généré à partir des textes enveloppés dans tr(...) ; à compléter quand on ajoute des textes.
 const EN: Record<string, string> = {
+ "Nouveautés de POP Forge : {0} adresse(s)": "POP Forge news: {0} address(es)",
+ "Personnes qui ont coché « recevoir les nouveautés » (texte du {0}). Chaque ligne de l’export contient son lien de désinscription, à mettre dans chaque e-mail.": "People who ticked “receive news” (text of {0}). Each row of the export has its unsubscribe link, to put in every email.",
+ "Exporter en CSV": "Export as CSV",
+ "Trop de tentatives depuis votre connexion : réessayez dans une heure.": "Too many attempts from your connection: try again in an hour.",
+ "Admin : export des adresses des nouveautés": "Admin: news addresses exported",
  "Il peut lire la map mais pas la modifier.": "It can read the map but not change it.",
  "lecture seule": "read only",
  "Le changement s’applique au prochain appel de l’IA, sans la reconnecter.": "The change applies at the AI's next call, without reconnecting it.",
