@@ -276,6 +276,8 @@ export default function Forge() {
       <ForgeMapPicker ouvrir={ouvrirPOP} />
       <NavForge section={site ? null : section} site={site} aller={setSection} badges={{ agents: questionsIA.length }} />
       <div style={{ flex: 1 }} />
+      {/* #880 : Discord et le profil forment le pied de la barre, collé en bas : seule la liste des onglets défile. */}
+      <div className="forge-side-pied">
       {/* #576 : lien Discord comme sur le site ; dans Forge, la navigation vers un site externe l'ouvre dans le
           navigateur du système (autorise() de forge/src/main.rs), jamais dans la fenêtre de Forge. */}
       <a className="discord-lien" href={DISCORD} title={tr("Rejoindre le Discord de POP")} aria-label={tr("Rejoindre le Discord de POP")} onClick={e => { e.preventDefault(); ouvrirExterne(DISCORD) }}>
@@ -283,6 +285,7 @@ export default function Forge() {
         <span className="lbl">Discord</span>
       </a>
       <ProfileMenu invoke={invoke} onReglages={() => setSection('reglages')} actif={section === 'reglages'} />
+      </div>
     </aside>
     <div className="main">
       <div className="top" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>

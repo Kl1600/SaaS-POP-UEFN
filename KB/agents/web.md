@@ -624,3 +624,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : `MapPicker` sorti de Forge.tsx dans components/ForgeMapPicker.tsx, sur le modèle de MapSwitcher (#269, #539) : créer map perso / map de studio / studio (`openCreate`, la fenêtre `CreateModal` reste sur l'écran de Forge et ouvre la nouvelle map, studio → /forge/studio/N/equipe), menu ⋯ d'une map (renommer, déplacer vers…, archiver/désarchiver, supprimer avec `DeleteDialog`) et d'un studio (ouvrir, paramètres, supprimer). Archiver = `PATCH /api/maps/N {status:'archived'}` (désarchiver → 'production' : le statut d'avant n'est pas gardé), aucun changement serveur ; maps archivées repliées sous « Archivées (n) » de leur groupe. Poignée ⋮⋮ = tri au pointeur de NavForge ; lâchée sur un autre groupe (admin) → `previewMove` + `ConfirmMove`. Ordre par studio dans `ui_prefs.forge_maps` ({studioId: [mapId…]}). « Gérer les maps » → `ouvrirPOP('/parametres?onglet=maps')` (dans Forge). Testé en local (Playwright + Tauri simulé) : chaque action, ordre après rechargement.
 Reste : essai dans le vrai POP Forge sous Windows ; les autres listes de maps (Accueil de Forge, MCP list_maps) montrent encore les maps archivées
 ```
+
+```
+FAIT | #880 Forge · barre latérale : le bloc du profil reste fixé en bas | 30/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : dans Forge.tsx, Discord + `ProfileMenu` enveloppés dans `.forge-side-pied` ; styles.css : `.forge-shell .forge-side-pied{position:sticky;bottom:-14px;…;background:#000}` (le -14px couvre le padding bas de `.side`, qui reste le conteneur qui défile). Le menu du profil est en `position:fixed`, inchangé. Le site n'a pas cette classe. Testé en local (Playwright 1300x600, Tauri simulé) : défilement haut/milieu/bas, catégories repliées, thème clair/sombre, menu qui s'ouvre.
+Reste : essai dans le vrai POP Forge sous Windows
+```
