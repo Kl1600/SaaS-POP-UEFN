@@ -2,30 +2,7 @@ import type { Dict } from './fr'
 const cs: Dict = {
   meta: { title: 'POP Forge · Pracovní prostor tvůrců v UEFN' },
   nav: { features: 'Funkce', pricing: 'Ceník', faq: 'Otázky', login: 'Přihlásit se', join: 'Do bety', home: 'POP, domů', lang: 'Jazyk', search: 'Hledat zemi' },
-  menu: { groups: ['Organizace', 'Propojení s UEFN', 'Růst mapy'], items: [{ t: 'Úkoly a plánování', d: 'Hodinové úkoly, milníky, sledované zpoždění.' }, { t: 'Stránky', d: 'Dokumenty, pravidla a databáze mapy.' }, { t: 'Tabule', d: 'Lístečky, tvary a šipky, společně naživo.' }, { t: 'Tým a role', d: 'Pozvěte, přidělte roli, každý ví, co dělat.' }, { t: 'Organizér', d: 'Aktéři úrovně uklizení a upravovaní hromadně.' }, { t: 'Projekty UEFN', d: 'Vaše projekty UEFN synchronizované s POP.' }, { t: 'Připojené AI', d: 'Claude, Cursor nebo Codex plní vaše úkoly.' }, { t: 'POP Forge', d: 'Desktopová aplikace, která staví v UEFN.' }, { t: 'Analýza trhu', d: 'Žánry, které přitahují, a ty nasycené.' }, { t: 'Video trendy', d: 'Co frčí na TikToku a YouTube Shorts.' }, { t: 'Playtesty a vydání', d: 'Nechte mapu otestovat a připravte vydání.' }, { t: 'Výplaty', d: 'Dělení výdělků a výpis pro každého.' }], bottom: ['Propojený Discord a GitHub', 'Na PC s Windows'], all: 'Všechny funkce' },
-  hero: {
-    announce: 'Uzavřená beta otevřená tvůrcům v UEFN', h1a: 'POP Forge,', h1b: 'pracovní prostor tvůrců v UEFN, na tvém PC.',
-    subA: 'POP Forge pomáhá tvůrcům v UEFN od nápadu po vydání: ', subB: 'hodinové úkoly', subC: ', tabule, připojené AI, analýza trhu a dělení výdělků.',
-    cta: 'Zapsat se na čekací listinu', see: 'Zobrazit funkce', micro1: 'Uzavřená beta', micro2: 'Přístup přes čekací listinu', micro3: 'Propojeno s UEFN',
-  },
-  marquee: { label: 'Funguje s vašimi nástroji', epic: 'Fortnite API od Epicu' },
-  pain: {
-    eyebrow: 'Problém', h2a: 'Discord, Google Docs, soubory všude…', h2b: 'a mapa se nehýbe.', without: 'Bez POP', with: 'S POP',
-    bad: ['„Kdo sahal na spawner?“', 'Nápady se ztrácejí na Discordu', 'Seznam úkolů v Google Docu', 'Tabulka výdělků, verze 7', '„Tak kdy to vlastně vydáme?“', 'Stavíme, aniž víme, jestli žánr funguje'],
-    good: ['Každá akce je zaznamenaná a vratná', 'Nápady z tabule se mění v úkoly', 'Hodinové úkoly se závislostmi', 'Přehledný výpis pro každého', 'Milníky a zpoždění se sledují automaticky', 'Verdikt pro každý žánr podle skutečných čísel'],
-  },
-  feat: {
-    eyebrow: 'Funkce', h2: 'Vše pro tvorbu v UEFN, od nápadu po den vydání.', p: 'To, co tu vidíte, jsou skutečné obrazovky POP, jen zjednodušené.',
-    items: [
-      { tag: 'Úkoly a plánování', h: 'Hodinové úkoly. Plán, který platí.', p: 'Generátor rozdělí mapu na hodinové úkoly i se závislostmi. Plán sleduje milníky a upozorní na zpoždění a vestavěný asistent shrne den.', pts: ['Kanban a závislosti', 'Sledování milníků a zpoždění', 'Shrnutí dne'] },
-      { tag: 'Organizér', h: 'Všechna zařízení. Uklizená za tři vteřiny.', p: 'Hledejte podle tagu, typu nebo složky, vyberte dvacet a přejmenujte, přesuňte nebo duplikujte najednou. Ctrl+Z vrací. Když je UEFN zavřený, změny počkají.', pts: ['Hledání tag:, type:, složka:', 'Hromadné úpravy', 'Vše jde vrátit'] },
-      { tag: 'Tabule', h: 'Kreslete mapu společně.', p: 'Lístečky, tvary, šipky, barvy, tučné písmo, podtržení: vše pro rozvržení nápadů. Hlasujte a z nejlepších lístečků udělejte úkoly.', pts: ['Kompletní formátování', 'Spolupráce v reálném čase', 'Lístečky → úkoly'] },
-      { tag: 'Analýza', h: 'Vězte, co stavět, dřív než začnete.', p: 'Které žánry přitahují hráče, kde je volné místo, které mapy hned po vydání letí a co frčí ve videích. Čísla z oficiálního API Epicu.', pts: ['Verdikt podle žánru', 'Mapy, které fungují', 'Trendy TikTok a Shorts'] },
-      { tag: 'Výplaty', h: 'Každý ví, kolik dostane.', p: 'Pravidla dělení v procentech, pevnou částkou nebo za úkol, import výdělků, výpis pro každého. Konec tabulek ztracených na Discordu.', pts: ['Procenta, pevně, za úkol', 'Import CSV', 'Výpis pro každého'] },
-    ],
-    aiB: 'Už používáte AI?', aiText: 'Připojte Claude, Cursor, Codex nebo jinou AI kompatibilní s MCP: vezme úkol, napíše Verse, zkompiluje a úkol uzavře s poznámkou. Každá akce je zaznamenaná a vratná. Kompatibilní: Claude Code, Claude Desktop, Cursor, Codex, Windsurf, VS Code (GitHub Copilot), Gemini CLI.',
-  },
-  stats: [['1 h', 'na úkol, abyste se každý den posunuli'], ['0', 'povinných externích AI služeb'], ['7 dní', 'statistik na mapu z API Epicu'], ['100 %', 'akcí v UEFN lze vrátit']],
+  v: {"ia": "AI", "news": "Novinky", "h1a": "Nástroj pro", "h1b": "tvůrce v UEFN.", "sub": "Naplánuj mapu, nech svou AI postavit ji v UEFN a rozděl si výdělky. Od prvního lístečku po vydání, všechno v POP Forge.", "req": "Windows 10 a 11 · propojeno s UEFN · 7 dní Pro zdarma", "winB": "Méně oklik, víc map.", "winS": "Jedna aplikace na celou práci na ostrově.", "shot": "Obrazovka Úkoly v POP Forge", "iaB": "Tvoje AI v UEFN.", "iaS": "Ona vezme úkol, ty máš vše pod kontrolou.", "steps": [{"t": "Otevři POP Forge → Agenti", "d": "Vyber AI a její roli. POP Forge jí dá klíč."}, {"t": "Nasaď ji na úkol", "d": "Přečte pravidla studia, napíše Verse, zkompiluje a zapíše, co udělala."}, {"t": "Schval nebo vrať", "d": "Každá akce se zaznamená. Smazání čeká na tvůj souhlas."}], "working": "pracuje", "ask": "Vezmi další úkol z mapy.", "done": "#42 je hotový: +1 bod za eliminaci, zobrazený nahoře na obrazovce. #43 je odblokovaný.", "ok": "Schválit", "undo": "Vrátit akci", "featB": "Všechno pro tvou mapu.", "featS": "Od prvního lístečku po den vydání.", "tabs": [{"label": "Úkoly", "t": "Hodinové úkoly.", "d": "Mapa rozdělená na malé úkoly, s tím, co co blokuje. Každá změna se zaznamená.", "pts": ["Kanban a závislosti", "Filtr podle člena a štítku", "Tvoje AI bere volné úkoly"]}, {"label": "Plánovat", "t": "Plán, který drží.", "d": "Cíle, úkoly a data Fortnite v jednom kalendáři. Přetáhni úkol na den.", "pts": ["Data Fortnite jako cíl", "Zpoždění odhalená sama", "Týden, měsíc, rok"]}, {"label": "Tabule", "t": "Kreslete mapu spolu.", "d": "Lístečky, tvary, šipky. Hlasujte o nápadech a ty nejlepší proměňte v úkoly.", "pts": ["Živě s týmem", "Hlasování o nápadech", "Lístečky na úkoly nebo stránky"]}, {"label": "Odměny", "t": "Každý ví, kolik dostane.", "d": "Nahraj, co vyplatil Epic: POP spočítá podíl každého. Žádné převody, jen výpočet.", "pts": ["Procentem, pevně nebo za úkol", "Měsíční import nebo CSV", "Výpis pro každého"]}], "strip": [["Rychle.", "Hodinové úkoly, jedno kliknutí dál."], ["Vratně.", "Každou akci v UEFN jde vrátit."], ["Bezpečně.", "Nic na souborech zamčených v Lore."], ["Svobodně.", "Žádná externí AI není nutná."]], "priceB": "Vyber si plán.", "priceS": "7 dní Pro zdarma, bez karty.", "pts": [["Tvoje AI staví v UEFN", "Úkoly, plán, stránky, tabule", "Neomezeně map a členů", "Dělení výdělků a výměna playtestů"], ["Vše ze Starter", "Nápady na mapy a analýza trhu", "Sledování Discover a video trendy"]], "compare": "Podrobné srovnání plánů", "newsB": "POP se každý den posouvá.", "newsS": "Nejnovější změny.", "faqB": "Časté otázky.", "finalB": "Zkrať si to.", "finalS": "Tvoje další mapa začíná v POP Forge.", "finalReq": "Windows 10 a 11 · propojeno s UEFN"},
   pricing: {
     eyebrow: 'Ceník', h2: 'Vyberte si tarif.', p: "POP je v uzavřené betě: přístup přes pořadník. Po spuštění začíná každý účet 7denní zkušební verzí Pro zdarma, bez karty.",
     perMonth: '/ měsíc', compare: 'Porovnat tarify', unlimited: 'Neomezeně', soon: 'Brzy',
@@ -49,19 +26,7 @@ const cs: Dict = {
       ['Kolik to stojí?', 'Ceny jsou uvedeny výše. Platí od otevření POP; členové bety budou upozorněni před jakoukoli platbou.'],
     ],
   },
-  final: { h2a: 'Vaše další mapa', h2b: 'začíná tady.', p: 'Zapište se na čekací listinu: přístup pošleme, jakmile se uvolní místo.' },
   foot: { legalTitle: 'Právní informace', made: 'Vytvořeno tvůrci Fortnite pro tvůrce Fortnite.', legal: 'Fortnite a UEFN jsou ochranné známky společnosti Epic Games. POP není s Epic Games spojen ani jí schválen.', product: 'Produkt', help: 'Nápověda', account: 'Účet' },
-  mock: {
-    overview: 'Přehled', nav: ['Přehled', 'Stránky', 'Tabule', 'Úkoly', 'Organizér', 'Trh'],
-    hello: 'Ahoj Léo, navrhuji začít úkolem #42.', late: '2 úkoly ve zpoždění (nejstarší měl termín 12. 11.).', mile: 'Milník „Beta“ za 5 dní: zbývá 9 úkolů, očekávané zpoždění 1 den.',
-    take: 'Vzít', start: 'Začít', unlocks: 'odemkne 3 další úkoly', today: 'termín dnes', waits: 'čeká na #42',
-    todo: 'K udělání', doing: 'Rozpracováno', done: 'Hotovo', tasks: ['Systém skóre', 'Dekorace zóny 2', 'Závěrečná obrazovka', 'Interní playtest', 'Spawn hráčů', 'Bouře'],
-    sent: 'odesláno do UEFN', err: 'Řádek 12: int a float nelze sečíst.', fix: 'Opravit: Points += 1',
-    red: 'Červený tým', selected: 'Vybráno: 2', rename: 'Přejmenovat', move: 'Přesunout', dup: 'Duplikovat',
-    s1: 'Týmový režim 4v4', s2a: 'Finální boss', s2b: 'uprostřed', s3: 'Ekonomika: 1 mince / eliminace',
-    verdicts: ['Dobrá příležitost', 'Populární, ale přeplněné', 'Nasycené', 'Nika'], typical: 'hráčů / typická mapa',
-    earnings: 'Výdělky za říjen', roles: ['Kód · 40 %', 'Mapa · 35 %', 'Hudba · pevně', 'Zbytek'], noTransfer: 'POP počítá, nikdy nepřevádí peníze.',
-  },
   wl: {
     eyebrow: 'Uzavřená beta', title: 'Zapsat se na čekací listinu', intro: 'POP otevíráme postupně, abychom se mohli věnovat každému tvůrci. Řekněte nám, kdo jste, a přístup vám pošleme co nejdřív.',
     pageIntro: 'Během bety zakládá účty POP náš tým. Řekněte nám, kdo jste: po schválení dostanete uživatelské jméno a dočasné heslo.',

@@ -2,30 +2,7 @@ import type { Dict } from './fr'
 const ro: Dict = {
   meta: { title: 'POP Forge · Spațiul de lucru al creatorilor UEFN' },
   nav: { features: 'Funcționalități', pricing: 'Prețuri', faq: 'Întrebări', login: 'Conectare', join: 'Intră în beta', home: 'POP, acasă', lang: 'Limbă', search: 'Caută o țară' },
-  menu: { groups: ['Organizare', 'Conectează UEFN', 'Crește-ți harta'], items: [{ t: 'Sarcini și planificare', d: 'Sarcini de o oră, etape, întârzieri urmărite.' }, { t: 'Pagini', d: 'Documentele, regulile și bazele de date ale hărții.' }, { t: 'Tablă albă', d: 'Notițe, forme și săgeți, împreună în timp real.' }, { t: 'Echipă și roluri', d: 'Invită, dă un rol, fiecare știe ce are de făcut.' }, { t: 'Organizator', d: 'Actorii nivelului ordonați și modificați în masă.' }, { t: 'Proiecte UEFN', d: 'Proiectele tale UEFN sincronizate cu POP.' }, { t: 'IA conectate', d: 'Claude, Cursor sau Codex avansează pe sarcinile tale.' }, { t: 'POP Forge', d: 'Aplicația desktop care construiește în UEFN.' }, { t: 'Analiza pieței', d: 'Genurile care atrag și cele saturate.' }, { t: 'Trenduri video', d: 'Ce e în trend pe TikTok și YouTube Shorts.' }, { t: 'Playtesturi și lansare', d: 'Dă harta la testat și pregătește lansarea.' }, { t: 'Plăți', d: 'Împărțirea câștigurilor și extrasul fiecăruia.' }], bottom: ['Discord și GitHub conectate', 'Pe PC cu Windows'], all: 'Toate funcționalitățile' },
-  hero: {
-    announce: 'Beta privată deschisă creatorilor UEFN', h1a: 'POP Forge,', h1b: 'spațiul de lucru al creatorilor UEFN, pe PC-ul tău.',
-    subA: 'POP Forge îi ajută pe creatorii UEFN de la idee la lansare: ', subB: 'sarcini de o oră', subC: ', tablă albă, IA conectate, analiza pieței și împărțirea câștigurilor.',
-    cta: 'Intră pe lista de așteptare', see: 'Vezi funcționalitățile', micro1: 'Beta privată', micro2: 'Acces pe lista de așteptare', micro3: 'Legat de UEFN',
-  },
-  marquee: { label: 'Funcționează cu instrumentele tale', epic: 'API-ul Fortnite de la Epic' },
-  pain: {
-    eyebrow: 'Problema', h2a: 'Discord, Google Docs, fișiere peste tot…', h2b: 'iar harta nu avansează.', without: 'Fără POP', with: 'Cu POP',
-    bad: ['„Cine s-a atins de spawner?”', 'Ideile se pierd pe Discord', 'O listă de sarcini într-un Google Doc', 'Tabelul câștigurilor, versiunea 7', '„Deci când lansăm?”', 'Construim fără să știm dacă genul merge'],
-    good: ['Fiecare acțiune e înregistrată și reversibilă', 'Ideile de pe tablă devin sarcini', 'Sarcini de o oră, cu dependențe', 'Un extras clar pentru fiecare', 'Etape și întârzieri urmărite automat', 'Un verdict pe gen, cu cifre reale'],
-  },
-  feat: {
-    eyebrow: 'Funcționalități', h2: 'Tot ce trebuie ca să creezi în UEFN, de la idee la ziua lansării.', p: 'Ce vezi aici sunt ecranele reale din POP, simplificate.',
-    items: [
-      { tag: 'Sarcini și planificare', h: 'Sarcini de o oră. O planificare care ține.', p: 'Generatorul împarte harta în sarcini de o oră, cu dependențele lor. Planificarea urmărește etapele și semnalează întârzierile, iar un asistent integrat rezumă ziua.', pts: ['Kanban și dependențe', 'Etape și întârzieri urmărite', 'Rezumatul zilei'] },
-      { tag: 'Organizator', h: 'Toate dispozitivele. Ordonate în trei secunde.', p: 'Caută după tag, tip sau dosar, selectează douăzeci și redenumește, mută sau duplică dintr-odată. Ctrl+Z anulează. Dacă UEFN e închis, modificările așteaptă.', pts: ['Căutare tag:, type:, dosar:', 'Modificări în masă', 'Totul e reversibil'] },
-      { tag: 'Tablă albă', h: 'Desenați harta împreună.', p: 'Notițe, forme, săgeți, culori, aldin, subliniat: tot ce trebuie pentru idei. Votați, apoi transformați cele mai bune notițe în sarcini.', pts: ['Formatare completă', 'Colaborare în timp real', 'Notițe → sarcini'] },
-      { tag: 'Analiză', h: 'Află ce să construiești înainte să construiești.', p: 'Ce genuri atrag jucători, unde e loc liber, ce hărți decolează de la lansare și ce e în trend pe video. Cifre din API-ul oficial Epic.', pts: ['Verdict pe gen', 'Hărți care merg', 'Trenduri TikTok și Shorts'] },
-      { tag: 'Plăți', h: 'Fiecare știe cât câștigă.', p: 'Reguli de împărțire procentuale, fixe sau pe sarcină, import de câștiguri, extras pe persoană. Gata cu tabelele pierdute pe Discord.', pts: ['Procent, fix, pe sarcină', 'Import CSV', 'Extrasul fiecăruia'] },
-    ],
-    aiB: 'Folosești deja o IA?', aiText: 'Conectează Claude, Cursor, Codex sau altă IA compatibilă MCP: preia o sarcină, scrie Verse-ul, compilează, apoi închide sarcina cu o notă. Fiecare acțiune e înregistrată și reversibilă. Compatibile: Claude Code, Claude Desktop, Cursor, Codex, Windsurf, VS Code (GitHub Copilot), Gemini CLI.',
-  },
-  stats: [['1 h', 'pe sarcină, ca să avansezi zilnic'], ['0', 'servicii IA externe obligatorii'], ['7 zile', 'de statistici pe hartă, din API-ul Epic'], ['100%', 'din acțiunile UEFN reversibile']],
+  v: {"ia": "IA", "news": "Noutăți", "h1a": "Unealta", "h1b": "creatorilor UEFN.", "sub": "Planifică harta, las-o pe IA ta s-o construiască în UEFN și împarte câștigurile. De la primul post-it la lansare, totul e în POP Forge.", "req": "Windows 10 și 11 · conectat la UEFN · 7 zile de probă Pro", "winB": "Mai puține ocolișuri, mai multe hărți.", "winS": "O singură aplicație pentru toată munca la o insulă.", "shot": "Ecranul Sarcini din POP Forge", "iaB": "IA ta în UEFN.", "iaS": "Ea preia sarcina, tu păstrezi controlul.", "steps": [{"t": "Deschide POP Forge → Agenți", "d": "Alege IA și rolul ei. POP Forge îi dă cheia."}, {"t": "Pornește-o pe o sarcină", "d": "Citește regulile studioului, scrie Verse, compilează și notează ce a făcut."}, {"t": "Aprobă sau anulează", "d": "Fiecare acțiune e jurnalizată. O ștergere așteaptă acordul tău."}], "working": "lucrează", "ask": "Ia următoarea sarcină a hărții.", "done": "#42 e gata: +1 punct pe eliminare, afișat sus pe ecran. #43 e deblocată.", "ok": "Aprobă", "undo": "Anulează acțiunea", "featB": "Totul pentru harta ta.", "featS": "De la primul post-it la ziua lansării.", "tabs": [{"label": "Sarcini", "t": "Sarcini de o oră.", "d": "Harta împărțită în sarcini mici, cu ce blochează ce. Fiecare schimbare e urmărită.", "pts": ["Kanban și dependențe", "Filtru pe membru și etichetă", "IA ta preia sarcinile libere"]}, {"label": "Planifică", "t": "Un plan care ține.", "d": "Obiective, sarcini și date Fortnite într-un singur calendar. Trage o sarcină pe o zi.", "pts": ["Date Fortnite de țintit", "Întârzieri detectate singure", "Săptămână, lună, an"]}, {"label": "Tablă", "t": "Desenați harta împreună.", "d": "Post-it-uri, forme, săgeți. Votați ideile și transformați-le pe cele mai bune în sarcini.", "pts": ["În direct cu echipa", "Voturi pe idei", "Post-it-uri în sarcini sau pagini"]}, {"label": "Remunerare", "t": "Fiecare știe cât primește.", "d": "Importă ce a plătit Epic: POP calculează partea fiecăruia. Fără transferuri, doar calculul.", "pts": ["Procent, fix sau pe sarcină", "Import lunar sau CSV", "Un extras pentru fiecare"]}], "strip": [["Rapid.", "Sarcini de o oră, un clic ca să mergi mai departe."], ["Reversibil.", "Orice acțiune în UEFN se poate anula."], ["Sigur.", "Nimic pe un fișier blocat în Lore."], ["Liber.", "Nicio IA externă obligatorie."]], "priceB": "Alege-ți planul.", "priceS": "7 zile de probă Pro, fără card.", "pts": [["IA ta construiește în UEFN", "Sarcini, planificare, pagini, tablă", "Hărți și membri nelimitați", "Împărțirea câștigurilor și schimb de playtesturi"], ["Tot din Starter", "Idei de hărți și analiza pieței", "Urmărire Discover și tendințe video"]], "compare": "Compară planurile în detaliu", "newsB": "POP avansează în fiecare zi.", "newsS": "Cele mai noi actualizări.", "faqB": "Întrebări frecvente.", "finalB": "Ia scurtătura.", "finalS": "Următoarea ta hartă începe în POP Forge.", "finalReq": "Windows 10 și 11 · conectat la UEFN"},
   pricing: {
     eyebrow: 'Prețuri', h2: 'Alege-ți planul.', p: "POP este în beta privată: accesul se face prin lista de așteptare. La lansare, fiecare cont începe cu 7 zile de probă gratuită Pro, fără card.",
     perMonth: '/ lună', compare: 'Compară planurile', unlimited: 'Nelimitat', soon: 'În curând',
@@ -49,19 +26,7 @@ const ro: Dict = {
       ['Cât costă?', 'Prețurile sunt afișate mai sus. Se aplică la deschiderea POP; membrii beta sunt anunțați înainte de orice plată.'],
     ],
   },
-  final: { h2a: 'Următoarea ta hartă', h2b: 'începe aici.', p: 'Intră pe lista de așteptare: îți trimitem accesul imediat ce se eliberează un loc.' },
   foot: { legalTitle: 'Informații legale', made: 'Făcut de creatori Fortnite, pentru creatori Fortnite.', legal: 'Fortnite și UEFN sunt mărci comerciale ale Epic Games. POP nu este afiliat cu Epic Games și nici aprobat de aceasta.', product: 'Produs', help: 'Ajutor', account: 'Cont' },
-  mock: {
-    overview: 'Prezentare', nav: ['Prezentare', 'Pagini', 'Tablă albă', 'Sarcini', 'Organizator', 'Piață'],
-    hello: 'Bună, Léa, îți propun să începi cu #42.', late: '2 sarcini întârziate (cea mai veche era pe 12 nov.).', mile: 'Etapa „Beta” în 5 zile: mai sunt 9 sarcini, întârziere estimată de 1 zi.',
-    take: 'Preia', start: 'Începe', unlocks: 'deblochează alte 3 sarcini', today: 'termen azi', waits: 'așteaptă #42',
-    todo: 'De făcut', doing: 'În lucru', done: 'Gata', tasks: ['Sistem de scor', 'Decor zona 2', 'Ecran final', 'Playtest intern', 'Spawn jucători', 'Furtuna'],
-    sent: 'trimis în UEFN', err: 'Linia 12: int și float nu se pot aduna.', fix: 'Corectează: Points += 1',
-    red: 'Echipa roșie', selected: '2 selectate', rename: 'Redenumește', move: 'Mută', dup: 'Duplică',
-    s1: 'Mod echipe 4v4', s2a: 'Boss final', s2b: 'în centru', s3: 'Economie: 1 monedă / eliminare',
-    verdicts: ['Oportunitate bună', 'Popular, dar disputat', 'Saturat', 'Nișă'], typical: 'jucători / hartă tipică',
-    earnings: 'Câștigurile din octombrie', roles: ['Cod · 40%', 'Hartă · 35%', 'Muzică · fix', 'Rest'], noTransfer: 'POP calculează, nu face niciun transfer.',
-  },
   wl: {
     eyebrow: 'Beta privată', title: 'Intră pe lista de așteptare', intro: 'Deschidem POP treptat, ca să fim alături de fiecare creator. Spune-ne cine ești și îți trimitem accesul cât mai repede.',
     pageIntro: 'În timpul beta, conturile POP sunt create de echipă. Spune-ne cine ești: după ce accesul e aprobat, primești numele de utilizator și o parolă provizorie.',
