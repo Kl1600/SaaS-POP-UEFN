@@ -457,7 +457,7 @@ function ProfileMenu({ invoke, onReglages, actif }: { invoke: Invoke; onReglages
       <button role="menuitem" onClick={choisir(() => location.reload())}>{tr("Recharger")}<span>F5</span></button>
       <hr />
       <button role="menuitem" title={tr("S'ouvre dans le navigateur")} onClick={choisir(() => ouvrirSite('/parametres'))}>{tr("Mon compte")}<ExternalLink size={14} /></button>
-      <button role="menuitem" title={tr("S'ouvre dans le navigateur")} onClick={choisir(() => ouvrirSite('/parametres'))}>{tr("Mon abonnement")}<ExternalLink size={14} /></button>
+      <button role="menuitem" title={tr("S'ouvre dans le navigateur")} onClick={choisir(() => ouvrirSite('/abonnement'))}>{tr("Mon abonnement")}<ExternalLink size={14} /></button>
       <button role="menuitem" onClick={choisir(async () => { await deconnecter(); location.reload() })}>{tr("Se déconnecter")}</button>
     </div>}
     <button ref={bouton} className={'forge-profil' + (ouvert || actif ? ' on' : '')} aria-haspopup="menu" aria-expanded={ouvert} onClick={() => setOuvert(o => !o)}>

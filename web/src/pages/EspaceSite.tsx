@@ -30,8 +30,8 @@ function Barre() {
     <nav className="nav" aria-label={tr("Mon espace")}>
       <span className="navsec lbl">{tr("Mon espace")}</span>
       <NavLink to="/" end className={lien}><Download size={20} strokeWidth={1.5} /><span className="lbl">POP Forge</span></NavLink>
-      <NavLink to="/parametres" end className={lien}><CreditCard size={20} strokeWidth={1.5} /><span className="lbl">{tr("Abonnement")}</span></NavLink>
-      <a href="/parametres#compte"><User size={20} strokeWidth={1.5} /><span className="lbl">{tr("Mon compte")}</span></a>
+      <NavLink to="/abonnement" className={lien}><CreditCard size={20} strokeWidth={1.5} /><span className="lbl">{tr("Abonnement")}</span></NavLink>
+      <NavLink to="/parametres" className={lien}><User size={20} strokeWidth={1.5} /><span className="lbl">{tr("Mon compte")}</span></NavLink>
       <span className="navsec lbl">{tr("Aide")}</span>
       <a href="/docs"><FileText size={20} strokeWidth={1.5} /><span className="lbl">{tr("Documentation")}</span></a>
       <a href={DISCORD} target="_blank" rel="noopener noreferrer"><LogoDiscord /><span className="lbl">Discord</span></a>

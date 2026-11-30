@@ -1,6 +1,6 @@
 /* Documentation façon GitBook (#784) : clair par défaut, sombre selon le système. */
 .docs{--d-bg:#fff;--d-side:#f7f7f7;--d-text:#141414;--d-text2:#5c5c5c;--d-border:#e6e6e6;--d-accent:#141414;--d-code:#f3f3f3;
-  min-height:calc(100vh / var(--ui-zoom));background:var(--d-bg);color:var(--d-text);font-family:'Plus Jakarta Sans',Inter,system-ui,sans-serif}
+  height:calc(100vh / var(--ui-zoom));overflow-y:auto;overscroll-behavior:contain;background:var(--d-bg);color:var(--d-text);font-family:'Plus Jakarta Sans',Inter,system-ui,sans-serif}
 @media (prefers-color-scheme:dark){.docs{--d-bg:#0f0f0f;--d-side:#151515;--d-text:#ececec;--d-text2:#a3a3a3;--d-border:#262626;--d-code:#1c1c1c;--d-accent:#ececec}}
 .docs a{color:inherit;text-decoration:none}
 .docs-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;height:60px;padding:0 20px;background:var(--d-bg);border-bottom:1px solid var(--d-border)}
