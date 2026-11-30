@@ -1849,6 +1849,11 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .term .forge-question { margin: 8px 10px 0; border-color: var(--accent, var(--text)); }
 .forge-question-texte { font-size: 15px; line-height: 1.4 }
 .forge-question.visee { outline: 2px solid var(--text); outline-offset: 2px }
+/* Question d'un agent dans le fil de sa discussion (#891) : encadrée, en bas, là où on lit. */
+.term-corps .forge-question.fil { margin: 12px 0 4px; border: 2px solid var(--text); box-shadow: 0 6px 18px rgba(0,0,0,.10); white-space: normal }
+.forge-question-tete { display: flex; align-items: center; gap: 6px }
+.forge-question.fil .forge-question-tete { color: var(--text); font-weight: 600 }
+.forge-question-repondue { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px; color: var(--text2); font-size: 13px; font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif; white-space: normal }
 .nav-badge { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; line-height: 18px; text-align: center }
 
 /* Plan 2D lisible (#595) : une teinte par zone, étiquettes sur deux lignes, appareils regroupés. */

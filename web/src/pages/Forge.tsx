@@ -17,7 +17,7 @@ import LangPicker from '../components/LangPicker'
 import { ForgeAgents, type Mission } from '../components/ForgeAgents'
 import { ForgeEquipe } from '../components/ForgeEquipe'
 import { nomAgent } from '../components/StudioScene'
-import { useQuestionsIA } from '../components/QuestionsIA'
+import { useQuestionsIA, voirQuestion } from '../components/QuestionsIA'
 import { BoutonRetour } from '../components/Retour'
 import { ForgeOutils } from '../components/ForgeMiniature'
 import { ForgeDictee, RACCOURCIS, raccourci, choisirRaccourci, type Raccourci } from '../components/ForgeDictee'
@@ -172,12 +172,14 @@ export default function Forge() {
   // Chaque clic sur « Prendre » (#570) : la page Agents fait démarrer l'IA sur la tâche. Numéro unique (heure du clic, #668) :
   // la page Agents retient le dernier envoyé, même si Forge est rechargé entre-temps.
   const [demande, setDemande] = useState(0)
-  // Questions à boutons des IA (#590) : repère sur « Agents » et notification quand une nouvelle arrive ailleurs.
+  // Questions à boutons des IA (#590) : repère sur « Agents » et notification quand une nouvelle arrive, même sur la page
+  // Agents (#891) ; « Voir » ouvre la discussion de l'agent sur sa question.
   const { enAttente: questionsIA } = useQuestionsIA(app.map?.id)
   const nbQuestions = useRef(0)
   useEffect(() => {
     const n = questionsIA.length
-    if (n > nbQuestions.current && section !== 'agents') app.toast(tr("{0} vous pose une question.", [questionsIA[n - 1].agent ?? tr("Votre IA")]), false, { label: tr("Voir"), run: () => setSection('agents') })
+    const q = questionsIA[n - 1]
+    if (n > nbQuestions.current && q) app.toast(tr("{0} vous pose une question.", [q.agent ?? tr("Votre IA")]), false, { label: tr("Voir"), run: () => { setSection('agents'); voirQuestion(q) } })
     nbQuestions.current = n
   }, [questionsIA.length])
   const [leo, setLeo] = useState(false)

@@ -4897,6 +4897,7 @@ const EN: Record<string, string> = {
  "Aucune IA connectée à cette map : connectez-en une pour qu'elle prenne la tâche.": "No AI connected to this map: connect one so it can take the task.",
  "Lancer l'IA sur cette tâche": "Start the AI on this task",
  "Réponse envoyée à {0}.": "Answer sent to {0}.",
+ "Vous avez répondu : {0}": "You answered: {0}",
  "l'IA": "the AI",
  "Question n° {0}": "Question #{0}",
  "Question de {0}": "Question from {0}",
