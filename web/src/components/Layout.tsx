@@ -12,7 +12,7 @@ import { Avatar } from './ui'
 import { NewTaskModal } from '../pages/Tasks'
 import { GuideDrawer } from './Guide'
 // Onglets de la barre latérale : icônes choisies par l'humain (#508).
-import { CalendarDays as LCalendar, KanbanSquare as LKanban, FileText as LPage, Rocket as LRocket, Presentation as LBoard } from 'lucide-react'
+import { CalendarDays as LCalendar, LayoutDashboard as LDashboard, KanbanSquare as LKanban, FileText as LPage, Rocket as LRocket, Presentation as LBoard } from 'lucide-react'
 import { Sparkles, MailCheck, ShieldCheck, Megaphone, AlertTriangle, X } from '../icons'
 import { useUefnStatus, STATUS_LABEL, chezQui, listeRelais } from '../uefnState'
 import { BandeauNonEnregistre } from './NonEnregistre'
@@ -27,7 +27,7 @@ import { Didacticiel } from './Didacticiel'
 type Item = [string, string, any]
 /** Onglets de la map (changent quand on change de map). Le premier groupe n'a pas de titre. */
 const mapGroups = (mid: number): [string, Item[]][] => [
-  ['', [[`/map/${mid}`, tr("Dashboard"), Home]]],
+  ['', [[`/map/${mid}`, tr("Dashboard"), LDashboard]]],
   [tr("Organiser"), [[`/map/${mid}/planifier`, tr("Planifier"), LCalendar], [`/map/${mid}/taches`, tr("Tâches"), LKanban]]],
   [tr("Créer"), [[`/map/${mid}/pages`, tr("Pages"), LPage], [`/map/${mid}/tableau`, tr("Tableau blanc"), LBoard]]],
   [tr("Publier"), [[`/map/${mid}/lancer`, tr("Lancer et suivre"), LRocket], [`/map/${mid}/remunerer`, tr("Rémunérer"), Coins]]],

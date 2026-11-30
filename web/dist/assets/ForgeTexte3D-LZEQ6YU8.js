@@ -1,4 +1,4 @@
-import{a as ef,r as en,j as Ze,t as yt,b3 as tf,y as nf}from"./index-CQnfkSyr.js";/**
+import{a as ef,r as en,j as Ze,t as yt,b2 as tf,y as nf}from"./index-438n2O7Z.js";/**
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT
