@@ -3,6 +3,14 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #785 UEFN : vérifier après chaque action que les fichiers sont marqués modifiés, et prévenir des changements non enregistrés | 30/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : PY_SALE après chaque action modifiante (échec si non marqué), message dirty toutes les 30 s, bandeau Forge et map, rappel MCP
+Reste : test avec le vrai UEFN (benybens)
+Bloque : rien
+```
+
+```
 FAIT | #803 Relais : lancer une session de test UEFN par un agent (start_session) fait planter UEFN | 29/11
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : start_session jamais deux fois, aucune requête vers UEFN pendant le lancement, délai 290 s, message si UEFN tombe
