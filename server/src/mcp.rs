@@ -1497,7 +1497,13 @@ async fn call_outil(
             let device = st.relays.device(mid, user.id);
             let relays = st.relays.relays(mid, user.id);
             let message = message_statut(status, &device, &relays);
-            Ok(json!({ "status": status, "pending": pending, "message": message, "device": device, "relays": relays, "unsaved": st.relays.non_enregistre(mid, user.id) }))
+            // Terrain du niveau (#855) : l'agent sait s'il peut peindre le sol, ou s'il doit demander un terrain.
+            let terrain = if status == "connected" {
+                crate::terrain::du_niveau(st, mid, user.id).await
+            } else {
+                Value::Null
+            };
+            Ok(json!({ "status": status, "pending": pending, "message": message, "device": device, "relays": relays, "unsaved": st.relays.non_enregistre(mid, user.id), "terrain": terrain }))
         }
         "list_actors" => {
             let snap = snapshot(st, mid).await?;

@@ -368,6 +368,33 @@ fn rasteriser(formes: &[APeindre], t: &Terrain, soft: f64) -> Result<Peinture, A
     })
 }
 
+/// Le terrain du niveau pour `uefn_status` (#855) : taille, couches peignables et matériau ; `present: false` (avec
+/// l'aide à suivre) s'il n'y en a pas ; `present: null` si le relais n'a pas pu le lire (relais ancien, UEFN occupé).
+pub async fn du_niveau(st: &crate::AppState, mid: i64, uid: i64) -> Value {
+    match crate::uefn::relay_call(st, mid, uid, "terrain_info", &json!({}), 20).await {
+        Ok(v) => {
+            let e = |i: usize| v["extent"][i].as_f64().unwrap_or(0.0);
+            json!({
+                "present": true,
+                "size_m": [((e(2) - e(0)) / 100.0).round(), ((e(3) - e(1)) / 100.0).round()],
+                "center": [(e(0) + e(2)) / 2.0, (e(1) + e(3)) / 2.0, v["z"]],
+                "layers": v["layers"],
+                "material": v["material"],
+                "note": if v["layers"].as_array().is_some_and(|l| l.is_empty()) {
+                    "Terrain sans couche peignable : votre humain crée les fiches des couches (forge_help « terrain », étape des couches)."
+                } else {
+                    "paint_terrain peint ce terrain d'après le plan validé."
+                },
+            })
+        }
+        Err(e) if e.to_string().contains("Aucun terrain") => json!({
+            "present": false,
+            "note": "Pas de terrain (Landscape) : il ne se crée pas par script. Si le brief demande de l'herbe, de la terre ou des chemins naturels, demandez à votre humain d'en créer un (ask_user) en lui donnant l'aide forge_help « terrain ».",
+        }),
+        Err(e) => json!({ "present": null, "note": format!("Terrain non lu : {e}") }),
+    }
+}
+
 /// `paint_terrain` : vérifie le plan validé, calcule les images d'après le terrain décrit par le relais (`info`).
 pub async fn preparer(
     st: &crate::AppState,

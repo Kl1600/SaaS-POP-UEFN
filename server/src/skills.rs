@@ -241,6 +241,9 @@ mod tests {
             "audit_level",
             "capture_island",
             "Lisibilité",
+            "paint_terrain",
+            "ask_user",
+            "« Créer un terrain »",
         ] {
             assert!(
                 texte.contains(outil),

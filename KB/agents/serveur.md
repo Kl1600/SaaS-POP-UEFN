@@ -377,3 +377,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : billing::has_forge/require_forge suivent l'accès à POP (stripe::access_state « ok » ou admin) au lieu du plan Pro ; écran « Inclus dans l'abonnement Pro » et marques « Pro » retirés de Forge ; comparatif des tarifs : Forge coché dans Starter et Pro ; aide forge_help et Assistant mis à jour ; Nouveautés ; test forge_pour_tous_les_comptes (bêta, Starter, essai, Pro)
 Reste : refus d'un compte expiré pas testé (dépend de STRIPE_SECRET_KEY) ; Forge sous Windows pas testé
 ```
+
+```
+FAIT | #855 L'agent demande à son humain de créer un terrain | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : page forge_help « terrain » (Créer un terrain : mode Landscape, matériau Apollo et ses 6 couches, taille testée 8 × 8 composants de 63 quads = 505 × 505, fiches des couches, Save All) ; uefn_status rend terrain {present, size_m, center, layers, material, note} (relais terrain_info) ; compétence level-design : étape 5 bis « Sol du terrain » (ask_user « Je crée le terrain » / « Sol en dalles du catalogue », get_answer avant de peindre)
+Piège : uefn_status lit le terrain par le relais à chaque appel (environ 1 s) ; relais d'avant Forge 0.3.70 → present null
+```
