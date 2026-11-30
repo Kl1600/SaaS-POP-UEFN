@@ -35,6 +35,7 @@ const COMMUNS: &[&str] = &[
     "get_plan",
     "get_style_brief",
     "render_plan",
+    "audit_level",
     "list_pages",
     "read_page",
     "list_milestones",

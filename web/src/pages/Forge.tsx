@@ -23,6 +23,7 @@ import { codeEtat, libelleEtat } from '../forgeEtat'
 import { ForgeBibliotheque } from '../components/ForgeBibliotheque'
 import { ForgeVerse } from '../components/ForgeVerse'
 import { ForgeVerifications } from '../components/ForgeVerifications'
+import { ForgeAudit } from '../components/ForgeAudit'
 import { ForgeScenarios } from '../components/ForgeScenarios'
 import { ForgeAssistant } from '../components/ForgeAssistant'
 import Plan2D from './Plan2D'
@@ -293,7 +294,7 @@ export default function Forge() {
           : section === 'reglages' ? <Reglages invoke={invoke} />
           : section === 'agents' ? (app.map ? <ForgeAgents mapId={app.map.id} tache={mission ? null : tacheCible ?? (app.map.id === lien.map ? lien.tache : null)} demande={tacheCible ? demande : undefined} mission={mission} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'equipe' ? (app.map ? <ForgeEquipe mapId={app.map.id} ouvrir={ouvrirPOP} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
-          : section === 'verifier' ? (app.map ? <div className="stack" style={{ gap: 18 }}><ForgeVerifications mapId={app.map.id} ouvrir={ouvrirPOP} /><ForgeScenarios mapId={app.map.id} capturer={() => captureJeu(invoke)} /></div> : <p className="muted">{tr("Choisissez une map.")}</p>)
+          : section === 'verifier' ? (app.map ? <div className="stack" style={{ gap: 18 }}><ForgeVerifications mapId={app.map.id} ouvrir={ouvrirPOP} /><ForgeAudit mapId={app.map.id} /><ForgeScenarios mapId={app.map.id} capturer={() => captureJeu(invoke)} /></div> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'plan' ? (app.map ? <Plan2D /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'documentation' ? (app.map ? <NavPagesCtx.Provider value={{ pid: page ? String(page) : undefined, aller: allerPages }}><Pages /></NavPagesCtx.Provider> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'bibliotheque' ? <Bibliotheque mapId={app.map?.id ?? null} studioId={app.studio?.id ?? null} />

@@ -26,6 +26,9 @@ const USAGES: [string, string][] = [
   ['', tr("Sans usage")], ['place', tr("Place")], ['jardin', tr("Jardin")], ['rue', tr("Rue")], ['interieur', tr("Intérieur")],
   ['arene', tr("Arène")], ['base', tr("Base")], ['chemin', tr("Chemin")], ['point-de-vue', tr("Point de vue")], ['repere', tr("Repère")],
   ['escalier', tr("Escalier")], ['eau', tr("Eau")], ['vide', tr("Vide")],
+  ['parc', tr("Parc")], ['bureau', tr("Bureau")], ['securite', tr("Sécurité")], ['controle', tr("Contrôle")], ['reserve', tr("Réserve")],
+  ['labo', tr("Laboratoire")], ['galerie', tr("Galerie")], ['salon', tr("Salon")], ['couloir', tr("Couloir")], ['tresor', tr("Trésor")],
+  ['serre', tr("Serre")], ['banque', tr("Banque")],
 ]
 type Validation = { version: string; by: string | null; at: string; current: boolean } | null
 

@@ -341,3 +341,11 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
   peinte est au pivot et regarde **-Y** à lacet 0. Un cadre symétrique (PaintingFrame, -2,5 à 2,5) regarde +Y.
 - `pose_par_origine` sur un cadre : le pivot est au milieu ; on place le milieu des bornes à 1,60 m.
 - `act.set_actor_enable_collision(False)` rend une plante traversable.
+
+## Audit d'habillage sur des acteurs réels (#819, relevés dans le vrai UEFN le 30/11/2026, GrassCutter)
+
+- `get_actor_bounds(False)` rend des bornes monde alignées sur les axes : centre et demi-tailles, ce qu'utilise l'audit.
+- Fiches d'une scène d'essai (chaise loin de sa table, plante à 1,4 m, armoire contre un mur, fougère sur un escalier)
+  gardées dans `server/data/essais/audit_grasscutter.json` : le test `scene_relevee_dans_uefn` rejoue l'audit dessus.
+- La fiche d'un acteur ne dit pas de quel mesh vient un `StaticMeshActor` : un mesh brut de /Game ne se voit pas dans
+  l'instantané (il faudrait lire `static_mesh_component.static_mesh` côté relais).

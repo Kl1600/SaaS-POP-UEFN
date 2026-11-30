@@ -19,6 +19,7 @@ mod announce;
 mod apprendre;
 mod arbres;
 mod assets;
+mod audit_habillage;
 mod auth;
 mod billing;
 mod boards;
@@ -800,6 +801,10 @@ fn api() -> Router<AppState> {
             get(plan2d::route_plan).post(plan2d::route_creer),
         )
         .route("/api/maps/{mid}/plan2d/level", get(plan2d::route_niveau))
+        .route(
+            "/api/maps/{mid}/audit",
+            get(audit_habillage::route_dernier).post(audit_habillage::route_lancer),
+        )
         .route(
             "/api/maps/{mid}/plan2d/validate",
             post(plan2d::route_valider),
