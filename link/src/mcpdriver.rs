@@ -1884,6 +1884,9 @@ mod t {
     use serde_json::{json, Value};
     use std::sync::{Arc, Mutex};
 
+    /// Tests qui dépendent du calme global d'un lancement de session (#803) : jamais en même temps (#835).
+    static CALME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
     /// Faux serveur MCP d'UEFN (#803) : StartSession dure 400 ms ; on note chaque requête reçue.
     async fn faux_uefn(connecte: bool) -> (String, Arc<Mutex<Vec<String>>>) {
         let vu: Arc<Mutex<Vec<String>>> = Arc::default();
@@ -1929,6 +1932,7 @@ mod t {
 
     #[tokio::test]
     async fn lancement_de_session_sans_derangement() {
+        let _calme = CALME.lock().await;
         let (url, vu) = faux_uefn(false).await;
         let mut a = mcp(&url);
         let mut b = mcp(&url);
@@ -2019,6 +2023,7 @@ mod t {
 
     #[tokio::test]
     async fn acteur_non_marque_par_uefn() {
+        let _calme = CALME.lock().await;
         // Simule un script sans modify() : le paquet de l'acteur déplacé n'est pas dans les paquets modifiés.
         let mut m = faux_python(
             r#"SALE={"count": 0, "unmarked": [["/G/M.M:PersistentLevel.Mur_2", "Mur"]]}"#,
