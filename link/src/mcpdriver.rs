@@ -559,15 +559,45 @@ impl Mcp {
     pub async fn spawn_mesh(&mut self, args: &Value) -> Result<String> {
         let code = format!(
             "ARGS = {}
-{}",
-            serde_json::to_string(&args.to_string())?,
-            PY_MESH
+{PY_MESH_FN}
+{PY_MESH}",
+            serde_json::to_string(&args.to_string())?
         );
         let out = self.python(&code).await?;
         out.lines()
             .rev()
             .find_map(|l| l.trim().strip_prefix("SPAWNED=").map(String::from))
             .ok_or_else(|| anyhow!("UEFN n'a pas confirmé la pose du mesh : {}", out.trim()))
+    }
+
+    /// Pose tout un lot de meshes colorés en un seul appel Python (#816) : identifiants créés et leurs fiches. En cas
+    /// d'échec, rien ne reste posé et l'erreur donne le numéro de l'élément fautif.
+    pub async fn spawn_mesh_lot(&mut self, items: &Value) -> Result<(Vec<String>, Vec<Value>)> {
+        let code = format!(
+            "{PY_FICHE}
+{PY_MESH_FN}
+ITEMS = json.loads({})
+{PY_MESH_LOT}",
+            serde_json::to_string(&items.to_string())?
+        );
+        let out = self.python(&code).await?;
+        if let Some(e) = out.lines().find_map(|l| l.trim().strip_prefix("ECHEC=")) {
+            let (n, msg) = e.split_once('|').unwrap_or(("?", e));
+            bail!("arrêté au bloc {n} : {msg} (rien n'est resté posé)");
+        }
+        let v: Value = out
+            .lines()
+            .rev()
+            .find_map(|l| l.trim().strip_prefix("LOT="))
+            .and_then(|l| serde_json::from_str(l).ok())
+            .ok_or_else(|| anyhow!("UEFN n'a pas confirmé la pose : {}", out.trim()))?;
+        let ids = v["ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str().map(String::from))
+            .collect();
+        Ok((ids, v["actors"].as_array().cloned().unwrap_or_default()))
     }
 
     /// Réglages de l'île (#148) : l'appareil « Réglages de l'île » du niveau et ses options (valeurs permises comprises).
@@ -1533,61 +1563,86 @@ if crees is not None:
 
 /// Pose un mesh (#148) : le chemin doit désigner un StaticMesh (forme de base /Engine/BasicShapes/… ou mesh importé).
 /// Position en cm, rotation [pitch, yaw, roll], échelle [x, y, z].
-const PY_MESH: &str = r#"import unreal, json
+const PY_MESH_FN: &str = r#"import unreal, json
 sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+def poser_mesh(A):
+    obj = unreal.EditorAssetLibrary.load_asset(A['mesh'])
+    if obj is None: raise Exception('Mesh introuvable : ' + A['mesh'])
+    if not isinstance(obj, unreal.StaticMesh): raise Exception("Ce n'est pas un mesh (StaticMesh) : " + A['mesh'] + ' ; pour un appareil, utilisez place_device.')
+    act = sub.spawn_actor_from_object(obj, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
+    if act is None: raise Exception('UEFN refuse de poser ce mesh : ' + A['mesh'])
+    act.modify()  # #763 : enregistré avec sa position finale
+    loc = A.get('location')
+    if loc: act.set_actor_location(unreal.Vector(*loc), False, False)
+    rot = A.get('rotation')
+    if rot: act.set_actor_rotation(unreal.Rotator(roll=rot[2], pitch=rot[0], yaw=rot[1]), False)
+    sc = A.get('scale')
+    if sc: act.set_actor_scale3d(unreal.Vector(*sc))
+    if A.get('name'): act.set_actor_label(A['name'])
+    if A.get('folder'): act.set_folder_path(A['folder'])
+    # Couleur de blockout (#667) : une instance de BasicShapeMaterial (paramètre Color) par couleur, créée une fois
+    # dans /<projet>/POP/Blockout puis réutilisée ; l'annulation retire l'acteur, pas le matériau partagé.
+    hx = A.get('color')
+    if hx:
+        try:
+            w = unreal.EditorLevelLibrary.get_editor_world()
+            dossier = '/' + w.get_path_name().split('/')[1] + '/POP/Blockout'
+            nom = 'MI_Blockout_' + ''.join(c if c.isalnum() else '_' for c in (A.get('color_name') or hx).lstrip('#'))
+            lib = unreal.EditorAssetLibrary
+            mi, cree = None, False
+            # Un matériau supprimé reste en mémoire jusqu'au ramasse-miettes et bloque son nom : on essaie alors _2, _3…
+            for n in [nom] + [nom + '_' + str(k) for k in range(2, 10)]:
+                chemin = dossier + '/' + n
+                if lib.does_asset_exist(chemin):
+                    mi = lib.load_asset(chemin)
+                    if isinstance(mi, unreal.MaterialInstanceConstant): break
+                    mi = None
+                    continue
+                mi = unreal.AssetToolsHelpers.get_asset_tools().create_asset(n, dossier, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+                if mi is not None:
+                    cree = True
+                    break
+            if mi is None: raise Exception('création du matériau refusée')
+            # Un matériau sans parent (création interrompue) est réglé comme un neuf.
+            if cree or mi.get_editor_property('parent') is None:
+                mel = unreal.MaterialEditingLibrary
+                mel.set_material_instance_parent(mi, lib.load_asset('/Engine/BasicShapes/BasicShapeMaterial'))
+                lin = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+                r, g, b = (lin(int(hx[i:i + 2], 16) / 255.0) for i in (1, 3, 5))
+                mel.set_material_instance_vector_parameter_value(mi, 'Color', unreal.LinearColor(r, g, b, 1.0))
+                mel.update_material_instance(mi)
+                lib.save_loaded_asset(mi)
+            comp = act.get_component_by_class(unreal.StaticMeshComponent)
+            for i in range(max(1, comp.get_num_materials())): comp.set_material(i, mi)
+        except Exception as e:
+            sub.destroy_actors([act])
+            raise Exception('Couleur ' + hx + ' impossible à appliquer : ' + str(e))
+    return act
+"#;
+
+/// Un mesh : la fonction, puis la pose de `ARGS`.
+const PY_MESH: &str = r#"
 A = json.loads(ARGS)
-obj = unreal.EditorAssetLibrary.load_asset(A['mesh'])
-if obj is None: raise Exception('Mesh introuvable : ' + A['mesh'])
-if not isinstance(obj, unreal.StaticMesh): raise Exception("Ce n'est pas un mesh (StaticMesh) : " + A['mesh'] + ' ; pour un appareil, utilisez place_device.')
-act = sub.spawn_actor_from_object(obj, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
-if act is None: raise Exception('UEFN refuse de poser ce mesh : ' + A['mesh'])
-act.modify()  # #763 : enregistré avec sa position finale
-loc = A.get('location')
-if loc: act.set_actor_location(unreal.Vector(*loc), False, False)
-rot = A.get('rotation')
-if rot: act.set_actor_rotation(unreal.Rotator(roll=rot[2], pitch=rot[0], yaw=rot[1]), False)
-sc = A.get('scale')
-if sc: act.set_actor_scale3d(unreal.Vector(*sc))
-if A.get('name'): act.set_actor_label(A['name'])
-if A.get('folder'): act.set_folder_path(A['folder'])
-# Couleur de blockout (#667) : une instance de BasicShapeMaterial (paramètre Color) par couleur, créée une fois
-# dans /<projet>/POP/Blockout puis réutilisée ; l'annulation retire l'acteur, pas le matériau partagé.
-hx = A.get('color')
-if hx:
-    try:
-        w = unreal.EditorLevelLibrary.get_editor_world()
-        dossier = '/' + w.get_path_name().split('/')[1] + '/POP/Blockout'
-        nom = 'MI_Blockout_' + ''.join(c if c.isalnum() else '_' for c in (A.get('color_name') or hx).lstrip('#'))
-        lib = unreal.EditorAssetLibrary
-        mi, cree = None, False
-        # Un matériau supprimé reste en mémoire jusqu'au ramasse-miettes et bloque son nom : on essaie alors _2, _3…
-        for n in [nom] + [nom + '_' + str(k) for k in range(2, 10)]:
-            chemin = dossier + '/' + n
-            if lib.does_asset_exist(chemin):
-                mi = lib.load_asset(chemin)
-                if isinstance(mi, unreal.MaterialInstanceConstant): break
-                mi = None
-                continue
-            mi = unreal.AssetToolsHelpers.get_asset_tools().create_asset(n, dossier, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
-            if mi is not None:
-                cree = True
-                break
-        if mi is None: raise Exception('création du matériau refusée')
-        # Un matériau sans parent (création interrompue) est réglé comme un neuf.
-        if cree or mi.get_editor_property('parent') is None:
-            mel = unreal.MaterialEditingLibrary
-            mel.set_material_instance_parent(mi, lib.load_asset('/Engine/BasicShapes/BasicShapeMaterial'))
-            lin = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
-            r, g, b = (lin(int(hx[i:i + 2], 16) / 255.0) for i in (1, 3, 5))
-            mel.set_material_instance_vector_parameter_value(mi, 'Color', unreal.LinearColor(r, g, b, 1.0))
-            mel.update_material_instance(mi)
-            lib.save_loaded_asset(mi)
-        comp = act.get_component_by_class(unreal.StaticMeshComponent)
-        for i in range(max(1, comp.get_num_materials())): comp.set_material(i, mi)
-    except Exception as e:
-        sub.destroy_actors([act])
-        raise Exception('Couleur ' + hx + ' impossible à appliquer : ' + str(e))
-print('SPAWNED=' + act.get_path_name())
+print('SPAWNED=' + poser_mesh(A).get_path_name())
+"#;
+
+/// Blockout d'après le plan (#816) : tout un lot de meshes colorés en un seul script, dans une transaction. Tout ou
+/// rien : si un élément échoue, ceux déjà posés sont retirés et le numéro de l'élément fautif est renvoyé.
+const PY_MESH_LOT: &str = r#"
+crees = []
+with unreal.ScopedEditorTransaction('POP blockout du plan'):
+    for n, A in enumerate(ITEMS, 1):
+        try:
+            crees.append(poser_mesh(A))
+        except Exception as e:
+            for a in crees:
+                try: sub.destroy_actor(a)
+                except Exception: pass
+            print('ECHEC=' + str(n) + '|' + str(e))
+            crees = None
+            break
+if crees is not None:
+    print('LOT=' + json.dumps({'ids': [a.get_path_name() for a in crees], 'actors': [fiche(a) for a in crees]}))
 "#;
 
 /// Trouve l'appareil « Réglages de l'île » du niveau (#148) : Device_ExperienceSettings_V2_UEFN_C dans UEFN 43.
@@ -1815,5 +1870,57 @@ mod t {
         assert_eq!(t.len(), 2);
         assert_eq!(t[0].0, "A.B");
         assert_eq!(t[0].1, "un suite");
+    }
+}
+
+#[cfg(test)]
+mod tests_lot {
+    use super::*;
+
+    /// Sur le vrai UEFN (ignoré) : pose le lot `POP_BLOCS` (blockout du plan, #816), prend une capture vue de dessus
+    /// dans `POP_CAPTURE`, puis retire tout et vérifie que le niveau est propre.
+    #[tokio::test]
+    #[ignore]
+    async fn lot_de_meshes_vrai_uefn() {
+        let mut m = Mcp::new(
+            find_url(None, std::path::Path::new(".")),
+            Default::default(),
+        );
+        m.connect_with(true).await.unwrap();
+        let items: Value = serde_json::from_str(
+            &std::fs::read_to_string(std::env::var("POP_BLOCS").unwrap()).unwrap(),
+        )
+        .unwrap();
+        let (ids, fiches) = m.spawn_mesh_lot(&items).await.unwrap();
+        println!("posés : {}, fiches : {}", ids.len(), fiches.len());
+        assert_eq!(ids.len(), items.as_array().unwrap().len());
+        if let Ok(f) = std::env::var("POP_CAPTURE") {
+            match m
+                .capture(
+                    &json!([1000.0, -58000.0, 5200.0]),
+                    &json!([-89.0, 0.0, 0.0]),
+                    1280,
+                    720,
+                )
+                .await
+            {
+                Ok(p) => std::fs::write(f, p).unwrap(),
+                Err(e) => println!("capture impossible : {e:#}"),
+            }
+        }
+        let out = m
+            .python(&format!(
+                "import unreal, json
+sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+I = set(json.loads({}))
+for a in sub.get_all_level_actors():
+    if a.get_path_name() in I: sub.destroy_actor(a)
+print('RESTE=' + str(sum(1 for a in sub.get_all_level_actors() if str(a.get_folder_path()).startswith('POP_Essai'))))",
+                serde_json::to_string(&serde_json::to_string(&ids).unwrap()).unwrap()
+            ))
+            .await
+            .unwrap();
+        println!("{}", out.trim());
+        assert!(out.contains("RESTE=0"));
     }
 }

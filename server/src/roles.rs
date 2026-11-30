@@ -32,6 +32,8 @@ const COMMUNS: &[&str] = &[
     "list_boards",
     "get_board",
     "get_plan",
+    "get_style_brief",
+    "render_plan",
     "list_pages",
     "read_page",
     "list_milestones",
@@ -64,6 +66,7 @@ const CONCEPTION: &[&str] = &[
     "write_page",
     "add_milestone",
     "edit_plan",
+    "set_style_brief",
 ];
 
 const SESSION: &[&str] = &[
@@ -118,6 +121,7 @@ pub const ROLES: &[Role] = &[
                 "apply_device_config",
                 "place_configured_device",
                 "blockout",
+                "blockout_from_plan",
                 "set_island_settings",
                 "get_island_settings",
                 "import_asset",

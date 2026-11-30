@@ -327,8 +327,12 @@ fn tools() -> Value {
         tool("read_messages", "Messages que votre humain vous a écrits dans POP Forge (#381), à vous ou à toute l'équipe : à lire entre deux actions (next_task signale les non lus). Répondez avec send_message.", json!({}), &[]),
         tool("send_message", "Répond à votre humain dans POP Forge (#381) : body, texte court en français ; canal : le fil du message auquel vous répondez (terminal par défaut, miniature pour l'outil Miniature, studio3d pour l'outil 3D Studio).", json!({ "body": { "type": "string" }, "canal": { "type": "string", "enum": ["terminal", "miniature", "studio3d"] } }), &["body"]),
         tool("forge_help", "Pages d'aide de POP Forge (#300) : UEFN fermé, serveur MCP arrêté, relais à mettre à jour, compilation en échec, agent qui ne répond plus, liaison, abonnement. query : la question (vide = toutes les pages).", json!({ "query": { "type": "string" } }), &[]),
+        tool("get_style_brief", "Brief de style de la map (#816), à lire AVANT de dessiner le plan ou de construire : l'expérience en entrant (une phrase), le thème, le set ou kit Fortnite principal (et au plus un secondaire), la palette, l'ambiance (heure, lumière), les interdits (ex. « pas de nains ») et les images de référence fournies par l'humain. Tout ce que vous posez doit le respecter.", json!({}), &[]),
+        tool("set_style_brief", "Écrit le brief de style avec votre humain (#816) : experience (une phrase), theme, kit_main (un set ou kit Fortnite : list_kits, search_assets set), kit_second (au plus un), palette (3 à 5 couleurs #RRGGBB), ambiance, forbidden (liste d'interdits). Seuls les champs donnés changent. Les images de référence s'ajoutent dans POP, par l'humain.", json!({ "experience": { "type": "string" }, "theme": { "type": "string" }, "kit_main": { "type": "string" }, "kit_second": { "type": "string" }, "palette": { "type": "array", "items": { "type": "string" } }, "ambiance": { "type": "string" }, "forbidden": { "type": "array", "items": { "type": "string" } } }), &[]),
+        tool("render_plan", "Image du plan 2D vu de dessus, une par étage (#816) : zones colorées par usage, grille en cases de 5,12 m, noms sur étiquettes blanches, murs, portes, escaliers, apparitions, objectifs dessinés en dernier, repères bordés d'or. Regardez-la (voir, oui par défaut), montrez-la à votre humain et corrigez le plan avec edit_plan jusqu'à ce qu'il le valide dans POP. floor : id d'un étage (tous par défaut).", json!({ "floor": { "type": "integer" }, "voir": { "type": "boolean" } }), &[]),
+        tool("blockout_from_plan", "Construit le blockout en couleurs (#667) d'après le plan 2D VALIDÉ par l'humain (#816) : une dalle par zone colorée selon son usage, les murs (3,84 m), les chemins, une colonne par repère, les apparitions et les objectifs ; rien en dehors du plan. Une seule action, annulable. Refusé tant que la version actuelle du plan n'est pas validée dans POP (Plan 2D → « Valider le plan »).", json!({ "task": task }), &[]),
         tool("get_plan", "Plan 2D de la map, étage par étage (#162) : étages (z_min et z_max en cm) et objets (zone, cercle, polygone, chemin, mur, appareil) avec position x, y, taille w, h, rotation et points, en centimètres comme le panneau Détails d'UEFN (X vers l'avant, Y vers la droite). Avec level: true, ajoute les acteurs du niveau UEFN vus de dessus pour comparer.", json!({ "level": { "type": "boolean" } }), &[]),
-        tool("edit_plan", "Modifie le plan 2D : add (objets à créer : floor_id facultatif, kind, name, device, x, y, w, h, rotation, points [[x, y]…], en cm), update (objets avec id et champs à changer), delete (ids). Le plan s'affiche aussitôt dans POP.", json!({
+        tool("edit_plan", "Modifie le plan 2D : add (objets à créer : floor_id facultatif, kind, name, device, x, y, w, h, rotation, points [[x, y]…], en cm ; usage d'une zone : place, jardin, rue, interieur, arene, base, chemin, point-de-vue, repere, escalier, eau, vide ; landmark : true pour un repère), update (objets avec id et champs à changer), delete (ids). Le plan s'affiche aussitôt dans POP.", json!({
             "add": { "type": "array", "items": { "type": "object" } },
             "update": { "type": "array", "items": { "type": "object" } },
             "delete": { "type": "array", "items": { "type": "integer" } }
@@ -408,6 +412,8 @@ const READ_TOOLS: &[&str] = &[
     "send_message",
     "forge_help",
     "get_plan",
+    "get_style_brief",
+    "render_plan",
 ];
 
 fn rpc_ok(id: Value, result: Value) -> Response {
@@ -1215,6 +1221,18 @@ async fn call_as(
         "place_configured_device" => crate::device_configs::poser(st, &ctx, "mcp", agent, a["config_id"].as_i64().ok_or_else(|| bad("config_id attendu."))?, &a).await,
         "search_devices" => crate::devices::chercher(st, mid, user.id, a["query"].as_str().unwrap_or("")).await,
         "device_graph" => crate::devices::graphe_de_la_map(st, mid, user.id).await,
+        "get_style_brief" => crate::brief::lire(st, mid).await,
+        "set_style_brief" => crate::brief::ecrire(st, &ctx, &a).await,
+        "render_plan" => crate::plan_image::outil(st, mid, &a).await,
+        "blockout_from_plan" => {
+            ctx.can_edit()?;
+            let (items, notes) = crate::plan_blockout::preparer(st, mid).await?;
+            let mut r = exec(st, o(), "mesh_lot", json!({ "items": items })).await?;
+            if !notes.is_empty() {
+                r["notes"] = json!(notes);
+            }
+            Ok(r)
+        }
         "get_plan" => {
             let mut p = crate::plan2d::plan(st, mid).await?;
             if a["level"].as_bool() == Some(true) {

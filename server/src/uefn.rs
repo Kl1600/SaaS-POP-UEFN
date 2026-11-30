@@ -1569,6 +1569,27 @@ async fn prepare(
             }
             Ok((format!("Pose du mesh : {quoi}"), Value::Null, None))
         }
+        "mesh_lot" => {
+            // Blockout d'après le plan validé (#816) : des meshes colorés posés d'un coup, annulables en bloc.
+            let mut items = args["items"].as_array().cloned().unwrap_or_default();
+            if items.is_empty() || items.len() > 600 {
+                return Err(bad("Blockout du plan : de 1 à 600 blocs."));
+            }
+            for it in items.iter_mut() {
+                check_mesh_args(it)?;
+                if let Some(f) = it["folder"].as_str().filter(|f| !f.is_empty()) {
+                    check_lock(f)?;
+                }
+            }
+            let dossier = items[0]["folder"].as_str().unwrap_or("").to_string();
+            let n = items.len();
+            args["items"] = json!(items);
+            Ok((
+                format!("Blockout du plan : {n} bloc(s) posés (dossier « {dossier} »)"),
+                Value::Null,
+                None,
+            ))
+        }
         "island_settings" => Ok(("Lecture des réglages de l’île".into(), Value::Null, None)),
 
         "actor_organize" => {
@@ -1899,6 +1920,7 @@ async fn run_action(
         action,
         "actor_blockout"
             | "actor_scatter"
+            | "mesh_lot"
             | "compile"
             | "push_session"
             | "render_topview"
@@ -1974,6 +1996,7 @@ async fn run_action(
                         | "mesh_spawn"
                         | "actor_blockout"
                         | "actor_scatter"
+                        | "mesh_lot"
                 ) {
                     if let Some(ids) = data.get("created_ids") {
                         extra_undo = Some(
