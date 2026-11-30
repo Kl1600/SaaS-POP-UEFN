@@ -24,7 +24,7 @@ export default function Settings() {
   if (!estForge()) return (
     <main className="content">
       <PageHead title={tr("Mon compte")} help={tr("Votre compte et votre abonnement. Les maps, les studios et les IA connectées se gèrent dans POP Forge.")} />
-      <BillingSettings /><Account />
+      <BillingSettings /><div id="compte"><Account /></div>
     </main>
   )
   return (

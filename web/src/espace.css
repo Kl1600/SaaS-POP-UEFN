@@ -1,0 +1,56 @@
+/* Site connecté (#865, proposition A) : barre légère, accueil « Tout se passe dans POP Forge ». Couleurs du thème
+   (clair ou sombre) ; les traînées orange de la vitrine seulement en sombre. */
+.esp-barre{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;padding:14px 24px;border-bottom:1px solid var(--border)}
+.esp-logo{display:inline-flex;flex-direction:column;align-items:center;gap:1px;line-height:1;margin-right:12px;text-decoration:none}
+.esp-logo img{height:26px;width:auto}
+.esp-logo small{font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:rgb(163,163,163)}
+.esp-liens{display:flex;flex-wrap:wrap;gap:4px;flex:1}
+.esp-lien{display:inline-flex;align-items:center;gap:7px;padding:8px 12px;border:0;border-radius:9px;background:none;color:var(--text2);font:inherit;font-size:14px;text-decoration:none;cursor:pointer}
+.esp-lien:hover{background:var(--hover);color:var(--text)}
+.esp-lien.on{background:var(--hover);color:var(--text);font-weight:600}
+.esp-profil{display:flex;align-items:center;gap:8px}
+.esp-avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--hover);border:1px solid var(--border);font-weight:700;font-size:13px}
+.esp-nom{font-size:14px;font-weight:600}
+
+.esp{position:relative;overflow:hidden;padding:0 24px 60px}
+.esp-trainees{display:none;position:absolute;left:50%;top:-40px;width:900px;height:520px;transform:translateX(-50%);pointer-events:none}
+.app.dark .esp-trainees{display:block}
+.esp-trainees i{position:absolute;display:block;transform:rotate(-38deg);filter:blur(30px)}
+.esp-trainees i:nth-child(1){left:260px;top:-160px;width:120px;height:760px;background:linear-gradient(180deg,rgba(237,117,62,0),rgba(237,117,62,.55) 50%,rgba(237,117,62,0))}
+.esp-trainees i:nth-child(2){left:460px;top:-180px;width:90px;height:760px;background:linear-gradient(180deg,rgba(239,141,70,0),rgba(239,141,70,.45) 50%,rgba(239,141,70,0))}
+.esp-alerte{position:relative;max-width:1000px;margin:20px auto 0}
+.esp-hero{position:relative;max-width:920px;margin:0 auto;padding:90px 0 0;text-align:center}
+.esp-bonjour{margin:0;font-size:15px;color:var(--text2)}
+.esp-hero h1{margin:14px 0 0;font-size:clamp(34px,5vw,56px);line-height:1.08;letter-spacing:-.025em;font-weight:700}
+.esp-sous{margin:18px auto 30px;max-width:580px;font-size:18px;line-height:1.6;color:var(--text2)}
+.esp-btn{display:inline-flex;align-items:center;gap:10px;padding:14px 24px;border-radius:12px;background:var(--text);color:var(--bg) !important;font-weight:600;font-size:16px;text-decoration:none;transition:transform .15s}
+.esp-btn:hover{transform:translateY(-1px)}
+.esp-info{margin:14px 0 0;font-size:13px;color:var(--text2)}
+.esp-grille{position:relative;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;max-width:1000px;margin:14px auto 0}
+.esp-grille:first-of-type{margin-top:72px}
+.esp-hero+.esp-grille{margin-top:72px}
+.esp-carte{display:flex;flex-direction:column;gap:8px;padding:22px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.esp-carte>b{font-size:17px}
+.esp-carte>span{font-size:15px;line-height:1.5;color:var(--text2)}
+.esp-carte.accent{border-color:rgba(237,117,62,.45);background:radial-gradient(300px circle at 90% 0%,rgba(237,117,62,.12),transparent 60%),var(--surface)}
+.esp-num{font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;color:#ED753E !important}
+.esp-label{font-size:13px;color:var(--text2) !important}
+.esp-grand{font-size:22px !important}
+.esp-suite{display:inline-flex;align-items:center;gap:6px;margin-top:4px;font-size:14px;font-weight:600;color:var(--text);text-decoration:none}
+.esp-suite:hover{text-decoration:underline;text-underline-offset:3px}
+.esp-plie{position:relative;max-width:1000px;margin:14px auto 0;padding:0 20px;border:1px solid var(--border);border-radius:14px;background:var(--surface);font-size:15px}
+.esp-plie:first-of-type{margin-top:28px}
+.esp-plie summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0;list-style:none;cursor:pointer;color:var(--text)}
+.esp-plie summary::-webkit-details-marker{display:none}
+.esp-plie[open] summary svg{transform:rotate(180deg)}
+.esp-plie p,.esp-plie ol,.esp-plie ul{margin:0 0 14px;line-height:1.7;color:var(--text2)}
+.esp-plie ol,.esp-plie ul{padding-left:20px}
+@media (max-width:760px){
+  .esp-barre{padding:12px 14px;gap:10px}
+  .esp-liens{order:3;flex-basis:100%;overflow-x:auto;flex-wrap:nowrap}
+  .esp-lien{white-space:nowrap}
+  .esp-nom{display:none}
+  .esp{padding:0 14px 40px}
+  .esp-hero{padding-top:56px}
+  .esp-btn{width:100%;justify-content:center;box-sizing:border-box}
+}

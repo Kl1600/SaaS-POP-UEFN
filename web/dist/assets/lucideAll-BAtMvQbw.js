@@ -1,4 +1,4 @@
-import{c as e,C as h,F as y,P as k,R as d,S as p}from"./square-kanban-CQeDLrCa.js";import"./index-CDooPqdN.js";/**
+import{c as e,C as h,F as y,P as k,R as d,S as p}from"./square-kanban-B51F4CQ6.js";import"./index-CQnfkSyr.js";/**
  * @license lucide-react v0.460.0 - ISC
  *
  * This source code is licensed under the ISC license.
