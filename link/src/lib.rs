@@ -13,6 +13,7 @@ pub mod lowmesh;
 mod mcpdriver;
 mod modulaire;
 pub mod poste;
+mod terrain;
 pub mod texte3d;
 
 use anyhow::{anyhow, bail, Context, Result};
