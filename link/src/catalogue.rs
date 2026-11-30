@@ -73,6 +73,7 @@ for i, cls in enumerate(A['classes']):
     act.set_actor_label(label); act.set_folder_path(A['dossier'])
     out.append({'class': cls, 'path': act.get_path_name(), 'label': label})
 print('POSES=' + json.dumps(out))
+print('VERSION=' + json.dumps(unreal.SystemLibrary.get_engine_version()))
 "#;
 
 /// Retire les acteurs posés pour le scan ou l'essai.
@@ -96,19 +97,19 @@ pub fn ligne(out: &str, prefixe: &str) -> Result<Value> {
 }
 
 /// Pose de la vignette d'un prop posé à `x` sur la rangée, de bornes `min`/`max` autour de son pivot : vue de trois
-/// quarts face au prop, cadrée sur sa taille (recul = plus grande taille × 1,4 + 150 cm).
+/// quarts face au prop, cadrée sur sa taille (recul = plus grande taille × 0,9 + 80 cm ; caméra 15° au-dessus, visée sur le centre).
 pub fn pose_vignette(item: &Value) -> (Value, Value) {
     let v = |k: &str, i: usize| item[k][i].as_f64().unwrap_or(0.0);
     let taille = (0..3)
         .map(|i| v("max", i) - v("min", i))
         .fold(0.0, f64::max);
-    let recul = taille * 1.4 + 150.0;
+    let recul = taille * 0.9 + 80.0;
     let x = item["x"].as_f64().unwrap_or(0.0);
     let cx = x + (v("min", 0) + v("max", 0)) / 2.0;
     let cy = RANG_Y + (v("min", 1) + v("max", 1)) / 2.0;
     let cz = (v("min", 2) + v("max", 2)) / 2.0;
     (
-        json!([cx - recul * 0.7, cy - recul * 0.7, cz + recul * 0.35]),
+        json!([cx - recul * 0.7, cy - recul * 0.7, cz + recul * 0.27]),
         json!([-15.0, 45.0, 0.0]),
     )
 }
@@ -314,6 +315,10 @@ pub async fn validate(m: &mut Mcp, a: &Value) -> Result<Value> {
     if let Err(e) = &envoi {
         if acteurs.is_empty() {
             retrait?;
+            // Juste après « Lancer la session », UEFN refuse l'envoi le temps que la session finisse de charger.
+            if format!("{e:#}").contains("not currently available") {
+                bail!("envoi en session impossible : la session de test n'est pas prête (elle se charge encore, ou un envoi est déjà en cours). Réessayez dans une minute.");
+            }
             bail!("envoi en session impossible : {e:#}");
         }
     }
@@ -338,7 +343,7 @@ pub async fn validate(m: &mut Mcp, a: &Value) -> Result<Value> {
         "push_ok": envoi.is_ok(),
         "dialog_closed": fermees,
         "log_read": journal.is_some() && !lu.is_empty(),
-        "version": a["version"],
+        "version": ligne(&out, "VERSION=").unwrap_or(Value::Null),
     }))
 }
 
@@ -364,9 +369,9 @@ mod tests {
     fn vignette_face_au_prop() {
         let item = json!({ "x": 1500.0, "min": [-100.0, -50.0, 0.0], "max": [100.0, 50.0, 200.0] });
         let (loc, rot) = pose_vignette(&item);
-        // Taille 200 : recul 430 ; caméra au sud-ouest, au-dessus du centre.
-        assert!((loc[0].as_f64().unwrap() - (1500.0 - 301.0)).abs() < 0.01);
-        assert!((loc[2].as_f64().unwrap() - (100.0 + 150.5)).abs() < 0.01);
+        // Taille 200 : recul 260 ; caméra au sud-ouest, au-dessus du centre.
+        assert!((loc[0].as_f64().unwrap() - (1500.0 - 182.0)).abs() < 0.01);
+        assert!((loc[2].as_f64().unwrap() - (100.0 + 70.2)).abs() < 0.01);
         assert_eq!(rot, json!([-15.0, 45.0, 0.0]));
     }
     /// Sur le vrai UEFN de ce PC (ignoré par défaut) : `cargo test vrai_uefn -- --ignored --nocapture`, avec
@@ -404,9 +409,20 @@ print('RESTE=' + str(sum(1 for a in sub.get_all_level_actors() if a.get_actor_la
             "acteurs d'essai restés dans le niveau"
         );
         if std::env::var("POP_VALIDER").as_deref() == Ok("1") {
-            let classes: Vec<Value> = items.iter().map(|i| i["class"].clone()).collect();
+            let mut classes: Vec<Value> = items.iter().map(|i| i["class"].clone()).collect();
+            // `POP_REFUS` : une classe que l'envoi doit refuser (une des « refuse » de la graine d'Escape).
+            let refus_attendu = std::env::var("POP_REFUS").ok();
+            if let Some(c) = &refus_attendu {
+                classes.push(json!(c));
+            }
             let v = validate(&mut m, &json!({ "classes": classes })).await;
             println!("{v:#?}");
+            let v = v.unwrap();
+            assert!(v["version"].as_str().is_some());
+            for r in v["results"].as_array().unwrap() {
+                let refuse = refus_attendu.as_deref() == r["class"].as_str();
+                assert_eq!(r["allowed"], json!(!refuse), "{}", r["class"]);
+            }
             let reste = m.python("import unreal
 sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 print('RESTE=' + str(sum(1 for a in sub.get_all_level_actors() if a.get_actor_label().startswith('POP_Essai'))))").await.unwrap();

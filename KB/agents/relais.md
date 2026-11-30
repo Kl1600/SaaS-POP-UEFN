@@ -201,3 +201,10 @@ Fait : cause = bloc d'environnement trop réduit passé à CreateProcessW pour l
 Piège Windows : un processus AppContainer a besoin des variables système dans son environnement ; GetLastError se lit avant tout autre appel
 Reste : script d'essai sur C: et sur D: avec le vrai Forge (pas de Windows ici)
 ```
+
+```
+FAIT | #815 Level design : catalogue d'assets Fortnite | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : table fortnite_assets + graine Escape (395) ; search_assets, catalog_scan (mesure + vignette), catalog_validate (envoi en session, refus lus dans le journal, fenêtre fermée) ; refus et avertissements dans scatter_props/place_mesh/place_device ; PROTO 3 ; Forge 0.3.63
+Piège : registre = BlueprintGeneratedClass ; Git Bash déforme « /Game/… » dans une variable d'environnement (MSYS_NO_PATHCONV=1)
+```

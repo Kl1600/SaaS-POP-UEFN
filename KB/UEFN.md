@@ -289,3 +289,19 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
 - `a.modify()` avant le changement marque le paquet (1 paquet modifié) ; `save_packages` le réécrit alors sur le disque.
   Le relais (`PY_PATCH`, `PY_POSER`, `PY_MESH`) appelle `modify()` sur l'acteur et son composant racine.
 - Règle pour tout script Python qui change un acteur existant : `modify()` d'abord.
+
+## Catalogue des props de Fortnite : scan, vignette, validation (#815, **vérifié avec le vrai UEFN le 30/11/2026**, projet GrassCutter, UEFN 6.0.0 Release-43.12)
+
+- **Registre d'assets** : les props de la galerie sont des `BlueprintGeneratedClass` (pas `Blueprint`) et leur `asset_name`
+  finit déjà par `_C`. Filtre : `ARFilter(class_paths=[…BlueprintGeneratedClass, …Blueprint], package_paths=["/Game"], recursive_paths=True)`.
+  `EditorAssetLibrary.load_asset("<paquet>.<Nom>_C")` puis `spawn_actor_from_object` pose le prop.
+- **Mesure** : bornes de l'acteur posé à 600 m de l'île (y = -60 000), relatives au pivot ; 3 bancs mesurés et retirés en 3 s.
+- **Vignette** : `capture` marche seulement si la vue 3D d'UEFN est affichée à l'écran (UEFN réduit : aucune image en 60 s,
+  `capture_island` compris). Cadrage retenu : recul = plus grande taille × 0,9 + 80 cm, 15° au-dessus, à 45°.
+- **Validation par envoi en session** : un prop refusé bloque **tout** l'envoi. Le journal
+  (`%LOCALAPPDATA%/UnrealEditorFortnite/Saved/Logs/UnrealEditorFortnite.log`, lu à partir de sa taille avant l'envoi) donne
+  `Disallowed reference to <classe>` et l'acteur fautif ; la fenêtre « Unable to Refresh » se ferme par `WM_CLOSE`
+  (sinon elle bloque tous les appels MCP). Essai : 3 bancs acceptés, `Mansion_Chandelier_01_C` refusé, fenêtre fermée, niveau propre.
+- **Juste après « Lancer la session »**, l'envoi répond « The Refresh command is not currently available » : la session
+  se charge encore. Réessayer une minute plus tard.
+- Après un envoi réussi, la session garde les props d'essai (loin de l'île) jusqu'au prochain envoi ; l'éditeur, lui, est propre.

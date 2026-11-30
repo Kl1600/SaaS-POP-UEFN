@@ -522,11 +522,12 @@ pub async fn valider(
             ko += 1;
         }
         debug_assert!(STATUTS.contains(&status));
-        sqlx::query("INSERT INTO fortnite_assets (class, name, set_name, status, checked_at, source) VALUES (?, ?, ?, ?, datetime('now'), 'scan') ON CONFLICT (class) DO UPDATE SET status = excluded.status, checked_at = excluded.checked_at, updated_at = datetime('now')")
+        sqlx::query("INSERT INTO fortnite_assets (class, name, set_name, status, checked_at, uefn_version, source) VALUES (?, ?, ?, ?, datetime('now'), ?, 'scan') ON CONFLICT (class) DO UPDATE SET status = excluded.status, checked_at = excluded.checked_at, uefn_version = COALESCE(excluded.uefn_version, uefn_version), updated_at = datetime('now')")
             .bind(class)
             .bind(short_name(class))
             .bind(set_name(class))
             .bind(status)
+            .bind(r["version"].as_str())
             .execute(&st.db)
             .await?;
     }
