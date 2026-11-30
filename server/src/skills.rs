@@ -250,6 +250,16 @@ mod tests {
                 "level-design ne parle pas de {outil}"
             );
         }
+        // Le terrain se demande dès le brief (#889), pas à l'étape du sol : la question avant le plan, la lecture de la
+        // réponse à l'étape 5 bis.
+        let sol = texte
+            .find("À l'étape 1 (brief)")
+            .expect("question du terrain à l'étape 1");
+        let lecture = texte
+            .find("À l'étape 5 bis")
+            .expect("lecture de la réponse à l'étape 5 bis");
+        assert!(sol < lecture && texte[sol..lecture].contains("ask_user"));
+        assert!(texte[lecture..].contains("get_answer") && !texte[lecture..].contains("ask_user"));
         let bl = lire(&st, s1, "blockout").await.unwrap();
         let c = bl["content"].as_str().unwrap();
         assert!(c.contains("equipe-a") && c.contains("5,12"), "{c}");

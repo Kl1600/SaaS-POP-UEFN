@@ -384,3 +384,9 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : page forge_help « terrain » (Créer un terrain : mode Landscape, matériau Apollo et ses 6 couches, taille testée 8 × 8 composants de 63 quads = 505 × 505, fiches des couches, Save All) ; uefn_status rend terrain {present, size_m, center, layers, material, note} (relais terrain_info) ; compétence level-design : étape 5 bis « Sol du terrain » (ask_user « Je crée le terrain » / « Sol en dalles du catalogue », get_answer avant de peindre)
 Piège : uefn_status lit le terrain par le relais à chaque appel (environ 1 s) ; relais d'avant Forge 0.3.70 → present null
 ```
+
+```
+FAIT | #889 Level design : demander le terrain dès le brief | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : compétence level-design : à l'étape 1 (brief), uefn_status → sans terrain et zones extérieures, ask_user « Je crée le terrain » / « Sol en dalles du catalogue » + étapes forge_help, puis l'agent continue plan et blockout sans attendre ; l'étape 5 bis lit la réponse (get_answer) et n'attend que si l'humain n'a pas répondu ; test de l'ordre dans skills.rs
+```

@@ -8,12 +8,12 @@ props au hasard donne un blockout blanc ou un bric-à-brac. Cette méthode est o
 
 | # | Étape | Outil | Fini quand |
 |---|---|---|---|
-| 1 | **Brief de style** | `get_style_brief`, `set_style_brief` | l'expérience en une phrase, le thème, **un** kit Fortnite principal (`list_kits`, `search_assets`), 3 à 5 couleurs, l'ambiance, les interdits sont écrits avec votre humain |
+| 1 | **Brief de style** | `get_style_brief`, `set_style_brief`, `uefn_status` | l'expérience en une phrase, le thème, **un** kit Fortnite principal (`list_kits`, `search_assets`), 3 à 5 couleurs, l'ambiance, les interdits sont écrits avec votre humain ; **la question du terrain est posée tout de suite** s'il en faut un et qu'il manque (voir « Le sol ») |
 | 2 | **Plan 2D** | `get_plan`, `edit_plan` | chaque zone a un nom, un **usage** (place, rue, jardin, bureau, salon…) et la bonne taille ; les repères sont marqués ; chemins, portes, escaliers, apparitions et objectifs sont dessinés |
 | 3 | **Critique du plan** | `render_plan` (voir) | l'humain a regardé les images, vous avez corrigé, et **il a validé le plan dans POP Forge** (« Valider le plan ») |
 | 4 | **Blockout depuis le plan** | `blockout_from_plan` | le blockout en couleurs suit le plan validé ; rien d'inventé hors du plan |
 | 5 | **Conversion modulaire** | `list_kits`, `build_modular` | les murs, sols, plafonds, escaliers et immeubles sont de vraies pièces Fortnite du kit du brief ; plus de mesh plat là où une pièce existe |
-| 5 bis | **Sol du terrain** | `uefn_status` (champ `terrain`), `ask_user`, `paint_terrain` | dehors, le sol raconte l'usage (gravier sur la place, terre sur les chemins, herbe au jardin) ; voir « Le sol » ci-dessous |
+| 5 bis | **Sol du terrain** | `get_answer`, `uefn_status` (champ `terrain`), `paint_terrain` | dehors, le sol raconte l'usage (gravier sur la place, terre sur les chemins, herbe au jardin) ; voir « Le sol » ci-dessous |
 | 6 | **Habillage par zones** | `dress_zone` (une zone à la fois) | chaque zone a reçu ce que son usage implique ; voir la compétence `habillage` |
 | 7 | **Audit** | `audit_level` | **conforme** : chaque zone a son kit, rien ne flotte, rien ne bloque, tout regarde dans le bon sens |
 | 8 | **Captures et critique** | `capture_island` (voir) | la grille ci-dessous est passée, au plus 3 tours de correction |
@@ -27,22 +27,31 @@ Règles qui ne se discutent pas :
 - **Ne déclarez jamais un level design fini sans `audit_level` conforme** et sans captures regardées.
 - On ne construit jamais pendant que l'humain joue ; on n'envoie en session qu'une fois par lot (environ 2 minutes).
 
-## Le sol : un terrain peint plutôt qu'une dalle répétée (étape 5 bis)
+## Le sol : un terrain peint plutôt qu'une dalle répétée (question à l'étape 1, peinture à l'étape 5 bis)
 
 Une seule dalle répétée sur toute une place fait faux. Dehors, le sol se peint sur un terrain (Landscape) :
 `paint_terrain` donne à chaque zone du plan validé la couche de son usage, avec des chemins visibles, en une action
-annulable. **Un terrain ne se crée pas par script** : seul votre humain peut le faire.
-1. Lisez `terrain` dans `uefn_status` : `present: true` (taille, couches) → passez au 4.
-2. `present: false` et le brief ou le plan demande de l'herbe, de la terre, des chemins naturels ou des zones extérieures
-   (place, jardin, parc, rue, arène) : **posez la question avant de construire le sol**, avec `ask_user` :
-   « Pour un sol naturel (herbe, terre, chemins), il faut un terrain que vous seul pouvez créer dans UEFN (environ
-   5 minutes, étapes dans l'aide de POP Forge « Créer un terrain »). » avec les réponses « Je crée le terrain » et
-   « Sol en dalles du catalogue ». Donnez-lui les étapes de `forge_help` (recherche « terrain ») dans un `send_message`.
-3. Attendez la réponse (`get_answer`) : ne peignez rien, ne posez pas de dalles extérieures en attendant (travaillez les
-   intérieurs). « Je crée le terrain » → quand il dit que c'est fait, relisez `uefn_status` (terrain et couches
-   présents) ; « Sol en dalles » → les sols des pièces du kit (`build_modular`), sans terrain.
-4. `paint_terrain` avec `dry_run` (les surfaces par couche), puis pour de vrai ; regardez une capture d'en haut
-   (`capture_island`). Terrain sans couche peignable : demandez à votre humain l'étape des couches de l'aide.
+annulable. **Un terrain ne se crée pas par script** : seul votre humain peut le faire, et cela lui prend environ
+5 minutes. **Demandez-le dès le brief**, pour qu'il le crée pendant que vous dessinez le plan et faites le blockout :
+apprendre à l'étape du sol qu'il en faut un fait attendre tout le monde.
+
+**À l'étape 1 (brief), avant le plan :**
+1. Lisez `terrain` dans `uefn_status`. `present: true` (taille, couches) : rien à demander.
+2. `present: false` et le brief prévoit de l'herbe, de la terre, des chemins naturels ou des zones extérieures (place,
+   jardin, parc, rue, arène) : posez **tout de suite** la question avec `ask_user` : « Pour un sol naturel (herbe,
+   terre, chemins), il faut un terrain que vous seul pouvez créer dans UEFN (environ 5 minutes, étapes dans l'aide de
+   POP Forge « Créer un terrain »). Je continue le plan et le blockout pendant ce temps. » avec les réponses « Je crée
+   le terrain » et « Sol en dalles du catalogue ». Envoyez-lui les étapes de `forge_help` (recherche « terrain ») dans
+   un `send_message`. Notez le question_id dans `save_progress`.
+3. **N'attendez pas** : continuez le plan, la critique, le blockout et la conversion modulaire.
+
+**À l'étape 5 bis (sol du terrain) :**
+4. Lisez la réponse (`get_answer`). Pas encore de réponse : c'est seulement maintenant que vous attendez (rappelez-la-lui
+   par `send_message`), sans peindre ni poser de dalles extérieures ; travaillez les intérieurs en attendant.
+5. « Je crée le terrain » : relisez `uefn_status` (terrain et couches présents ; s'il manque les couches, demandez-lui
+   l'étape des couches de l'aide), puis `paint_terrain` avec `dry_run` (les surfaces par couche), puis pour de vrai, et
+   regardez une capture d'en haut (`capture_island`). « Sol en dalles » : les sols des pièces du kit (`build_modular`),
+   sans terrain.
 
 ## Composer : ce qui rend une map accrocheuse
 
