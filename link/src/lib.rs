@@ -293,6 +293,82 @@ struct Link {
     uefn: bool,
     last_actors: String,
     ui: Shared,
+    /// Changements non enregistrés ou pas archivés dans UEFN (#785).
+    sale: Sale,
+}
+
+/// Actions qui créent ou changent des acteurs : après elles, on vérifie qu'UEFN a marqué leurs paquets (#785).
+const MODIFIANTES: &[&str] = &[
+    "actor_update",
+    "actor_update_raw",
+    "actor_organize",
+    "actor_spawn",
+    "actor_blockout",
+    "actor_scatter",
+    "mesh_lot",
+    "mesh_spawn",
+    "actor_duplicate",
+    "actor_restore",
+    "modular_build",
+    "dress_build",
+    "modular_undo",
+];
+
+/// Changements d'UEFN pas encore enregistrés ou pas archivés dans Lore (#785), remontés à POP par le message
+/// `dirty` : POP affiche un bandeau au-delà d'un seuil et le rappelle aux IA. Les heures sont envoyées en
+/// secondes écoulées (`*_s`), pour ne pas dépendre de l'horloge du PC.
+#[derive(Default)]
+struct Sale {
+    /// Paquets modifiés non enregistrés ; `None` tant qu'on ne sait pas.
+    count: Option<usize>,
+    /// Changements enregistrés qui attendent un check-in Lore ; `None` si inconnu.
+    attente: Option<bool>,
+    /// Depuis quand il reste quelque chose à enregistrer ou à archiver.
+    depuis: Option<std::time::Instant>,
+    enregistre: Option<std::time::Instant>,
+    archive: Option<std::time::Instant>,
+    /// Dernier état envoyé à POP.
+    envoye: String,
+}
+
+impl Sale {
+    fn maj(&mut self, count: Option<usize>, attente: Option<bool>, now: std::time::Instant) {
+        if let Some(c) = count {
+            if self.count.unwrap_or(0) > 0 && c == 0 {
+                self.enregistre = Some(now);
+            }
+            self.count = Some(c);
+        }
+        if let Some(a) = attente {
+            if self.attente == Some(true) && !a {
+                self.archive = Some(now);
+            }
+            self.attente = Some(a);
+        }
+        if self.count.unwrap_or(0) > 0 || self.attente == Some(true) {
+            self.depuis.get_or_insert(now);
+        } else {
+            self.depuis = None;
+        }
+    }
+
+    /// Message `dirty` pour POP s'il a changé depuis le dernier envoi.
+    fn a_envoyer(&mut self, now: std::time::Instant) -> Option<Value> {
+        self.count?;
+        let cle = format!(
+            "{:?}|{:?}|{:?}|{:?}|{:?}",
+            self.count, self.attente, self.depuis, self.enregistre, self.archive
+        );
+        if cle == self.envoye {
+            return None;
+        }
+        self.envoye = cle;
+        let age = |t: Option<std::time::Instant>| t.map(|t| now.duration_since(t).as_secs());
+        Some(json!({
+            "t": "dirty", "count": self.count, "pending_checkin": self.attente,
+            "age_s": age(self.depuis), "saved_s": age(self.enregistre), "checkin_s": age(self.archive),
+        }))
+    }
 }
 
 impl Link {
@@ -360,7 +436,49 @@ impl Link {
         Ok(())
     }
 
+    /// Relit les changements non enregistrés (et, avec `lore`, l'attente d'un check-in) ; rend les acteurs `ids`
+    /// dont le paquet n'est pas marqué comme modifié (#785). Sans réponse claire d'UEFN, rien n'est conclu.
+    async fn relire_sale(&mut self, ids: &[String], lore: bool) -> Vec<(String, String)> {
+        let m = self.mcp.marques(ids).await.ok().flatten();
+        let attente = if lore {
+            self.mcp.lore_en_attente().await
+        } else {
+            None
+        };
+        let now = std::time::Instant::now();
+        self.sale.maj(m.as_ref().map(|m| m.count), attente, now);
+        m.map(|m| m.unmarked).unwrap_or_default()
+    }
+
     async fn exec(&mut self, action: &str, a: &Value) -> Result<Value> {
+        let out = self.exec_action(action, a).await?;
+        if MODIFIANTES.contains(&action) {
+            // #785 : un acteur changé sans paquet marqué serait perdu à la fermeture d'UEFN ; l'action est un échec.
+            let ids: Vec<String> = out["changed"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|f| f["id"].as_str().map(String::from))
+                .collect();
+            let non = self.relire_sale(&ids, false).await;
+            if !non.is_empty() {
+                bail!("{}", mcpdriver::message_non_marques(&non));
+            }
+        } else if matches!(action, "save_level" | "lore_checkin") {
+            let now = std::time::Instant::now();
+            if action == "save_level" {
+                self.sale.enregistre = Some(now);
+            } else {
+                self.sale.archive = Some(now);
+            }
+            if self.uefn {
+                self.relire_sale(&[], true).await;
+            }
+        }
+        Ok(out)
+    }
+
+    async fn exec_action(&mut self, action: &str, a: &Value) -> Result<Value> {
         let ids: Vec<String> = a["ids"]
             .as_array()
             .cloned()
@@ -962,6 +1080,7 @@ impl Handle {
             cfg: c,
             uefn: false,
             last_actors: String::new(),
+            sale: Sale::default(),
             ui,
         };
         self.tasks.lock().unwrap().push(tokio::spawn(async move {
@@ -1155,6 +1274,8 @@ async fn session(link: &mut Link) -> Result<()> {
                     };
                     log_resultat(&link.ui, &action, &r);
                     if let Some(a) = reply["data"]["actors"].as_array() { link.last_actors = json!(a).to_string(); }
+                    // Avant la réponse : POP connaît les changements non enregistrés quand l'outil lui répond (#785).
+                    if let Some(m) = link.sale.a_envoyer(std::time::Instant::now()) { tx.send(m)?; }
                     tx.send(reply)?;
                     if action.ends_with("_file") { sync(link, &tx, false).await; }
                 }
@@ -1167,6 +1288,8 @@ async fn session(link: &mut Link) -> Result<()> {
                         link.uefn = alive;
                         link.ui.lock().unwrap().uefn = if alive { "connecté".into() } else { "fermé".into() };
                         log(&link.ui, "UEFN", if alive { "connecté" } else { "fermé" });
+                        // UEFN fermé ou rouvert : on repart de zéro (POP efface l'état à la fermeture, #785).
+                        link.sale = Sale::default();
                         tx.send(json!({ "t": "status", "uefn": if alive { "connected" } else { "closed" } }))?;
                         if alive {
                             link.last_actors.clear();
@@ -1176,6 +1299,11 @@ async fn session(link: &mut Link) -> Result<()> {
                     }
                 }
                 sync(link, &tx, false).await;
+                // Changements non enregistrés ou pas archivés (#785) : toutes les 30 s, jamais pendant un lancement de session.
+                if link.uefn && mcpdriver::calme_restant().is_none() && n % 15 == 7 {
+                    link.relire_sale(&[], true).await;
+                    if let Some(m) = link.sale.a_envoyer(std::time::Instant::now()) { tx.send(m)?; }
+                }
                 if link.uefn && mcpdriver::calme_restant().is_none() && (n % 10 == 0 || link.last_actors.is_empty()) {
                     match link.mcp.list_actors().await {
                         Ok(a) => {
@@ -1750,6 +1878,43 @@ mod tests {
         let mut v = vec![PathBuf::from("a/peau.png"), PathBuf::from("a/arbre.FBX")];
         v.sort_by_key(|p| !est_mesh(p));
         assert_eq!(v[0], PathBuf::from("a/arbre.FBX"));
+    }
+
+    #[test]
+    fn changements_non_enregistres() {
+        use std::time::{Duration, Instant};
+        let t0 = Instant::now();
+        let mut s = Sale::default();
+        assert!(s.a_envoyer(t0).is_none(), "rien tant qu'on ne sait pas");
+        s.maj(Some(0), Some(false), t0);
+        let m = s.a_envoyer(t0).unwrap();
+        assert_eq!(m["count"], 0);
+        assert_eq!(m["age_s"], Value::Null);
+        assert!(s.a_envoyer(t0).is_none(), "pas de renvoi sans changement");
+        // Une IA déplace un acteur : 1 paquet modifié.
+        let t1 = t0 + Duration::from_secs(10);
+        s.maj(Some(1), None, t1);
+        let t2 = t1 + Duration::from_secs(1200);
+        s.maj(Some(1), Some(true), t2);
+        let m = s.a_envoyer(t2).unwrap();
+        assert_eq!(m["t"], "dirty");
+        assert_eq!(m["count"], 1);
+        assert_eq!(m["age_s"], 1200, "depuis le premier changement vu");
+        // Ctrl+S : plus rien à enregistrer, mais le check-in attend encore.
+        let t3 = t2 + Duration::from_secs(60);
+        s.maj(Some(0), Some(true), t3);
+        let m = s.a_envoyer(t3).unwrap();
+        assert_eq!(m["count"], 0);
+        assert_eq!(m["pending_checkin"], true);
+        assert_eq!(m["saved_s"], 0);
+        assert_eq!(m["age_s"], 1260);
+        // Check-in : tout est propre.
+        let t4 = t3 + Duration::from_secs(5);
+        s.maj(Some(0), Some(false), t4);
+        let m = s.a_envoyer(t4).unwrap();
+        assert_eq!(m["age_s"], Value::Null);
+        assert_eq!(m["checkin_s"], 0);
+        assert_eq!(m["saved_s"], 5);
     }
 
     #[test]

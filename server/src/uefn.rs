@@ -46,6 +46,8 @@ struct RelayConn {
     owner: String,
     /// Membre à qui appartient le relais (`relay_devices.user_id`, #795) : seules ses actions partent vers ce PC.
     user_id: i64,
+    /// Changements non enregistrés ou pas archivés dans l'UEFN de ce PC (#785), heures du serveur en secondes Unix.
+    dirty: Value,
 }
 
 impl RelayConn {
@@ -128,6 +130,27 @@ impl RelayHub {
         self.lire(map_id, uid, |c| c.proto != 0 && c.app != "forge")
             .unwrap_or(false)
     }
+    /// Changements non enregistrés dans l'UEFN du membre `uid` (#785) : `null` sans relais ou tant que le relais ne
+    /// l'a pas dit. Les durées (`age_s`, `saved_s`, `checkin_s`) sont calculées maintenant, en secondes.
+    pub fn non_enregistre(&self, map_id: i64, uid: i64) -> Value {
+        self.lire(map_id, uid, |c| c.dirty.clone())
+            .map(|d| vue_non_enregistre(&d, maintenant()))
+            .unwrap_or(Value::Null)
+    }
+    /// Tests (#785) : comme un message `dirty` reçu du relais du membre `uid`.
+    #[cfg(test)]
+    pub(crate) fn test_dirty(&self, map_id: i64, uid: i64, v: &Value) {
+        let d = stocker_non_enregistre(v, maintenant());
+        if let Some(c) = self
+            .conns
+            .lock()
+            .unwrap()
+            .get_mut(&map_id)
+            .and_then(|l| l.iter_mut().find(|c| c.user_id == uid))
+        {
+            c.dirty = d;
+        }
+    }
     fn tools(&self, map_id: i64, uid: i64) -> Value {
         self.lire(map_id, uid, |c| c.tools.clone())
             .unwrap_or(Value::Null)
@@ -199,6 +222,61 @@ impl RelayHub {
             }
         }
     }
+}
+
+/// Au-delà de ce délai, des changements non enregistrés ou pas archivés dans Lore sont signalés par un bandeau (#785).
+pub const SEUIL_NON_ENREGISTRE_MIN: u64 = 15;
+
+fn maintenant() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Message `dirty` du relais (durées écoulées) → heures du serveur, pour ne pas dépendre de l'horloge du PC (#785).
+fn stocker_non_enregistre(v: &Value, now: i64) -> Value {
+    let heure = |k: &str| v[k].as_i64().map(|s| now - s.clamp(0, 10 * 365 * 86400));
+    json!({
+        "count": v["count"].as_u64().map(|n| n.min(1_000_000)),
+        "pending_checkin": v["pending_checkin"].as_bool(),
+        "since": heure("age_s"), "saved_at": heure("saved_s"), "checkin_at": heure("checkin_s"),
+    })
+}
+
+/// Ce que l'interface et les IA voient des changements non enregistrés (#785).
+fn vue_non_enregistre(d: &Value, now: i64) -> Value {
+    if d["count"].is_null() {
+        return Value::Null;
+    }
+    let age = |k: &str| d[k].as_i64().map(|t| (now - t).max(0));
+    json!({
+        "count": d["count"], "pending_checkin": d["pending_checkin"],
+        "age_s": age("since"), "saved_s": age("saved_at"), "checkin_s": age("checkin_at"),
+        "threshold_min": SEUIL_NON_ENREGISTRE_MIN,
+    })
+}
+
+/// Rappel ajouté à la réponse des outils UEFN des IA (#785), s'il reste quelque chose à enregistrer ou à archiver.
+/// POP n'enregistre ni n'archive jamais à la place de l'humain.
+pub fn rappel_non_enregistre(v: &Value) -> Option<String> {
+    let n = v["count"].as_u64().unwrap_or(0);
+    let attente = v["pending_checkin"].as_bool() == Some(true);
+    if n == 0 && !attente {
+        return None;
+    }
+    let min = v["age_s"].as_i64().unwrap_or(0) / 60;
+    let depuis = if min >= 1 {
+        format!(" depuis {min} min")
+    } else {
+        String::new()
+    };
+    let suite = "Ils seront perdus à la fermeture d'UEFN s'ils ne sont pas enregistrés. Dites-le à votre humain : qu'il enregistre dans UEFN (Ctrl+S) puis archive dans Lore ; avec son accord, vous pouvez le faire par save_level puis lore_checkin.";
+    Some(if n > 0 {
+        format!("Rappel : {n} changement(s) non enregistré(s) dans UEFN{depuis}. {suite}")
+    } else {
+        format!("Rappel : des changements enregistrés ne sont pas archivés dans Lore{depuis}. Dites-le à votre humain : qu'il archive dans Lore ; avec son accord, vous pouvez le faire par lore_checkin.")
+    })
 }
 
 /// Ce dont une action a besoin pour s'exécuter.
@@ -406,6 +484,7 @@ async fn relay_run(
             device,
             owner,
             user_id,
+            dirty: Value::Null,
         },
     );
     let _ = sqlx::query("UPDATE relay_devices SET last_seen = datetime('now') WHERE id = ?")
@@ -458,7 +537,7 @@ async fn on_relay_msg(
     let t = v["t"].as_str().unwrap_or("");
     // Fichiers et état du niveau : seulement depuis un relais (#439), pour qu'un PC sans UEFN n'écrase pas celui qui
     // l'a. Ce sont des données envoyées par le relais ; aucune commande ne part vers lui par ce choix (#795).
-    if !matches!(t, "result" | "tools" | "hello" | "status")
+    if !matches!(t, "result" | "tools" | "hello" | "status" | "dirty")
         && st.relays.source_id(mid) != Some(conn_id)
     {
         return Ok(());
@@ -490,6 +569,10 @@ async fn on_relay_msg(
             // État d'UEFN de ce relais avant le message : ses actions en attente partent quand il change.
             let avant = st.relays.modifier(mid, conn_id, |c| {
                 let avant = std::mem::replace(&mut c.uefn, uefn.into());
+                // UEFN fermé : plus rien à enregistrer chez lui que POP puisse voir (#785).
+                if uefn != "connected" {
+                    c.dirty = Value::Null;
+                }
                 if let Some(p) = v["project"].as_str() {
                     c.project = p.chars().take(120).collect();
                 }
@@ -525,6 +608,12 @@ async fn on_relay_msg(
                 let st2 = st.clone();
                 tokio::spawn(async move { flush_queue(&st2, mid).await });
             }
+        }
+        "dirty" => {
+            // Changements non enregistrés ou pas archivés dans l'UEFN de ce PC (#785).
+            let d = stocker_non_enregistre(&v, maintenant());
+            st.relays.modifier(mid, conn_id, |c| c.dirty = d);
+            broadcast_status(st, mid);
         }
         "files" => {
             // Synchronisation des fichiers .verse du disque vers POP (le disque fait foi).
@@ -908,7 +997,7 @@ pub async fn state(
         "updated_at": if project.is_empty() && status == "unlinked" { Value::Null } else { json!(updated) }, "tools": st.relays.tools(mid, u.id),
         "relay_elsewhere": status == "unlinked" && relais_ailleurs(&st, mid, u.id).await?,
         "actors": actors, "tags": serde_json::from_str::<Value>(&tags).unwrap_or(json!([])),
-        "pending": pending, "unsaved_actors": unsaved, "has_topview": has_top == 1,
+        "pending": pending, "unsaved_actors": unsaved, "unsaved": st.relays.non_enregistre(mid, u.id), "has_topview": has_top == 1,
         "topview_bounds": bounds.and_then(|b| serde_json::from_str::<Value>(&b).ok()),
         "approvals": approvals.into_iter().map(|(id, s, who, at)| json!({"id": id, "summary": s, "who": who, "at": at})).collect::<Vec<_>>(),
     })))
@@ -3020,6 +3109,7 @@ pub(crate) fn relais_de_test(
             device: "PC-TEST".into(),
             owner: "Testeur".into(),
             user_id: uid,
+            dirty: Value::Null,
         },
     );
     let recues: Arc<Mutex<Vec<Value>>> = Default::default();
@@ -3072,8 +3162,83 @@ mod tests_statut {
                 device: "PC-TEST".into(),
                 owner: "Testeur".into(),
                 user_id: uid,
+                dirty: Value::Null,
             },
         );
+    }
+
+    /// #785 : le relais dit combien de changements restent à enregistrer ; POP le montre au membre (durées comptées
+    /// par le serveur), l'efface quand UEFN se ferme, et le rappelle aux IA.
+    #[tokio::test]
+    async fn changements_non_enregistres() {
+        let st = crate::test_state().await;
+        sqlx::query("INSERT INTO studios (id, name) VALUES (1, 'S')")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO maps (id, studio_id, name) VALUES (7, 1, 'M')")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(st.relays.non_enregistre(7, 1), Value::Null, "sans relais");
+        connecter(&st, 7, 1, "connected");
+        let id = st.relays.lire(7, 1, |c| c.conn_id).unwrap();
+        assert_eq!(
+            st.relays.non_enregistre(7, 1),
+            Value::Null,
+            "pas encore dit"
+        );
+        let pending = Default::default();
+        on_relay_msg(&st, 7, id, &pending, json!({ "t": "dirty", "count": 3, "pending_checkin": true, "age_s": 1200, "saved_s": null, "checkin_s": 90000 })).await.unwrap();
+        let v = st.relays.non_enregistre(7, 1);
+        assert_eq!(v["count"], 3);
+        assert_eq!(v["threshold_min"], SEUIL_NON_ENREGISTRE_MIN);
+        assert!((1200..1205).contains(&v["age_s"].as_i64().unwrap()), "{v}");
+        assert_eq!(v["saved_s"], Value::Null);
+        assert_eq!(
+            st.relays.non_enregistre(7, 2),
+            Value::Null,
+            "pas l'UEFN d'un autre membre"
+        );
+        let r = rappel_non_enregistre(&v).unwrap();
+        assert!(
+            r.contains("3 changement(s) non enregistré(s) dans UEFN depuis 20 min")
+                && r.contains("Ctrl+S"),
+            "{r}"
+        );
+        // Ctrl+S : reste le check-in.
+        let v = vue_non_enregistre(
+            &stocker_non_enregistre(
+                &json!({ "count": 0, "pending_checkin": true, "age_s": 60, "saved_s": 0 }),
+                1000,
+            ),
+            1000,
+        );
+        assert!(rappel_non_enregistre(&v)
+            .unwrap()
+            .contains("pas archivés dans Lore depuis 1 min"));
+        let v = vue_non_enregistre(
+            &stocker_non_enregistre(
+                &json!({ "count": 0, "pending_checkin": false, "age_s": null }),
+                1000,
+            ),
+            1000,
+        );
+        assert!(
+            rappel_non_enregistre(&v).is_none(),
+            "tout est enregistré et archivé"
+        );
+        // UEFN fermé : l'état est effacé.
+        on_relay_msg(
+            &st,
+            7,
+            id,
+            &pending,
+            json!({ "t": "status", "uefn": "closed" }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(st.relays.non_enregistre(7, 1), Value::Null);
     }
 
     /// #439 : deux PC du même membre reliés à la même map ; celui qui a UEFN reçoit ses actions, même si l'autre
@@ -3099,6 +3264,7 @@ mod tests_statut {
             device: "PC-TEST".into(),
             owner: "Testeur".into(),
             user_id: 1,
+            dirty: Value::Null,
         };
         let a = id(&st);
         st.relays.ajouter(7, conn(tx_a, "connected", a));

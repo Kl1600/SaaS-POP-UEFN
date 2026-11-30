@@ -9,13 +9,17 @@ export type Relais = { name: string; owner: string; uefn: string; project: strin
 /** Votre PC et votre relais pour la map (#603, #795), `null` si votre POP Forge n'y est pas connecté. */
 export type Appareil = { name: string; owner: string } | null
 
+/** Changements non enregistrés ou pas archivés dans Lore dans votre UEFN (#785) ; durées en secondes, comptées par le
+ *  serveur au moment de la lecture (`lu` : heure locale de cette lecture). `null` sans relais ou tant qu'il ne l'a pas dit. */
+export type NonEnregistre = { count: number; pending_checkin: boolean | null; age_s: number | null; saved_s: number | null; checkin_s: number | null; threshold_min: number; lu: number } | null
+
 /** État du relais POP Forge pour la map courante, tenu à jour par le WebSocket. */
 export function useUefnStatus() {
   const { map, subscribe } = useApp()
-  const [s, setS] = useState<{ status: string; pending: number; project: string; stale: boolean; device: Appareil; relays: Relais[] }>({ status: 'offline', pending: 0, project: '', stale: false, device: null, relays: [] })
+  const [s, setS] = useState<{ status: string; pending: number; project: string; stale: boolean; device: Appareil; relays: Relais[]; unsaved: NonEnregistre }>({ status: 'offline', pending: 0, project: '', stale: false, device: null, relays: [], unsaved: null })
   useEffect(() => {
     if (!map) return
-    const load = () => api.get(`/api/maps/${map.id}/uefn`).then(d => setS({ status: d.status, pending: d.pending, project: d.project, stale: !!d.stale, device: d.device ?? null, relays: d.relays ?? [] })).catch(() => {})
+    const load = () => api.get(`/api/maps/${map.id}/uefn`).then(d => setS({ status: d.status, pending: d.pending, project: d.project, stale: !!d.stale, device: d.device ?? null, relays: d.relays ?? [], unsaved: d.unsaved ? { ...d.unsaved, lu: Date.now() } : null })).catch(() => {})
     load()
     return subscribe(m => { if (m.t === 'uefn' && (m.what === 'status' || m.what === 'journal')) load() })
   }, [map?.id])

@@ -15,6 +15,7 @@ import { GuideDrawer } from './Guide'
 import { CalendarDays as LCalendar, KanbanSquare as LKanban, FileText as LPage, Rocket as LRocket, Presentation as LBoard } from 'lucide-react'
 import { Sparkles, MailCheck, ShieldCheck, Megaphone, AlertTriangle, X } from '../icons'
 import { useUefnStatus, STATUS_LABEL, chezQui, listeRelais } from '../uefnState'
+import { BandeauNonEnregistre } from './NonEnregistre'
 import { tr, tx, LOCALE } from '../i18n/t'
 import { MapSwitcher, CreateHost, openCreate } from './MapSwitcher'
 import { Tooltips } from './Tooltip'
@@ -259,7 +260,7 @@ export default function Layout() {
           <button className="iconbtn" aria-label={app.dark ? tr("Passer en mode clair") : tr("Passer en mode sombre")} data-tip={app.dark ? tr("Mode clair") : tr("Mode sombre")} onClick={app.toggleDark}>{app.dark ? <Sun size={20} strokeWidth={1.5} /> : <Moon size={20} strokeWidth={1.5} />}</button>
           <CreateMenu onTask={app.map && app.canEdit ? () => setNewTask(true) : undefined} />
         </header>
-        <div className="scroll" id="contenu" tabIndex={-1}>{app.me?.announcement && <Announcement a={app.me.announcement} />}{app.me?.email_verified === false && <VerifyBanner email={app.me.user.email} />}<Outlet /></div>
+        <div className="scroll" id="contenu" tabIndex={-1}>{app.me?.announcement && <Announcement a={app.me.announcement} />}{app.me?.email_verified === false && <VerifyBanner email={app.me.user.email} />}{app.map && loc.pathname.startsWith('/map/') && <BandeauNonEnregistre u={uefn.unsaved} />}<Outlet /></div>
       </div>
       {app.map && <button className="popy-fab" aria-label={tr("Léo, assistant intégré")} data-tip={tr("Léo, votre assistant")} onClick={() => setGuide({})}><LeoVisage size={56} /></button>}
       {guide && <GuideDrawer key={guide.ask ?? 'day'} ask={guide.ask} onClose={() => setGuide(false)} />}

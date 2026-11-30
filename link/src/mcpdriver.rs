@@ -77,6 +77,7 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("verse_props_get", "device", "GetDeviceProperties"),
     ("verse_props_set", "device", "SetDeviceProperty"),
     ("checkin", "revision", "CheckIn"),
+    ("lore_status", "revision", "GetRevisionControlStatus"),
 ];
 
 pub struct Mcp {
@@ -780,6 +781,21 @@ ITEMS = json.loads({})
         Ok(parse_diagnostics(&out))
     }
 
+    /// Paquets modifiés non enregistrés d'UEFN (#785) : leur nombre, et parmi les acteurs `ids`, ceux dont le paquet
+    /// n'est pas marqué comme modifié (perdus à la fermeture d'UEFN, #763). `None` si UEFN ne sait pas le dire.
+    pub async fn marques(&mut self, ids: &[String]) -> Result<Option<Marques>> {
+        let code = format!("IDS = {}\n{PY_SALE}", serde_json::to_string(ids)?);
+        let out = self.python(&code).await?;
+        Ok(lire_marques(&out))
+    }
+
+    /// Des changements enregistrés attendent un check-in Lore (`GetRevisionControlStatus`), `None` si inconnu.
+    pub async fn lore_en_attente(&mut self) -> Option<bool> {
+        let t = self.known("lore_status")?;
+        let out = self.call_tool(&t, json!({})).await.ok()?;
+        en_attente_lore(&out)
+    }
+
     /// Archive dans Lore (ou le système de version du projet) via UEFN : enregistre tout, puis un check-in.
     pub async fn checkin(&mut self, message: &str) -> Result<()> {
         let t = self.known("checkin").ok_or_else(|| {
@@ -1205,6 +1221,77 @@ fn plan_svg(items: &[Value]) -> (String, Value) {
 }
 
 /// Liste « - Nom.Du.Toolset: description » renvoyée par `list_toolsets`.
+/// Résultat de `PY_SALE` (#785).
+#[derive(Debug, PartialEq)]
+pub struct Marques {
+    /// Paquets modifiés non enregistrés (niveau et contenu).
+    pub count: usize,
+    /// Acteurs changés dont le paquet n'est pas marqué : (identifiant, nom affiché).
+    pub unmarked: Vec<(String, String)>,
+}
+
+fn lire_marques(out: &str) -> Option<Marques> {
+    let v: Value = out
+        .lines()
+        .rev()
+        .find_map(|l| l.trim().strip_prefix("SALE="))
+        .and_then(|l| serde_json::from_str(l).ok())?;
+    let count = v["count"].as_u64()? as usize;
+    let unmarked = v["unmarked"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| {
+            Some((
+                x[0].as_str()?.to_string(),
+                x[1].as_str().unwrap_or("").to_string(),
+            ))
+        })
+        .collect();
+    Some(Marques { count, unmarked })
+}
+
+/// `bHasChangesToCheckIn` de `GetRevisionControlStatus`.
+fn en_attente_lore(out: &str) -> Option<bool> {
+    let c: String = out
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_lowercase();
+    if c.contains("\"bhaschangestocheckin\":true") {
+        Some(true)
+    } else if c.contains("\"bhaschangestocheckin\":false") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// Message d'échec d'une action dont des acteurs changés ne sont pas marqués comme modifiés (#785).
+pub fn message_non_marques(unmarked: &[(String, String)]) -> String {
+    let noms: Vec<&str> = unmarked
+        .iter()
+        .take(5)
+        .map(|(id, nom)| {
+            if nom.is_empty() {
+                id.rsplit('.').next().unwrap_or(id)
+            } else {
+                nom.as_str()
+            }
+        })
+        .collect();
+    let reste = if unmarked.len() > 5 {
+        format!(" et {} autres", unmarked.len() - 5)
+    } else {
+        String::new()
+    };
+    format!(
+        "UEFN n'a pas marqué comme modifié {} acteur(s) changé(s) par cette action ({}{reste}) : le changement se voit dans l'éditeur, mais Ctrl+S, le check-in Lore et l'envoi en session l'ignorent, et il sera perdu à la fermeture d'UEFN. Refaites ce changement à la main dans UEFN (ou annulez-le), puis enregistrez.",
+        unmarked.len(),
+        noms.join(", ")
+    )
+}
+
 fn parse_toolsets(txt: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![];
     for l in txt.lines() {
@@ -1471,6 +1558,48 @@ for a in sub.get_all_level_actors():
     p = a.get_path_name()
     if p in S: vus[p] = fiche(a)
 print('IDS=' + json.dumps({'actors': [vus[i] for i in IDS if i in vus], 'missing': [i for i in IDS if i not in vus]}))
+"#;
+
+/// Paquets modifiés (#785) : nombre de paquets du niveau et du contenu non enregistrés, et parmi les acteurs `IDS`,
+/// ceux dont le paquet (paquet externe de l'acteur, sinon celui du niveau) n'est pas marqué comme modifié.
+/// `SALE=null` si UEFN n'expose pas ces fonctions : on ne conclut rien.
+const PY_SALE: &str = r#"
+import unreal, json
+U = unreal.EditorLoadingAndSavingUtils
+paquets = None
+for f in ('get_dirty_map_packages', 'get_dirty_content_packages'):
+    try:
+        l = list(getattr(U, f)())
+        paquets = (paquets or []) + l
+    except Exception:
+        pass
+if paquets is None:
+    print('SALE=null')
+else:
+    noms = set()
+    for p in paquets:
+        try: noms.add(p.get_name())
+        except Exception: pass
+    non = []
+    if IDS:
+        S = set(IDS)
+        sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+        for a in sub.get_all_level_actors():
+            pth = a.get_path_name()
+            if pth not in S: continue
+            try:
+                pk = a.get_package()
+            except Exception:
+                try: pk = a.get_outermost()
+                except Exception: continue
+            try:
+                if pk.get_name() in noms: continue
+            except Exception: continue
+            try:
+                if pk.is_dirty(): continue
+            except Exception: pass
+            non.append([pth, a.get_actor_label()])
+    print('SALE=' + json.dumps({'count': len(noms), 'unmarked': non}))
 "#;
 
 const PY_PATCH: &str = r#"import unreal
@@ -1823,6 +1952,96 @@ mod t {
         assert_eq!(r["already"], true);
         assert_eq!(*vu.lock().unwrap(), ["GetSessionStatus"]);
         assert!(super::calme_restant().is_none());
+    }
+
+    #[test]
+    fn paquets_marques() {
+        let m = super::lire_marques("x\nSALE={\"count\": 3, \"unmarked\": [[\"/Game/M.M:PersistentLevel.Cube_1\", \"Sol\"]]}\n").unwrap();
+        assert_eq!(m.count, 3);
+        assert_eq!(
+            m.unmarked,
+            [(
+                "/Game/M.M:PersistentLevel.Cube_1".to_string(),
+                "Sol".to_string()
+            )]
+        );
+        assert!(
+            super::lire_marques("SALE=null").is_none(),
+            "UEFN ne sait pas : on ne conclut rien"
+        );
+        assert!(super::lire_marques("Traceback").is_none());
+        let msg = super::message_non_marques(&m.unmarked);
+        assert!(
+            msg.contains("1 acteur(s)")
+                && msg.contains("(Sol)")
+                && msg.contains("perdu à la fermeture"),
+            "{msg}"
+        );
+        let beaucoup: Vec<(String, String)> = (0..7)
+            .map(|i| (format!("/G/M.M:PersistentLevel.A_{i}"), String::new()))
+            .collect();
+        let msg = super::message_non_marques(&beaucoup);
+        assert!(
+            msg.contains("7 acteur(s)") && msg.contains("A_0") && msg.contains("et 2 autres"),
+            "{msg}"
+        );
+        assert_eq!(
+            super::en_attente_lore(r#"{"bHasChangesToCheckIn": true, "revision": "x"}"#),
+            Some(true)
+        );
+        assert_eq!(
+            super::en_attente_lore(r#"{"bHasChangesToCheckIn":false}"#),
+            Some(false)
+        );
+        assert_eq!(
+            super::en_attente_lore("CheckIn: no project is currently open."),
+            None
+        );
+    }
+
+    /// Faux UEFN dont Python répond `sortie` (#785).
+    async fn faux_python(sortie: &'static str) -> super::Mcp {
+        let app = axum::Router::new().route(
+            "/mcp",
+            axum::routing::post(move |axum::Json(b): axum::Json<Value>| async move {
+                axum::Json(json!({ "jsonrpc": "2.0", "id": b["id"], "result": { "content": [{ "type": "text", "text": sortie }] } }))
+            }),
+        );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/mcp", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.ok() });
+        let mut m = super::Mcp::new(url, Default::default());
+        m.tools = vec![
+            json!({ "name": "PythonScriptingTools.execute_python", "tool": "execute_python", "toolset": "editor_toolset.toolsets.python_scripting.PythonScriptingTools" }),
+        ];
+        m
+    }
+
+    #[tokio::test]
+    async fn acteur_non_marque_par_uefn() {
+        // Simule un script sans modify() : le paquet de l'acteur déplacé n'est pas dans les paquets modifiés.
+        let mut m = faux_python(
+            r#"SALE={"count": 0, "unmarked": [["/G/M.M:PersistentLevel.Mur_2", "Mur"]]}"#,
+        )
+        .await;
+        let r = m
+            .marques(&["/G/M.M:PersistentLevel.Mur_2".into()])
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(r.count, 0);
+        assert_eq!(r.unmarked.len(), 1);
+        let mut m = faux_python(r#"SALE={"count": 1, "unmarked": []}"#).await;
+        let r = m
+            .marques(&["/G/M.M:PersistentLevel.Mur_2".into()])
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!((r.count, r.unmarked.len()), (1, 0));
+        assert!(
+            m.lore_en_attente().await.is_none(),
+            "sans GetRevisionControlStatus : inconnu"
+        );
     }
 
     #[test]

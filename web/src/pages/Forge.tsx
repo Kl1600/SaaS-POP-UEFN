@@ -3,6 +3,7 @@
 // ses commandes (projets, état, liaison). Forge ne reprend aucun écran de gestion du site (décision du 24/11) :
 // « Ouvrir POP » et « Voir dans POP » ouvrent le site dans le navigateur (Forge y renvoie toute page autre que /forge).
 import { deconnecter } from '../session'
+import { BandeauNonEnregistreMap } from '../components/NonEnregistre'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import NOUVEAUTES from '../../../forge/NOUVEAUTES.md?raw'
 import { useNavigate } from 'react-router-dom'
@@ -287,6 +288,7 @@ export default function Forge() {
         <ForgeDictee invoke={invoke} />
         {!reserve && section !== 'reglages' && <Didacticiel page={'forge-' + section} />}
         {app.map && section !== 'reglages' && !reserve && <Bandeau mapId={app.map.id} etat={etat} aller={setSection} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
+        {app.map && !reserve && <BandeauNonEnregistreMap />}
         {reserve ? <ForgePro />
           : section === 'accueil' ? (vue === 'map' && app.map
             ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} pro={pro} aller={setSection} prendre={prendre} envoyerAIA={envoyerAIA} ouvrirPage={id => allerPages(id ? `/pages/${id}` : '/pages')} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />

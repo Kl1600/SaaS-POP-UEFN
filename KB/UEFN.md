@@ -349,3 +349,13 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
   gardées dans `server/data/essais/audit_grasscutter.json` : le test `scene_relevee_dans_uefn` rejoue l'audit dessus.
 - La fiche d'un acteur ne dit pas de quel mesh vient un `StaticMeshActor` : un mesh brut de /Game ne se voit pas dans
   l'instantané (il faudrait lire `static_mesh_component.static_mesh` côté relais).
+## Paquets non marqués et changements non enregistrés (#785, **pas encore vérifié sur le vrai UEFN**)
+
+- Après chaque action qui crée ou change des acteurs (`MODIFIANTES`, `link/src/lib.rs`), le relais lance `PY_SALE` : noms
+  des paquets de `EditorLoadingAndSavingUtils.get_dirty_map_packages()` + `get_dirty_content_packages()`, puis pour chaque
+  acteur de `changed` son paquet (`a.get_package()`, sinon `get_outermost()`). Paquet absent de la liste (et `is_dirty()`
+  faux ou absent) → l'action passe en échec avec un message clair. `SALE=null` si ces fonctions manquent : rien n'est conclu.
+- Toutes les 30 s (jamais pendant un lancement de session) : nombre de paquets modifiés et `bHasChangesToCheckIn` de
+  `GetRevisionControlStatus` → message `dirty` vers POP (durées en secondes, converties en heures du serveur).
+- À vérifier : `get_package()` rend bien le paquet externe `__ExternalActors__` de l'acteur, et son nom est celui que
+  rend `get_dirty_map_packages()` ; `GetRevisionControlStatus` sans argument ; essai sans `modify()` dans `PY_PATCH`.

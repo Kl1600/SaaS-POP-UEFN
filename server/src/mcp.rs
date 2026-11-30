@@ -1100,8 +1100,57 @@ async fn call(
     call_as(st, user, mid, None, name, a).await
 }
 
+/// Outils qui pilotent ou lisent UEFN : leur réponse rappelle les changements non enregistrés (#785).
+const OUTILS_UEFN: &[&str] = &[
+    "uefn_status",
+    "list_actors",
+    "get_actor",
+    "update_actors",
+    "scatter_props",
+    "build_modular",
+    "dress_zone",
+    "place_device",
+    "place_mesh",
+    "place_configured_device",
+    "apply_device_config",
+    "set_island_settings",
+    "import_asset",
+    "duplicate_actors",
+    "delete_actors",
+    "undo_action",
+    "blockout",
+    "blockout_from_plan",
+    "check_level",
+    "write_verse_file",
+    "compile_verse",
+    "create_widget",
+    "start_session",
+    "push_to_session",
+    "save_level",
+    "lore_checkin",
+];
+
 /// Appel d'un outil par l'agent `agent` (jeton MCP), au nom de l'humain qui a créé le jeton.
 async fn call_as(
+    st: &AppState,
+    user: &AuthUser,
+    mid: i64,
+    agent: Option<i64>,
+    name: &str,
+    a: Value,
+) -> Result<Value, AppError> {
+    let mut r = call_outil(st, user, mid, agent, name, a).await?;
+    // #785 : l'IA sait qu'il reste des changements à enregistrer ou à archiver (jamais fait à la place de l'humain).
+    if OUTILS_UEFN.contains(&name) && r.is_object() {
+        if let Some(t) = crate::uefn::rappel_non_enregistre(&st.relays.non_enregistre(mid, user.id))
+        {
+            r["rappel_enregistrement"] = json!(t);
+        }
+    }
+    Ok(r)
+}
+
+async fn call_outil(
     st: &AppState,
     user: &AuthUser,
     mid: i64,
@@ -1446,7 +1495,7 @@ async fn call_as(
             let device = st.relays.device(mid, user.id);
             let relays = st.relays.relays(mid, user.id);
             let message = message_statut(status, &device, &relays);
-            Ok(json!({ "status": status, "pending": pending, "message": message, "device": device, "relays": relays }))
+            Ok(json!({ "status": status, "pending": pending, "message": message, "device": device, "relays": relays, "unsaved": st.relays.non_enregistre(mid, user.id) }))
         }
         "list_actors" => {
             let snap = snapshot(st, mid).await?;
@@ -1973,6 +2022,45 @@ mod tests {
                 "{texte}"
             );
         }
+    }
+
+    /// #785 : les outils UEFN rappellent aux IA les changements non enregistrés ; les autres outils ne disent rien.
+    #[tokio::test]
+    async fn rappel_des_changements_non_enregistres() {
+        let st = crate::test_state().await;
+        let ex = |q: &'static str| {
+            let st = st.clone();
+            async move { sqlx::query(q).execute(&st.db).await.unwrap() }
+        };
+        ex("INSERT INTO users (id, email, name, password_hash, email_verified_at) VALUES (1, 'a@a.fr', 'A', 'x', datetime('now'))").await;
+        ex("INSERT INTO studios (id, name) VALUES (1, 'S')").await;
+        ex("INSERT INTO memberships (studio_id, user_id, role) VALUES (1, 1, 'owner')").await;
+        ex("INSERT INTO maps (id, studio_id, name) VALUES (7, 1, 'M')").await;
+        let u = AuthUser {
+            id: 1,
+            email: "a@a.fr".into(),
+            name: "A".into(),
+            sid: String::new(),
+        };
+        crate::uefn::relais_de_test(&st, 7, 1, |_, _| Ok(json!({})));
+        let r = call(&st, &u, 7, "uefn_status", json!({})).await.unwrap();
+        assert!(r.get("rappel_enregistrement").is_none(), "{r}");
+        st.relays.test_dirty(
+            7,
+            1,
+            &json!({ "count": 2, "pending_checkin": true, "age_s": 960 }),
+        );
+        let r = call(&st, &u, 7, "uefn_status", json!({})).await.unwrap();
+        assert_eq!(r["unsaved"]["count"], 2);
+        let t = r["rappel_enregistrement"].as_str().unwrap();
+        assert!(
+            t.contains("2 changement(s) non enregistré(s) dans UEFN depuis 16 min"),
+            "{t}"
+        );
+        let r = call(&st, &u, 7, "list_actors", json!({})).await.unwrap();
+        assert!(r["rappel_enregistrement"].is_string());
+        let r = call(&st, &u, 7, "list_tasks", json!({})).await.unwrap();
+        assert!(r.get("rappel_enregistrement").is_none());
     }
 
     /// #614 : `_images` devient des blocs à part ; sans `_images` (capture sans « voir »), le résultat est intact.
