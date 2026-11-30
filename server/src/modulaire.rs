@@ -828,6 +828,26 @@ pub async fn lister(st: &AppState) -> Result<Value, AppError> {
     }))
 }
 
+/// `GET /api/kits` (#894) : les aperçus des kits pour la galerie du brief de style (titre, ambiance, palette, captures
+/// du bâtiment témoin servies par le site), seulement ceux qui ont des pièces dans cette base.
+pub async fn route_apercus(
+    axum::extract::State(st): axum::extract::State<AppState>,
+    _u: crate::auth::AuthUser,
+) -> crate::error::ApiResult<Value> {
+    let presents: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT kit FROM fortnite_kit_pieces ORDER BY kit")
+            .fetch_all(&st.db)
+            .await?;
+    let apercus: Vec<Value> =
+        serde_json::from_str(include_str!("../data/kits_apercu.json")).unwrap_or_default();
+    Ok(axum::Json(json!({
+        "kits": apercus
+            .into_iter()
+            .filter(|a| presents.iter().any(|k| a["kit"] == k.as_str()))
+            .collect::<Vec<_>>()
+    })))
+}
+
 /// `build_modular` : le plan (avec `dry_run`), ou l'action `modular_build` envoyée au relais.
 pub async fn construire(st: &AppState, mid: i64, a: &Value) -> Result<(Value, String), AppError> {
     let nom = a["kit"].as_str().unwrap_or("").trim();

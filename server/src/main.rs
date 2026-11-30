@@ -826,6 +826,7 @@ fn api() -> Router<AppState> {
             get(brief::route_lire).put(brief::route_ecrire),
         )
         .route("/api/maps/{mid}/brief/refs", post(brief::route_ajouter_ref))
+        .route("/api/kits", get(modulaire::route_apercus))
         .route(
             "/api/maps/{mid}/brief/refs/{id}",
             delete(brief::route_retirer_ref),
