@@ -3,12 +3,14 @@
 //! répond avec `send_message`. Seul le propriétaire d'une IA lui écrit et lit son fil (#376).
 use crate::{
     access::{map_ctx, notify},
-    auth::AuthUser,
+    auth::{random_token, AuthUser},
     error::{bad, check_len, ApiResult, AppError},
+    s3::S3,
     AppState,
 };
 use axum::{
     extract::{Path, State},
+    response::{IntoResponse, Redirect, Response},
     Json,
 };
 use serde::Deserialize;
@@ -29,13 +31,66 @@ async fn mon_agent(st: &AppState, mid: i64, aid: i64, uid: i64) -> Result<(), Ap
 pub const CANAUX: &[&str] = &["miniature", "studio3d"];
 
 /// Fil d'un agent : 100 derniers messages d'un fil (`canal` : None = terminal), du plus ancien au plus récent.
+/// `image` (#758) : adresse POP de l'image du message, lisible seulement par le propriétaire de l'agent ;
+/// `schema` : le schéma Mermaid montré par l'agent.
 pub async fn fil(st: &AppState, aid: i64, canal: Option<&str>) -> Result<Value, AppError> {
-    let rows: Vec<(i64, Option<String>, bool, bool, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT m.id, u.name, m.de_ia, m.equipe, m.body, m.created_at, m.read_at FROM agent_messages m LEFT JOIN users u ON u.id = m.user_id
+    type Ligne = (
+        i64,
+        i64,
+        Option<String>,
+        bool,
+        bool,
+        String,
+        String,
+        Option<String>,
+        bool,
+        Option<String>,
+    );
+    let rows: Vec<Ligne> = sqlx::query_as(
+        "SELECT m.id, m.map_id, u.name, m.de_ia, m.equipe, m.body, m.created_at, m.read_at, m.image_key IS NOT NULL, m.schema_mermaid
+         FROM agent_messages m LEFT JOIN users u ON u.id = m.user_id
          WHERE m.agent_id = ? AND m.canal IS ? ORDER BY m.id DESC LIMIT 100",
     )
     .bind(aid).bind(canal).fetch_all(&st.db).await?;
-    Ok(json!(rows.into_iter().rev().map(|(id, qui, ia, eq, b, at, lu)| json!({ "id": id, "from": if ia { "ia" } else { "humain" }, "author": qui, "team": eq, "body": b, "at": at, "read": lu.is_some() })).collect::<Vec<_>>()))
+    Ok(json!(rows.into_iter().rev().map(|(id, mid, qui, ia, eq, b, at, lu, img, schema)| json!({
+        "id": id, "from": if ia { "ia" } else { "humain" }, "author": qui, "team": eq, "body": b, "at": at, "read": lu.is_some(),
+        "image": img.then(|| format!("/api/maps/{mid}/agents/{aid}/messages/{id}/image")), "schema": schema,
+    })).collect::<Vec<_>>()))
+}
+
+/// `GET /api/maps/{mid}/agents/{aid}/messages/{id}/image` (#758) : l'image d'un message, pour le propriétaire de
+/// l'agent seulement (membre du studio de la map) ; renvoie vers un lien signé de 5 minutes.
+pub async fn route_image(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path((mid, aid, id)): Path<(i64, i64, i64)>,
+) -> Result<Response, AppError> {
+    image_de(&st, &u, (mid, aid, id), || {
+        crate::s3::requis("images des messages")
+    })
+    .await
+}
+
+async fn image_de(
+    st: &AppState,
+    u: &AuthUser,
+    (mid, aid, id): (i64, i64, i64),
+    stockage: impl Fn() -> Result<S3, AppError>,
+) -> Result<Response, AppError> {
+    crate::billing::require_forge(st, u.id).await?;
+    map_ctx(st, u, mid).await?;
+    mon_agent(st, mid, aid, u.id).await?;
+    let key: String = sqlx::query_scalar(
+        "SELECT image_key FROM agent_messages WHERE id = ? AND agent_id = ? AND map_id = ? AND image_key IS NOT NULL",
+    )
+    .bind(id)
+    .bind(aid)
+    .bind(mid)
+    .fetch_optional(&st.db)
+    .await?
+    .ok_or(AppError::NotFound)?;
+    let s3 = stockage()?;
+    Ok(Redirect::temporary(&s3.presign("GET", &key, 300, chrono::Utc::now())).into_response())
 }
 
 #[derive(Deserialize)]
@@ -163,12 +218,113 @@ pub async fn non_lus(st: &AppState, agent: i64) -> Result<i64, AppError> {
     .await?)
 }
 
+/// Taille maximale d'une image envoyée par un agent (#758).
+pub const MAX_IMAGE: usize = 5 * 1024 * 1024;
+/// Longueur maximale d'un schéma Mermaid (#758).
+pub const MAX_SCHEMA: usize = 8000;
+/// Premiers mots reconnus d'un schéma Mermaid.
+const MERMAID: &[&str] = &[
+    "graph",
+    "flowchart",
+    "sequenceDiagram",
+    "classDiagram",
+    "stateDiagram",
+    "stateDiagram-v2",
+    "erDiagram",
+    "journey",
+    "gantt",
+    "pie",
+    "quadrantChart",
+    "requirementDiagram",
+    "gitGraph",
+    "mindmap",
+    "timeline",
+    "sankey-beta",
+    "xychart-beta",
+    "block-beta",
+    "packet-beta",
+    "architecture-beta",
+    "kanban",
+    "C4Context",
+    "C4Container",
+    "C4Component",
+    "C4Dynamic",
+    "C4Deployment",
+];
+
+/// Vérifie un schéma Mermaid : texte de 8 000 caractères au plus, qui commence par un type de schéma connu.
+pub fn verifier_schema(s: &str) -> Result<String, AppError> {
+    let s = s.trim();
+    if s.is_empty() {
+        return Err(bad(
+            "Schéma vide : donnez un texte Mermaid (par exemple « flowchart LR » puis les liens).",
+        ));
+    }
+    if s.chars().count() > MAX_SCHEMA {
+        return Err(bad(format!(
+            "Schéma trop long : {MAX_SCHEMA} caractères au plus."
+        )));
+    }
+    let premier = s
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with("%%"))
+        .and_then(|l| l.split_whitespace().next())
+        .unwrap_or("");
+    if !MERMAID.contains(&premier) {
+        return Err(bad(format!(
+            "Schéma non reconnu : un schéma Mermaid commence par son type (flowchart, sequenceDiagram, classDiagram, stateDiagram, erDiagram, gantt, pie, mindmap…), pas par « {} ».",
+            premier.chars().take(40).collect::<String>()
+        )));
+    }
+    Ok(s.to_string())
+}
+
+/// Décode une image envoyée par un agent : base64 (avec ou sans préfixe `data:`), PNG ou JPEG, 5 Mo au plus.
+/// Rend les octets et l'extension.
+pub fn verifier_image(b64: &str) -> Result<(Vec<u8>, &'static str), AppError> {
+    use base64::Engine;
+    let b64 = b64.rsplit(',').next().unwrap_or(b64).trim();
+    // Refus avant décodage d'un texte manifestement trop lourd (base64 : 4 caractères pour 3 octets).
+    if b64.len() > MAX_IMAGE / 3 * 4 + 8 {
+        return Err(bad("Image trop lourde : 5 Mo au plus (PNG ou JPEG)."));
+    }
+    let v = base64::engine::general_purpose::STANDARD
+        .decode(b64)
+        .map_err(|_| bad("Image illisible : donnez un PNG ou un JPEG en base64."))?;
+    if v.len() > MAX_IMAGE {
+        return Err(bad("Image trop lourde : 5 Mo au plus (PNG ou JPEG)."));
+    }
+    let ext = match image::guess_format(&v) {
+        Ok(image::ImageFormat::Png) => "png",
+        Ok(image::ImageFormat::Jpeg) => "jpg",
+        _ => return Err(bad("Format d'image refusé : seulement PNG ou JPEG.")),
+    };
+    image::load_from_memory(&v)
+        .map_err(|_| bad("Image illisible : le fichier PNG ou JPEG est abîmé."))?;
+    Ok((v, ext))
+}
+
 /// MCP `send_message` : réponse de l'IA dans son fil.
 pub async fn ecrire_par_agent(
     st: &AppState,
     agent: i64,
     mid: i64,
     a: &Value,
+) -> Result<Value, AppError> {
+    ecrire(st, agent, mid, a, || {
+        crate::s3::requis("images des messages")
+    })
+    .await
+}
+
+/// `send_message`, avec le stockage choisi par l'appelant (un faux stockage dans les tests).
+async fn ecrire(
+    st: &AppState,
+    agent: i64,
+    mid: i64,
+    a: &Value,
+    stockage: impl Fn() -> Result<S3, AppError>,
 ) -> Result<Value, AppError> {
     let b = texte(a["body"].as_str().unwrap_or(""))?;
     // Fil de la réponse (#473) : terminal par défaut, ou un outil de Forge (canal « miniature »).
@@ -177,18 +333,83 @@ pub async fn ecrire_par_agent(
         c if CANAUX.contains(&c) => Some(c),
         c => return Err(bad(format!("Fil inconnu « {c} » : terminal ou miniature."))),
     };
+    // Pièce jointe (#758) : une capture de l'île, une image ou un schéma, au choix.
+    let present = |k: &str| !a[k].is_null();
+    if ["capture", "image", "schema"]
+        .iter()
+        .filter(|k| present(k))
+        .count()
+        > 1
+    {
+        return Err(bad(
+            "Une seule pièce jointe par message : capture, image ou schema.",
+        ));
+    }
+    let mut image_key: Option<String> = None;
+    let mut schema: Option<String> = None;
+    if present("capture") {
+        let id = a["capture"]
+            .as_i64()
+            .ok_or_else(|| bad("capture : l'id d'une photo de l'île (capture_island)."))?;
+        let key: String =
+            sqlx::query_scalar("SELECT s3_key FROM island_captures WHERE id = ? AND map_id = ?")
+                .bind(id)
+                .bind(mid)
+                .fetch_optional(&st.db)
+                .await?
+                .ok_or_else(|| {
+                    bad(format!(
+                "Photo de l'île #{id} introuvable sur cette map : prenez-la avec capture_island."
+            ))
+                })?;
+        image_key = Some(key);
+    } else if present("image") {
+        let (octets, ext) = verifier_image(
+            a["image"]
+                .as_str()
+                .ok_or_else(|| bad("image : un PNG ou un JPEG en base64."))?,
+        )?;
+        let s3 = stockage()?;
+        let key = format!("messages/{mid}/{}.{ext}", &random_token()[..24]);
+        let mime = if ext == "png" {
+            "image/png"
+        } else {
+            "image/jpeg"
+        };
+        reqwest::Client::new()
+            .put(s3.presign("PUT", &key, 900, chrono::Utc::now()))
+            .header("content-type", mime)
+            .body(octets)
+            .send()
+            .await
+            .and_then(|r| r.error_for_status())
+            .map_err(|e| bad(format!("Envoi de l'image au stockage impossible : {e}")))?;
+        image_key = Some(key);
+    } else if present("schema") {
+        schema =
+            Some(verifier_schema(a["schema"].as_str().ok_or_else(|| {
+                bad("schema : un schéma Mermaid en texte.")
+            })?)?);
+    }
     sqlx::query(
-        "INSERT INTO agent_messages (map_id, agent_id, de_ia, body, canal) VALUES (?, ?, 1, ?, ?)",
+        "INSERT INTO agent_messages (map_id, agent_id, de_ia, body, canal, image_key, schema_mermaid) VALUES (?, ?, 1, ?, ?, ?, ?)",
     )
     .bind(mid)
     .bind(agent)
     .bind(&b)
     .bind(canal)
+    .bind(&image_key)
+    .bind(&schema)
     .execute(&st.db)
     .await?;
     notify(st, mid, json!({ "t": "refresh", "what": "messages" }));
+    let quoi = match (&image_key, &schema) {
+        (Some(_), _) => " avec son image",
+        (_, Some(_)) => " avec son schéma",
+        _ => "",
+    };
     Ok(
-        json!({ "ok": true, "message": "Message envoyé à votre humain (fil de l'agent dans POP Forge)." }),
+        json!({ "ok": true, "message": format!("Message envoyé à votre humain{quoi} (fil de l'agent dans POP Forge).") }),
     )
 }
 
@@ -345,5 +566,241 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    /// #758 : un agent joint une capture, une image ou un schéma ; refus clairs ; image lisible par son humain seul.
+    #[tokio::test]
+    async fn pieces_jointes() {
+        let st = crate::test_state().await;
+        let studio = |n: &'static str| {
+            let st = st.clone();
+            async move {
+                sqlx::query_scalar::<_, i64>("INSERT INTO studios (name) VALUES (?) RETURNING id")
+                    .bind(n)
+                    .fetch_one(&st.db)
+                    .await
+                    .unwrap()
+            }
+        };
+        let (s1, s2) = (studio("S1").await, studio("S2").await);
+        let carte = |s: i64| {
+            let st = st.clone();
+            async move {
+                sqlx::query_scalar::<_, i64>(
+                    "INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id",
+                )
+                .bind(s)
+                .fetch_one(&st.db)
+                .await
+                .unwrap()
+            }
+        };
+        let (mid, autre_map) = (carte(s1).await, carte(s2).await);
+        let mut us = vec![];
+        for (e, s) in [("moi@a.fr", s1), ("ben@a.fr", s1), ("eve@b.fr", s2)] {
+            let id: i64 = sqlx::query_scalar(
+                "INSERT INTO users (email, name, password_hash, plan) VALUES (?, ?, 'x', 'pro') RETURNING id",
+            )
+            .bind(e)
+            .bind(e)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')",
+            )
+            .bind(s)
+            .bind(id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+            us.push(AuthUser {
+                id,
+                email: e.into(),
+                name: e.into(),
+                sid: String::new(),
+            });
+        }
+        let ag: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, map_id, name, token_hash) VALUES (?, ?, 'A1', 'h1') RETURNING id")
+            .bind(us[0].id).bind(mid).fetch_one(&st.db).await.unwrap();
+        let photo = |m: i64, k: &'static str| {
+            let st = st.clone();
+            async move {
+                sqlx::query_scalar::<_, i64>("INSERT INTO island_captures (map_id, s3_key, location, rotation, width, height) VALUES (?, ?, '[0,0,0]', '[0,0,0]', 1920, 1080) RETURNING id")
+                    .bind(m).bind(k).fetch_one(&st.db).await.unwrap()
+            }
+        };
+        let cap = photo(mid, "captures/1/ile.png").await;
+        let cap_autre = photo(autre_map, "captures/2/secret.png").await;
+
+        // Faux stockage : garde chaque fichier reçu (chemin, taille).
+        let recus = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(String, usize)>::new()));
+        let r2 = recus.clone();
+        let app =
+            axum::Router::new().fallback(move |uri: axum::http::Uri, body: axum::body::Bytes| {
+                let r2 = r2.clone();
+                async move {
+                    r2.lock()
+                        .unwrap()
+                        .push((uri.path().to_string(), body.len()));
+                    "ok"
+                }
+            });
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let adresse = format!("http://{}", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        let faux = || Ok(S3::test(&adresse));
+        let etat = &st;
+        let envoi = |a: Value| async move { ecrire(etat, ag, mid, &a, faux).await };
+
+        let png = |w: u32, h: u32| {
+            let mut v = vec![];
+            image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+                w,
+                h,
+                image::Rgb([20, 20, 20]),
+            ))
+            .write_to(&mut std::io::Cursor::new(&mut v), image::ImageFormat::Png)
+            .unwrap();
+            v
+        };
+        use base64::Engine;
+        let b64 = |v: &[u8]| base64::engine::general_purpose::STANDARD.encode(v);
+
+        // Les trois cas.
+        let r = envoi(json!({ "body": "Voici l'île", "capture": cap }))
+            .await
+            .unwrap();
+        assert!(r["message"].as_str().unwrap().contains("image"));
+        envoi(json!({ "body": "Mon résultat", "image": format!("data:image/png;base64,{}", b64(&png(64, 32))) }))
+            .await
+            .unwrap();
+        let mut jpeg = vec![];
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(8, 8))
+            .write_to(
+                &mut std::io::Cursor::new(&mut jpeg),
+                image::ImageFormat::Jpeg,
+            )
+            .unwrap();
+        envoi(json!({ "body": "En JPEG", "image": b64(&jpeg) }))
+            .await
+            .unwrap();
+        let schema = "%% plan\nflowchart LR\n  A[Départ] --> B[Boutique]";
+        envoi(json!({ "body": "Le plan", "schema": schema }))
+            .await
+            .unwrap();
+        {
+            let r = recus.lock().unwrap();
+            assert_eq!(
+                r.len(),
+                2,
+                "deux images envoyées au stockage, la capture y est déjà : {r:?}"
+            );
+            assert!(r[0].0.contains(&format!("/messages/{mid}/")) && r[0].0.ends_with(".png"));
+            assert!(r[1].0.ends_with(".jpg"));
+        }
+
+        // Refus clairs, rien d'enregistré.
+        let erreur = |r: Result<Value, AppError>| match r {
+            Err(AppError::BadRequest(m)) => m,
+            Err(e) => panic!("{e:?}"),
+            Ok(v) => panic!("accepté : {v}"),
+        };
+        let gros = vec![0u8; MAX_IMAGE + 10];
+        assert!(
+            erreur(envoi(json!({ "body": "x", "image": b64(&gros) })).await)
+                .contains("trop lourde")
+        );
+        let mut gif = b"GIF89a".to_vec();
+        gif.extend([0u8; 20]);
+        assert!(
+            erreur(envoi(json!({ "body": "x", "image": b64(&gif) })).await).contains("PNG ou JPEG")
+        );
+        assert!(
+            erreur(envoi(json!({ "body": "x", "image": "pas du base64 !" })).await)
+                .contains("illisible")
+        );
+        let mut abime = png(8, 8);
+        abime.truncate(30);
+        assert!(
+            erreur(envoi(json!({ "body": "x", "image": b64(&abime) })).await).contains("abîmé")
+        );
+        assert!(
+            erreur(envoi(json!({ "body": "x", "capture": cap_autre })).await)
+                .contains("introuvable")
+        );
+        assert!(
+            erreur(envoi(json!({ "body": "x", "capture": cap, "schema": schema })).await)
+                .contains("Une seule")
+        );
+        assert!(
+            erreur(envoi(json!({ "body": "x", "schema": "Bonjour" })).await).contains("Mermaid")
+        );
+        let long = format!("flowchart LR\n{}", "A-->B\n".repeat(2000));
+        assert!(erreur(envoi(json!({ "body": "x", "schema": long })).await).contains("8000"));
+        assert!(erreur(envoi(json!({ "body": "", "schema": schema })).await).contains("Message"));
+        assert_eq!(recus.lock().unwrap().len(), 2);
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM agent_messages WHERE agent_id = ?")
+            .bind(ag)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(n, 4);
+
+        // La liste renvoie l'adresse de l'image et le schéma.
+        let Json(f) = route_fil(
+            State(st.clone()),
+            us[0].clone(),
+            Path((mid, ag)),
+            axum::extract::Query(Default::default()),
+        )
+        .await
+        .unwrap();
+        let ids: Vec<i64> = f
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["id"].as_i64().unwrap())
+            .collect();
+        assert_eq!(
+            f[0]["image"],
+            format!("/api/maps/{mid}/agents/{ag}/messages/{}/image", ids[0])
+        );
+        assert!(f[1]["image"].is_string() && f[2]["image"].is_string());
+        assert_eq!(f[3]["image"], Value::Null);
+        assert_eq!(f[3]["schema"], schema);
+        assert_eq!(f[0]["schema"], Value::Null);
+
+        // L'image : son humain la lit (lien signé court), personne d'autre.
+        let lire = |u: &AuthUser, id: i64| {
+            let u = u.clone();
+            async move { image_de(etat, &u, (mid, ag, id), faux).await }
+        };
+        let r = lire(&us[0], ids[0]).await.unwrap();
+        assert!(r.status().is_redirection());
+        let lien = r.headers()["location"].to_str().unwrap().to_string();
+        assert!(
+            lien.contains("captures/1/ile.png") && lien.contains("X-Amz-Expires=300"),
+            "{lien}"
+        );
+        assert!(
+            matches!(lire(&us[2], ids[0]).await, Err(AppError::NotFound)),
+            "autre studio"
+        );
+        assert!(
+            matches!(lire(&us[1], ids[0]).await, Err(AppError::NotFound)),
+            "pas son agent"
+        );
+        assert!(
+            matches!(lire(&us[0], ids[3]).await, Err(AppError::NotFound)),
+            "message sans image"
+        );
+        // Eve ne passe pas non plus par sa propre map pour lire l'image d'un message de la mienne.
+        let ag_eve: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, map_id, name, token_hash) VALUES (?, ?, 'E1', 'h2') RETURNING id")
+            .bind(us[2].id).bind(autre_map).fetch_one(&st.db).await.unwrap();
+        assert!(matches!(
+            image_de(&st, &us[2], (autre_map, ag_eve, ids[0]), faux).await,
+            Err(AppError::NotFound)
+        ));
     }
 }

@@ -3,6 +3,13 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #758 MCP · send_message : capture, image ou schéma Mermaid montré à son humain | 30/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : migration 0082 agent_messages.image_key, schema_mermaid ; send_message capture | image (PNG/JPEG base64 ≤ 5 Mo → messages/{mid}/…) | schema (Mermaid ≤ 8 000 car.), une seule pièce ; fil renvoie image (adresse POP) et schema ; GET …/agents/{aid}/messages/{id}/image (propriétaire de l'agent, lien signé 5 min). Test messages::tests::pieces_jointes (faux S3)
+Piège : CARGO_TARGET_DIR partagé entre worktrees : cargo peut lancer le binaire d'un autre dossier ; touchez src/main.rs et vérifiez « Compiling pop-server (…votre dossier…) »
+Reste : affichage dans Forge (#759) ; essai avec un vrai agent et le vrai stockage après déploiement
+```
+```
 FAIT | #692 Agents : seul un appel d'outil compte comme activité | 29/11
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : server/src/mcp.rs : last_used, calls, fini_at changent sur tools/call seulement ; 1re connexion d'une clé neuve notée
