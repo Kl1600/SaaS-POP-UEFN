@@ -15,6 +15,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #865 : accueil du site connecté (EspaceSite.tsx, espace.css) selon la proposition A : barre légère (logo POP Forge, Accueil, Mon abonnement, Mon compte → /parametres#compte, Documentation, Discord en couleur, Administration seulement admin/modérateur), « Bonjour » + offre, Télécharger pour Windows, 3 étapes, cartes abonnement/compte/aide, aides repliables. Couleurs du thème ; traînées orange en sombre seulement. L'e-mail n'est plus affiché.
 
+#867 : le site connecté passe à la proposition B (choix de Kl1600 après #865) : CadreSite = barre latérale noire (.side, comme POP Forge) avec Mon espace, Aide (Discord en couleur), Équipe POP (Administration, admin/modérateur seulement), profil + offre + déconnexion ; accueil = carte noire de téléchargement, Bien démarrer, configuration, aide Windows. Paramètres et Administration s'affichent dans le même cadre.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.
