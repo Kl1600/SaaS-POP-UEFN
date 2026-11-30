@@ -16,6 +16,7 @@ pub const PAGES: &[(&str, &str, &str)] = &[
     ("compilation-echec", "Compilation en échec", "L'écran Vérifications de Forge liste chaque erreur de la dernière compilation avec son fichier et sa ligne. Ouvrez le fichier dans l'éditeur Verse de POP ou demandez à une IA de corriger : elle lit les erreurs avec compile_verse. Une erreur « Relais périmé » ou « UEFN non connecté » n'est pas une erreur de code : voir ces pages."),
     ("agent-muet", "Un agent ne répond plus", "L'agent tient une tâche mais n'a rien appelé depuis longtemps : son IA est peut-être fermée, en attente d'une réponse ou hors connexion. Rouvrez-la, ou écrivez-lui depuis Forge → Agents → Écrire. Si elle ne revient pas, « Libérer la tâche » (sur l'alerte ou dans Forge → Agents) la rend libre avec une note de reprise ; « Couper » arrête aussi l'agent. Sans action, POP la libère seul après 2 h de silence."),
     ("liaison", "Relier une map à son projet UEFN", "Forge → Accueil : chaque map du site a son bouton « Relier ». Forge propose le projet ouvert dans UEFN et ceux trouvés dans Documents ; « Parcourir… » pour un autre dossier. Une map n'est reliée qu'à un projet à la fois."),
+    ("terrain", "Créer un terrain (Landscape) dans UEFN", "Un terrain donne un vrai sol (herbe, terre, gravier, goudron) que votre IA peint d'après le plan avec paint_terrain, en une action annulable. UEFN ne sait pas le créer par script : c'est à vous, une fois par projet (environ 5 minutes). 1. Dans UEFN, passez en mode Landscape (menu des modes en haut à gauche de la vue, ou Maj+2), onglet Manage → New → Create New. 2. Material : MI_Creative_Landscape_Apollo_Standard (il a 6 couches : 1 terre battue, 2 terre brune, 3 sable clair, 4 goudron, 5 herbe et terre, 6 gravier ; sans peinture, de l'herbe). 3. Taille : celle de la zone à couvrir, au centre de l'île, à la hauteur du sol (Location Z = 0). Celui testé sur GrassCutter fait 504 × 504 m : Scale 100, Number of Components 8 × 8, composants de 63 × 63 quads (Section Size 63 × 63 Quads avec 1 × 1 section par composant) ; Overall Resolution affiche alors 505 × 505. Cliquez Create. 4. Onglet Paint : sur chacune des couches Layer1 à Layer6, cliquez « + » → Weight-Blended Layer (normal) → enregistrez la fiche dans le dossier proposé. Sans ces fiches, rien n'est peignable. 5. File → Save All (sinon UEFN signale « hard references an unsaved package »). Dites ensuite à votre IA que c'est fait : uefn_status lui montre le terrain et ses couches."),
     ("abonnement", "Forge et l'abonnement", "POP Forge est inclus dans tous les comptes qui ont accès à POP : bêta, essai, Starter et Pro. Tous ses écrans (Agents, Vérifications, Bibliothèque, Outils) sont ouverts. Si l'essai est terminé sans abonnement, choisissez Starter ou Pro depuis POP : Paramètres → Abonnement."),
 ];
 
@@ -147,6 +148,15 @@ mod tests {
         let r = chercher("pourquoi Forge dit relais à mettre à jour ?");
         assert_eq!(r["pages"][0]["id"], "relais-a-mettre-a-jour", "{r}");
         assert_eq!(chercher("")["pages"].as_array().unwrap().len(), PAGES.len());
+        // Terrain (#855) : l'agent trouve la page avec « terrain » ou « landscape ».
+        for q in ["terrain", "créer un landscape"] {
+            let r = chercher(q);
+            assert_eq!(r["pages"][0]["id"], "terrain", "{q} : {r}");
+            assert!(r["pages"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("Weight-Blended Layer"));
+        }
     }
 
     #[tokio::test]
