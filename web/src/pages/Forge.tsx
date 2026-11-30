@@ -238,10 +238,6 @@ export default function Forge() {
   // Ouverte dans un navigateur : page de téléchargement de Forge (#80).
   if (!invoke) return <Telecharger />
 
-  // Sans Pro (#404) : Forge reste le relais UEFN (Accueil, Réglages) ; les écrans de construction montrent l'offre Pro.
-  const pro = app.me?.forge !== false
-  const reserve = !pro && section !== 'accueil' && section !== 'reglages'
-
   const relie = !!liaison && memeServeur(liaison.serveur, location.origin) && codeEtat(etat) !== 'non_relie'
   const projetCourant = (liaison?.liens ?? []).find(l => app.map && l.map.toLowerCase() === app.map.name.toLowerCase())?.projet
   // UEFN ouvert sur le projet d'une autre map reliée que la map choisie (#538) : son nom et sa map.
@@ -278,7 +274,7 @@ export default function Forge() {
         <span style={{ fontSize: 12, letterSpacing: '.14em', textTransform: 'uppercase', color: 'rgb(163,163,163)' }}>Forge</span>
       </div>
       <MapPicker />
-      <NavForge section={site ? null : section} site={site} aller={setSection} pro={pro} badges={{ agents: questionsIA.length }} />
+      <NavForge section={site ? null : section} site={site} aller={setSection} badges={{ agents: questionsIA.length }} />
       <div style={{ flex: 1 }} />
       {/* #576 : lien Discord comme sur le site ; dans Forge, la navigation vers un site externe l'ouvre dans le
           navigateur du système (autorise() de forge/src/main.rs), jamais dans la fenêtre de Forge. */}
@@ -302,17 +298,16 @@ export default function Forge() {
         <Didacticiel key={site} page={site.match(/^\/map\/\d+\/?([^/]*)/)?.[1] || (site.startsWith('/map/') ? 'dashboard' : site.split('/')[1])} />
         {app.map && site.startsWith('/map/') && <BandeauNonEnregistreMap />}
         <Routes location={{ ...loc, pathname: site }}>{siteRoutes()}</Routes>
-      </> : <main className={'content forge-contenu' + ((section === 'agents' || section === 'plan') && !reserve ? ' plein' : '')}>
+      </> : <main className={'content forge-contenu' + ((section === 'agents' || section === 'plan') ? ' plein' : '')}>
         <MajForge invoke={invoke} />
         {(section === 'accueil' || section === 'reglages') && <AdresseRelais invoke={invoke} liaison={liaison} relire={lire} />}
         <ForgeDictee invoke={invoke} />
-        {!reserve && section !== 'reglages' && <Didacticiel page={'forge-' + section} />}
-        {app.map && section !== 'reglages' && !reserve && <Bandeau mapId={app.map.id} etat={etat} aller={setSection} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
-        {app.map && !reserve && <BandeauNonEnregistreMap />}
-        {reserve ? <ForgePro />
-          : section === 'accueil' ? (vue === 'map' && app.map
-            ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} pro={pro} aller={setSection} prendre={prendre} envoyerAIA={envoyerAIA} ouvrirPage={id => allerPages(id ? `/pages/${id}` : '/pages')} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />
-            : <Accueil invoke={invoke} etat={etat} liaison={liaison} relie={relie} relire={lire} pro={pro} aller={setSection} prendre={prendre} retour={app.map ? () => setVue('map') : undefined} />)
+        {section !== 'reglages' && <Didacticiel page={'forge-' + section} />}
+        {app.map && section !== 'reglages' && <Bandeau mapId={app.map.id} etat={etat} aller={setSection} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
+        {app.map && <BandeauNonEnregistreMap />}
+        {section === 'accueil' ? (vue === 'map' && app.map
+            ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} aller={setSection} prendre={prendre} envoyerAIA={envoyerAIA} ouvrirPage={id => allerPages(id ? `/pages/${id}` : '/pages')} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />
+            : <Accueil invoke={invoke} etat={etat} liaison={liaison} relie={relie} relire={lire} aller={setSection} prendre={prendre} retour={app.map ? () => setVue('map') : undefined} />)
           : section === 'reglages' ? <Reglages invoke={invoke} />
           : section === 'agents' ? (app.map ? <ForgeAgents mapId={app.map.id} tache={mission ? null : tacheCible ?? (app.map.id === lien.map ? lien.tache : null)} demande={tacheCible ? demande : undefined} mission={mission} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'equipe' ? (app.map ? <ForgeEquipe mapId={app.map.id} ouvrir={ouvrirPOP} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
@@ -600,7 +595,7 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
  * relier une map à un projet trouvé tout seul (Documents, projets récents d'UEFN, projet ouvert) ou choisi avec
  * « Parcourir… » ; plusieurs projets reliés à la fois. Forge ne crée pas de map : « Créer la map dans POP » ouvre le
  * site (critère 7 de #78). */
-function Accueil({ invoke, etat, liaison, relire, pro, aller, prendre, retour }: { invoke: Invoke; etat: string; liaison: Liaison; relie: boolean; relire: () => Promise<void>; pro: boolean; aller: (s: Section) => void; prendre: (n: number) => void; retour?: () => void }) {
+function Accueil({ invoke, etat, liaison, relire, aller, prendre, retour }: { invoke: Invoke; etat: string; liaison: Liaison; relie: boolean; relire: () => Promise<void>; aller: (s: Section) => void; prendre: (n: number) => void; retour?: () => void }) {
   const app = useApp()
   const [ouvert, setOuvert] = useState<string | null>(null)
   const [projets, setProjets] = useState<string[]>([])
@@ -682,7 +677,7 @@ function Accueil({ invoke, etat, liaison, relire, pro, aller, prendre, retour }:
       <h1 className="forge-h1" style={{ margin: 0 }}>{tr("Gérer mes maps et mon studio")}</h1>
       {retour && app.map && <button className="btn" onClick={retour}>{tr("Revenir à {0}", [app.map.name])}</button>}
     </div>
-    <ActionsContexte pro={pro} etat={etat} ouvert={ouvert} projetsLus={projetsLus} maps={maps} projetDe={projetDe} ouvrirUefn={ouvrirUefn} occupe={occupe} aller={aller} prendre={prendre} />
+    <ActionsContexte etat={etat} ouvert={ouvert} projetsLus={projetsLus} maps={maps} projetDe={projetDe} ouvrirUefn={ouvrirUefn} occupe={occupe} aller={aller} prendre={prendre} />
     <ForgeAssistant invoke={invoke} liens={liens} etat={etat} />
 
     <section id="forge-vos-maps" className="stack" style={{ gap: 10 }}>
@@ -751,12 +746,11 @@ function Accueil({ invoke, etat, liaison, relire, pro, aller, prendre, retour }:
   </div>
 }
 
-/** Où en est le créateur (#445), dans cet ordre : sans Pro, Forge n'est que le relais ; UEFN fermé (ou aucun projet
+/** Où en est le créateur (#445), dans cet ordre : UEFN fermé (ou aucun projet
  * relié ouvert) ; map ouverte sans aucune tâche (concept à poser) ; tâches restant à faire (développement) ; toutes les
  * tâches faites (prête à publier). */
-export type ContexteForge = 'relais' | 'ferme' | 'concept' | 'dev' | 'prete'
-export function contexteForge(c: { pro: boolean; mapOuverte: boolean; total: number; restantes: number }): ContexteForge {
-  if (!c.pro) return 'relais'
+export type ContexteForge = 'ferme' | 'concept' | 'dev' | 'prete'
+export function contexteForge(c: { mapOuverte: boolean; total: number; restantes: number }): ContexteForge {
   if (!c.mapOuverte) return 'ferme'
   if (c.total === 0) return 'concept'
   return c.restantes > 0 ? 'dev' : 'prete'
@@ -766,8 +760,8 @@ type Action = { titre: string; texte: string; Icon: any; faire: () => void; off?
 
 /** Trois gros boutons en haut de l'Accueil (#445) : quoi faire maintenant, selon le contexte. Ils mènent à ce qui existe
  * déjà : ouvrir UEFN (#402), les écrans de Forge, la tâche conseillée par POP lancée avec son IA (#420), le site. */
-function ActionsContexte({ pro, etat, ouvert, projetsLus, maps, projetDe, ouvrirUefn, occupe, aller, prendre, mapId, versMaps: versMapsVue }: {
-  pro: boolean; etat: string; ouvert: string | null; projetsLus: boolean; maps: { id: number; nom: string; studio: string }[]
+function ActionsContexte({ etat, ouvert, projetsLus, maps, projetDe, ouvrirUefn, occupe, aller, prendre, mapId, versMaps: versMapsVue }: {
+  etat: string; ouvert: string | null; projetsLus: boolean; maps: { id: number; nom: string; studio: string }[]
   projetDe: (nom: string) => string | undefined; ouvrirUefn: (mapId: number, projet: string) => void; occupe: string | null
   aller: (s: Section) => void; prendre: (n: number) => void
   /** Accueil d'une map (#537) : les boutons ne parlent que de cette map. */
@@ -788,15 +782,15 @@ function ActionsContexte({ pro, etat, ouvert, projetsLus, maps, projetDe, ouvrir
   const derniere = choisie ?? reliees.find(m => m.id === app.map?.id) ?? reliees[0]
   const cible = ouverteMap ?? derniere
   const { data: taches, reload: relireTaches } = useLoad<any[]>(ouverteMap ? `/api/maps/${ouverteMap.id}/tasks` : null, [ouverteMap?.id])
-  const { data: guide, reload: relireGuide } = useLoad<any>(ouverteMap && pro ? `/api/maps/${ouverteMap.id}/guide` : null, [ouverteMap?.id, pro])
+  const { data: guide, reload: relireGuide } = useLoad<any>(ouverteMap ? `/api/maps/${ouverteMap.id}/guide` : null, [ouverteMap?.id])
   useLive(['tasks', 'plan'], () => { relireTaches(); relireGuide() })
   const total = taches?.length ?? 0
   const restantes = (taches ?? []).filter((t: any) => t.status !== 'done').length
-  const ctx = contexteForge({ pro, mapOuverte: !!ouverteMap, total, restantes })
+  const ctx = contexteForge({ mapOuverte: !!ouverteMap, total, restantes })
   // Tant que le projet ouvert dans UEFN ou les tâches de sa map ne sont pas lus, on ne devine pas le contexte
   // (sinon « UEFN fermé » s'afficherait quelques secondes alors qu'UEFN est connecté).
   if (codeEtat(etat) === 'connecte' && !projetsLus) return null
-  if (ouverteMap && pro && !taches) return null
+  if (ouverteMap && !taches) return null
   const versMaps = versMapsVue ?? (() => document.getElementById('forge-vos-maps')?.scrollIntoView({ behavior: 'smooth' }))
   const suivante = guide?.suggestions?.[0]
   const reprendre: Action = {
@@ -808,7 +802,7 @@ function ActionsContexte({ pro, etat, ouvert, projetsLus, maps, projetDe, ouvrir
   const ouvrir: Action = { titre: tr("Ouvrir une map"), texte: tr("Choisissez une de vos maps et ouvrez-la dans UEFN."), Icon: FolderOpen, faire: versMaps }
   const creer: Action = { titre: tr("Créer une nouvelle map"), texte: tr("Dans POP, puis reliez son projet UEFN ici."), Icon: Plus, faire: () => openCreate({ kind: 'map' }) }
   const m = ouverteMap
-  const actions: Action[] = ctx === 'relais' || ctx === 'ferme' ? [reprendre, ouvrir, creer]
+  const actions: Action[] = ctx === 'ferme' ? [reprendre, ouvrir, creer]
     : ctx === 'concept' ? [
       { titre: tr("Travailler le concept"), texte: tr("Répondez aux questions de POP sur {0} avec votre IA.", [m!.nom]), Icon: Lightbulb, faire: () => ouvrirPOP(`/map/${m!.id}`) },
       { titre: tr("Planifier la map"), texte: tr("Étapes, tâches et jalons jusqu'à la sortie."), Icon: CalendarDays, faire: () => ouvrirPOP(`/map/${m!.id}/planifier`) },
@@ -825,7 +819,7 @@ function ActionsContexte({ pro, etat, ouvert, projetsLus, maps, projetDe, ouvrir
       { titre: tr("Voir les nouveautés à faire"), texte: tr("Prochaine mise à jour : planifiez la suite."), Icon: CalendarDays, faire: () => ouvrirPOP(`/map/${m!.id}/planifier`) },
     ]
   return <section aria-label={tr("Que faire maintenant")} className="stack" style={{ gap: 10 }}>
-    <h2 className="forge-h2" style={{ margin: 0 }}>{m && ctx !== 'relais' ? tr("Que faire maintenant sur {0}", [m.nom]) : tr("Que faire maintenant")}</h2>
+    <h2 className="forge-h2" style={{ margin: 0 }}>{m ? tr("Que faire maintenant sur {0}", [m.nom]) : tr("Que faire maintenant")}</h2>
     <div className="forge-cta" data-contexte={ctx}>
       {actions.map(a => <button key={a.titre} className="forge-cta-carte" disabled={!!a.off || occupe !== null} title={a.off} onClick={a.faire}>
         <a.Icon size={26} strokeWidth={1.5} aria-hidden="true" />
@@ -913,8 +907,8 @@ function Ouverture({ invoke, liaison, choisir, gerer }: {
 /** Accueil d'une map (#537, demande de benybens) : seulement la map de travail. Les trois boutons d'action (#445), sa
  * feuille de route (jalons, prochain objectif, rythme) et ses tâches en cours et à faire ; la liste de toutes les maps
  * est dans « Gérer mes maps et mon studio ». */
-function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prendre, envoyerAIA, ouvrirPage, changer, gerer }: {
-  invoke: Invoke; etat: string; liaison: Liaison; ouvert: string | null; projetLu: boolean; pro: boolean
+function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, aller, prendre, envoyerAIA, ouvrirPage, changer, gerer }: {
+  invoke: Invoke; etat: string; liaison: Liaison; ouvert: string | null; projetLu: boolean
   aller: (s: Section) => void; prendre: (n: number) => void; envoyerAIA: (titre: string, consigne: string) => void; ouvrirPage: (id: number | null) => void; changer: () => void; gerer: () => void
 }) {
   const app = useApp()
@@ -930,7 +924,7 @@ function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prend
   }
   const { data: vue, reload } = useLoad<any>(`/api/maps/${m.id}/overview`, [m.id])
   const { data: taches, reload: relireTaches } = useLoad<any[]>(`/api/maps/${m.id}/tasks`, [m.id])
-  const { data: guide, reload: relireGuide } = useLoad<any>(pro ? `/api/maps/${m.id}/guide` : null, [m.id, pro])
+  const { data: guide, reload: relireGuide } = useLoad<any>(`/api/maps/${m.id}/guide`, [m.id])
   useLive(['tasks', 'plan'], () => { reload(); relireTaches(); relireGuide() })
   const aujourdhui = new Date().toISOString().slice(0, 10)
   const jalons: any[] = vue?.milestones ?? []
@@ -944,7 +938,7 @@ function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prend
       <span>#{t.number} {t.title}</span>
       <span className="small muted">{t.status === 'doing' ? tr("En cours") : t.status === 'blocked' ? tr("Bloquée") : tr("À faire")}{t.assignee_name ? ' · ' + t.assignee_name : ''}</span>
     </span>
-    {pro && t.status === 'todo' && <button className="btn" onClick={() => prendre(t.number)}>{tr("Prendre")}</button>}
+    {t.status === 'todo' && <button className="btn" onClick={() => prendre(t.number)}>{tr("Prendre")}</button>}
   </div>
   return <div className="stack" style={{ gap: 30 }}>
     <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
@@ -958,7 +952,7 @@ function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prend
         <button className="btn" onClick={gerer}>{tr("Gérer mes maps et mon studio")}</button>
       </div>
     </div>
-    <ActionsContexte pro={pro} etat={etat} ouvert={ouvert} projetsLus={projetLu} maps={maps} projetDe={projetDe} ouvrirUefn={ouvrirUefn} occupe={occupe} aller={aller} prendre={prendre} mapId={m.id} versMaps={changer} />
+    <ActionsContexte etat={etat} ouvert={ouvert} projetsLus={projetLu} maps={maps} projetDe={projetDe} ouvrirUefn={ouvrirUefn} occupe={occupe} aller={aller} prendre={prendre} mapId={m.id} versMaps={changer} />
     <section className="stack" style={{ gap: 10 }} aria-label={tr("Feuille de route")}>
       <h2 className="forge-h2" style={{ margin: 0 }}>{tr("Feuille de route")}</h2>
       {guide?.pace && <p className="small" style={{ margin: 0, color: guide.pace.on_track ? 'var(--text2)' : 'var(--red)' }}>{guide.pace.on_track
@@ -1030,35 +1024,6 @@ function EnCeMoment({ mapId }: { mapId: number }) {
       </span>
     </div>)}
   </section>
-}
-
-/** Écrans de construction réservés à l'abonnement Pro, essai compris (#102). Sans Pro, Forge reste le relais UEFN
- * (#404) ; l'écran se débloque sans redémarrer dès que l'abonnement est actif. */
-function ForgePro() {
-  const app = useApp()
-  useEffect(() => { const t = setInterval(() => app.reload(), 10000); return () => clearInterval(t) }, [])
-  // Présentation du site (#516, #523) : prix par jour, Mensuel / Annuel seulement si l'annuel existe, réassurance.
-  const { data: b } = useLoad<any>('/api/billing')
-  const [an, setAn] = useState(false)
-  const annuel = an && !!b?.annual
-  return <div className="card" style={{ maxWidth: 560, padding: 28, margin: '0 auto' }}>
-    <h1 className="forge-h1">{tr("Inclus dans l’abonnement Pro")}</h1>
-    <p className="muted">{tr("Les agents, les vérifications, la bibliothèque et les outils de Forge construisent votre map dans UEFN avec vos IA. Ils sont inclus dans l’abonnement Pro, essai gratuit compris. Sans Pro, Forge reste votre relais UEFN : il relie vos projets et pilote UEFN pour le site et vos IA connectées.")}</p>
-    {b?.prices?.pro && <div className="stack" style={{ gap: 10, margin: '6px 0 14px' }}>
-      {b.annual && <div className="bfreq" role="group" aria-label={tr("Fréquence de facturation")}>
-        <button type="button" className={!an ? 'on' : ''} aria-pressed={!an} onClick={() => setAn(false)}>{tr("Mensuel")}</button>
-        <button type="button" className={an ? 'on' : ''} aria-pressed={an} onClick={() => setAn(true)}>{tr("Annuel")}<em>{tr("2 mois offerts")}</em></button>
-      </div>}
-      <div className="bprice">{annuel ? b.prices_year?.pro : b.prices.pro}<span>{annuel ? tr("/ an") : tr("/ mois")}</span></div>
-      <div className="bjour">{annuel ? tr("Soit 2 mois offerts sur l’année") : tr("Moins d’1 € par jour")}</div>
-      <div className="bsure"><span><Check size={14} />{tr("Annulable à tout moment, en un clic")}</span><span><ShieldCheck size={14} />{tr("Paiement sécurisé par Stripe")}</span></div>
-    </div>}
-    <div className="forge-ligne">
-      <button className="btn pri" onClick={() => ouvrirSite('/parametres')}>{tr("Voir l’abonnement Pro")}</button>
-      <button className="btn" onClick={() => app.reload()}>{tr("J’ai changé d’abonnement")}</button>
-    </div>
-    <p className="small muted" style={{ marginBottom: 0 }}>{tr("Ces écrans se débloquent tout seuls dès que l’abonnement est actif.")}</p>
-  </div>
 }
 
 /** Relais sur une ancienne adresse de POP (#602) : ses liaisons ne joignent pas POP (le serveur refuse l'adresse) et
@@ -1180,7 +1145,7 @@ function Telecharger() {
           <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
             <li>{tr("Windows 10 ou 11, 64 bits.")}</li>
             <li>{tr("Unreal Editor for Fortnite (UEFN) installé, avec son serveur MCP pour piloter le projet.")}</li>
-            <li>{tr("Un compte POP : Forge est gratuit comme relais UEFN ; ses agents, vérifications, bibliothèque et outils sont inclus dans l’abonnement Pro (essai gratuit compris).")}</li>
+            <li>{tr("Un compte POP (bêta, essai, Starter ou Pro) : POP Forge est inclus dans tous les abonnements.")}</li>
           </ul>
         </section>
         <section className="card" style={{ padding: 20 }}>
@@ -1224,7 +1189,7 @@ async function captureJeu(invoke: Invoke): Promise<Blob> {
 /** Barre latérale de Forge (#521), comme celle du site (#493, #506) : titres de catégorie en petites capitales,
  * repliables au clic ; au survol, des points ⋮⋮ à droite d'un onglet ; en les tenant, l'onglet suit la souris dans sa
  * catégorie et les autres s'écartent. Ordre et catégories repliées gardés sur le compte (ui_prefs.forge_nav). */
-function NavForge({ section, site, aller, pro, badges = {} }: { section: Section | null; site: string; aller: (s: Section) => void; pro: boolean; badges?: Partial<Record<Section, number>> }) {
+function NavForge({ section, site, aller, badges = {} }: { section: Section | null; site: string; aller: (s: Section) => void; badges?: Partial<Record<Section, number>> }) {
   const app = useApp()
   const navigate = useNavigate()
   const [p, setP] = useState<NavForge>(() => app.me?.ui_prefs?.forge_nav ?? {})
@@ -1300,7 +1265,6 @@ function NavForge({ section, site, aller, pro, badges = {} }: { section: Section
         return <a key={s} href="#" draggable={false} className={(section === s ? 'on' : '') + (tire === s ? ' dragging' : '')} aria-current={section === s ? 'page' : undefined} onClick={e => { e.preventDefault(); aller(s) }}>
           <Icon size={20} strokeWidth={1.5} /><span className="lbl">{label}</span>
           {!!badges[s] && <span className="nav-badge" title={tr("{0} question(s) en attente", [badges[s]])} aria-label={tr("{0} question(s) en attente", [badges[s]])}>{badges[s]}</span>}
-          {!pro && s !== 'accueil' && <span className="small" style={{ marginLeft: 'auto', color: 'rgb(163,163,163)' }}>Pro</span>}
           {k && items.length > 1 ? <span className="nav-grip" title={tr('Glisser pour déplacer dans la catégorie')} aria-hidden
             onClick={e => { e.preventDefault(); e.stopPropagation() }}
             onPointerDown={e => debut(e, k, s)} onPointerMove={bouge} onPointerUp={fin} onPointerCancel={fin}><GripVertical size={14} strokeWidth={1.75} /></span> : null}

@@ -23,7 +23,7 @@ const PLANS = [
 // U = illimité, S = bientôt ; [] = titre de groupe. Même ordre que pricing.rows.
 const ROWS: (string | boolean)[][] = [
   [], [true, true], [true, true], [true, true], ['U', 'U'], ['U', 'U'],
-  [], [true, true], [true, true], ['U', 'U'], [false, 'S'],
+  [], [true, true], [true, true], ['U', 'U'], [true, true],
   [], [false, true], [false, true], [true, true], [true, true], [true, true],
 ]
 
