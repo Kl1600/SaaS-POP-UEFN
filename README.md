@@ -1,6 +1,8 @@
-# POP
+# POP Forge
 
-L'espace de travail des créateurs de maps Fortnite (UEFN) : pages, tableau blanc, planning, tâches, publication et rémunération, en temps réel.
+L'espace de travail des créateurs de maps Fortnite (UEFN), sur leur PC : pages, tableau blanc, planning, tâches, publication et rémunération, en temps réel.
+
+On travaille dans **POP Forge** (application Windows). Le site pop-uefn.com ne garde que la vitrine, la documentation publique (`/docs`), le compte, l'abonnement et la résiliation (Stripe), le téléchargement de Forge et l'administration (décision du 30/11, `KB/DECISIONS.md`). Le serveur tourne toujours 24 h/24 (relevés Epic, revenus, MCP).
 
 - `server/` : serveur Rust (Axum + SQLite). API, sessions, temps réel (WebSocket).
 - `web/` : interface React + TypeScript (Vite).
@@ -38,7 +40,7 @@ Les données sont dans `server/pop-data.db` (une sauvegarde = copier ce fichier,
 1. Sur le PC, ouvrir le projet dans UEFN, puis :
    - Projet → Paramètres du projet → **Enable Project Python Scripts** ;
    - Édition → Préférences de l'éditeur → **Agentic Workflows → Model Context Protocol → Start Server** (port 8000).
-2. Dans POP (depuis le PC, à l'adresse affichée par `./start.sh --reseau`) : Paramètres → **UEFN Link** → **Télécharger POP Forge**, puis l'installer.
+2. Sur le site (depuis le PC, à l'adresse affichée par `./start.sh --reseau`), après connexion : **Télécharger POP Forge**, puis l'installer.
 3. Ouvrir Forge, donner l'adresse de POP et se connecter ; Accueil → « Relier » sur la map, ou « Créer les maps et relier » pour les projets trouvés dans `Documents\Fortnite Projects`. Laisser Forge ouvert. Page d'état du relais : http://127.0.0.1:47800.
 4. Dans POP, la pastille passe à « UEFN connecté » : les IA connectées lisent les acteurs du niveau ouvert et les fichiers `.verse` du projet ; le journal des actions et les validations de suppression sont dans Paramètres → UEFN Link.
 
