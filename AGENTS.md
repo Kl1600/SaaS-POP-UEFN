@@ -17,8 +17,10 @@ de `main` vert après la fusion (le CI ne tourne plus sur les PR : décision du 
 
 ## 1. Le projet en un paragraphe
 
-POP est un SaaS en français pour les créateurs de maps Fortnite (UEFN) et leurs studios : documentation,
+POP Forge est un SaaS en français pour les créateurs de maps Fortnite (UEFN) et leurs studios : documentation,
 tableau blanc, planning, tâches, éditeur Verse, organisation du niveau UEFN, lancement et partage des revenus.
+On travaille **dans POP Forge** (application Windows) ; le site pop-uefn.com ne garde que la vitrine, `/docs`, le
+compte, l'abonnement et la résiliation (Stripe), le téléchargement de Forge et l'admin (décision du 30/11).
 Serveur Rust (`server/`, Axum + SQLite), interface React + TypeScript (`web/`, `web/dist` versionné), relais
 (`link/`, embarqué dans l'application POP Forge, `forge/`) qui pilote UEFN par son serveur MCP local. Détails : [README.md](README.md).
 
