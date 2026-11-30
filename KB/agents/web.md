@@ -651,3 +651,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : section Forge `verifier` supprimée ; `ForgeVerifications` (sansListe) + `ForgeAudit` dans Launch → Vérification, `ForgeScenarios` (+ `captureJeu`) dans → Test, seulement si `invokeForge()` (session.ts). Launch lit `?onglet=verification|test|jour-j|discover`. Liens « verifier »/« tester » (cartes de l'Accueil, Bandeau, Léo `forge:verifier`) → `allerForge` → /forge/map/N/lancer?onglet=…. Barre : `navSite()` (Layout.tsx, seulement Forge) rend ''/organiser/publier/studio (Maps à faire dans Studio, cadenas sur l'onglet) ; NavForge mêle GROUPES (''/construire) et navSite par clé dans CATEGORIES ; ordre ⋮⋮ sous `forge_nav.order[k]`, repli sur l'ancienne clé `site-<k>`, clés inconnues ignorées. Testé en local (Playwright + Tauri simulé).
 Reste : essai dans le vrai POP Forge sous Windows
 ```
+
+```
+FAIT | #887 Brief de style : choisir les couleurs de la palette avec un sélecteur de couleur | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : `Palette` dans BriefStyle.tsx : une pastille `<input type="color">` par couleur, le code #RRGGBB modifiable à côté (bordure rouge + message si faux, Enregistrer refusé), Ajouter (5 au plus) / Retirer. Codes envoyés en majuscules ; serveur inchangé (0 à 5 couleurs). Retrait non bloqué à 3 (choix assumé). Testé en local avec une page de test qui monte le composant sur le serveur de la branche.
+Reste : essai dans le vrai POP Forge sous Windows
+```
