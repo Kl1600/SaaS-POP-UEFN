@@ -13,25 +13,9 @@ import './styles.css'
 import { AppProvider, useApp } from './state'
 import Layout from './components/Layout'
 import { Login, Signup, Onboarding, InviteAccept, PublicPage, ResetPassword, VerifyEmail, Activate, Welcome, FirstPassword } from './pages/Auth'
-import Overview from './pages/Overview'
 import Home from './pages/Home'
-import { MapScope, StudioScope, Legacy } from './components/Scopes'
-import Pages from './pages/Pages'
-import Board from './pages/Board'
-import Plan from './pages/Plan'
-import Tasks from './pages/Tasks'
-import Launch from './pages/Launch'
-import Money from './pages/Money'
-import Team, { Account } from './pages/Team'
-import { PageHead } from './components/ui'
-import Help from './pages/Help'
-import Nouveautes from './pages/Nouveautes'
-import Settings from './pages/Settings'
-import { Market, Trending, Launches } from './pages/Analysis'
-import Ideas from './pages/Ideas'
-import MapsToMake from './pages/MapsToMake'
-import { BillingSettings, Paywall } from './components/Billing'
-import { AnalyseGate, AnalyseVideos, StudioMarket } from './components/Access'
+import { Paywall } from './components/Billing'
+import { siteRoutes } from './siteRoutes'
 import { tr } from './i18n/t'
 const Landing = lazy(() => import('./pages/Landing'))
 const Docs = lazy(() => import('./pages/Docs'))
@@ -40,6 +24,7 @@ const Authorize = lazy(() => import('./pages/Authorize'))
 const Organizer = lazy(() => import('./pages/Organizer'))
 const Forge = lazy(() => import('./pages/Forge'))
 const ForgeTerminal = lazy(() => import('./pages/ForgeTerminal'))
+const enForge = () => { const w = window as any; return !!(w.__TAURI__?.core?.invoke ?? w.__TAURI_INTERNALS__?.invoke) }
 const L = (C: any) => <Suspense fallback={<main className="content"><p className="muted" style={{ padding: 28 }}>{tr("Chargement…")}</p></main>}><C /></Suspense>
 
 function Gate() {
@@ -64,6 +49,9 @@ function Gate() {
   // Connecté depuis la page de connexion : on part sur l'accueil (l'adresse ne reste pas « /connexion »).
   if (['/connexion', '/inscription'].includes(loc.pathname)) return <Navigate to="/" replace />
   if (me.studios.length === 0) return <Onboarding />
+  // Dans POP Forge (#846), tout passe par Forge : les écrans de gestion du site s'y ouvrent, sous /forge/… (le garde de
+  // navigation de Forge renvoie toute autre adresse au navigateur ; Forge remet /forge devant une adresse du site).
+  if (enForge()) return loc.pathname === '/forge/terminal' ? L(ForgeTerminal) : L(Forge)
   // Forge contient déjà le relais : pas d'écran de bienvenue du site (« Télécharger POP Forge ») dans Forge, son
   // Accueil relie UEFN lui-même (test de Kl1600 du 24/11).
   if (me.studios.every(s => s.maps.length === 0) && !loc.pathname.startsWith('/forge')) return <Welcome />
@@ -76,42 +64,8 @@ function Gate() {
       <Route path="forge/terminal" element={L(ForgeTerminal)} />
       <Route element={<Layout />}>
         <Route index element={<Home />} />
-        <Route path="map/:mid" element={<MapScope />}>
-          <Route index element={<Overview />} />
-          <Route path="pages" element={<Pages />} />
-          <Route path="pages/:pid" element={<Pages />} />
-          {/* Le Plan 2D est dans POP Forge (#430). */}
-          <Route path="plan2d" element={<Navigate to=".." replace />} />
-          <Route path="tableau" element={<Board />} />
-          <Route path="tableau/:bid" element={<Board />} />
-          <Route path="planifier" element={<Plan />} />
-          <Route path="taches" element={<Tasks />} />
-          <Route path="organiseur" element={<Navigate to="/parametres?onglet=uefn" replace />} />
-          <Route path="ia" element={<Navigate to="/parametres?onglet=ia" replace />} />
-          <Route path="lancer" element={<Launch />} />
-          <Route path="remunerer" element={<Money />} />
-          <Route path="*" element={<Overview />} />
-        </Route>
-        <Route path="studio/:sid" element={<StudioScope />}>
-          <Route index element={<Team tab="members" />} />
-          <Route path="equipe" element={<Team tab="members" />} />
-          <Route path="integrations" element={<Team tab="integ" />} />
-          <Route path="maps" element={<Team tab="maps" />} />
-          <Route path="parametres" element={<Team tab="settings" />} />
-          <Route path="marche" element={<StudioMarket />} />
-          <Route path="tendances" element={<Navigate to="../marche?v=videos" replace />} />
-        </Route>
-        <Route path="aide" element={<Help />} />
-        <Route path="nouveautes" element={<Nouveautes />} />
+        {siteRoutes()}
         <Route path="admin" element={L(Admin)} />
-        <Route path="parametres" element={<Settings />} />
-        <Route path="analyse/a-faire" element={<AnalyseGate title={tr("Maps à faire")}><MapsToMake /></AnalyseGate>} />
-        <Route path="analyse/idees" element={<AnalyseGate title={tr("Idées de maps")}><Ideas /></AnalyseGate>} />
-        <Route path="analyse/marche" element={<AnalyseGate title={tr("Analyse du marché")}><Market /></AnalyseGate>} />
-        <Route path="analyse/tendances" element={<AnalyseGate title={tr("Maps qui marchent")}><Trending /></AnalyseGate>} />
-        <Route path="analyse/lancements" element={<AnalyseGate title={tr("Meilleurs démarrages")}><Launches /></AnalyseGate>} />
-        <Route path="analyse/videos" element={<AnalyseVideos />} />
-        {['pages', 'pages/:pid', 'tableau', 'tableau/:bid', 'planifier', 'taches', 'organiseur', 'ia', 'lancer', 'remunerer', 'equipe', 'analyse/tiktok'].map(p => <Route key={p} path={p} element={<Legacy />} />)}
         <Route path="*" element={<Home />} />
       </Route>
     </Routes>

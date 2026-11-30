@@ -588,3 +588,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : cause : `TerminalDirect` lisait `direct_lire` par `setInterval(250 ms)` sans attendre la réponse ; Forge lent → jusqu'à 5 appels en même temps, qui renvoyaient les mêmes lignes en double, et des lignes de plusieurs centaines de Ko gardées entières (1500) et re-parsées à chaque rendu. Correction web seule : lecture enchaînée (setTimeout après la réponse, réponse en double ignorée), `compacter()` (ligne > 20 000 car. : textes coupés à 2000, vignettes gardées), `borner()` (1500 lignes et 4 M car.), dérivés en useMemo ; `useLoad` (state.tsx) : une requête à la fois par adresse, une seule relance à la fin si d'autres arrivent ; `direct_actifs` sans appels empilés. Mesure (Forge simulé, lignes de 1 Mo, direct_lire 1 s) : tas 254 Mo et croissant à 160 s avant, 6,6 Mo après ; 5 min avec lignes de 500 Ko et Forge bloqué 20 s : 5,4 → 7,3 Mo, jamais 2 lectures en même temps. Pas de nouvelle version de Forge.
 Reste : essai dans le vrai POP Forge sous Windows avec start_session
 ```
+
+```
+FAIT | #846 Forge : tous les écrans de gestion dans la barre latérale, Mon compte et Mon abonnement dans le profil | 30/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : barre du site partagée (`navSite()` dans components/Layout.tsx) et routes partagées (`siteRoutes()` dans web/src/siteRoutes.tsx, utilisées par main.tsx et Forge.tsx). Dans Forge (Tauri détecté), `Gate` rend toujours Forge ; Forge affiche une page du site quand l'adresse est /forge/<adresse du site> (`<Routes location>` sans le préfixe) et remet /forge devant toute adresse du site (liens absolus des pages). `ouvrirPOP` ouvre désormais dans Forge ; `ouvrirSite` (compte, abonnement) passe par le garde de navigation → navigateur. « Pages » du site = Documentation de Forge (retirée de Projet). forge/ inchangé (le garde autorise déjà /forge/*). Testé en local (Playwright + Tauri simulé) : chaque onglet, F5, liens absolus, profil.
+Reste : essai dans le vrai POP Forge sous Windows (garde de navigation, Mon compte dans le navigateur)
+```

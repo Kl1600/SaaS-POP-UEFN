@@ -6,7 +6,7 @@ import { LeoVisage } from './LeoVisage'
 import { Target,
   Home, FileText, PenTool, CalendarDays, KanbanSquare, Rocket, Coins, Users, Settings, LifeBuoy, PanelLeft,
   Search, Bell, Plus, ChevronDown, Hexagon, LogOut, ListTree, Bot, ChartNoAxesCombined, Layers, Lock, Sun, Moon, GripVertical, Wrench, Hammer } from '../icons'
-import { useApp, studioName } from '../state'
+import { useApp, studioName, type Studio } from '../state'
 import { ago, api } from '../api'
 import { Avatar } from './ui'
 import { NewTaskModal } from '../pages/Tasks'
@@ -58,6 +58,17 @@ const analyseItems = (): Item[] => [
   // Un seul salon (#316) : les pages détaillées restent joignables depuis « Maps à faire ».
   ['/analyse/a-faire', tr("Maps à faire"), Target],
 ]
+
+/** Barre du site, partagée avec POP Forge (#846) : mêmes catégories, mêmes onglets, même ordre. Clé, titre, onglets. */
+export function navSite(app: { map: { id: number } | null; studio: Studio | null; me: { analyse?: boolean } | null }): [string, string, Item[]][] {
+  const st = app.studio
+  const groups = app.map ? mapGroups(app.map.id).map(([t, items], i) => [i ? GROUP_KEYS[i - 1] : '', t, items] as [string, string, Item[]]) : []
+  const studio: Item[] = st ? [[studioHome(st), st.personal ? tr("Mes outils") : st.name, st.personal ? Wrench : Users], ...(studioMarket(st) ? [[studioMarket(st), tr("Marché"), ChartNoAxesCombined] as Item] : [])] : []
+  return [...groups, ...(studio.length ? [['studio', tr("Studio"), studio] as [string, string, Item[]]] : []), ['analyse', tr("Analyse"), analyseItems()]]
+}
+const studioHome = (st: Studio) => `/studio/${st.id}/${st.personal ? 'maps' : 'equipe'}`
+// Onglet « Marché » du studio : seulement dans un studio d'équipe, si son créateur a le plan (cadenas pour le créateur sinon).
+const studioMarket = (st: Studio) => !st.personal && (st.analyse || st.role === 'owner') ? `/studio/${st.id}/marche` : ''
 
 function useMq(q: string) {
   const [m, setM] = useState(() => window.matchMedia(q).matches)
@@ -151,9 +162,8 @@ export default function Layout() {
   }
   const st = app.studio
   const sLabel = st ? (st.personal ? tr("Mes outils") : st.name) : ''
-  const sHome = st ? `/studio/${st.id}/${st.personal ? 'maps' : 'equipe'}` : ''
-  // Onglet « Marché » du studio : seulement dans un studio d'équipe, si son créateur a le plan (cadenas pour le créateur sinon).
-  const sMarket = st && !st.personal && (st.analyse || st.role === 'owner') ? `/studio/${st.id}/marche` : ''
+  const sHome = st ? studioHome(st) : ''
+  const sMarket = st ? studioMarket(st) : ''
   const onStudio = !!st && loc.pathname.startsWith(`/studio/${st.id}`) && !loc.pathname.startsWith(`/studio/${st.id}/marche`)
   const aItems = analyseItems()
   const locked = !app.me?.analyse
