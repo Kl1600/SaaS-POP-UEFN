@@ -2,7 +2,7 @@
 // entrant, le thème, le kit Fortnite principal (et un secondaire), la palette, l'ambiance, les interdits et 2 à 6
 // images de référence fournies par l'humain.
 import { useRef, useState } from 'react'
-import { Paintbrush, Pencil, Plus, Trash2 } from '../icons'
+import { LayoutGrid, Paintbrush, Pencil, Plus, Trash2 } from '../icons'
 import { api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { CardHead } from './ui'
@@ -13,6 +13,8 @@ type Brief = {
   written: boolean; experience: string; theme: string; kit_main: string; kit_second: string; palette: string[]
   ambiance: string; forbidden: string[]; refs: Ref[]; updated_by?: string | null
 }
+
+type Apercu = { kit: string; title: string; mood: string; palette: string[]; images: string[] }
 
 const COULEUR = /^#[0-9a-fA-F]{6}$/
 const MAX_COULEURS = 5
@@ -48,12 +50,46 @@ function Palette({ couleurs, onChange }: { couleurs: string[]; onChange: (c: str
   )
 }
 
+// Galerie des kits (#894) : le bâtiment témoin de chaque kit Fortnite posé sur le vrai UEFN (vue de trois quarts, vue
+// de face au survol), son ambiance et la palette tirée de ses captures. « Kit principal » remplit aussi la palette.
+function GalerieKits({ principal, second, choisir }: {
+  principal: string; second: string; choisir: (a: Apercu, role: 'principal' | 'second') => void
+}) {
+  const { data } = useLoad<{ kits: Apercu[] }>('/api/kits', [])
+  const [vue, setVue] = useState<string | null>(null)
+  if (!data) return <p className="small muted">{tr("Chargement des kits…")}</p>
+  return (
+    <div className="kits-galerie">
+      {data.kits.map(a => {
+        const role = a.kit === principal ? tr("Kit principal") : a.kit === second ? tr("Kit secondaire") : null
+        return (
+          <article key={a.kit} className={'kit-carte' + (role ? ' choisi' : '')}>
+            <img src={vue === a.kit ? a.images[1] : a.images[0]} alt={tr("Bâtiment témoin du kit {0}", [a.title])} loading="lazy"
+              onMouseEnter={() => setVue(a.kit)} onMouseLeave={() => setVue(null)} />
+            <div className="kit-corps">
+              <div className="kit-titre"><strong>{a.title}</strong><span className="small muted">{a.kit}</span></div>
+              <p className="small">{a.mood}</p>
+              <div className="brief-palette">{a.palette.map(c => <span key={c} title={c} style={{ background: c }} />)}</div>
+              {role && <span className="small kit-role">{role}</span>}
+              <div className="row">
+                <button type="button" className="btn pri" onClick={() => choisir(a, 'principal')}>{tr("Kit principal")}</button>
+                <button type="button" className="btn" onClick={() => choisir(a, 'second')}>{tr("Secondaire")}</button>
+              </div>
+            </div>
+          </article>
+        )
+      })}
+    </div>
+  )
+}
+
 export function BriefStyle({ mapId }: { mapId: number }) {
   const { toast } = useApp()
   const { data, reload } = useLoad<Brief>(`/api/maps/${mapId}/brief`, [mapId])
   useLive(['brief'], reload)
   const [edition, setEdition] = useState<Brief | null>(null)
   const [envoi, setEnvoi] = useState(false)
+  const [galerie, setGalerie] = useState(false)
   const fichier = useRef<HTMLInputElement>(null)
   if (!data) return null
 
@@ -108,6 +144,12 @@ export function BriefStyle({ mapId }: { mapId: number }) {
             {champ('kit_main', tr("Kit Fortnite principal"), 'ArtDeco_Bank')}
             {champ('kit_second', tr("Kit secondaire (facultatif)"), 'HLOD_City')}
           </div>
+          <button type="button" className="btn" onClick={() => setGalerie(!galerie)}>
+            <LayoutGrid size={16} strokeWidth={1.5} />{galerie ? tr("Fermer la galerie des kits") : tr("Choisir dans la galerie des kits")}
+          </button>
+          {galerie && <GalerieKits principal={b.kit_main} second={b.kit_second} choisir={(a, role) => setEdition(role === 'principal'
+            ? { ...b, kit_main: a.kit, kit_second: b.kit_second === a.kit ? '' : b.kit_second, palette: a.palette.map(c => c.toUpperCase()) }
+            : { ...b, kit_second: a.kit === b.kit_main ? b.kit_second : a.kit })} />}
           {champ('ambiance', tr("Ambiance"), tr("Heure, lumière : fin d’après-midi dorée"))}
           <Palette couleurs={b.palette} onChange={palette => setEdition({ ...b, palette })} />
           <label className="label">{tr("Interdits (un par ligne)")}

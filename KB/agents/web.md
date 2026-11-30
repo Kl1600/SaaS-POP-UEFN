@@ -665,3 +665,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : case non cochée dans Waitlist.tsx (`news`, `lang` envoyés à /api/waitlist) ; table `news_consents` (0084, jeton gardé en clair pour écrire le lien), `nouveautes.rs` (record, /api/nouveautes/desabonnement, compteur + CSV admin journalisé `admin_nouveautés_exportées`), page /desabonnement (UnsubscribePage, bouton), ligne dans Legal/LegalEn, purge 3 ans. Testé en local (navigateur + cargo test).
 Reste : brancher un service d'envoi avec SPF/DKIM sur pop-uefn.com avant le premier envoi groupé (issue à créer)
 ```
+
+```
+FAIT | #894 Forge · Choisir son style dans une galerie de kits | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : GET /api/kits (aperçus de server/data/kits_apercu.json, seulement les kits présents en base) ; dans le brief de style (BriefStyle.tsx), bouton « Choisir dans la galerie des kits » : cartes avec capture du bâtiment témoin (vue de face au survol), titre, ambiance, palette ; « Kit principal » remplit le kit et la palette, « Secondaire » le kit secondaire ; testé en local (thèmes clair et sombre)
+Piège : pour voir l'interface de Forge dans un navigateur, définir window.__TAURI_INTERNALS__ = { invoke: async () => '' } puis naviguer (pushState + popstate) vers /forge/map/N
+Reste : tendances (pas de source réelle mesurée pour l'instant) ; titres et ambiances des kits en français seulement
+```
