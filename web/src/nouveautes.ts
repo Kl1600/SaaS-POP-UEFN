@@ -5,6 +5,7 @@ import { tr } from './i18n/t'
 export type Nouveaute = { date: string; tag: 'nouveau' | 'ameliore' | 'corrige'; titre: string; texte: string; lien?: string }
 
 export const NOUVEAUTES = (): Nouveaute[] => [
+  { date: '2026-11-30', tag: 'ameliore', titre: tr("POP Forge dans tous les abonnements"), texte: tr("Starter, Pro, essai ou bêta : tous les écrans de POP Forge (agents, vérifications, bibliothèque, outils) sont ouverts à chaque compte POP."), lien: '/forge' },
   { date: '2026-11-30', tag: 'ameliore', titre: tr("Un seul nom : POP Forge"), texte: tr("Le site, les tarifs, les e-mails et la documentation parlent tous de POP Forge, l’espace de travail des créateurs UEFN, sur ton PC."), lien: '/docs/fr/forge' },
   { date: '2026-11-30', tag: 'nouveau', titre: tr("Tout POP dans POP Forge"), texte: tr("La barre latérale de POP Forge reprend tous les écrans du site, dans le même ordre : Dashboard, Planifier, Tâches, Pages, Tableau blanc, Lancer et suivre, Rémunérer, studio et Maps à faire. Mon compte et Mon abonnement s’ouvrent dans le navigateur."), },
   { date: '2026-11-28', tag: 'nouveau', titre: tr("Léo fait ce que vous lui demandez"), texte: tr("« Crée une tâche test pour demain », « ouvre le planning », « marque #12 comme faite », « assigne #8 à Léa »… Léo vous montre ce qu’il va faire et attend votre clic."), },

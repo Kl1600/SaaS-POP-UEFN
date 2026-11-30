@@ -43,7 +43,7 @@ export function ForgeAssistant({ invoke, liens, etat }: {
   const mcpOff = !b.mcp
   const etapes: Etape[] = [
     { id: 'windows', titre: tr("Windows"), ok: !!b.windows, aide: tr("UEFN et Forge ne fonctionnent que sous Windows.") },
-    { id: 'compte', titre: tr("Compte POP et abonnement Pro"), ok: !!app.me?.forge, aide: tr("Forge est inclus dans l'abonnement Pro.") },
+    { id: 'compte', titre: tr("Compte POP"), ok: !!app.me?.forge, aide: tr("POP Forge est inclus dans tous les abonnements (Starter, Pro et essai).") },
     { id: 'uefn', titre: tr("UEFN installé"), ok: !!b.uefn || !!b.uefn_ouvert, aide: tr("Installez Fortnite depuis l'Epic Games Launcher : UEFN est dans la bibliothèque du launcher (« Unreal Editor for Fortnite »).") },
     { id: 'projet', titre: tr("Projet ouvert dans UEFN"), ok: !!ouvert, aide: tr("Ouvrez votre projet dans UEFN. Forge le trouve tout seul.") },
     { id: 'mcp', titre: tr("Serveur MCP d'UEFN démarré"), ok: !!b.mcp, aide: tr("Démarrez-le {0}.", [MCP]) },

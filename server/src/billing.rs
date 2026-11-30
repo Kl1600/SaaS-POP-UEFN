@@ -85,24 +85,28 @@ pub async fn require_studio(st: &AppState, sid: i64) -> Result<(), AppError> {
     }
 }
 
-/// Écrans de construction de Forge (#102) : réservés à l'abonnement Pro (essai compris) et aux administrateurs de
-/// la plateforme. Le relais de Forge et les IA connectées par MCP au site n'en dépendent pas (#404).
+/// POP Forge (#847, décision du 30/11) : tout compte qui a accès à POP (bêta, essai, Starter, Pro) y a accès, comme au
+/// site ; un compte dont l'essai est fini sans abonnement actif (`access_state` « expired ») ne l'a pas. Les
+/// administrateurs de la plateforme y ont toujours accès.
 pub async fn has_forge(st: &AppState, uid: i64) -> Result<bool, AppError> {
-    Ok(user_analyse(st, uid).await? || crate::admin::is_admin(st, uid).await?)
+    Ok(crate::stripe::access_state(st, uid).await? == "ok"
+        || crate::admin::is_admin(st, uid).await?)
 }
 
-/// Refus en français des routes propres à Forge pour un compte sans Pro.
+/// Refus en français des routes propres à Forge pour un compte sans accès à POP.
 pub async fn require_forge(st: &AppState, uid: i64) -> Result<(), AppError> {
     if has_forge(st, uid).await? {
         Ok(())
     } else {
-        Err(AppError::Guard("forge_pro", "POP Forge est inclus dans l'abonnement Pro (essai compris). Passez à Pro depuis POP : Paramètres → Abonnement.".into()))
+        Err(AppError::Guard(
+            "abonnement",
+            "Votre essai est terminé : choisissez Starter ou Pro pour continuer.".into(),
+        ))
     }
 }
 
 /// `GET /api/forge/download` (#80) : dernière version publiée de l'installateur de Forge (fichier construit par le
-/// workflow « relais Windows » dans web/public/downloads). Ouvert à tout compte (#404) : sans Pro, Forge sert de
-/// relais UEFN ; ses écrans de construction restent réservés au Pro.
+/// workflow « relais Windows » dans web/public/downloads). Ouvert à tout compte (#404, #847).
 pub async fn forge_download(
     _u: crate::auth::AuthUser,
 ) -> crate::error::ApiResult<serde_json::Value> {

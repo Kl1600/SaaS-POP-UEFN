@@ -370,3 +370,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : skills level-design.md (ordre obligatoire, composition, grille de critique), habillage.md, blockout.md réécrit ; banc d'essai KB/banc-level-design (avant 0/1, après 1/1 sur le vrai UEFN) ; corrections trouvées par le banc (lumières suspendues, brasero géant, îlots au centre, corps des lumières « pivot » dans l'audit)
 Reste : critère 2 (une IA par Forge refait la place) : déploiement de la production et Forge 0.3.66 chez l'humain
 ```
+
+```
+EN REVUE | #847 Accès à POP Forge pour tous les comptes POP | 30/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : billing::has_forge/require_forge suivent l'accès à POP (stripe::access_state « ok » ou admin) au lieu du plan Pro ; écran « Inclus dans l'abonnement Pro » et marques « Pro » retirés de Forge ; comparatif des tarifs : Forge coché dans Starter et Pro ; aide forge_help et Assistant mis à jour ; Nouveautés ; test forge_pour_tous_les_comptes (bêta, Starter, essai, Pro)
+Reste : refus d'un compte expiré pas testé (dépend de STRIPE_SECRET_KEY) ; Forge sous Windows pas testé
+```
