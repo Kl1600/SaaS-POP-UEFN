@@ -322,3 +322,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour Benybens
 Fait : relais choisi par auteur (RelayHub::choisi(v, uid), relay_call(st, mid, uid…)) pour actions, fichiers, Blender, file d'attente ; sans Forge chez l'auteur : attente ou refus ; relays[].mine ; décision du 29/11
 Reste : critère 5 à tester sur deux vrais PC (Benybens et KL) après déploiement
 ```
+
+```
+FAIT | #826 Test des arbres (#72) qui dépendait du jour de la semaine (CI de main rouge le 30/11) | 30/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : le ou exclusif du test était parfaitement équilibré : aucune première séparation ne gagnait rien et les arbres ne le trouvaient que grâce au signal « weekend » (jour de sortie), donc selon la date. Données : cas déséquilibrés (k % 2, k % 3), sorties lun.-jeu. seulement, test rejoué sur 7 décalages. Production inchangée (pas de bug de date)
+Piège : un test qui entraîne le modèle avec datetime('now', '-N days') fait varier « weekend » selon le jour : le neutraliser ou rejouer sur 7 jours
+```

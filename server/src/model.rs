@@ -1264,22 +1264,48 @@ mod tests {
 
     /// Effet combiné (#72) : une map perce si son temps de jeu est long OU si son retour à J+1 est fort, mais pas les
     /// deux (ou exclusif). La régression logistique additionne les signaux et ne le voit pas ; les arbres le voient et
-    /// sont utilisés. Chaque entraînement garde les deux modèles, dont un seul est utilisé.
+    /// sont utilisés. Chaque entraînement garde les deux modèles, dont un seul est utilisé. Les quatre cas n'ont pas le
+    /// même nombre de maps (k % 2, k % 3) : sinon aucune première séparation ne gagne rien et les arbres ne trouvaient
+    /// le ou exclusif que grâce au bruit du jour de sortie, donc selon le jour où le test tournait. Rejoué pour les
+    /// 7 jours de la semaine (`decalage`).
     #[tokio::test]
     async fn les_arbres_remplacent_la_regression_seulement_s_ils_font_mieux() {
+        for decalage in 0..7 {
+            ou_exclusif(decalage).await;
+        }
+    }
+
+    async fn ou_exclusif(decalage: i64) {
         let st = crate::test_state().await;
+        // Sorties du lundi au jeudi seulement, deux par jour : le signal « sortie en fin de semaine » ne varie pas et
+        // ne peut pas brouiller le ou exclusif selon le jour où le test tourne (CI rouge le lundi 30/11/2026).
+        let aujourdhui: String = sqlx::query_scalar("SELECT date('now')")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let aujourdhui = chrono::NaiveDate::parse_from_str(&aujourdhui, "%Y-%m-%d").unwrap();
+        let jours: Vec<i64> = (20 + decalage..)
+            .filter(|d| {
+                !matches!(
+                    chrono::Datelike::weekday(&(aujourdhui - chrono::Duration::days(*d))),
+                    chrono::Weekday::Fri | chrono::Weekday::Sat | chrono::Weekday::Sun
+                )
+            })
+            .take(80)
+            .collect();
         for k in 0..160i64 {
-            let (long, retour) = (k % 2 == 0, (k / 2) % 2 == 0);
+            let (long, retour) = (k % 2 == 0, k % 3 == 0);
             let code = format!("5000-0000-{k:04}");
-            let days_ago = 20 + k;
-            sqlx::query("INSERT INTO fn_islands (code, title, creator, first_seen, seen_new) VALUES (?, 'M', ?, datetime('now', ?), 1)")
-                .bind(&code).bind(format!("c{k}")).bind(format!("-{days_ago} days")).execute(&st.db).await.unwrap();
+            let days_ago = jours[(k / 2) as usize];
+            sqlx::query("INSERT INTO fn_islands (code, title, creator, first_seen, seen_new) VALUES (?, 'M', ?, datetime(date('now', ?), ?), 1)")
+                .bind(&code).bind(format!("c{k}")).bind(format!("-{days_ago} days")).bind(format!("+{} minutes", 200 - k))
+                .execute(&st.db).await.unwrap();
             for age in 0..=14i64 {
-                // Le bruit des joueurs dépend de k / 4 : il ne dit rien du ou exclusif (qui dépend de k % 4).
+                // Le bruit des joueurs dépend de k / 6 : il ne dit rien du ou exclusif (qui dépend de k % 6).
                 let players = if long != retour && age >= 6 {
                     1500
                 } else {
-                    100 + ((k / 4) * 7 + age * 3) % 40
+                    100 + ((k / 6) * 7 + age * 3) % 40
                 };
                 sqlx::query("INSERT INTO fn_metrics (code, day, unique_players, avg_minutes, d1) VALUES (?, date('now', ?), ?, ?, ?)")
                     .bind(&code).bind(format!("-{} days", days_ago - age)).bind(players)
@@ -1307,10 +1333,10 @@ mod tests {
         let l = launch_model(&st).await;
         assert_eq!(l["kind"], "arbres", "{l}");
         // La chance d'une nouvelle map passe par les arbres et dit quels signaux la font monter.
-        sqlx::query("INSERT INTO fn_islands (code, title, creator, first_seen, seen_new) VALUES ('6000-0000-0001', 'N', 'x', datetime('now', '-3 days'), 1)").execute(&st.db).await.unwrap();
+        sqlx::query("INSERT INTO fn_islands (code, title, creator, first_seen, seen_new) VALUES ('6000-0000-0001', 'N', 'x', datetime('now', ?), 1)").bind(format!("-{} days", 3 + decalage)).execute(&st.db).await.unwrap();
         for age in 0..3 {
             sqlx::query("INSERT INTO fn_metrics (code, day, unique_players, avg_minutes, d1) VALUES ('6000-0000-0001', date('now', ?), ?, 40, 0.05)")
-                .bind(format!("-{} days", 3 - age)).bind(120 + 3 * age).execute(&st.db).await.unwrap();
+                .bind(format!("-{} days", 3 + decalage - age)).bind(120 + 3 * age).execute(&st.db).await.unwrap();
         }
         let p = predict(&st, "6000-0000-0001").await;
         assert!(p["prob"].as_f64().unwrap() > 50.0, "{p}");
