@@ -413,6 +413,8 @@ const EN: Record<string, string> = {
  "Général": "General",
  "Vue d'ensemble": "Overview",
  "Dashboard": "Dashboard",
+ "Ton offre, son paiement et sa résiliation.": "Your plan, its payment and cancellation.",
+ "Votre nom, votre e-mail, votre mot de passe et vos appareils. Les maps, les studios et les IA connectées se gèrent dans POP Forge.": "Your name, email, password and devices. Maps, studios and connected AIs are managed in POP Forge.",
  "Équipe POP": "POP team",
  "POP Forge pour Windows": "POP Forge for Windows",
  "Tout se passe dans POP Forge : maps, tâches, pages, tableau blanc, planning, équipe, lancement et tes IA. Ici, tu gères seulement ton compte et ton abonnement.": "Everything happens in POP Forge: maps, tasks, pages, whiteboard, schedule, team, launch and your AIs. Here, you only manage your account and subscription.",

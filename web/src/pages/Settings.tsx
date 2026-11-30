@@ -14,6 +14,14 @@ import { useApp } from '../state'
 import { tr } from '../i18n/t'
 import { estForge } from '../session'
 
+/** Abonnement seul, dans un navigateur (#875) : choisir, changer ou résilier l'offre (résiliation en ligne). */
+export function Abonnement() {
+  return <main className="content">
+    <PageHead title={tr("Abonnement")} help={tr("Ton offre, son paiement et sa résiliation.")} />
+    <BillingSettings />
+  </main>
+}
+
 export default function Settings() {
   const { map } = useApp()
   const [sp, setSp] = useSearchParams()
@@ -23,8 +31,8 @@ export default function Settings() {
   // relais se gèrent dans POP Forge.
   if (!estForge()) return (
     <main className="content">
-      <PageHead title={tr("Mon compte")} help={tr("Votre compte et votre abonnement. Les maps, les studios et les IA connectées se gèrent dans POP Forge.")} />
-      <BillingSettings /><div id="compte"><Account /></div>
+      <PageHead title={tr("Mon compte")} help={tr("Votre nom, votre e-mail, votre mot de passe et vos appareils. Les maps, les studios et les IA connectées se gèrent dans POP Forge.")} />
+      <div id="compte"><Account /></div>
     </main>
   )
   return (

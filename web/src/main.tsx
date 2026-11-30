@@ -11,7 +11,7 @@ import '@fontsource/geist-mono/400.css'
 import '@fontsource/geist-mono/500.css'
 import './styles.css'
 import { AppProvider, useApp } from './state'
-import Settings from './pages/Settings'
+import Settings, { Abonnement } from './pages/Settings'
 import { CadreSite, TelechargerForge } from './pages/EspaceSite'
 import { estForge } from './session'
 import { Login, Signup, Onboarding, InviteAccept, PublicPage, ResetPassword, VerifyEmail, Activate, FirstPassword } from './pages/Auth'
@@ -64,6 +64,7 @@ function Gate() {
       <Route path="forge" element={<TelechargerForge />} />
       <Route element={<CadreSite />}>
         <Route path="parametres" element={<Settings />} />
+        <Route path="abonnement" element={<Abonnement />} />
         <Route path="admin" element={L(Admin)} />
       </Route>
       {/* Aide et support (#848) : la documentation publique la remplace dans le navigateur. */}

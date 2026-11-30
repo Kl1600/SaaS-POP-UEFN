@@ -388,7 +388,7 @@ export default function Admin() {
   // Modérateur (#65) : seulement la liste d'attente et les utilisateurs.
   const staff = !!(me?.admin || me?.moderator)
   const mod = staff && !me?.admin
-  const [tab, setTab] = useState<'overview' | 'waitlist' | 'create' | 'users' | 'ia' | 'audit' | 'journal' | 'legal' | 'announce' | 'miniatures'>(mod || me?.admin_pending ? 'waitlist' : 'overview')
+  const [tab, setTab] = useState<'overview' | 'waitlist' | 'create' | 'users' | 'ia' | 'audit' | 'journal' | 'announce' | 'miniatures'>(mod || me?.admin_pending ? 'waitlist' : 'overview')
   const [gate, setGate] = useState<{ code: string; msg: string } | null | 'ok'>(null)
   const check = () => api.get(mod ? '/api/admin/waitlist?status=pending' : '/api/admin/overview').then(() => setGate('ok')).catch((e: any) => setGate({ code: e.code ?? 'forbidden', msg: e.message }))
   useEffect(() => { if (staff) check() }, [staff])
@@ -399,7 +399,7 @@ export default function Admin() {
     </PageHead>
     {gate === null ? null : gate !== 'ok' ? <Gate code={gate.code} msg={gate.msg} onOk={() => { setGate(null); check() }} /> : <>
       <div className="tabs" role="tablist" style={{ alignSelf: 'flex-start' }}>
-        {([['overview', tr("Vue générale")], ['waitlist', tr("Liste d’attente{0}", [me.admin_pending ? ` (${me.admin_pending})` : ''])], ['create', tr("Créer un compte")], ['users', tr("Utilisateurs")], ['ia', tr("Apprentissage de l’IA")], ['audit', tr("Sécurité")], ['journal', tr("Journal")], ['legal', tr("Infos légales")], ['announce', tr("Annonce")], ['miniatures', tr("Bibliothèque miniature")]] as const).filter(([k]) => !mod || k === 'waitlist' || k === 'users').map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+        {([['overview', tr("Vue générale")], ['waitlist', tr("Liste d’attente{0}", [me.admin_pending ? ` (${me.admin_pending})` : ''])], ['create', tr("Créer un compte")], ['users', tr("Utilisateurs")], ['ia', tr("Apprentissage de l’IA")], ['audit', tr("Sécurité")], ['journal', tr("Journal")], ['announce', tr("Annonce")], ['miniatures', tr("Bibliothèque miniature")]] as const).filter(([k]) => !mod || k === 'waitlist' || k === 'users').map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === 'overview' && <Overview />}
       {tab === 'waitlist' && <Waitlist />}
@@ -408,7 +408,6 @@ export default function Admin() {
       {tab === 'ia' && <Learning />}
       {tab === 'audit' && <Audit />}
       {tab === 'journal' && <Journal />}
-      {tab === 'legal' && <LegalInfo />}
       {tab === 'announce' && <AnnounceAdmin />}
       {tab === 'miniatures' && <BibliothequeMiniature />}
     </>}
@@ -434,21 +433,6 @@ const LEGAL_FIELDS: [string, string, string][] = [
 ]
 
 /** Informations de l'éditeur, reprises dans les mentions légales, la confidentialité, les CGU et les CGV. */
-function LegalInfo() {
-  const { toast } = useApp()
-  const { data } = useLoad<any>('/api/legal')
-  const [f, setF] = useState<Record<string, string> | null>(null)
-  useEffect(() => { if (data && !f) setF(Object.fromEntries(LEGAL_FIELDS.map(([k]) => [k, data[k] ?? '']))) }, [data])
-  if (!f) return null
-  const missing = LEGAL_FIELDS.filter(([k]) => !['capital', 'phone', 'host_phone', 'updated', 'vat'].includes(k) && !f[k]).length
-  return <section className="card">
-    <CardHead title={tr("Informations légales")} sub={missing ? tr("{0} champ(s) importants encore vides : ils apparaissent « à compléter » sur les pages légales.", [missing]) : tr("Tout est rempli.")} />
-    <form className="stack" onSubmit={async e => { e.preventDefault(); try { await api.put('/api/admin/legal', f); toast(tr("Informations légales enregistrées")) } catch (er: any) { toast(er.message, true) } }}>
-      <div className="grid2">{LEGAL_FIELDS.map(([k, l, ph]) => <label key={k} className="label">{l}<input className="field" value={f[k]} placeholder={ph} maxLength={400} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>)}</div>
-      <div className="row" style={{ gap: 8 }}><button className="btn pri">{tr("Enregistrer")}</button><a className="btn" href="/mentions-legales" target="_blank" rel="noopener">{tr("Voir les pages légales")}</a></div>
-    </form>
-  </section>
-}
 
 /** Image retenue pour l'import simple de la bibliothèque miniature (#810), avec son chemin dans le dossier choisi. */
 type Choisi = { f: File; chemin: string }

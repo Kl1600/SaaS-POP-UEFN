@@ -62,7 +62,7 @@ export default function Docs() {
       return { id, t: h.textContent ?? '', n: h.tagName === 'H2' ? 2 : 3 }
     })
     setToc(t)
-    el.scrollTo?.(0, 0); window.scrollTo(0, 0)
+    el.scrollTo?.(0, 0); document.querySelector('.docs')?.scrollTo(0, 0)
     if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView()
   }, [html])
 
