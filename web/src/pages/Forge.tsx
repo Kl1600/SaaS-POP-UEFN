@@ -1,13 +1,16 @@
 // POP Forge (#78) : interface de l'application de bureau, centrée sur la construction avec l'IA (maquettes validées
 // par Kl1600 le 24/11). Servie par POP sur /forge et affichée dans Forge ; elle parle au relais POP Forge de Forge par
-// ses commandes (projets, état, liaison). Forge ne reprend aucun écran de gestion du site (décision du 24/11) :
-// « Ouvrir POP » et « Voir dans POP » ouvrent le site dans le navigateur (Forge y renvoie toute page autre que /forge).
+// ses commandes (projets, état, liaison). Tout le travail se fait dans Forge (décision du 30/11, #846) : les écrans de
+// gestion du site s'y ouvrent sous /forge/… ; seuls le compte et l'abonnement s'ouvrent dans le navigateur.
 import { deconnecter } from '../session'
 import { BandeauNonEnregistreMap } from '../components/NonEnregistre'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import NOUVEAUTES from '../../../forge/NOUVEAUTES.md?raw'
-import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, Bell, Bot, Building2, CalendarDays, FileText, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, User, Users, Wrench, X } from '../icons'
+import { Routes, useLocation, useNavigate } from 'react-router-dom'
+import { navSite } from '../components/Layout'
+import { CreateHost, openCreate } from '../components/MapSwitcher'
+import { siteRoutes } from '../siteRoutes'
+import { AlertTriangle, Bell, Lock, Bot, Building2, CalendarDays, FileText, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, User, Users, Wrench, X } from '../icons'
 import LangPicker from '../components/LangPicker'
 import { ForgeAgents, type Mission } from '../components/ForgeAgents'
 import { ForgeEquipe } from '../components/ForgeEquipe'
@@ -84,7 +87,8 @@ const SECTIONS: [Section, string, any][] = [
 const GROUPES: [string, string, Section[]][] = [
   ['', '', ['accueil']],
   ['construire', tr("Construire"), ['agents', 'equipe', 'plan', 'outils']],
-  ['projet', tr("Projet"), ['documentation', 'verifier', 'bibliotheque']],
+  // Documentation : c'est l'onglet « Pages » de la catégorie Créer du site (#846).
+  ['projet', tr("Projet"), ['verifier', 'bibliotheque']],
 ]
 type NavForge = { order?: Record<string, string[]>; collapsed?: string[] }
 /** Ordre choisi par le compte, puis les onglets absents des préférences (nouveaux) à leur place d'origine. */
@@ -104,8 +108,13 @@ const A_VENIR: Partial<Record<Section, [string, string]>> = {
 const ROLES: Record<string, string> = { owner: tr("propriétaire"), admin: tr("admin"), member: tr("membre"), viewer: tr("invité") }
 const nomDossier = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p
 const memeServeur = (a: string, b: string) => a.replace(/\/+$/, '').toLowerCase() === b.replace(/\/+$/, '').toLowerCase()
-/** Ouvre une page du site : Forge la renvoie vers le navigateur (garde de navigation). */
-const ouvrirPOP = (chemin: string) => { window.location.href = chemin }
+/** Ouvre un écran du site dans Forge (#846), sous /forge/… ; hors de Forge, dans la page. */
+let naviguer: ((to: string) => void) | null = null
+const ouvrirPOP = (chemin: string) => { if (naviguer) naviguer(chemin === '/' ? '/forge' : '/forge' + chemin); else window.location.href = chemin }
+/** Compte et abonnement restent sur le site : Forge renvoie ces adresses vers le navigateur (garde de navigation). */
+const ouvrirSite = (chemin: string) => { window.location.href = chemin }
+/** Adresse du site affichée dans Forge : /forge/map/12/taches → /map/12/taches ; '' pour un écran propre à Forge. */
+const cheminSite = (p: string) => p === '/forge' || p === '/forge/' ? '' : p.startsWith('/forge/') ? p.slice(6) : p
 const DISCORD = 'https://discord.gg/UVhrZKMUE'
 // Dans Forge, Tauri ouvre un site externe dans le navigateur du système et refuse la navigation (#576).
 // UEFN lancé par Forge (#812) : il met une minute ou plus à se relier. D'ici là (3 min au plus), les boutons de
@@ -139,10 +148,17 @@ const ouvrirExterne = (url: string) => { if ((window as unknown as { __TAURI__?:
 export default function Forge() {
   const app = useApp()
   const navigate = useNavigate()
+  const loc = useLocation()
+  naviguer = navigate
+  // Écran du site ouvert dans Forge (#846) ; une adresse du site sans /forge (lien d'une page) reprend /forge devant.
+  const site = cheminSite(loc.pathname)
+  useEffect(() => { if (!loc.pathname.startsWith('/forge')) navigate('/forge' + loc.pathname + loc.search, { replace: true }) }, [loc.pathname, loc.search])
   const invoke = forgeInvoke()
   // Lien « Ouvrir dans Forge » du site (#297) : Forge arrive sur /forge?map=…&tache=….
   const [lien] = useState(() => { const q = new URLSearchParams(location.search); return { map: Number(q.get('map')) || null, tache: Number(q.get('tache')) || null, page: Number(q.get('page')) || null } })
-  const [section, setSection] = useState<Section>(lien.map ? (lien.page ? 'documentation' : 'agents') : 'accueil')
+  const [section, choisirSection] = useState<Section>(lien.map ? (lien.page ? 'documentation' : 'agents') : 'accueil')
+  // Un écran de Forge quitte l'écran du site ouvert.
+  const setSection = (s: Section) => { if (cheminSite(window.location.pathname)) navigate('/forge'); choisirSection(s) }
   // Documentation (#588) : la page ouverte dans Forge ; un lien vers une page (tâche, Léo, site) l'ouvre ici.
   const [page, setPage] = useState<number | null>(lien.page)
   const allerPages = (chemin: string) => {
@@ -177,7 +193,8 @@ export default function Forge() {
   const [leo, setLeo] = useState(false)
   const allerLeo = (to: string) => {
     if (to.startsWith('forge:')) { const sec = to.slice(6) as Section; if (sec === 'accueil') setVue('map'); setSection(sec); return }
-    ouvrirExterne(resolvePath(to, app.map?.id, app.studio?.id))
+    const p = resolvePath(to, app.map?.id, app.studio?.id)
+    if (p.startsWith('/')) ouvrirPOP(p); else ouvrirExterne(p)
   }
   const prendre = (n: number) => { setMission(null); setTacheCible(n); setDemande(Date.now()); setSection('agents') }
   // « Faire un retour » (#592) : le retour part à une IA, page Agents, qui le met en forme et crée la tâche.
@@ -209,7 +226,7 @@ export default function Forge() {
   }, [invoke])
   // Écran d'ouverture (#537) : « Que voulez-vous faire ? » à chaque lancement, sauf lien d'ouverture du site (#297) ou
   // réglage « ne plus afficher » (préférence du compte). Ensuite, l'Accueil montre la map choisie, ou tout (« Gérer »).
-  const [ouverture, setOuverture] = useState<boolean | null>(lien.map ? false : null)
+  const [ouverture, setOuverture] = useState<boolean | null>(lien.map || site ? false : null)
   useEffect(() => { if (ouverture === null && app.me) setOuverture(app.me.ui_prefs?.forge_ouverture !== false) }, [app.me, ouverture])
   const [vue, setVue] = useState<'map' | 'gerer'>('map')
   // F5 recharge Forge, comme l'ancien menu de Windows.
@@ -232,7 +249,8 @@ export default function Forge() {
   const ailleurs = codeEtat(etat) === 'connecte' && projetCourant && lienOuvert && lienOuvert.projet.toLowerCase() !== projetCourant.toLowerCase()
     ? { nom: nomDossier(lienOuvert.projet), mapId: app.me?.studios.flatMap(s => s.maps).find(m => m.name.toLowerCase() === lienOuvert.map.toLowerCase())?.id ?? null }
     : null
-  const titre = section === 'reglages' ? tr("Réglages") : SECTIONS.find(s => s[0] === section)?.[1]
+  const ongletSite = site ? navSite(app).flatMap(g => g[2]).filter(([p]) => site === p || site.startsWith(p + '/')).sort((a, b) => b[0].length - a[0].length)[0] : undefined
+  const titre = site ? ongletSite?.[1] ?? 'POP' : section === 'reglages' ? tr("Réglages") : SECTIONS.find(s => s[0] === section)?.[1]
   // Présence (#609) : la section ouverte dans Forge, vue par les autres membres dans leur section Équipe.
   useEffect(() => { app.send({ t: 'place', place: tr("Forge · {0}", [titre ?? '']), page: 'forge-' + section }) }, [titre, section, app.map?.id])
   // Choisir une map (écran d'ouverture, #537) : elle devient la map de travail ; UEFN s'ouvre sur son projet s'il est fermé.
@@ -260,11 +278,8 @@ export default function Forge() {
         <span style={{ fontSize: 12, letterSpacing: '.14em', textTransform: 'uppercase', color: 'rgb(163,163,163)' }}>Forge</span>
       </div>
       <MapPicker />
-      <NavForge section={section} aller={setSection} pro={pro} badges={{ agents: questionsIA.length }} />
+      <NavForge section={site ? null : section} site={site} aller={setSection} pro={pro} badges={{ agents: questionsIA.length }} />
       <div style={{ flex: 1 }} />
-      <nav className="nav">
-        <a href="/" title={tr("S'ouvre dans le navigateur")} onClick={e => { e.preventDefault(); ouvrirPOP(app.map ? `/map/${app.map.id}` : '/') }}><ExternalLink size={20} strokeWidth={1.5} /><span className="lbl">{tr("Ouvrir POP")}</span></a>
-      </nav>
       {/* #576 : lien Discord comme sur le site ; dans Forge, la navigation vers un site externe l'ouvre dans le
           navigateur du système (autorise() de forge/src/main.rs), jamais dans la fenêtre de Forge. */}
       <a className="discord-lien" href={DISCORD} title={tr("Rejoindre le Discord de POP")} aria-label={tr("Rejoindre le Discord de POP")} onClick={e => { e.preventDefault(); ouvrirExterne(DISCORD) }}>
@@ -282,7 +297,12 @@ export default function Forge() {
         <button className="iconbtn" aria-label={app.dark ? tr("Thème clair") : tr("Thème sombre")} onClick={app.toggleDark}>{app.dark ? <Sun size={20} strokeWidth={1.5} /> : <Moon size={20} strokeWidth={1.5} />}</button>
       </div>
       <div className="scroll" id="contenu" tabIndex={-1}>
-      <main className={'content forge-contenu' + ((section === 'agents' || section === 'plan') && !reserve ? ' plein' : '')}>
+      {site ? <>
+        <ForgeDictee invoke={invoke} />
+        <Didacticiel key={site} page={site.match(/^\/map\/\d+\/?([^/]*)/)?.[1] || (site.startsWith('/map/') ? 'dashboard' : site.split('/')[1])} />
+        {app.map && site.startsWith('/map/') && <BandeauNonEnregistreMap />}
+        <Routes location={{ ...loc, pathname: site }}>{siteRoutes()}</Routes>
+      </> : <main className={'content forge-contenu' + ((section === 'agents' || section === 'plan') && !reserve ? ' plein' : '')}>
         <MajForge invoke={invoke} />
         {(section === 'accueil' || section === 'reglages') && <AdresseRelais invoke={invoke} liaison={liaison} relire={lire} />}
         <ForgeDictee invoke={invoke} />
@@ -302,13 +322,14 @@ export default function Forge() {
           : section === 'bibliotheque' ? <Bibliotheque mapId={app.map?.id ?? null} studioId={app.studio?.id ?? null} />
           : section === 'outils' ? (app.map ? <ForgeOutils mapId={app.map.id} allerAgents={() => setSection('agents')} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
             : <AVenir section={section} titre={titre ?? ''} />}
-      </main>
+      </main>}
       </div>
     </div>
     {/* Léo dans Forge (#587) : même bouton et même panneau que le site ; les écrans de Forge s'ouvrent ici, le site et
         les liens externes dans le navigateur du système. */}
     {app.map && !leo && <button className="popy-fab" aria-label={tr("Léo, assistant intégré")} data-tip={tr("Léo, votre assistant")} onClick={() => setLeo(true)}><LeoVisage size={56} /></button>}
     {leo && <GuideDrawer forge naviguer={allerLeo} onClose={() => setLeo(false)} />}
+    <CreateHost />
   </div>
   </div>
 }
@@ -393,7 +414,7 @@ function MapPicker() {
         {s.maps.length === 0 && <div className="mapsw-empty">{s.personal ? tr('Les maps que vous faites seul.') : tr('Aucune map dans ce studio.')}</div>}
       </div> })}
       <div className="mapsw-foot">
-        <button role="menuitem" className="mapsw-item" onClick={() => { setOuvert(false); ouvrirPOP('/') }}><ExternalLink size={15} /><span>{tr("Gérer les maps dans POP")}</span></button>
+        <button role="menuitem" className="mapsw-item" onClick={() => { setOuvert(false); ouvrirPOP('/parametres?onglet=maps') }}><ExternalLink size={15} /><span>{tr("Gérer les maps dans POP")}</span></button>
       </div>
     </div>}
   </div>
@@ -430,14 +451,17 @@ function ProfileMenu({ invoke, onReglages, actif }: { invoke: Invoke; onReglages
     {ouvert && <div ref={menu} role="menu" className="forge-menu" style={place}>
       {version && <div className="small muted" style={{ padding: '6px 12px 4px' }}>POP Forge {version}</div>}
       <button role="menuitem" onClick={choisir(onReglages)}>{tr("Réglages")}</button>
-      <button role="menuitem" onClick={choisir(() => ouvrirPOP('/parametres?onglet=ia'))}>{tr("IA connectées")}<ExternalLink size={14} /></button>
+      <button role="menuitem" onClick={choisir(() => ouvrirPOP('/parametres?onglet=ia'))}>{tr("IA connectées")}</button>
+      <button role="menuitem" onClick={choisir(() => ouvrirPOP('/nouveautes'))}>{tr("Nouveautés")}</button>
+      <button role="menuitem" onClick={choisir(() => ouvrirPOP('/aide'))}>{tr("Aide et support")}</button>
       <button role="menuitem" onClick={choisir(app.toggleDark)}>{tr("Thème")}<span>{app.dark ? tr("Sombre") : tr("Clair")}</span></button>
       <hr />
       <button role="menuitem" onClick={choisir(() => invoke('action_forge', { id: 'etat' }).catch(() => {}))}>{tr("Page d'état du relais")}</button>
       <button role="menuitem" onClick={choisir(() => invoke('action_forge', { id: 'changer' }).catch(() => {}))}>{tr("Changer l'adresse de POP")}</button>
       <button role="menuitem" onClick={choisir(() => location.reload())}>{tr("Recharger")}<span>F5</span></button>
       <hr />
-      <button role="menuitem" onClick={choisir(() => ouvrirPOP('/parametres'))}>{tr("Mon compte dans POP")}<ExternalLink size={14} /></button>
+      <button role="menuitem" title={tr("S'ouvre dans le navigateur")} onClick={choisir(() => ouvrirSite('/parametres'))}>{tr("Mon compte")}<ExternalLink size={14} /></button>
+      <button role="menuitem" title={tr("S'ouvre dans le navigateur")} onClick={choisir(() => ouvrirSite('/parametres'))}>{tr("Mon abonnement")}<ExternalLink size={14} /></button>
       <button role="menuitem" onClick={choisir(async () => { await deconnecter(); location.reload() })}>{tr("Se déconnecter")}</button>
     </div>}
     <button ref={bouton} className={'forge-profil' + (ouvert || actif ? ' on' : '')} aria-haspopup="menu" aria-expanded={ouvert} onClick={() => setOuvert(o => !o)}>
@@ -479,7 +503,7 @@ function Cloche() {
         : <div className="forge-notifs-liste">{data.items.slice(0, 30).map(x => <div key={x.id} className={'forge-notif' + (x.read ? '' : ' nouv')}>
           <span aria-hidden="true" className="forge-notif-point" />
           <span style={{ flex: 1, minWidth: 0 }}><span>{x.text}</span><span className="small muted" style={{ display: 'block' }}>{ago(x.at)}</span></span>
-          {x.link && <button className="iconbtn" title={tr("Ouvrir dans POP (navigateur)")} aria-label={tr("Ouvrir dans POP (navigateur)")} onClick={() => ouvrirPOP(x.link)}><ExternalLink size={15} /></button>}
+          {x.link && <button className="iconbtn" title={tr("Ouvrir")} aria-label={tr("Ouvrir")} onClick={() => ouvrirPOP(x.link)}><ExternalLink size={15} /></button>}
         </div>)}</div>}
     </div>}
   </div>
@@ -526,7 +550,7 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
     <h1 className="forge-h1">{tr("Réglages")}</h1>
     <section>
       <h2 className="forge-h2">{tr("Compte")}</h2>
-      {ligne(app.me?.user.name ?? '', app.me?.user.email ?? '', <button className="linkbtn" onClick={() => ouvrirPOP('/parametres')}>{tr("Gérer dans POP")}</button>)}
+      {ligne(app.me?.user.name ?? '', app.me?.user.email ?? '', <button className="linkbtn" onClick={() => ouvrirSite('/parametres')}>{tr("Gérer dans POP")}</button>)}
       {ligne(tr("IA connectées"), tr("Les mêmes que dans POP : clés, lecture seule"), <button className="linkbtn" onClick={() => ouvrirPOP('/parametres?onglet=ia')}>{tr("Gérer dans POP")}</button>)}
     </section>
     {/* Réglages rangés par catégories (#768). */}
@@ -666,7 +690,7 @@ function Accueil({ invoke, etat, liaison, relire, pro, aller, prendre, retour }:
         <h2 className="forge-h2" style={{ margin: 0 }}>{tr("Vos maps et leurs projets UEFN")}</h2>
         <div className="row" style={{ gap: 8 }}>
           <button className="btn" onClick={() => { chercher(); app.reload(); relire() }}><RefreshCw size={16} strokeWidth={1.5} />{tr("Actualiser")}</button>
-          <button className="btn" title={tr("S'ouvre dans le navigateur")} onClick={() => ouvrirPOP('/')}><ExternalLink size={16} strokeWidth={1.5} />{tr("Créer la map dans POP")}</button>
+          <button className="btn" onClick={() => openCreate({ kind: 'map' })}><Plus size={16} strokeWidth={1.5} />{tr("Créer la map dans POP")}</button>
         </div>
       </div>
       <p className="small muted" style={{ margin: 0 }}>{tr("Les mêmes maps que sur le site. Reliez chacune à son projet UEFN : Forge cherche les projets dans vos Documents et parmi ceux ouverts récemment dans UEFN.")}</p>
@@ -782,7 +806,7 @@ function ActionsContexte({ pro, etat, ouvert, projetsLus, maps, projetDe, ouvrir
     faire: () => { if (cible) ouvrirUefn(cible.id, projetDe(cible.nom)!) },
   }
   const ouvrir: Action = { titre: tr("Ouvrir une map"), texte: tr("Choisissez une de vos maps et ouvrez-la dans UEFN."), Icon: FolderOpen, faire: versMaps }
-  const creer: Action = { titre: tr("Créer une nouvelle map"), texte: tr("Dans POP, puis reliez son projet UEFN ici."), Icon: Plus, faire: () => ouvrirPOP('/') }
+  const creer: Action = { titre: tr("Créer une nouvelle map"), texte: tr("Dans POP, puis reliez son projet UEFN ici."), Icon: Plus, faire: () => openCreate({ kind: 'map' }) }
   const m = ouverteMap
   const actions: Action[] = ctx === 'relais' || ctx === 'ferme' ? [reprendre, ouvrir, creer]
     : ctx === 'concept' ? [
@@ -949,7 +973,7 @@ function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prend
     <section className="stack" style={{ gap: 6 }} aria-label={tr("Tâches")}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h2 className="forge-h2" style={{ margin: 0 }}>{tr("Tâches en cours et à faire")}</h2>
-        <button className="linkbtn" title={tr("S'ouvre dans le navigateur")} onClick={() => ouvrirPOP(`/map/${m.id}/taches`)}>{tr("Toutes les tâches")}</button>
+        <button className="linkbtn" onClick={() => ouvrirPOP(`/map/${m.id}/taches`)}>{tr("Toutes les tâches")}</button>
       </div>
       {!taches ? <p className="small muted" style={{ margin: 0 }}>{tr("Chargement…")}</p> : enCours.length + aFaire.length === 0 ? <p className="small muted" style={{ margin: 0 }}>{tr("Aucune tâche en cours ni à faire.")}</p>
         : <>{enCours.map(ligneTache)}{aFaire.slice(0, Math.max(0, 8 - enCours.length)).map(ligneTache)}</>}
@@ -1030,7 +1054,7 @@ function ForgePro() {
       <div className="bsure"><span><Check size={14} />{tr("Annulable à tout moment, en un clic")}</span><span><ShieldCheck size={14} />{tr("Paiement sécurisé par Stripe")}</span></div>
     </div>}
     <div className="forge-ligne">
-      <button className="btn pri" onClick={() => ouvrirPOP('/parametres')}>{tr("Voir l’abonnement Pro")}</button>
+      <button className="btn pri" onClick={() => ouvrirSite('/parametres')}>{tr("Voir l’abonnement Pro")}</button>
       <button className="btn" onClick={() => app.reload()}>{tr("J’ai changé d’abonnement")}</button>
     </div>
     <p className="small muted" style={{ marginBottom: 0 }}>{tr("Ces écrans se débloquent tout seuls dès que l’abonnement est actif.")}</p>
@@ -1200,8 +1224,9 @@ async function captureJeu(invoke: Invoke): Promise<Blob> {
 /** Barre latérale de Forge (#521), comme celle du site (#493, #506) : titres de catégorie en petites capitales,
  * repliables au clic ; au survol, des points ⋮⋮ à droite d'un onglet ; en les tenant, l'onglet suit la souris dans sa
  * catégorie et les autres s'écartent. Ordre et catégories repliées gardés sur le compte (ui_prefs.forge_nav). */
-function NavForge({ section, aller, pro, badges = {} }: { section: Section; aller: (s: Section) => void; pro: boolean; badges?: Partial<Record<Section, number>> }) {
+function NavForge({ section, site, aller, pro, badges = {} }: { section: Section | null; site: string; aller: (s: Section) => void; pro: boolean; badges?: Partial<Record<Section, number>> }) {
   const app = useApp()
+  const navigate = useNavigate()
   const [p, setP] = useState<NavForge>(() => app.me?.ui_prefs?.forge_nav ?? {})
   useEffect(() => { setP(app.me?.ui_prefs?.forge_nav ?? {}) }, [app.me?.user.id])
   const garder = (n: NavForge) => {
@@ -1254,8 +1279,21 @@ function NavForge({ section, aller, pro, badges = {} }: { section: Section; alle
     l.splice(t.to, 0, ...l.splice(t.from, 1))
     garder({ ...p, order })
   }
+  // Écrans de gestion du site (#846) : mêmes catégories et même ordre que la barre du site, ouverts dans Forge ;
+  // le Dashboard de la map juste sous l'Accueil. « Pages » est la Documentation de Forge.
+  const groupeSite = ([k, titre, items]: [string, string, [string, string, any][]]) => { const cle = 'site-' + (k || 'tete'); return <div key={cle} className="nav">
+    {titre && <button type="button" className="navsec navsec-btn lbl" aria-expanded={!replie(cle)} onClick={() => plier(cle)}>{titre}{k === 'analyse' && !app.me?.analyse && <Lock size={12} className="nav-lock" />}<ChevronDown size={14} className={'navsec-chev' + (replie(cle) ? ' off' : '')} /></button>}
+    {!replie(cle) && items.map(([p, label, Icon]) => {
+      const doc = p.endsWith('/pages')
+      const on = doc ? section === 'documentation' || site.startsWith(p) : site === p || (!/^\/map\/\d+$/.test(p) && site.startsWith(p + '/'))
+      return <a key={p} href={'/forge' + p} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined} onClick={e => { e.preventDefault(); if (doc) aller('documentation'); else navigate('/forge' + p) }}>
+        <Icon size={20} strokeWidth={1.5} /><span className="lbl">{label}</span>
+      </a>
+    })}
+  </div> }
+  const site_ = navSite(app)
   return <nav className="nav" aria-label="Forge">
-    {groupes.map(([k, titre, items]) => <div key={k || 'tete'} className={'nav' + (tire && k && tri.current?.k === k ? ' nav-tri' : '')}>
+    {groupes.map(([k, titre, items]) => [<div key={k || 'tete'} className={'nav' + (tire && k && tri.current?.k === k ? ' nav-tri' : '')}>
       {titre && <button type="button" className="navsec navsec-btn lbl" aria-expanded={!replie(k)} onClick={() => plier(k)}>{titre}<ChevronDown size={14} className={'navsec-chev' + (replie(k) ? ' off' : '')} /></button>}
       {!replie(k) && items.map(s => {
         const [, label, Icon] = SECTIONS.find(x => x[0] === s)!
@@ -1268,6 +1306,7 @@ function NavForge({ section, aller, pro, badges = {} }: { section: Section; alle
             onPointerDown={e => debut(e, k, s)} onPointerMove={bouge} onPointerUp={fin} onPointerCancel={fin}><GripVertical size={14} strokeWidth={1.75} /></span> : null}
         </a>
       })}
-    </div>)}
+    </div>, ...(k ? [] : site_.filter(g => !g[0]).map(groupeSite))])}
+    {site_.filter(g => g[0]).map(groupeSite)}
   </nav>
 }
