@@ -13,6 +13,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #863 : vitrine, menu Fonctionnalités au survol (t.menu.items, Organiseur et « POP Forge » retirés de la liste), liste « Toutes les fonctionnalités » sous les onglets, onglet Lancer et suivre (captures vitrine/{fr,en}-lancer.webp), scroll-margin-top:120px sur les sections pour ne plus cacher les titres sous la barre flottante.
 
+#865 : accueil du site connecté (EspaceSite.tsx, espace.css) selon la proposition A : barre légère (logo POP Forge, Accueil, Mon abonnement, Mon compte → /parametres#compte, Documentation, Discord en couleur, Administration seulement admin/modérateur), « Bonjour » + offre, Télécharger pour Windows, 3 étapes, cartes abonnement/compte/aide, aides repliables. Couleurs du thème ; traînées orange en sombre seulement. L'e-mail n'est plus affiché.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.
