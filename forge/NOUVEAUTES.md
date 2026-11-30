@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.63 · 30/11/2026
+- Catalogue des assets de Fortnite : les IA peuvent mesurer de nouveaux props (avec une vignette) et, si vous le demandez, les faire valider par un envoi en session. Rien ne reste dans le niveau.
+
 ## 0.3.62 · 30/11/2026
 - « Reprendre là où j’en étais » et « Ouvrir UEFN » : plus d’erreur « UEFN est déjà ouvert » pendant qu’UEFN démarre ; les boutons attendent qu’il soit relié.
 

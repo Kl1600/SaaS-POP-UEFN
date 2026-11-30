@@ -24,6 +24,7 @@ mod billing;
 mod boards;
 mod captures;
 mod catalog;
+mod catalogue_assets;
 mod checks;
 mod construire;
 mod courante;
@@ -981,6 +982,8 @@ async fn main() -> anyhow::Result<()> {
         .await?;
     renumber_old_migrations(&db).await?;
     sqlx::migrate!("./migrations").run(&db).await?;
+    // Graine du catalogue des assets de Fortnite (#815).
+    catalogue_assets::seed(&db).await?;
     // `pop-server admin …` : gérer les administrateurs depuis la machine du serveur, puis s'arrêter.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("admin") {
