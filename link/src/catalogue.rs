@@ -467,4 +467,23 @@ print('RESTE=' + str(sum(1 for a in sub.get_all_level_actors() if a.get_actor_la
         std::fs::write(std::env::var("POP_VIGNETTE").unwrap(), png.unwrap()).unwrap();
         println!("{}", item["class"]);
     }
+
+    /// Validation sur le vrai UEFN (ignorée) : `POP_CLASSES` = classes séparées par des virgules ; il faut une session
+    /// de test lancée. Les pièces sont posées loin de l'île, envoyées, puis retirées.
+    #[tokio::test]
+    #[ignore]
+    async fn valider_vrai_uefn() {
+        let url = crate::mcpdriver::find_url(None, std::path::Path::new("."));
+        let mut m = Mcp::new(url, Default::default());
+        m.connect_with(true).await.unwrap();
+        let classes: Vec<String> = std::env::var("POP_CLASSES")
+            .unwrap()
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .collect();
+        let v = validate(&mut m, &json!({ "classes": classes }))
+            .await
+            .unwrap();
+        println!("{}", serde_json::to_string_pretty(&v).unwrap());
+    }
 }

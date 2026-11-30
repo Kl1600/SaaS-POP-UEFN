@@ -305,3 +305,20 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
 - **Juste après « Lancer la session »**, l'envoi répond « The Refresh command is not currently available » : la session
   se charge encore. Réessayer une minute plus tard.
 - Après un envoi réussi, la session garde les props d'essai (loin de l'île) jusqu'au prochain envoi ; l'éditeur, lui, est propre.
+
+## Kits modulaires : blockout → pièces de construction (#817, **vérifié avec le vrai UEFN le 30/11/2026**, GrassCutter, UEFN 43.12)
+
+- **Un seul script Python** pour tout le lot (`modular_build`) : 38 pièces ArtDeco posées en 0,25 à 0,36 s, 8 étages
+  HLOD_City en 0,13 s (une pièce par appel prenait plus de 10 minutes pour des centaines de garde-corps sur Escape).
+- **Indestructible** : `act.set_editor_property('can_be_damaged', False)` marche sur toutes les pièces essayées
+  (relu ensuite à faux).
+- **Masquer le blockout sans le supprimer** : `set_actor_hidden_in_game(True)`, `set_actor_enable_collision(False)`,
+  `set_is_temporarily_hidden_in_editor(True)`, après `modify()` ; l'annulation remet les trois.
+- **Porte** : la double porte `AD_Bank_DoubleDoor_Main_01_C` se pose avec la position, la rotation et l'échelle du
+  mur-porte `AD_Bank_DoorWall_01_C` et tombe juste dans son encadrement.
+- Pièces ArtDeco du kit (mur, mur-porte, porte, fenêtre AD_Window_01, sol, plafond Ceiling02_b, escaliers F et W)
+  **acceptées à l'envoi en session** le 30/11 ; l'envoi avec la scène d'essai posée (38 pièces) passe aussi.
+- Immeuble HLOD_City : un volume de 23 m × 15,4 m donne deux façades d'environ 11,5 m (échelle x 1,15) et 4 étages de
+  3,85 m ; les fenêtres ne sont pas déformées.
+- Essai : `cargo test plan_de_la_scene_d_essai -- --ignored` (serveur, écrit le plan) puis `kit_vrai_uefn` (relais).
+

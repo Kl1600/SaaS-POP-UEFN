@@ -108,6 +108,8 @@ pub const ROLES: &[Role] = &[
                 "place_device",
                 "scatter_props",
                 "search_assets",
+                "list_kits",
+                "build_modular",
                 "catalog_scan",
                 "catalog_validate",
                 "capture_island",

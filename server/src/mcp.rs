@@ -258,6 +258,8 @@ fn tools() -> Value {
         tool("get_actor", "Détails d'un acteur : transformation, tags, options, propriétés Verse, liens d'événements.", json!({ "id": { "type": "string" } }), &["id"]),
         tool("update_actors", "Modifie un ou plusieurs acteurs avec les mêmes changes. Passez tous les ids visés en UN SEUL appel (ids: [\"…\", \"…\"]) : un appel par acteur est très lent dans UEFN. Pour supprimer des acteurs, utilisez delete_actors, pas cet outil. changes peut contenir name, folder, hidden, transform {location,rotation,scale}, options {clé: valeur}, props {clé: valeur}, tags_add, tags_remove, events.", json!({ "ids": ids, "changes": { "type": "object" }, "task": task }), &["ids", "changes"]),
         tool("scatter_props", "Disperse des props (arbres, rochers, décor) dans une zone ronde, en une seule action annulable (#118). props : 1 à 20 classes de props (…_C) prises dans le catalogue de POP (search_assets : vérifiées à l'envoi en session, avec leur taille), utilisées à tour de rôle ; une classe refusée par Epic est refusée, un mesh brut de /Game donne un avertissement ; center [x, y, z] et radius en cm (100 à 100 000) ; count 1 à 300 ; min_spacing : écart minimal en cm entre deux éléments ; random_rotation (oui par défaut) ; seed pour retrouver la même dispersion ; folder (« Dispersion » par défaut).", json!({ "props": { "type": "array", "items": { "type": "string" } }, "center": { "type": "array", "items": { "type": "number" } }, "radius": { "type": "number" }, "count": { "type": "integer" }, "min_spacing": { "type": "number" }, "random_rotation": { "type": "boolean" }, "seed": { "type": "integer" }, "folder": { "type": "string" }, "task": task }), &["props", "center", "radius", "count"]),
+        tool("list_kits", "Kits modulaires de Fortnite (#817) : pour chaque kit (ArtDeco_Bank : intérieur Art déco ; HLOD_City : immeubles de ville), ses pièces par rôle (mur, mur-porte, porte, fenetre, sol, plafond, escalier, escalier-large, garde-corps, etage-bas, etage-milieu, toit), avec taille et statut de validation, et les rôles des volumes de blockout qu'accepte build_modular.", json!({}), &[]),
+        tool("build_modular", "Remplace un blockout par les vraies pièces de construction d'un kit Fortnite (#817), en une seule action journalisée et annulable ; le blockout est masqué, pas supprimé. kit : voir list_kits. Volumes : soit folder (dossier du blockout dans le niveau : rôle lu dans le nom de chaque bloc, « Mur nord », « Escalier 1 », « Sol étage »…, sinon deviné par la forme), soit boxes : [{role, min [x, y, z], max [x, y, z] en cm, name, id (acteur de blockout à masquer), dir (escalier : +x, -x, +y ou -y ; deviné d'après le sol d'arrivée sinon)}]. Rôles : mur (pièces de 5,12 m au plus, rangées de 3,84 m), porte et fenetre (la case du mur qui les contient), sol et plafond (dalles qui remplissent la surface, le haut du volume = le niveau), escalier (jamais étiré : montée multiple de 3,84 m et 5,12 m de course par pièce, sinon refus), garde-corps, immeuble (kit HLOD_City : étages de 3,85 m, façades d'environ 10 m ; style Brick, Deco ou Sand). Les sols en hauteur reçoivent des garde-corps sur leurs bords libres (railings: false pour l'éviter). Refus avant tout envoi : montée d'escalier non entière, escalier qui débouche sur le vide, pièce du kit pas validée. out_folder (« Modulaire » par défaut) ; dry_run : rend le plan sans rien poser. Pièces posées indestructibles.", json!({ "kit": { "type": "string" }, "style": { "type": "string" }, "folder": { "type": "string" }, "boxes": { "type": "array", "items": { "type": "object" } }, "railings": { "type": "boolean" }, "out_folder": { "type": "string" }, "dry_run": { "type": "boolean" }, "task": task }), &["kit"]),
         tool("search_assets", "Cherche dans le catalogue des assets de Fortnite de POP (#815) : props et pièces de construction de la galerie Fortnite, avec leur taille en cm, leurs bornes autour du pivot, leur catégorie d'habillage, leurs drapeaux (face_avant, pivot, pose_par_origine, sans_collision, modulaire) et leur statut de validation. À faire AVANT de poser un prop : ne devinez jamais un chemin /Game/… (un mesh brut ou un prop refusé bloque tout l'envoi en session). Filtres facultatifs : query (mots en anglais du nom, du chemin ou du set : bench, lamp, crate, tree…), category (chaise, siege, surface, console, sur_surface, mural, lumiere, tapis, plante, sol, exposition, rangement, valeur, structure, vegetation_haute, vegetation_basse, rocher, cloture, mobilier_urbain, eclairage_exterieur, repere, vehicule, particules), set (ArtDeco_Bank, Helios…), flag, max_size (cm : un nombre ou [x, y, z]), verified_only (oui par défaut), limit (50 par défaut), with_lists (rend aussi les catégories et drapeaux expliqués).", json!({ "query": { "type": "string" }, "category": { "type": "string" }, "set": { "type": "string" }, "flag": { "type": "string" }, "max_size": {}, "verified_only": { "type": "boolean" }, "limit": { "type": "integer" }, "with_lists": { "type": "boolean" } }), &[]),
         tool("catalog_scan", "Enrichit le catalogue des assets de Fortnite (#815) depuis l'UEFN ouvert : cherche les classes de props dont le nom contient l'un des mots (queries, 1 à 10 mots en anglais), les pose un instant loin de l'île, les mesure, prend une vignette de chacune (thumbs, oui par défaut), puis les retire : rien ne reste dans le niveau. 40 props au plus par scan ; folder (/Game par défaut) ; limit par mot (10 par défaut). Les props ajoutés ont le statut « inconnu » tant qu'un envoi en session ne les a pas validés (catalog_validate).", json!({ "queries": { "type": "array", "items": { "type": "string" } }, "folder": { "type": "string" }, "limit": { "type": "integer" }, "thumbs": { "type": "boolean" } }), &["queries"]),
         tool("catalog_validate", "Valide des props du catalogue (#815) par un vrai envoi en session, le seul juge de ce qu'Epic accepte : les pose en rang loin de l'île, fait l'envoi, lit les refus (« Disallowed reference ») dans le journal d'UEFN, ferme la fenêtre « Unable to Refresh », retire le rang et met les statuts à jour (verifie ou refuse). Seulement si votre humain l'a demandé (human_asked: true), sur un projet de test avec une session lancée : l'envoi prend environ 2 minutes. classes : 1 à 40 classes (…_C) ; sans classes, les props « inconnu » du catalogue.", json!({ "classes": { "type": "array", "items": { "type": "string" } }, "human_asked": { "type": "boolean" } }), &["human_asked"]),
@@ -370,6 +372,7 @@ fn avec_avertissements(mut r: Value, avert: Vec<String>) -> Result<Value, AppErr
 
 const READ_TOOLS: &[&str] = &[
     "search_assets",
+    "list_kits",
     "list_maps",
     "end_session",
     "get_thumbnail_kit",
@@ -1476,6 +1479,22 @@ async fn call_as(
             avec_avertissements(exec(st, o(), "actor_scatter", args).await?, avert)
         }
         "search_assets" => crate::catalogue_assets::search(st, &a).await,
+        "list_kits" => crate::modulaire::lister(st).await,
+        "build_modular" => {
+            ctx.can_edit()?;
+            let (args, _) = crate::modulaire::construire(st, mid, &a).await?;
+            if a["dry_run"].as_bool().unwrap_or(false) {
+                let items = args["items"].as_array().cloned().unwrap_or_default();
+                return Ok(json!({
+                    "dry_run": true,
+                    "pieces": items.len(),
+                    "count": args["count"],
+                    "hide": args["hide"].as_array().map(Vec::len).unwrap_or(0),
+                    "first_items": items.into_iter().take(30).collect::<Vec<_>>(),
+                }));
+            }
+            exec(st, o(), "modular_build", args).await
+        }
         "catalog_scan" => {
             ctx.can_edit()?;
             crate::catalogue_assets::scanner(st, mid, user.id, agent, &a).await
@@ -1696,6 +1715,7 @@ async fn call_as(
                 let quoi = match undo["action"].as_str() {
                     Some("actor_delete") => Some("suppression des acteurs créés"),
                     Some("asset_delete") => Some("retrait des assets importés"),
+                    Some("modular_undo") => Some("retrait des pièces du kit modulaire"),
                     _ => None,
                 };
                 if let (Some(quoi), false) = (quoi, ia_supprime_seule(st, m).await?) {

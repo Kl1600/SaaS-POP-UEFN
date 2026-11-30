@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.64 · 30/11/2026
+- Kits modulaires : les IA peuvent remplacer un blockout par de vraies pièces de Fortnite (murs, sols, portes, escaliers, garde-corps, immeubles), en une seule action annulable. Le blockout est masqué, pas supprimé.
+
 ## 0.3.63 · 30/11/2026
 - Catalogue des assets de Fortnite : les IA peuvent mesurer de nouveaux props (avec une vignette) et, si vous le demandez, les faire valider par un envoi en session. Rien ne reste dans le niveau.
 

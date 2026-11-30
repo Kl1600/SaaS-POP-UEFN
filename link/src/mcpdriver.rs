@@ -1394,7 +1394,7 @@ print('RESTORED')
 "#;
 
 /// Fiche d'un acteur pour l'Organiseur (#686 : partagée par la liste complète et la liste par identifiants).
-const PY_FICHE: &str = r#"import unreal, json
+pub(crate) const PY_FICHE: &str = r#"import unreal, json
 sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 def fiche(a):
     t = a.get_actor_transform(); l = t.translation; r = t.rotation.rotator(); s = t.scale3d
