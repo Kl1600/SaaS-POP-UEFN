@@ -3,6 +3,12 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #788 Journal UEFN complet : pagination, transformation et réglages avant/après | 30/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : journal paginé (before, limit, from, to, action, details) ; GET …/uefn/journal/{id} ; outil MCP read_journal ; libellé position/rotation/échelle ; page Journal : Charger plus, détail, export JSON
+Reste : essai avec le vrai UEFN
+```
+```
 FAIT | #758 MCP · send_message : capture, image ou schéma Mermaid montré à son humain | 30/11
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : migration 0082 agent_messages.image_key, schema_mermaid ; send_message capture | image (PNG/JPEG base64 ≤ 5 Mo → messages/{mid}/…) | schema (Mermaid ≤ 8 000 car.), une seule pièce ; fil renvoie image (adresse POP) et schema ; GET …/agents/{aid}/messages/{id}/image (propriétaire de l'agent, lien signé 5 min). Test messages::tests::pieces_jointes (faux S3)

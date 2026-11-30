@@ -758,6 +758,10 @@ fn api() -> Router<AppState> {
         .route("/api/maps/{mid}/uefn/topview", get(uefn::topview))
         .route("/api/maps/{mid}/uefn/action", post(uefn::action))
         .route("/api/maps/{mid}/uefn/journal", get(uefn::journal))
+        .route(
+            "/api/maps/{mid}/uefn/journal/{id}",
+            get(uefn::journal_detail),
+        )
         .route("/api/maps/{mid}/build", get(construire::etat))
         .route("/api/maps/{mid}/diagnostic", get(aide_forge::route))
         // Vérifications automatiques du niveau (#96) ; « /checks » est la checklist de la page Lancer (#130).

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Folder, FolderOpen, ChevronRight, ChevronDown, Eye, EyeOff, Lock, Copy, Trash2, FolderInput, Pencil, Save, Archive, RotateCcw, RefreshCw, Plus, X, Star, AlertTriangle, Link2, Cpu, Box, Shapes, Code2, Check, Ban, Play,
 } from '../icons'
@@ -345,10 +345,88 @@ function TopView({ actors, sel, setSel, update, canEdit, hasImage, bounds, refre
   </div>
 }
 
+const PAGE = 100
+const fmt = (v: any) => v === undefined ? '' : Array.isArray(v) ? v.map(x => typeof x === 'number' ? Math.round(x * 100) / 100 : JSON.stringify(x)).join(', ') : typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v ?? '—')
+
+/** Détail d'une action du journal (#788) : pour une modification d'acteurs, chaque champ avant → après (la
+ *  transformation complète : position, rotation, échelle) ; sinon les données brutes. */
+function JournalDetail({ mid, id }: { mid: number; id: number }) {
+  const { data: d } = useLoad<any>(`/api/maps/${mid}/uefn/journal/${id}`, [mid, id])
+  if (!d) return <div className="small muted">{tr("Chargement…")}</div>
+  const T: Record<string, string> = { location: tr("position"), rotation: tr("rotation"), scale: tr("échelle") }
+  const lignes = (c: any) => {
+    const keys = Array.from(new Set([...Object.keys(c.before ?? {}), ...Object.keys(c.after ?? {})]))
+    return keys.flatMap(k => {
+      const b = c.before?.[k], a = c.after?.[k]
+      if (k === 'transform' && (a || b)) return ['location', 'rotation', 'scale'].map(t => [T[t], fmt(b?.[t]), fmt(a?.[t])])
+      if ((k === 'options' || k === 'props') && (a || b)) return Array.from(new Set([...Object.keys(b ?? {}), ...Object.keys(a ?? {})])).map(o => [`${k === 'options' ? tr("option") : tr("propriété")} ${o}`, fmt(b?.[o]), fmt(a?.[o])])
+      return [[k, fmt(b), fmt(a)]]
+    })
+  }
+  return <div className="stack" style={{ gap: 8 }}>
+    {Array.isArray(d.changes) && d.changes.map((c: any) => <div key={c.id}>
+      <div className="mono small">{c.id}</div>
+      <table className="tbl"><thead><tr><th /><th>{tr("Avant")}</th><th>{tr("Après")}</th></tr></thead><tbody>
+        {lignes(c).map(([k, b, a], i) => <tr key={i}><td className="small">{k}</td><td className="mono small">{b}</td><td className="mono small">{a}</td></tr>)}
+      </tbody></table>
+    </div>)}
+    <details><summary className="small" style={{ cursor: 'pointer' }}>{tr("Données brutes (JSON)")}</summary>
+      <pre className="mono small" style={{ whiteSpace: 'pre-wrap', maxHeight: 320, overflow: 'auto' }}>{JSON.stringify({ args: d.args, before: d.before, after: d.after, undo: d.undo }, null, 2)}</pre>
+    </details>
+  </div>
+}
+
 function Journal({ st, task, setTask, tasks, act, reload }: { st: any; task: number | ''; setTask: (t: number | '') => void; tasks: any[]; act: (a: string, args: any, ok?: string) => Promise<any>; reload: () => void }) {
   const { map, me, canEdit, toast } = useApp()
-  const { data, reload: reloadJ } = useLoad<any[]>(map ? `/api/maps/${map.id}/uefn/journal` : null, [map?.id])
+  // Journal complet par pages (#788), avec filtres de période et d'action.
+  const [f, setF] = useState({ from: '', to: '', action: '' })
+  const [j, setJ] = useState<{ rows: any[]; more: boolean }>({ rows: [], more: false })
+  const { rows, more } = j
+  const [open, setOpen] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const query = (extra: Record<string, string | number>) => {
+    const p = new URLSearchParams()
+    Object.entries({ ...f, ...extra }).forEach(([k, v]) => { if (v !== '' && v != null) p.set(k, String(v)) })
+    return `/api/maps/${map!.id}/uefn/journal?${p}`
+  }
+  const first = async () => {
+    if (!map) return
+    try {
+      const p: any[] = await api.get(query({ limit: PAGE }))
+      // Mise à jour en direct : la première page remplace le haut, les pages plus anciennes déjà lues restent.
+      setJ(o => {
+        const min = p.length ? p[p.length - 1].id : Infinity
+        const kept = p.length === PAGE ? o.rows.filter(r => r.id < min) : []
+        return { rows: [...p, ...kept], more: p.length === PAGE && (kept.length ? o.more : true) }
+      })
+    } catch (e: any) { toast(e.message, true) }
+  }
+  useEffect(() => { setJ({ rows: [], more: false }); setOpen(null); first() }, [map?.id, f.from, f.to, f.action])
+  const reloadJ = first
   useLive(['uefn'], reloadJ)
+  const loadMore = async () => {
+    const last = rows[rows.length - 1]
+    if (!last) return
+    try { const p: any[] = await api.get(query({ limit: PAGE, before: last.id })); setJ(o => ({ rows: [...o.rows, ...p.filter(x => x.id < last.id)], more: p.length === PAGE })) } catch (e: any) { toast(e.message, true) }
+  }
+  // Export JSON de la période choisie, avec le détail de chaque action (avant, après, arguments).
+  const exporter = async () => {
+    setBusy(true)
+    try {
+      const all: any[] = []
+      let before: number | undefined
+      for (;;) {
+        const p: any[] = await api.get(query({ limit: 500, details: 'true', ...(before ? { before } : {}) }))
+        all.push(...p)
+        if (p.length < 500) break
+        before = p[p.length - 1].id
+      }
+      const blob = new Blob([JSON.stringify({ map: map!.name, from: f.from || null, to: f.to || null, action: f.action || null, exported_at: new Date().toISOString(), actions: all }, null, 2)], { type: 'application/json' })
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `journal-uefn-${map!.id}${f.from ? '-' + f.from : ''}${f.to ? '-' + f.to : ''}.json`; a.click()
+      toast(tr("{0} action(s) exportée(s)", [all.length]))
+    } catch (e: any) { toast(e.message, true) } finally { setBusy(false) }
+  }
+  const data = rows
   const [msg, setMsg] = useState('')
   const [ranger, setRanger] = useState(false)
   const S: Record<string, [string, string]> = { done: [tr("Fait"), 'b-g'], queued: [tr("En attente"), 'b-o'], sent: [tr("Envoyé"), ''], failed: [tr("Échec"), 'b-r'], undone: [tr("Annulé"), ''] }
@@ -367,14 +445,22 @@ function Journal({ st, task, setTask, tasks, act, reload }: { st: any; task: num
     {ranger && <RangementModal actors={st.actors ?? []} me={me?.user.email ?? ''} onClose={() => setRanger(false)}
       onApply={async patches => { await act('actor_organize', { patches }, tr("Niveau rangé : {0} acteur(s)", [patches.length])); reloadJ() }} />}
     <p className="small muted">{tr("La publication de l’île pour les joueurs (nouvelle version, certification) se fait dans le portail créateur d’Epic. POP prépare la checklist et les notes de version (Lancer et suivre).")}</p>
+    <div className="row" style={{ flexWrap: 'wrap' }}>
+      <label className="small">{tr("Du")} <input className="field" type="date" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} /></label>
+      <label className="small">{tr("au")} <input className="field" type="date" value={f.to} onChange={e => setF({ ...f, to: e.target.value })} /></label>
+      <input className="field" placeholder={tr("Action (ex. actor_update)")} value={f.action} onChange={e => setF({ ...f, action: e.target.value.trim() })} aria-label={tr("Action")} />
+      <button className="btn" disabled={busy} onClick={exporter}><Save size={16} />{busy ? tr("Export…") : tr("Exporter en JSON")}</button>
+    </div>
     <div style={{ overflowX: 'auto' }}><table className="tbl"><thead><tr><th>{tr("Quand")}</th><th>{tr("Qui")}</th><th>{tr("Changement (avant → après)")}</th><th>{tr("Tâche")}</th><th>{tr("État")}</th><th /></tr></thead><tbody>
-      {data?.map(r => <tr key={r.id}>
+      {data.map(r => <Fragment key={r.id}><tr onClick={() => setOpen(open === r.id ? null : r.id)} style={{ cursor: 'pointer' }} title={tr("Voir le détail (avant → après)")}>
         <td className="small muted" style={{ whiteSpace: 'nowrap' }}>{ago(r.at)}</td><td className="small">{r.who}{r.source === 'mcp' ? ' (IA)' : r.source === 'undo' ? ' (annulation)' : ''}</td>
         <td className="small">{txAction(r.summary)}{r.error && <div className="err small">{r.error}</div>}</td><td className="mono small">{r.task ? `#${r.task}` : ''}</td>
         <td><span className={'badge ' + (S[r.status]?.[1] ?? '')}>{S[r.status]?.[0] ?? r.status}</span></td>
-        <td>{r.undoable && canEdit && <button className="iconbtn" aria-label={tr("Annuler")} title={tr("Annuler")} onClick={async () => { try { await api.post(`/api/uefn-actions/${r.id}/undo`); reload(); reloadJ() } catch (e: any) { toast(e.message, true) } }}><RotateCcw size={15} /></button>}</td>
-      </tr>)}
+        <td>{r.undoable && canEdit && <button className="iconbtn" aria-label={tr("Annuler")} title={tr("Annuler")} onClick={async e => { e.stopPropagation(); try { await api.post(`/api/uefn-actions/${r.id}/undo`); reload(); reloadJ() } catch (er: any) { toast(er.message, true) } }}><RotateCcw size={15} /></button>}</td>
+      </tr>{open === r.id && <tr><td colSpan={6}><JournalDetail mid={map!.id} id={r.id} /></td></tr>}</Fragment>)}
     </tbody></table></div>
+    {data.length === 0 && <div className="small muted">{tr("Aucune action pour ces filtres.")}</div>}
+    {more && <button className="btn" onClick={loadMore}>{tr("Charger plus")}</button>}
   </div>
 }
 
