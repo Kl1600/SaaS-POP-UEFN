@@ -106,7 +106,14 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
   const [glisse, setGlisse] = useState<number | null>(null)
   // Terminaux en direct (#466) : agents dont Forge fait tourner l'outil.
   const [directs, setDirects] = useState<number[]>([])
-  const relireDirects = () => { invoke?.('direct_actifs').then((l: number[]) => setDirects(l ?? [])).catch(() => setDirects([])) }
+  // Une seule lecture à la fois (#809) : Forge occupé ne doit pas empiler les appels.
+  const lectureDirects = useRef(false)
+  const relireDirects = () => {
+    if (!invoke || lectureDirects.current) return
+    lectureDirects.current = true
+    invoke('direct_actifs').then((l: number[]) => setDirects(d => { const n = l ?? []; return n.join(',') === d.join(',') ? d : n }))
+      .catch(() => setDirects([])).finally(() => { lectureDirects.current = false })
+  }
   useEffect(() => { relireDirects(); const t = setInterval(relireDirects, 3000); return () => clearInterval(t) }, [invoke])
   useEffect(() => setChoisis(lireOuverts(mapId)), [mapId])
   // Agents interrompus (#776) : Forge s'est fermé (plantage) sans les arrêter ; on peut les reprendre.
@@ -745,6 +752,34 @@ function reponsesDonnees(lignes: string[]): Map<string, string> {
   return m
 }
 
+/** Mémoire bornée du terminal en direct (#809) : 1500 lignes et 4 millions de caractères au plus, les plus récentes. */
+const MAX_LIGNES_DIRECT = 1500
+const MAX_CARACTERES_DIRECT = 4_000_000
+/** Au-delà, une ligne est compactée : ses longs textes (résultats d'outils, journaux d'UEFN) sont coupés. */
+const LIGNE_LONGUE = 20_000
+const TEXTE_GARDE = 2000
+
+export function borner(l: string[]): string[] {
+  let n = 0, debut = l.length
+  while (debut > 0 && l.length - debut < MAX_LIGNES_DIRECT && n + l[debut - 1].length <= MAX_CARACTERES_DIRECT) n += l[--debut].length
+  return debut ? l.slice(debut) : l
+}
+
+const couper = (t: string) => t.length > TEXTE_GARDE ? t.slice(0, TEXTE_GARDE) + ' ' + tr("… (coupé : {0} caractères)", [t.length - TEXTE_GARDE]) : t
+
+/** Ligne géante du flux (#809), par exemple le résultat d'un outil de plusieurs centaines de Ko : on garde sa forme
+ * (type, identifiants, jetons…) et on coupe ses longs textes. Les vignettes d'images (60 Ko au plus, Forge) restent. */
+export function compacter(l: string): string {
+  if (l.length <= LIGNE_LONGUE) return l
+  let v: any
+  try { v = JSON.parse(l) } catch { return couper(l) }
+  const reduire = (x: any, cle = ''): any => typeof x === 'string' ? (cle === 'vignettes' ? x : couper(x))
+    : Array.isArray(x) ? x.slice(0, 50).map(y => reduire(y, cle))
+    : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, reduire(y, k)])) : x
+  const r = JSON.stringify(reduire(v))
+  return r.length <= 1_000_000 ? r : couper(l)
+}
+
 /** Une ligne du flux JSON de Claude Code, en ligne de terminal (#466). Une demande d'autorisation sans réponse (#613)
  * porte ses boutons. */
 function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?: (id: string, decision: string) => void, nom = 'Claude', conv = false): React.ReactNode {
@@ -866,42 +901,53 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
   const pos = useRef(0)
   const corps = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    let fini = false
+    let fini = false, minuterie: ReturnType<typeof setTimeout> | undefined
     // Jetons de la session (#724), comptés au fil des lignes lues (pas sur `lignes`, tronqué à 1500).
     const suivre = suivreConso()
     let conso = CONSO_VIDE
     onConso?.(conso)
+    // Une seule lecture à la fois (#809) : la suivante part 250 ms après la fin de la précédente. Avec un minuteur fixe,
+    // un Forge lent (session UEFN qui démarre) empilait les appels, qui renvoyaient chacun les mêmes lignes en double.
     const lire = async () => {
       try {
         const r = await invoke('direct_lire', { agent: a.id, depuis: pos.current })
-        if (fini || !r) { if (!r) setVivant(false); return }
-        pos.current = r.suite; setVivant(r.vivant)
+        if (fini) return
+        if (!r) { setVivant(false); return }
+        // Une réponse qui ne fait pas avancer la position (relue en double) est ignorée.
+        const debut = typeof r.suite === 'number' ? r.suite - (r.lignes?.length ?? 0) : pos.current
+        const nouvelles = (r.lignes as string[] ?? []).slice(Math.max(0, pos.current - debut))
+        pos.current = Math.max(pos.current, r.suite ?? pos.current); setVivant(r.vivant)
         if (typeof r.auto === 'boolean') onMode?.(r.auto)
-        if (r.lignes.length) {
+        if (nouvelles.length) {
           const avant = conso
-          const lues = (r.lignes as string[]).map(x => { const [l, c] = suivre(x, conso); conso = c; return l })
+          const lues = nouvelles.map(x => { const [l, c] = suivre(compacter(x), conso); conso = c; return l })
           if (conso !== avant) onConso?.(conso)
-          setLignes(l => [...l, ...lues].slice(-1500))
+          setLignes(l => borner([...l, ...lues]))
           // Une consigne envoyée par « Prendre » (#570) arrive comme un message de l'humain : Claude réfléchit.
-          for (const x of r.lignes as string[]) {
+          for (const x of lues) {
             if (x.includes('"type":"moi"')) setAttend(true)
             else if (x.includes('"type":"result"') || x.includes('"type":"fin"')) setAttend(false)
           }
         }
       } catch { /* Forge occupé : on relit au prochain tour */ }
+      if (!fini) minuterie = setTimeout(lire, 250)
     }
-    lire(); const t = setInterval(lire, 250)
-    return () => { fini = true; clearInterval(t) }
+    lire()
+    return () => { fini = true; clearTimeout(minuterie) }
   }, [a.id])
   useEffect(() => { const c = corps.current; if (c) c.scrollTop = c.scrollHeight }, [lignes.length, attend])
+  // Tout ce qui se déduit des lignes est recalculé seulement quand elles changent (#809), pas à chaque rendu.
   // Claude Code non connecté (#483) : seulement si rien n'a marché depuis le dernier message d'erreur.
-  const derniereErreur = lignes.map(l => PAS_CONNECTE.test(l)).lastIndexOf(true)
-  const pasConnecte = derniereErreur >= 0 && !lignes.slice(derniereErreur + 1).some(l => l.includes('"type":"result"') && !l.includes('"is_error":true'))
-  const rep = reponsesDonnees(lignes)
+  const pasConnecte = useMemo(() => {
+    let d = -1
+    for (let i = lignes.length - 1; i >= 0; i--) if (PAS_CONNECTE.test(lignes[i])) { d = i; break }
+    return d >= 0 && !lignes.slice(d + 1).some(l => l.includes('"type":"result"') && !l.includes('"is_error":true'))
+  }, [lignes])
+  const rep = useMemo(() => reponsesDonnees(lignes), [lignes])
   const demandes: Demande[] = useMemo(() => lignes.flatMap(l => {
     if (!l.includes('"control_request"') || !l.includes('"can_use_tool"')) return []
     try { const v = JSON.parse(l); return rep.has(v.request_id) ? [] : [{ id: String(v.request_id), outil: String(v.request.tool_name ?? '').replace(/^mcp__pop__/, ''), commande: resumeOutil(v.request.input) }] } catch { return [] }
-  }), [lignes])
+  }), [lignes, rep])
   const enAttente = demandes.length > 0
   const conv = useMemo(() => conversation ? etatConversation(lignes) : null, [conversation, lignes])
   const activite = conv?.activite || tr("réfléchit…")
@@ -909,11 +955,16 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
   useEffect(() => {
     onEtat?.({ attend, autorisation: enAttente, vivant, activite: attend ? activite : undefined, phrase: conv?.texte ? { cle: clePhrase, texte: conv.texte } : null, demandes })
   }, [attend, demandes.map(d => d.id).join(','), vivant, activite, clePhrase])
+  const repondreRef = useRef<(id: string, decision: string) => void>(() => {})
+  const peutRepondre = app.canEdit
+  const rendu = useMemo(() => lignes.map((l, i) => ligneDirecte(l, i, rep, peutRepondre ? (id, d) => repondreRef.current(id, d) : undefined, nom, conversation)),
+    [lignes, rep, peutRepondre, nom, conversation])
   const relancer = async () => { try { await invoke('direct_relancer', { agent: a.id }); setVivant(true) } catch (er: any) { app.toast(String(er?.message ?? er), true) } }
   const repondre = async (id: string, decision: string) => {
     try { await invoke('direct_autoriser', { agent: a.id, id, decision }) }
     catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour répondre aux demandes de Claude.") : String(er?.message ?? er), true) }
   }
+  repondreRef.current = repondre
   const joindre = async (fichiers: File[]) => {
     const imgs = fichiers.filter(f => f.type.startsWith('image/'))
     if (!imgs.length) return false
@@ -947,7 +998,7 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
     onDrop={e => { setSurvol(false); if (!actif || !imagesOk) return; e.preventDefault(); joindre([...e.dataTransfer.files]) }}>
     <div className="term-corps" ref={corps} role="log" aria-live="polite" aria-label={conversation ? tr("Conversation avec {0}", [a.name]) : tr("Terminal en direct de {0}", [a.name])}>
       {!lignes.length && <div className="term-l term-doux"><span className="term-etoile">✻</span> {tr("Démarrage de {0}… Écrivez-lui ci-dessous.", [nom])}</div>}
-      {lignes.map((l, i) => ligneDirecte(l, i, rep, app.canEdit ? repondre : undefined, nom, conversation))}
+      {rendu}
       {attend && !enAttente && conversation && <AuTravail texte={activite} />}
       {attend && (enAttente || !conversation) && <div className="term-l term-doux"><span className="term-etoile term-pouls">✻</span> {enAttente ? tr("attend votre réponse…") : tr("réfléchit…")}</div>}
       {pasConnecte && <div className="term-l" role="alert" style={{ marginTop: 8 }}>

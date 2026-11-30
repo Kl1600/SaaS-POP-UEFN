@@ -2197,6 +2197,7 @@ const EN: Record<string, string> = {
  "Ignorés (pas une image PNG, JPEG ou WebP) : {0}": "Skipped (not a PNG, JPEG or WebP image): {0}",
  "Import {0}/{1}": "Import {0}/{1}",
  "Ajouter avec détails (ingrédient, source, licence, lien)": "Add with details (ingredient, source, licence, link)",
+ "… (coupé : {0} caractères)": "… (cut: {0} characters)",
  "Aucun fichier importable dans ce dossier (il faut au moins un {0}).{1}": "No importable file in this folder (at least one {0} is needed).{1}",
  "Trop de fichiers dans ce dossier ({0}) : {1} au plus par asset. Si chaque sous-dossier est un asset, choisissez le dossier parent : POP fera un asset par sous-dossier.": "Too many files in this folder ({0}): at most {1} per asset. If each subfolder is an asset, choose the parent folder: POP will make one asset per subfolder.",
  "Pas envoyé(s), sans fichier importable : {0}.": "Not sent, no importable file: {0}.",

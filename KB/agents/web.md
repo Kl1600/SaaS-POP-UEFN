@@ -581,3 +581,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : Admin → Bibliothèque miniature : zone unique (fichiers, dossier récursif, glisser-déposer) → Importer ; titre et mots-clés tirés du nom et des dossiers, inspiration sans source ni licence ; non-images listées ; images > 2560 px ou > 7 Mo réduites (canvas). Serveur : route POST /api/admin/miniatures à 16 Mo (Json bloquait à 2 Mo, 413). Formulaire détaillé replié.
 Reste : glisser-déposer d’un vrai dossier dans un vrai navigateur ; essai sur le site (R2)
 ```
+
+```
+FAIT | #809 Forge · Agents : « Out of Memory » de la page pendant un long appel d'outil (start_session) | 30/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : cause : `TerminalDirect` lisait `direct_lire` par `setInterval(250 ms)` sans attendre la réponse ; Forge lent → jusqu'à 5 appels en même temps, qui renvoyaient les mêmes lignes en double, et des lignes de plusieurs centaines de Ko gardées entières (1500) et re-parsées à chaque rendu. Correction web seule : lecture enchaînée (setTimeout après la réponse, réponse en double ignorée), `compacter()` (ligne > 20 000 car. : textes coupés à 2000, vignettes gardées), `borner()` (1500 lignes et 4 M car.), dérivés en useMemo ; `useLoad` (state.tsx) : une requête à la fois par adresse, une seule relance à la fin si d'autres arrivent ; `direct_actifs` sans appels empilés. Mesure (Forge simulé, lignes de 1 Mo, direct_lire 1 s) : tas 254 Mo et croissant à 160 s avant, 6,6 Mo après ; 5 min avec lignes de 500 Ko et Forge bloqué 20 s : 5,4 → 7,3 Mo, jamais 2 lectures en même temps. Pas de nouvelle version de Forge.
+Reste : essai dans le vrai POP Forge sous Windows avec start_session
+```
