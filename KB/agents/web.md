@@ -636,5 +636,11 @@ Reste : essai dans le vrai POP Forge sous Windows
 FAIT | #879 Forge · Réglages : parties bien délimitées, on ne s'y perd plus | 30/11
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : `Reglages` (pages/Forge.tsx) : chaque catégorie (Compte, Apparence, Dictée vocale, Mises à jour, Aide, Nouveautés) dans une `.card` (`carte(id, titre, phrase, lignes)`, `<section id="reglages-…">`) avec titre et `.sub` ; lignes `.li.forge-reglage` (libellé + aide à gauche, contrôle `.forge-reglage-ctrl` à droite, trait entre les lignes) ; navigation de la page à gauche (`.forge-reglages-nav`, collante, en ligne sous 860 px) : clic → `scrollIntoView`, catégorie active d'après le défilement de `#contenu`. CSS `.forge .forge-reglages*` (styles.css, après `.forge-h2`). Aucun réglage ajouté ni retiré. Testé en local (Playwright + Tauri simulé), clair, sombre, étroit.
+```
+
+```
+FAIT | #874 Forge : plus aucun renvoi vers « le site POP » pour travailler (liens et textes) | 30/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : boutons « Télécharger » cachés dans Forge (Paramètres → UEFN, OuvrirForge) ; consignes des IA « sur POP Forge » ; textes de Forge.tsx (hors sélecteur #873), composants Forge*, Léo (guideKB), page locale forge/ui, messages MCP (mcp.rs, plan_blockout, plan_image), aide_forge et compétences : « dans POP / sur le site » → « POP Forge » ou rien ; « Mettez Forge à jour (pop-uefn.com/forge) » → Réglages → Vérifier les mises à jour. Le site ne garde que Mon compte, Mon abonnement, docs, admin. Liste complète et liens à trancher dans la PR.
 Reste : essai dans le vrai POP Forge sous Windows
 ```

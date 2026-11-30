@@ -10,6 +10,7 @@ import { tr, tx, txAction } from '../i18n/t'
 import { RangementModal } from '../components/Rangement'
 import { Appareils } from '../components/Appareils'
 import { cssRect, uiScale } from '../zoom'
+import { estForge } from '../session'
 
 type Actor = {
   id: string; name: string; type: string; class: string; folder: string; hidden: boolean; kind_label?: string; icon?: string; locked_by?: string
@@ -482,7 +483,8 @@ function Pairing({ status, tools, elsewhere, device, relays }: { status: string;
     </div>}
     <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 1.9 }}>
       <li>{tr("Dans UEFN, projet ouvert :")}{' '}<b style={{ fontWeight: 500 }}>{tr("Projet → Paramètres du projet → Enable Project Python Scripts")}</b>{tr(", puis")}{' '}<b style={{ fontWeight: 500 }}>{tr("Édition → Préférences de l’éditeur → Model Context Protocol → Start Server")}</b>.</li>
-      <li><a className="btn pri" style={{ height: 34 }} href="/forge" target="_blank" rel="noreferrer">{tr("Télécharger POP Forge")}</a> <span className="small muted">{tr("installez-le sur le PC, puis connectez-vous avec votre compte POP.")}</span></li>
+      {/* Dans Forge, pas d'étape de téléchargement (#874) : elle ne sert que sur le site. */}
+      {!estForge() && <li><a className="btn pri" style={{ height: 34 }} href="/forge" target="_blank" rel="noreferrer">{tr("Télécharger POP Forge")}</a> <span className="small muted">{tr("installez-le sur le PC, puis connectez-vous avec votre compte POP.")}</span></li>}
       <li>{tr("Dans Forge, Accueil : « Relier » sur chaque map, ou « Créer les maps et relier » pour les projets UEFN qui n’ont pas encore de map. Laissez Forge ouvert.")}</li>
     </ol>
     <div className="row small" style={{ flexWrap: 'wrap', marginTop: 12 }}>

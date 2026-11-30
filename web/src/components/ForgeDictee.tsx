@@ -81,7 +81,7 @@ export function ForgeDictee({ invoke }: { invoke: Invoke | null }) {
       } catch (er: any) {
         actif.current = false
         setPhase('')
-        app.toast(/not allowed|not found|unknown/i.test(String(er)) ? tr("Dictée indisponible : mettez Forge à jour depuis pop-uefn.com/forge.") : String(er), true)
+        app.toast(/not allowed|not found|unknown/i.test(String(er)) ? tr("Dictée indisponible : mettez Forge à jour (Réglages → Vérifier les mises à jour).") : String(er), true)
       }
     }
     const haut = async (e: KeyboardEvent) => {

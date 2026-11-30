@@ -62,7 +62,7 @@ export function AiPill() {
   }
   if (ai.pending.length) {
     const t = ai.pending[ai.pending.length - 1]
-    return <button className="upill closed" onClick={toAis} title={tr("Enregistrée dans POP : elle sera connectée à son premier appel.")}>
+    return <button className="upill closed" onClick={toAis} title={tr("Enregistrée : elle sera connectée à son premier appel.")}>
       <span className="aiwait-dot" /><ClientLogo kind={t.kind} size={16} />{tr("{0} · en attente de connexion", [t.name])}
     </button>
   }

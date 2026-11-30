@@ -71,7 +71,7 @@ export function ForgeMiniature({ mapId, versions, retour, allerAgents, invoke }:
       const r = await api.post(`/api/maps/${mapId}/miniatures/demandes`, { idee, base, exemples, agent: id, photos, ordre })
       await invoke!('direct_ecrire', { agent: id, texte: r.texte })
       setModif(null); reload(); setOccupe(false); return true
-    } catch (e: any) { app.toast(/not allowed|not found|unknown/i.test(String(e?.message ?? e)) ? tr("Mettez Forge à jour (pop-uefn.com/forge).") : (e?.message ?? String(e)), true); setOccupe(false); return false }
+    } catch (e: any) { app.toast(/not allowed|not found|unknown/i.test(String(e?.message ?? e)) ? tr("Mettez Forge à jour (Réglages → Vérifier les mises à jour).") : (e?.message ?? String(e)), true); setOccupe(false); return false }
     try {
       const r = await api.post(`/api/maps/${mapId}/miniatures/demandes`, { idee, base, exemples, photos, ordre })
       app.toast(tr("{0} fait la miniature (tâche #{1}).", [r.agent, r.task]))

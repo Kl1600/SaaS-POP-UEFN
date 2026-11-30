@@ -148,7 +148,7 @@ export function GuideDrawer({ onClose, ask: initial, naviguer, forge }: { onClos
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
         <div className="row" style={{ gap: 10 }}>
           <LeoVisage size={40} />
-          <div><div className="guide-name">{tr("Léo")}</div><div className="small muted">{tr("Assistant intégré · tout reste dans POP")}</div></div>
+          <div><div className="guide-name">{tr("Léo")}</div><div className="small muted">{tr("Assistant intégré · tout reste dans POP Forge")}</div></div>
         </div>
         <button className="iconbtn" aria-label={tr("Fermer")} onClick={onClose}><X size={18} /></button>
       </div>

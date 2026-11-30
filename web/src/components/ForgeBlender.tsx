@@ -28,7 +28,7 @@ export function ForgeBlender({ invoke, retour }: { invoke: Invoke | null; retour
   // Disque choisi pour l'installation (#770) : par défaut celui de l'emplacement actuel.
   const [disque, setDisque] = useState('')
   const suivi = useRef<number | null>(null)
-  const lire = async () => { try { const e = await invoke!<Etat>('blender_etat'); setEtat(e); return e } catch (er: any) { setErreur(/not allowed|not found|unknown/i.test(String(er)) ? tr("Mettez Forge à jour (pop-uefn.com/forge) pour utiliser Blender.") : String(er)); return null } }
+  const lire = async () => { try { const e = await invoke!<Etat>('blender_etat'); setEtat(e); return e } catch (er: any) { setErreur(/not allowed|not found|unknown/i.test(String(er)) ? tr("Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour utiliser Blender.") : String(er)); return null } }
   const suivre = () => {
     if (suivi.current) return
     suivi.current = window.setInterval(async () => { const e = await lire(); if (!e || e.recu == null) { clearInterval(suivi.current!); suivi.current = null } }, 700)
