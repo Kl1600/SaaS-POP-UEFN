@@ -395,3 +395,14 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
   HLOD_City. Captures des témoins dans `web/public/kits`, aperçus dans `server/data/kits_apercu.json`.
 - Les pièces de 5,12 m se repèrent par leur taille (mur 512 × <120 × 300–560 cm, sol 512 × 512 × <90 cm) ; le nom seul
   trompe (« Crn » = angle, « Half », « Thin »).
+
+## Fermeture d'UEFN et relance juste après (#881, **vérifié avec le vrai UEFN le 30/11/2026**, TestPopHub, UEFN 43.12)
+
+- Une fois la fermeture demandée, le processus `UnrealEditorFortnite-Win64-Shipping.exe` met 10 à 16 s à disparaître
+  (16 s avec un projet ouvert, 11 s sur l'écran de choix).
+- Le 30/11 à 21:47, un clic sur « Ouvrir » juste après la fermeture n'a rien lancé (aucun journal, aucun plantage) :
+  Forge prenait le processus encore présent pour un UEFN qui démarre. Qu'un UEFN lancé pendant la fermeture
+  s'arrête seul n'est **pas prouvé** ; par prudence, Forge refuse un lancement pendant 15 s après la disparition du
+  processus (`link/src/poste.rs`, `DELAI_FERMETURE`).
+- Lancé 15 s ou plus après la disparition du processus, il démarre normalement (3 essais sur 3, 30/11 23:31–23:35).
+- Une demande de fermeture (message de fermeture de fenêtre) envoyée pendant qu'UEFN charge un projet est ignorée.
