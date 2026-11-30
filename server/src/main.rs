@@ -774,6 +774,10 @@ fn api() -> Router<AppState> {
             get(messages::route_fil).post(messages::route_ecrire),
         )
         .route(
+            "/api/maps/{mid}/agents/{aid}/messages/{id}/image",
+            get(messages::route_image),
+        )
+        .route(
             "/api/maps/{mid}/agents/{aid}/mode",
             post(agents::route_mode),
         )
