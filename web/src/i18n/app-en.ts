@@ -70,6 +70,8 @@ const EN: Record<string, string> = {
  "Ouvrir UEFN": "Open UEFN",
  "Reprendre là où j'en étais": "Pick up where I left off",
  "Ouvre {0} dans UEFN.": "Opens {0} in UEFN.",
+ "UEFN démarre…": "UEFN is starting…",
+ "UEFN démarre : choisissez le projet dans UEFN, il se reliera tout seul.": "UEFN is starting: choose the project in UEFN, it will connect on its own.",
  "Reliez d'abord une map à son projet UEFN.": "First link a map to its UEFN project.",
  "Aucune map reliée": "No linked map",
  "Ouvrir une map": "Open a map",

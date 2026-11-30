@@ -106,6 +106,32 @@ const memeServeur = (a: string, b: string) => a.replace(/\/+$/, '').toLowerCase(
 const ouvrirPOP = (chemin: string) => { window.location.href = chemin }
 const DISCORD = 'https://discord.gg/UVhrZKMUE'
 // Dans Forge, Tauri ouvre un site externe dans le navigateur du système et refuse la navigation (#576).
+// UEFN lancé par Forge (#812) : il met une minute ou plus à se relier. D'ici là (3 min au plus), les boutons de
+// lancement restent désactivés avec « UEFN démarre… », sinon une seconde demande le trouvait « déjà ouvert ».
+const DEMARRAGE_MS = 3 * 60_000
+let demarrageDepuis = 0
+const abonnesDemarrage = new Set<() => void>()
+const signalerDemarrage = (t: number) => { demarrageDepuis = t; abonnesDemarrage.forEach(f => f()) }
+/** Lance UEFN sur `projet` et marque son démarrage ; rend le message de Forge traduit. */
+async function lancerUefn(invoke: Invoke, projet: string): Promise<string> {
+  const r = await invoke<string>('ouvrir_uefn', { projet })
+  signalerDemarrage(Date.now())
+  return tx(r)
+}
+/** Vrai pendant le démarrage d'UEFN lancé par Forge, jusqu'à sa connexion ou 3 min. */
+function useDemarrageUefn(etat: string): boolean {
+  const [, maj] = useState(0)
+  useEffect(() => { const f = () => maj(n => n + 1); abonnesDemarrage.add(f); return () => { abonnesDemarrage.delete(f) } }, [])
+  const connecte = codeEtat(etat) === 'connecte'
+  useEffect(() => { if (connecte && demarrageDepuis) signalerDemarrage(0) }, [connecte])
+  const reste = demarrageDepuis + DEMARRAGE_MS - Date.now()
+  useEffect(() => {
+    if (reste <= 0) return
+    const t = setTimeout(() => maj(n => n + 1), reste + 50)
+    return () => clearTimeout(t)
+  }, [demarrageDepuis])
+  return !connecte && reste > 0
+}
 const ouvrirExterne = (url: string) => { if ((window as unknown as { __TAURI__?: unknown }).__TAURI__) window.location.href = url; else window.open(url, '_blank', 'noopener') }
 
 export default function Forge() {
@@ -212,7 +238,7 @@ export default function Forge() {
     app.setMapId(mapId); setVue('map'); setSection('accueil'); setOuverture(false)
     const projet = (liaison?.liens ?? []).find(l => l.map.toLowerCase() === nom.toLowerCase())?.projet
     if (projet && codeEtat(etat) !== 'connecte') {
-      try { app.toast(tx(await invoke<string>('ouvrir_uefn', { projet }))) } catch (e: any) { app.toast(String(e?.message ?? e), true) }
+      try { app.toast(await lancerUefn(invoke, projet)) } catch (e: any) { app.toast(String(e?.message ?? e), true) }
     }
   }
   if (ouverture === null) return null
@@ -555,6 +581,7 @@ function Accueil({ invoke, etat, liaison, relire, pro, aller, prendre, retour }:
   const [msg, setMsg] = useState<{ ok: boolean; texte: string } | null>(null)
   const [choix, setChoix] = useState<Record<number, string>>({})
   const [ouverte, setOuverte] = useState<number | null>(null)
+  const demarrage = useDemarrageUefn(etat)
 
   // Vrai après la première détection du projet ouvert (#445) : avant, les boutons ne devinent pas le contexte.
   const [projetsLus, setProjetsLus] = useState(false)
@@ -596,7 +623,7 @@ function Accueil({ invoke, etat, liaison, relire, pro, aller, prendre, retour }:
   // le projet ouvert pour que le relais se relie tout seul.
   const ouvrirUefn = async (mapId: number, projet: string) => {
     setOccupe('uefn' + mapId); setMsg(null)
-    try { setMsg({ ok: true, texte: tx(await invoke<string>('ouvrir_uefn', { projet })) }) }
+    try { setMsg({ ok: true, texte: await lancerUefn(invoke, projet) }) }
     catch (e: any) { setMsg({ ok: false, texte: e?.message ?? String(e) }) }
     finally { setOccupe(null) }
     let n = 0
@@ -652,7 +679,7 @@ function Accueil({ invoke, etat, liaison, relire, pro, aller, prendre, retour }:
                 <span>{m.nom} <span className="small muted">· {m.studio}</span></span>
                 <span className="small muted">{p ? tr("Reliée à {0}", [nomDossier(p)]) : tr("Pas encore reliée à un projet UEFN")}</span>
               </span>
-              {p && ouvert?.toLowerCase() !== p.toLowerCase() && <button className="btn pri" disabled={occupe === 'uefn' + m.id} onClick={() => ouvrirUefn(m.id, p)}>{occupe === 'uefn' + m.id ? tr("Ouverture…") : tr("Ouvrir dans UEFN")}</button>}
+              {p && ouvert?.toLowerCase() !== p.toLowerCase() && <button className="btn pri" disabled={occupe === 'uefn' + m.id || demarrage} onClick={() => ouvrirUefn(m.id, p)}>{occupe === 'uefn' + m.id ? tr("Ouverture…") : demarrage ? tr("UEFN démarre…") : tr("Ouvrir dans UEFN")}</button>}
               {p && ouvert?.toLowerCase() === p.toLowerCase() && <span className="small muted">{tr("Ouvert dans UEFN")}</span>}
               <button className={'btn' + (p ? '' : ' pri')} onClick={() => setOuverte(ouverte === m.id ? null : m.id)}>{p ? tr("Changer de projet") : tr("Relier")}</button>
             </div>
@@ -722,6 +749,7 @@ function ActionsContexte({ pro, etat, ouvert, projetsLus, maps, projetDe, ouvrir
   versMaps?: () => void
 }) {
   const app = useApp()
+  const demarrage = useDemarrageUefn(etat)
   const reliees = maps.filter(m => projetDe(m.nom))
   const choisie = mapId ? reliees.find(m => m.id === mapId) : undefined
   // Map ouverte dans UEFN : celle dont le projet relié est le projet ouvert (dans l'Accueil d'une map, seulement elle).
@@ -746,8 +774,8 @@ function ActionsContexte({ pro, etat, ouvert, projetsLus, maps, projetDe, ouvrir
   const suivante = guide?.suggestions?.[0]
   const reprendre: Action = {
     titre: tr("Reprendre là où j'en étais"),
-    texte: cible ? tr("Ouvre {0} dans UEFN.", [cible.nom]) : tr("Reliez d'abord une map à son projet UEFN."),
-    Icon: Play, off: cible ? undefined : tr("Aucune map reliée"),
+    texte: !cible ? tr("Reliez d'abord une map à son projet UEFN.") : demarrage ? tr("UEFN démarre : choisissez le projet dans UEFN, il se reliera tout seul.") : tr("Ouvre {0} dans UEFN.", [cible.nom]),
+    Icon: Play, off: !cible ? tr("Aucune map reliée") : demarrage ? tr("UEFN démarre…") : undefined,
     faire: () => { if (cible) ouvrirUefn(cible.id, projetDe(cible.nom)!) },
   }
   const ouvrir: Action = { titre: tr("Ouvrir une map"), texte: tr("Choisissez une de vos maps et ouvrez-la dans UEFN."), Icon: FolderOpen, faire: versMaps }
@@ -871,7 +899,7 @@ function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, pro, aller, prend
   const projetDe = (nom: string) => liens.find(l => l.map.toLowerCase() === nom.toLowerCase())?.projet
   const ouvrirUefn = async (_: number, projet: string) => {
     setOccupe('uefn')
-    try { app.toast(tx(await invoke<string>('ouvrir_uefn', { projet }))) } catch (e: any) { app.toast(String(e?.message ?? e), true) } finally { setOccupe(null) }
+    try { app.toast(await lancerUefn(invoke, projet)) } catch (e: any) { app.toast(String(e?.message ?? e), true) } finally { setOccupe(null) }
   }
   const { data: vue, reload } = useLoad<any>(`/api/maps/${m.id}/overview`, [m.id])
   const { data: taches, reload: relireTaches } = useLoad<any[]>(`/api/maps/${m.id}/tasks`, [m.id])
@@ -1063,8 +1091,9 @@ function Bandeau({ mapId, etat, aller, invoke, projet, ailleurs }: { mapId: numb
   const ouvrirUefn = async () => {
     if (!projet) return
     setLancement(tr("Ouverture…"))
-    try { setLancement(await invoke<string>('ouvrir_uefn', { projet })) } catch (e: any) { setLancement(String(e?.message ?? e)) }
+    try { setLancement(await lancerUefn(invoke, projet)) } catch (e: any) { setLancement(String(e?.message ?? e)) }
   }
+  const demarrage = useDemarrageUefn(etat)
   const { data, reload } = useLoad<any>(`/api/maps/${mapId}/diagnostic`, [mapId, etat])
   const [aide, setAide] = useState<string | null>(null)
   useEffect(() => app.subscribe(m => { if (m?.t === 'uefn' || m?.t === 'agent' || m?.t === 'relay') reload() }), [mapId])
@@ -1089,7 +1118,7 @@ function Bandeau({ mapId, etat, aller, invoke, projet, ailleurs }: { mapId: numb
         {/* Agent parti sans libérer sa tâche (#670) : on la libère d'ici, avec une note de reprise. */}
         {p.code === 'agent-muet' && p.agent && <button className="btn pri" onClick={() => api.post(`/api/maps/${mapId}/agents/${p.agent.id}/release`, {}).then(() => { app.toast(tr("Tâche #{0} libérée", [p.agent.task])); reload() }).catch((e: any) => app.toast(e.message, true))}>{tr("Libérer la tâche")}</button>}
         {p.code === 'mcp-arrete' && ailleurs?.mapId && <button className="btn pri" onClick={() => app.setMapId(ailleurs.mapId!)}>{tr("Passer à {0}", [ailleurs.nom])}</button>}
-        {p.code === 'mcp-arrete' && projet && !ailleurs && <button className="btn pri" disabled={lancement === tr("Ouverture…")} onClick={ouvrirUefn}>{tr("Ouvrir UEFN")}</button>}
+        {p.code === 'mcp-arrete' && projet && !ailleurs && <button className="btn pri" disabled={lancement === tr("Ouverture…") || demarrage} onClick={ouvrirUefn}>{demarrage ? tr("UEFN démarre…") : tr("Ouvrir UEFN")}</button>}
         <button className="btn" onClick={() => agir(p)}>{tr(p.label)}</button>
         <button className="linkbtn" onClick={() => setAide(aide === p.code + i ? null : p.code + i)}>{tr("Pourquoi ?")}</button>
       </div>
