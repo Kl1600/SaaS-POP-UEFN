@@ -5497,5 +5497,6 @@ const EN: Record<string, string> = {
  "max_size : un nombre en cm, ou [x, y, z].": "max_size: a number in cm, or [x, y, z].",
  "queries : de 1 à 10 mots de 3 lettres ou plus (ex. [\"bench\", \"lamp\"]).": "queries: 1 to 10 words of 3 letters or more (e.g. [\"bench\", \"lamp\"]).",
  "« {0} » est refusé par Epic à l'envoi en session (catalogue de POP) : il bloquerait tout l'envoi. Cherchez un autre prop avec search_assets.": "“{0}” is refused by Epic when pushing to the session (POP catalog): it would block the whole push. Find another prop with search_assets.",
+ "Agent IA « {0} »": "AI agent “{0}”",
 }
 export default EN
