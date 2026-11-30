@@ -4,6 +4,11 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #784 : onglet **Documentation** public façon GitBook (/docs/fr|en/…), lien dans la vitrine. Contenu en Markdown dans web/public/doc/{fr,en}/ (ordre : sommaire.json), lisible brut par les IA ; llms.txt et llms-full.txt générés par tools/docs.py (--check au CI : page manquante dans une langue, lien /docs cassé, llms.txt pas à jour). Pages : Bienvenue, Démarrer, Connecter une IA, Guide pour les IA, POP Forge, Dépannage. Ajouter une page : un .md par langue + une entrée dans sommaire.json, puis python tools/docs.py.
 
+### 2026-11-30 · #849 · Renommage en « POP Forge » partout
+- Fait : vitrine 16 langues (web/src/i18n/<lang>.ts : meta.title, hero.h1a/h1b/subA, menu, tarifs, FAQ Windows, menu.bottom), e-mails (server/src/mail.rs pied, activation.rs, admin.rs), docs fr/en + tools/docs.py (en-tête llms.txt), Didacticiel.tsx, Nouveautés.
+- Reste : libellés d'écran « Installer Forge », « Ouvrir dans Forge » ; messages sur l'ancien pop-link.exe gardés.
+- Vérifié : tsc, vite, i18n, docs --check, cargo test ; affichage des 16 langues pas vu dans un navigateur.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.
