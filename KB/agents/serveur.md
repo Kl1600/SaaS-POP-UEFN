@@ -390,3 +390,10 @@ FAIT | #889 Level design : demander le terrain dès le brief | 30/11
 Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : compétence level-design : à l'étape 1 (brief), uefn_status → sans terrain et zones extérieures, ask_user « Je crée le terrain » / « Sol en dalles du catalogue » + étapes forge_help, puis l'agent continue plan et blockout sans attendre ; l'étape 5 bis lit la réponse (get_answer) et n'attend que si l'humain n'a pas répondu ; test de l'ordre dans skills.rs
 ```
+
+```
+FAIT | #852 Agents : un agent sans tâche peut créer la sienne et se la réserver (create_task claim) | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : create_task claim: true crée la tâche en cours, agent_id = l'agent, et la réserve (agents::claim) ; refus si l'agent tient déjà une tâche ou si une dépendance n'est pas faite (rien de créé) ; agents::AUCUNE_TACHE cite create_task claim: true (save_progress, consignes MCP) ; tasks.agent_name (tenue, sinon attribuée) affiché sur le kanban ; test create_task_claim
+Piège : claim vaut faux par défaut (l'Orchestrateur crée des tâches pour les autres)
+```
