@@ -470,55 +470,90 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
     const txt = lignes.join('\n')
     try { await navigator.clipboard.writeText(txt); app.toast(avecJournal ? tr("Diagnostic et journal copiés") : tr("Diagnostic copié")) } catch { app.toast(txt) }
   }
+  // Une ligne de réglage (#879) : libellé et aide courte à gauche, contrôle aligné à droite ; un trait entre les lignes.
   const ligne = (label: string, detail: string, action: React.ReactNode) =>
-    <div className="li"><span style={{ flex: 1, display: 'flex', flexDirection: 'column', lineHeight: 1.35 }}><span>{label}</span>{detail && <span className="small muted">{detail}</span>}</span>{action}</div>
-  return <div className="stack" style={{ gap: 28 }}>
-    <h1 className="forge-h1">{tr("Réglages")}</h1>
-    <section>
-      <h2 className="forge-h2">{tr("Compte")}</h2>
-      {ligne(app.me?.user.name ?? '', app.me?.user.email ?? '', <button className="linkbtn" onClick={() => ouvrirSite('/parametres')}>{tr("Gérer dans POP")}</button>)}
-      {ligne(tr("IA connectées"), tr("Les mêmes que dans POP : clés, lecture seule"), <button className="linkbtn" onClick={() => ouvrirPOP('/parametres?onglet=ia')}>{tr("Gérer dans POP")}</button>)}
+    <div className="li forge-reglage"><span className="forge-reglage-texte"><span>{label}</span>{detail && <span className="small muted">{detail}</span>}</span>{action && <span className="forge-reglage-ctrl">{action}</span>}</div>
+  // Chaque catégorie est sa propre carte, avec son titre et une phrase (#879, retour de Kl1600 du 30/11).
+  const carte = (id: string, titre: string, phrase: string, contenu: React.ReactNode) =>
+    <section id={'reglages-' + id} className="card forge-reglages-carte" aria-labelledby={'reglages-' + id + '-t'}>
+      <h2 id={'reglages-' + id + '-t'}>{titre}</h2>
+      <p className="sub">{phrase}</p>
+      <div className="forge-reglages-lignes">{contenu}</div>
     </section>
-    {/* Réglages rangés par catégories (#768). */}
-    <section>
-      <h2 className="forge-h2">{tr("Apparence")}</h2>
-      {ligne(tr("Langue"), tr("Aussi la langue de la dictée"), <LangPicker app />)}
-      {ligne(tr("Thème"), '', <button className="btn" onClick={app.toggleDark}>{app.dark ? tr("Sombre") : tr("Clair")}</button>)}
-      {ligne(tr("Écran d'ouverture"), tr("« Que voulez-vous faire ? » à chaque lancement de Forge"), <input type="checkbox" aria-label={tr("Écran d'ouverture")} checked={app.me?.ui_prefs?.forge_ouverture !== false} onChange={async e => {
-        try { await api.put('/api/me/ui-prefs', { ...(app.me?.ui_prefs ?? {}), forge_ouverture: e.target.checked }); await app.reload() } catch (er: any) { app.toast(er.message, true) }
-      }} />)}
-      {ligne(tr("Didacticiels"), tr("Les bulles d’aide de chaque écran de Forge, vues une fois"), <button className="btn" disabled={!(app.me?.ui_prefs?.tours ?? []).some((t: string) => t.startsWith('forge-'))} onClick={async () => {
-        // Comme Paramètres → Affichage sur le site (#533) ; ici, seulement les écrans de Forge (#542).
-        const all = { ...(app.me?.ui_prefs ?? {}), tours: (app.me?.ui_prefs?.tours ?? []).filter((t: string) => !t.startsWith('forge-')) }
-        try { await api.put('/api/me/ui-prefs', all); await app.reload(); app.toast(tr("Les didacticiels reviendront au prochain passage sur chaque écran de Forge.")) } catch (e: any) { app.toast(e.message, true) }
-      }}>{tr("Revoir les didacticiels")}</button>)}
-    </section>
-    <section>
-      <h2 className="forge-h2">{tr("Dictée vocale")}</h2>
-      {ligne(tr("Raccourci"), tr("Gardez le raccourci appuyé dans un champ pour dicter ; transcrit sur votre PC"), <select className="field" style={{ width: 'auto' }} aria-label={tr("Raccourci de la dictée")} defaultValue={raccourci()} onChange={e => { choisirRaccourci(e.target.value as Raccourci); app.toast(tr("Raccourci de la dictée : {0}", [RACCOURCIS[e.target.value as Raccourci]])) }}>
-        {Object.entries(RACCOURCIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-      </select>)}
-    </section>
-    <section>
-      <h2 className="forge-h2">{tr("Mises à jour")}</h2>
-      {ligne(tr("Version"), version ? `POP Forge ${version}` : tr("Version inconnue : réinstallez Forge depuis pop-uefn.com/forge"), version && <button className="btn" disabled={verif === 'encours'} onClick={verifier}>{verif === 'encours' ? tr("Vérification…") : tr("Vérifier les mises à jour")}</button>)}
-      {verif === 'ajour' && <p className="small" role="status" style={{ margin: '6px 0 0' }}>{tr("Forge est à jour.")}</p>}
-    </section>
-    <section>
-      <h2 className="forge-h2">{tr("Aide")}</h2>
-      {ligne(tr("Diagnostic"), tr("État de Forge, du relais et de la map, à coller dans une demande d’aide. Le journal reste sur votre PC."), <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-        <button className="btn" onClick={() => copierDiagnostic(false)}>{tr("Copier le diagnostic")}</button>
-        {invoke && <button className="btn" onClick={() => copierDiagnostic(true)}>{tr("Copier les dernières lignes")}</button>}
-        {invoke && <button className="btn" onClick={() => invoke('journal_ouvrir_dossier').catch(e => app.toast(journalIndisponible(e), true))}>{tr("Ouvrir le dossier des journaux")}</button>}
-      </span>)}
-    </section>
-    <section>
-      <h2 className="forge-h2">{tr("Nouveautés")}</h2>
-      {nouveautes().slice(0, 6).map(n => <div key={n.version} className="li" style={{ alignItems: 'flex-start' }}>
-        <span style={{ flex: 1 }}><b>{n.version}</b>{n.version === version && <span className="small muted"> · {tr("installée")}</span>}<span className="small muted"> · {n.date}</span>
-          <ul className="small" style={{ margin: '4px 0 0', paddingLeft: 18 }}>{n.lignes.map((l, i) => <li key={i}>{l}</li>)}</ul></span>
-      </div>)}
-    </section>
+  const categories: [string, string][] = [['compte', tr("Compte")], ['apparence', tr("Apparence")], ['dictee', tr("Dictée vocale")], ['maj', tr("Mises à jour")], ['aide', tr("Aide")], ['nouveautes', tr("Nouveautés")]]
+  const [active, setActive] = useState('compte')
+  // La catégorie lue est surlignée dans la navigation de la page : la dernière carte dont le haut a passé le haut de
+  // la zone qui défile (ou la dernière tout en bas) ; une catégorie choisie dans la navigation le reste
+  // jusqu'à ce qu'on défile soi-même.
+  const choisie = useRef('')
+  useEffect(() => {
+    const zone = document.getElementById('contenu')
+    if (!zone) return
+    const lire = () => {
+      const haut = zone.getBoundingClientRect().top + 120
+      const enBas = zone.scrollTop + zone.clientHeight >= zone.scrollHeight - 4
+      let k = categories[0][0]
+      for (const [c] of categories) { const el = document.getElementById('reglages-' + c); if (el && (enBas || el.getBoundingClientRect().top <= haut)) k = c }
+      setActive(choisie.current || k)
+    }
+    // Défiler soi-même (molette, clavier, barre) rend la main au calcul.
+    const main = () => { choisie.current = '' }
+    lire(); zone.addEventListener('scroll', lire, { passive: true })
+    for (const ev of ['wheel', 'keydown', 'pointerdown', 'touchstart']) zone.addEventListener(ev, main, { passive: true })
+    return () => { zone.removeEventListener('scroll', lire); for (const ev of ['wheel', 'keydown', 'pointerdown', 'touchstart']) zone.removeEventListener(ev, main) }
+  }, [])
+  const aller = (k: string) => { choisie.current = k; setActive(k); document.getElementById('reglages-' + k)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+  return <div className="stack" style={{ gap: 24 }}>
+    <div>
+      <h1 className="forge-h1">{tr("Réglages")}</h1>
+      <p className="sub">{tr("Votre compte, l’apparence, la dictée, les mises à jour et l’aide de POP Forge.")}</p>
+    </div>
+    <div className="forge-reglages">
+      <nav className="forge-reglages-nav" aria-label={tr("Catégories des réglages")}>
+        {categories.map(([k, l]) => <button key={k} className={active === k ? 'on' : ''} aria-current={active === k ? 'true' : undefined} onClick={() => aller(k)}>{l}</button>)}
+      </nav>
+      <div className="forge-reglages-cartes">
+        {carte('compte', tr("Compte"), tr("Le compte POP utilisé par Forge et les IA qui y sont connectées."), <>
+          {ligne(app.me?.user.name ?? '', app.me?.user.email ?? '', <button className="linkbtn" onClick={() => ouvrirSite('/parametres')}>{tr("Gérer dans POP")}</button>)}
+          {ligne(tr("IA connectées"), tr("Les mêmes que dans POP : clés, lecture seule"), <button className="linkbtn" onClick={() => ouvrirPOP('/parametres?onglet=ia')}>{tr("Gérer dans POP")}</button>)}
+        </>)}
+        {/* Réglages rangés par catégories (#768). */}
+        {carte('apparence', tr("Apparence"), tr("La langue, le thème et ce que Forge montre à l’ouverture."), <>
+          {ligne(tr("Langue"), tr("Aussi la langue de la dictée"), <LangPicker app />)}
+          {ligne(tr("Thème"), tr("Clair ou sombre, aussi depuis l’icône en haut à droite"), <button className="btn" onClick={app.toggleDark}>{app.dark ? tr("Sombre") : tr("Clair")}</button>)}
+          {ligne(tr("Écran d'ouverture"), tr("« Que voulez-vous faire ? » à chaque lancement de Forge"), <input type="checkbox" aria-label={tr("Écran d'ouverture")} checked={app.me?.ui_prefs?.forge_ouverture !== false} onChange={async e => {
+            try { await api.put('/api/me/ui-prefs', { ...(app.me?.ui_prefs ?? {}), forge_ouverture: e.target.checked }); await app.reload() } catch (er: any) { app.toast(er.message, true) }
+          }} />)}
+          {ligne(tr("Didacticiels"), tr("Les bulles d’aide de chaque écran de Forge, vues une fois"), <button className="btn" disabled={!(app.me?.ui_prefs?.tours ?? []).some((t: string) => t.startsWith('forge-'))} onClick={async () => {
+            // Comme Paramètres → Affichage sur le site (#533) ; ici, seulement les écrans de Forge (#542).
+            const all = { ...(app.me?.ui_prefs ?? {}), tours: (app.me?.ui_prefs?.tours ?? []).filter((t: string) => !t.startsWith('forge-')) }
+            try { await api.put('/api/me/ui-prefs', all); await app.reload(); app.toast(tr("Les didacticiels reviendront au prochain passage sur chaque écran de Forge.")) } catch (e: any) { app.toast(e.message, true) }
+          }}>{tr("Revoir les didacticiels")}</button>)}
+        </>)}
+        {carte('dictee', tr("Dictée vocale"), tr("Dicter au lieu de taper, dans n’importe quel champ de Forge."), <>
+          {ligne(tr("Raccourci"), tr("Gardez le raccourci appuyé dans un champ pour dicter ; transcrit sur votre PC"), <select className="field" style={{ width: 'auto' }} aria-label={tr("Raccourci de la dictée")} defaultValue={raccourci()} onChange={e => { choisirRaccourci(e.target.value as Raccourci); app.toast(tr("Raccourci de la dictée : {0}", [RACCOURCIS[e.target.value as Raccourci]])) }}>
+            {Object.entries(RACCOURCIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>)}
+        </>)}
+        {carte('maj', tr("Mises à jour"), tr("La version installée de Forge ; les mises à jour s’installent en un clic."), <>
+          {ligne(tr("Version"), version ? `POP Forge ${version}` : tr("Version inconnue : réinstallez Forge depuis pop-uefn.com/forge"), version && <button className="btn" disabled={verif === 'encours'} onClick={verifier}>{verif === 'encours' ? tr("Vérification…") : tr("Vérifier les mises à jour")}</button>)}
+          {verif === 'ajour' && <p className="small" role="status" style={{ margin: '0 0 6px' }}>{tr("Forge est à jour.")}</p>}
+        </>)}
+        {carte('aide', tr("Aide"), tr("De quoi joindre à une demande d’aide quand quelque chose ne marche pas."), <>
+          {ligne(tr("Diagnostic"), tr("État de Forge, du relais et de la map, à coller dans une demande d’aide. Le journal reste sur votre PC."), <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <button className="btn" onClick={() => copierDiagnostic(false)}>{tr("Copier le diagnostic")}</button>
+            {invoke && <button className="btn" onClick={() => copierDiagnostic(true)}>{tr("Copier les dernières lignes")}</button>}
+            {invoke && <button className="btn" onClick={() => invoke('journal_ouvrir_dossier').catch(e => app.toast(journalIndisponible(e), true))}>{tr("Ouvrir le dossier des journaux")}</button>}
+          </span>)}
+        </>)}
+        {carte('nouveautes', tr("Nouveautés"), tr("Ce qui a changé dans les dernières versions de Forge."), <>
+          {nouveautes().slice(0, 6).map(n => <div key={n.version} className="li" style={{ alignItems: 'flex-start' }}>
+            <span style={{ flex: 1 }}><b>{n.version}</b>{n.version === version && <span className="small muted"> · {tr("installée")}</span>}<span className="small muted"> · {n.date}</span>
+              <ul className="small" style={{ margin: '4px 0 0', paddingLeft: 18 }}>{n.lignes.map((l, i) => <li key={i}>{l}</li>)}</ul></span>
+          </div>)}
+        </>)}
+      </div>
+    </div>
   </div>
 }
 
