@@ -2,6 +2,12 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-12-01 · #881 · Forge : reste bloqué sur « UEFN démarre… » quand UEFN ne s'est pas lancé
+- Fait : relais `link/src/poste.rs` (Suivi, lancement() : libre/demarre/ouvert/se_ferme/echoue), refus 15 s après la fermeture ; Forge observe le processus toutes les 2 s (`forge/src/main.rs`, setup) et expose `etat_lancement` ; `useLancementUefn` dans `web/src/pages/Forge.tsx`. Forge 0.3.74 (#910 : notes manquantes).
+- Reste : voir dans Forge, après déploiement, « UEFN se ferme… », « UEFN est ouvert… » et le message de lancement raté.
+- Piège : une commande Tauri se déclare dans `forge/build.rs` **et** `forge/capabilities/default.json`, sinon elle est refusée sans bruit. L'interface de Forge vient de pop-uefn.com : un changement de `web/` ne se teste dans Forge qu'une fois déployé.
+- Vérifié : vrai UEFN, 3/3 (voir KB/UEFN.md) ; cargo test du relais, tsc, vite, i18n.
+
 #784 : onglet **Documentation** public façon GitBook (/docs/fr|en/…), lien dans la vitrine. Contenu en Markdown dans web/public/doc/{fr,en}/ (ordre : sommaire.json), lisible brut par les IA ; llms.txt et llms-full.txt générés par tools/docs.py (--check au CI : page manquante dans une langue, lien /docs cassé, llms.txt pas à jour). Pages : Bienvenue, Démarrer, Connecter une IA, Guide pour les IA, POP Forge, Dépannage. Ajouter une page : un .md par langue + une entrée dans sommaire.json, puis python tools/docs.py.
 
 ### 2026-11-30 · #849 · Renommage en « POP Forge » partout
