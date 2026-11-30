@@ -301,7 +301,7 @@ pub async fn register(
     let hash = hash_password(&b.password)?;
     // Jamais administrateur selon l'adresse IP : un en-tête ou un proxy mal réglé suffirait à se faire passer pour
     // l'ordinateur du serveur. Les administrateurs sont nommés par `pop-server admin ajouter <e-mail>` ou POP_ADMIN_EMAILS.
-    let id: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash, terms_at, plan, plan_source, trial_until) VALUES (?, ?, ?, datetime('now'), 'starter', 'trial', datetime('now', '+7 days')) RETURNING id")
+    let id: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash, terms_at, plan, plan_source) VALUES (?, ?, ?, datetime('now'), 'starter', 'trial') RETURNING id")
         .bind(&email)
         .bind(b.name.trim())
         .bind(hash)

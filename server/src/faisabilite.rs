@@ -508,7 +508,7 @@ mod tests {
             .fetch_one(&st.db)
             .await
             .unwrap();
-        let uid = q("INSERT INTO users (email, name, password_hash) VALUES ('f@a.fr', 'Yanis', 'x') RETURNING id").fetch_one(&st.db).await.unwrap();
+        let uid = q("INSERT INTO users (email, name, password_hash, plan, plan_source) VALUES ('f@a.fr', 'Yanis', 'x', 'pro', 'manual') RETURNING id").fetch_one(&st.db).await.unwrap();
         let autre = q("INSERT INTO users (email, name, password_hash) VALUES ('o@a.fr', 'Hors', 'x') RETURNING id").fetch_one(&st.db).await.unwrap();
         sqlx::query("INSERT INTO memberships (studio_id, user_id, role, hours_per_week) VALUES (?, ?, 'owner', 10)").bind(sid).bind(uid).execute(&st.db).await.unwrap();
         let u = AuthUser {

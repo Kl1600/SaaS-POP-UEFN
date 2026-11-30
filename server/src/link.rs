@@ -259,7 +259,7 @@ mod tests {
 
     async fn user(st: &AppState, email: &str) -> (i64, AuthUser) {
         let id: i64 = sqlx::query_scalar(
-            "INSERT INTO users (email, name, password_hash) VALUES (?, ?, 'x') RETURNING id",
+            "INSERT INTO users (email, name, password_hash, plan, plan_source) VALUES (?, ?, 'x', 'pro', 'manual') RETURNING id",
         )
         .bind(email)
         .bind(email)

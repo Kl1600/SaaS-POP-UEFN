@@ -3687,6 +3687,11 @@ mod tests_compte {
     #[tokio::test]
     async fn creer_une_map_par_le_mcp() {
         let m = monde().await;
+        // Plusieurs maps : comptes Forge Pro (#892, la version gratuite n'en a qu'une).
+        sqlx::query("UPDATE users SET plan = 'pro', plan_source = 'manual'")
+            .execute(&m.st.db)
+            .await
+            .unwrap();
         let t = jeton(&m, None, "write").await;
         let combien = || async { q(&m.st, "SELECT COUNT(*) FROM maps").await };
         let avant = combien().await;
