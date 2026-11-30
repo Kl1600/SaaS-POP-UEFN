@@ -8,7 +8,7 @@ import { useApp, useLive, useLoad } from '../state'
 import { tr } from '../i18n/t'
 
 type Floor = { id: number; name: string; z_min: number; z_max: number; position: number }
-type Obj = { id: number; floor_id: number; kind: string; name: string; device: string; x: number; y: number; w: number; h: number; rotation: number; points: [number, number][] }
+type Obj = { id: number; floor_id: number; kind: string; name: string; device: string; x: number; y: number; w: number; h: number; rotation: number; points: [number, number][]; usage: string; landmark: boolean }
 type Outil = 'select' | 'zone' | 'cercle' | 'polygone' | 'chemin' | 'mur' | 'appareil' | 'regle'
 
 const APPAREILS: [string, string][] = [
@@ -20,6 +20,14 @@ const OUTILS: [Outil, string, any][] = [
   ['chemin', tr("Chemin"), Route], ['mur', tr("Mur"), Wall], ['appareil', tr("Appareil"), MapPin], ['regle', tr("Règle"), Ruler],
 ]
 const m = (cm: number) => Math.round(cm) / 100
+
+/** Usages d'une zone (#816) : ils colorent l'image du plan et le blockout, et guideront l'habillage (#818). */
+const USAGES: [string, string][] = [
+  ['', tr("Sans usage")], ['place', tr("Place")], ['jardin', tr("Jardin")], ['rue', tr("Rue")], ['interieur', tr("Intérieur")],
+  ['arene', tr("Arène")], ['base', tr("Base")], ['chemin', tr("Chemin")], ['point-de-vue', tr("Point de vue")], ['repere', tr("Repère")],
+  ['escalier', tr("Escalier")], ['eau', tr("Eau")], ['vide', tr("Vide")],
+]
+type Validation = { version: string; by: string | null; at: string; current: boolean } | null
 
 /** Distance en cm → mètres à deux décimales, au format de la langue (« 20,00 » en français). */
 const metres = (cm: number) => new Intl.NumberFormat(document.documentElement.lang || 'fr', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cm / 100)
@@ -43,12 +51,13 @@ function couper(t: string, fs: number, max: number): string {
 export default function Plan2D() {
   const { map, toast } = useApp()
   const mid = map?.id
-  const { data, reload } = useLoad<{ floors: Floor[]; objects: Obj[] }>(mid ? `/api/maps/${mid}/plan2d` : null, [mid])
+  const { data, reload } = useLoad<{ floors: Floor[]; objects: Obj[]; version: string; validated: Validation }>(mid ? `/api/maps/${mid}/plan2d` : null, [mid])
   const [niveauOn, setNiveauOn] = useState(false)
   const { data: niveau, reload: reloadNiveau } = useLoad<{ actors: any[] }>(mid && niveauOn ? `/api/maps/${mid}/plan2d/level` : null, [mid, niveauOn])
   useLive(['plan2d'], reload)
   useLive(['uefn'], () => { if (niveauOn) reloadNiveau() })
   const [etage, setEtage] = useState<number | null>(null)
+  const [image, setImage] = useState<string | null>(null)
   const [outil, setOutil] = useState<Outil>('select')
   const [appareil, setAppareil] = useState('apparition')
   const [sel, setSel] = useState<number | null>(null)
@@ -217,6 +226,20 @@ export default function Plan2D() {
     <div className="stack p2-page" style={{ gap: 14 }}>
       <h1 className="forge-h1">{tr("Plan 2D")}</h1>
       <p className="muted" style={{ margin: 0 }}>{tr("Le plan de la map à l'échelle, étage par étage. 1 case = 1 m de près ; positions en cm comme le panneau Détails d'UEFN (X vers l'avant, Y vers la droite).")}</p>
+      {data && <div className={'p2-validation' + (data.validated?.current ? ' ok' : '')}>
+        <span>{data.validated?.current
+          ? tr("Plan validé par {0} : les IA peuvent construire le blockout d’après cette version.", [data.validated.by ?? '—'])
+          : data.validated
+            ? tr("Le plan a changé depuis sa validation par {0} : validez la nouvelle version avant que les IA ne construisent.", [data.validated.by ?? '—'])
+            : tr("Plan pas encore validé : les IA ne construisent pas le blockout tant que vous ne l’avez pas validé.")}</span>
+        <span style={{ flex: 1 }} />
+        {etage && <button className="btn" onClick={() => setImage(`/api/maps/${mid}/plan2d/image/${etage}?v=${data.version}`)}>{tr("Image de l’étage")}</button>}
+        {!data.validated?.current && <button className="btn pri" onClick={() => ecrire(() => api.post(`/api/maps/${mid}/plan2d/validate`))}>{tr("Valider le plan")}</button>}
+      </div>}
+      {image && <div className="p2-image" role="dialog" aria-label={tr("Image de l’étage")} onClick={() => setImage(null)}>
+        <img src={image} alt={tr("Image de l’étage")} />
+        <button className="btn" onClick={() => setImage(null)}>{tr("Fermer")}</button>
+      </div>}
       <section className="card p2">
         <div className="row p2-etages" role="tablist">
           {data?.floors.map(f => <button key={f.id} role="tab" aria-selected={f.id === etage} className={'btn' + (f.id === etage ? ' pri' : '')} onClick={() => { setEtage(f.id); setSel(null) }}>{f.name} <span className="small">{m(f.z_min)}–{m(f.z_max)} m</span></button>)}
@@ -266,6 +289,10 @@ export default function Plan2D() {
                 {choisi.kind !== 'cercle' && <label className="label">{tr("Larg. Y (m)")}<input className="field" type="number" step="0.5" defaultValue={m(choisi.h)} key={'h' + choisi.id + choisi.h} onBlur={e => maj(choisi.id, { h: Number(e.target.value) * 100 })} /></label>}
               </>}
             </div>}
+            {ZONES.includes(choisi.kind) && <>
+              <label className="label">{tr("Usage")}<select className="field" value={choisi.usage || ''} onChange={e => maj(choisi.id, { usage: e.target.value })}>{USAGES.map(u => <option key={u[0]} value={u[0]}>{u[1]}</option>)}</select></label>
+              <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={!!choisi.landmark} onChange={e => maj(choisi.id, { landmark: e.target.checked })} />{tr("Repère (se voit de loin)")}</label>
+            </>}
             <label className="label">{tr("Étage")}<select className="field" value={choisi.floor_id} onChange={e => maj(choisi.id, { floor_id: Number(e.target.value) })}>{data?.floors.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
             <button className="btn" onClick={() => ecrire(() => api.del(`/api/maps/${mid}/plan2d/${choisi.id}`)).then(() => setSel(null))}><Trash2 size={16} strokeWidth={1.5} />{tr("Supprimer")}</button>
           </aside>}

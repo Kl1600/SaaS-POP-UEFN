@@ -16,11 +16,49 @@ use serde_json::{json, Value};
 
 /// Sortes d'objets du plan. Les appareils reprennent la bibliothèque UEFN du tableau blanc (apparition, vente…).
 pub const SORTES: &[&str] = &["zone", "cercle", "polygone", "chemin", "mur", "appareil"];
+/// Usages d'une zone (#816) : ils décident de la couleur du plan, du blockout et, plus tard, de l'habillage (#818).
+pub const USAGES: &[&str] = &[
+    "place",
+    "jardin",
+    "rue",
+    "interieur",
+    "arene",
+    "base",
+    "chemin",
+    "point-de-vue",
+    "repere",
+    "escalier",
+    "eau",
+    "vide",
+];
 /// 10 km : au-delà, c'est une faute de frappe (une île UEFN fait au plus quelques kilomètres).
 const LIMITE_CM: f64 = 1_000_000.0;
 
 fn ok_nombre(v: f64) -> bool {
     v.is_finite() && v.abs() <= LIMITE_CM
+}
+
+type Ligne = (
+    i64,
+    i64,
+    String,
+    String,
+    String,
+    f64,
+    f64,
+    f64,
+    f64,
+    f64,
+    String,
+    String,
+    bool,
+);
+
+/// Empreinte d'une version du plan (étages et objets, sans les dates) : ce que l'humain valide (#816).
+pub fn empreinte(floors: &[Value], objects: &[Value]) -> String {
+    use sha2::{Digest, Sha256};
+    let h = Sha256::digest(json!({ "f": floors, "o": objects }).to_string());
+    h.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
 /// Le plan de la map : étages (créés au premier accès : « Rez-de-chaussée ») et objets.
@@ -40,20 +78,35 @@ pub async fn plan(st: &AppState, mid: i64) -> Result<Value, AppError> {
             .bind(mid)
             .fetch_all(&st.db)
             .await?;
-    let objets: Vec<(i64, i64, String, String, String, f64, f64, f64, f64, f64, String)> = sqlx::query_as(
-        "SELECT id, floor_id, kind, name, device, x, y, w, h, rotation, points FROM plan_objects WHERE map_id = ? ORDER BY id",
+    let objets: Vec<Ligne> = sqlx::query_as(
+        "SELECT id, floor_id, kind, name, device, x, y, w, h, rotation, points, usage, landmark FROM plan_objects WHERE map_id = ? ORDER BY id",
     )
     .bind(mid)
     .fetch_all(&st.db)
     .await?;
+    let floors: Vec<Value> = etages
+        .into_iter()
+        .map(|e| json!({ "id": e.0, "name": e.1, "z_min": e.2, "z_max": e.3, "position": e.4 }))
+        .collect();
+    let objects: Vec<Value> = objets.into_iter().map(|o| json!({
+        "id": o.0, "floor_id": o.1, "kind": o.2, "name": o.3, "device": o.4, "x": o.5, "y": o.6, "w": o.7, "h": o.8,
+        "rotation": o.9, "points": serde_json::from_str::<Value>(&o.10).unwrap_or(json!([])), "usage": o.11, "landmark": o.12,
+    })).collect();
+    let version = empreinte(&floors, &objects);
+    let valide: Option<(String, Option<String>, String)> = sqlx::query_as(
+        "SELECT v.version, u.name, v.validated_at FROM plan_validations v LEFT JOIN users u ON u.id = v.validated_by WHERE v.map_id = ? ORDER BY v.id DESC LIMIT 1",
+    )
+    .bind(mid)
+    .fetch_optional(&st.db)
+    .await?;
     Ok(json!({
+        "version": version,
+        "validated": valide.map(|(v, par, le)| json!({ "version": v, "by": par, "at": le, "current": v == version })),
+        "usages": USAGES,
         "unit": "cm",
         "axes": "X vers l'avant, Y vers la droite (comme le panneau Détails d'UEFN)",
-        "floors": etages.into_iter().map(|e| json!({ "id": e.0, "name": e.1, "z_min": e.2, "z_max": e.3, "position": e.4 })).collect::<Vec<_>>(),
-        "objects": objets.into_iter().map(|o| json!({
-            "id": o.0, "floor_id": o.1, "kind": o.2, "name": o.3, "device": o.4, "x": o.5, "y": o.6, "w": o.7, "h": o.8,
-            "rotation": o.9, "points": serde_json::from_str::<Value>(&o.10).unwrap_or(json!([])),
-        })).collect::<Vec<_>>(),
+        "floors": floors,
+        "objects": objects,
     }))
 }
 
@@ -77,6 +130,8 @@ pub struct Objet {
     pub h: Option<f64>,
     pub rotation: Option<f64>,
     pub points: Option<Vec<[f64; 2]>>,
+    pub usage: Option<String>,
+    pub landmark: Option<bool>,
 }
 
 async fn etage_de_la_map(st: &AppState, mid: i64, fid: i64) -> Result<(), AppError> {
@@ -100,6 +155,13 @@ fn verifier(o: &Objet) -> Result<(), AppError> {
     }
     if let Some(n) = &o.name {
         check_len("Nom", n, 0, 80)?;
+    }
+    if let Some(u) = o.usage.as_deref().filter(|u| !u.is_empty()) {
+        if !USAGES.contains(&u) {
+            return Err(bad(format!(
+                "Usage de zone inconnu : {u} (place, jardin, rue, interieur, arene, base, chemin, point-de-vue, repere, escalier, eau, vide)."
+            )));
+        }
     }
     if let Some(d) = &o.device {
         check_len("Appareil", d, 0, 60)?;
@@ -140,7 +202,7 @@ pub async fn creer(st: &AppState, ctx: &MapCtx, o: &Objet) -> Result<i64, AppErr
     };
     etage_de_la_map(st, ctx.map_id, fid).await?;
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO plan_objects (map_id, floor_id, kind, name, device, x, y, w, h, rotation, points, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        "INSERT INTO plan_objects (map_id, floor_id, kind, name, device, x, y, w, h, rotation, points, usage, landmark, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(ctx.map_id)
     .bind(fid)
@@ -153,6 +215,8 @@ pub async fn creer(st: &AppState, ctx: &MapCtx, o: &Objet) -> Result<i64, AppErr
     .bind(o.h.unwrap_or(1000.0))
     .bind(o.rotation.unwrap_or(0.0))
     .bind(json!(o.points.clone().unwrap_or_default()).to_string())
+    .bind(o.usage.as_deref().unwrap_or(""))
+    .bind(o.landmark.unwrap_or(false))
     .bind(ctx.user.id)
     .fetch_one(&st.db)
     .await?;
@@ -169,7 +233,7 @@ pub async fn modifier(st: &AppState, ctx: &MapCtx, id: i64, o: &Objet) -> Result
     let n = sqlx::query(
         "UPDATE plan_objects SET floor_id = COALESCE(?, floor_id), kind = COALESCE(?, kind), name = COALESCE(?, name), device = COALESCE(?, device),
            x = COALESCE(?, x), y = COALESCE(?, y), w = COALESCE(?, w), h = COALESCE(?, h), rotation = COALESCE(?, rotation),
-           points = COALESCE(?, points), updated_by = ?, updated_at = datetime('now') WHERE id = ? AND map_id = ?",
+           points = COALESCE(?, points), usage = COALESCE(?, usage), landmark = COALESCE(?, landmark), updated_by = ?, updated_at = datetime('now') WHERE id = ? AND map_id = ?",
     )
     .bind(o.floor_id)
     .bind(&o.kind)
@@ -181,6 +245,8 @@ pub async fn modifier(st: &AppState, ctx: &MapCtx, id: i64, o: &Objet) -> Result
     .bind(o.h)
     .bind(o.rotation)
     .bind(o.points.as_ref().map(|p| json!(p).to_string()))
+    .bind(&o.usage)
+    .bind(o.landmark)
     .bind(ctx.user.id)
     .bind(id)
     .bind(ctx.map_id)
@@ -332,6 +398,27 @@ pub async fn route_supprimer_etage(
         .await?;
     notify(&st, mid, json!({ "t": "refresh", "what": "plan2d" }));
     Ok(Json(json!({ "ok": true })))
+}
+
+/// `POST /api/maps/{mid}/plan2d/validate` : un humain valide la version actuelle du plan (#816). Le blockout ne se
+/// construit que d'après un plan validé ; une IA ne peut pas valider (route humaine seulement).
+pub async fn route_valider(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path(mid): Path<i64>,
+) -> ApiResult<Value> {
+    let ctx = map_ctx(&st, &u, mid).await?;
+    ctx.can_edit()?;
+    let p = plan(&st, mid).await?;
+    let version = p["version"].as_str().unwrap_or("").to_string();
+    sqlx::query("INSERT INTO plan_validations (map_id, version, validated_by) VALUES (?, ?, ?)")
+        .bind(mid)
+        .bind(&version)
+        .bind(u.id)
+        .execute(&st.db)
+        .await?;
+    notify(&st, mid, json!({ "t": "refresh", "what": "plan2d" }));
+    Ok(Json(json!({ "ok": true, "version": version })))
 }
 
 /// Calque « niveau réel » : les acteurs de l'instantané UEFN vus de dessus (position, et taille quand le relais

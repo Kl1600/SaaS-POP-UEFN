@@ -328,4 +328,9 @@ FAIT | #826 Test des arbres (#72) qui dépendait du jour de la semaine (CI de ma
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : le ou exclusif du test était parfaitement équilibré : aucune première séparation ne gagnait rien et les arbres ne le trouvaient que grâce au signal « weekend » (jour de sortie), donc selon la date. Données : cas déséquilibrés (k % 2, k % 3), sorties lun.-jeu. seulement, test rejoué sur 7 décalages. Production inchangée (pas de bug de date)
 Piège : un test qui entraîne le modèle avec datetime('now', '-N days') fait varier « weekend » selon le jour : le neutraliser ou rejouer sur 7 jours
+
+FAIT | #816 Level design : brief de style et plan 2D validé | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : style_briefs + style_refs (S3), get/set_style_brief, carte « Brief de style » de la map ; usage et repère des zones ; render_plan (image PNG par étage, image + ab_glyph) ; validation par empreinte du plan (plan_validations) ; blockout_from_plan → mesh_lot (relais) ; Forge 0.3.65
+Reste : envoi réel d'une image de référence (pas de S3 en local) ; boutons du Plan 2D vus seulement dans Forge
 ```

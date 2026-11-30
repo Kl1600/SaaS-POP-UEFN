@@ -22,6 +22,7 @@ mod assets;
 mod auth;
 mod billing;
 mod boards;
+mod brief;
 mod captures;
 mod catalog;
 mod catalogue_assets;
@@ -60,6 +61,8 @@ mod pages;
 mod ping;
 mod plan;
 mod plan2d;
+mod plan_blockout;
+mod plan_image;
 mod privstats;
 mod questions;
 mod ranger;
@@ -788,6 +791,23 @@ fn api() -> Router<AppState> {
             get(plan2d::route_plan).post(plan2d::route_creer),
         )
         .route("/api/maps/{mid}/plan2d/level", get(plan2d::route_niveau))
+        .route(
+            "/api/maps/{mid}/plan2d/validate",
+            post(plan2d::route_valider),
+        )
+        .route(
+            "/api/maps/{mid}/plan2d/image/{floor}",
+            get(plan_image::route_image),
+        )
+        .route(
+            "/api/maps/{mid}/brief",
+            get(brief::route_lire).put(brief::route_ecrire),
+        )
+        .route("/api/maps/{mid}/brief/refs", post(brief::route_ajouter_ref))
+        .route(
+            "/api/maps/{mid}/brief/refs/{id}",
+            delete(brief::route_retirer_ref),
+        )
         .route(
             "/api/maps/{mid}/plan2d/floors",
             post(plan2d::route_creer_etage),

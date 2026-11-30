@@ -322,3 +322,9 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
   3,85 m ; les fenêtres ne sont pas déformées.
 - Essai : `cargo test plan_de_la_scene_d_essai -- --ignored` (serveur, écrit le plan) puis `kit_vrai_uefn` (relais).
 
+## Blockout d'après le plan validé (#816, **vérifié avec le vrai UEFN le 30/11/2026**, GrassCutter)
+
+- `mesh_lot` : un seul script pose tout le lot de formes de base (fonction `poser_mesh` partagée avec `mesh_spawn`) ;
+  les 9 blocs du plan d'essai (2 zones, escalier, mur, repère, apparition, objectif, mezzanine) posés et retirés en 3 s.
+- Une couleur de rôle (`sol`, `chemin`…) crée une fois `MI_Blockout_<rôle>` dans `/<projet>/POP/Blockout`, **gardé dans le
+  projet** : l'essai sur le projet d'un humain s'est fait sans couleur pour ne pas y ajouter de matériaux.

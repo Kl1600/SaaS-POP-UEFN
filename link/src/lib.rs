@@ -419,6 +419,18 @@ impl Link {
                 out["changed"] = json!(fiches);
                 out["removed"] = json!([]);
             }
+            "mesh_lot" => {
+                // Blockout d'après le plan (#816) : un lot de meshes colorés, tout ou rien.
+                self.need_uefn()?;
+                let (ids, fiches) = self
+                    .mcp
+                    .spawn_mesh_lot(&a["items"])
+                    .await
+                    .map_err(|e| anyhow!("Blockout du plan {e:#}"))?;
+                out["created_ids"] = json!(ids);
+                out["changed"] = json!(fiches);
+                out["removed"] = json!([]);
+            }
             "mesh_spawn" => {
                 self.need_uefn()?;
                 let id = self.mcp.spawn_mesh(a).await?;

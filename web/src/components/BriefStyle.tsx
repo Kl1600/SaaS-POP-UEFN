@@ -1,0 +1,125 @@
+// Brief de style de la map (#816) : ce que l'IA lit avant de dessiner le plan ou de construire. L'expérience en
+// entrant, le thème, le kit Fortnite principal (et un secondaire), la palette, l'ambiance, les interdits et 2 à 6
+// images de référence fournies par l'humain.
+import { useRef, useState } from 'react'
+import { Paintbrush, Pencil, Plus, Trash2 } from '../icons'
+import { api } from '../api'
+import { useApp, useLive, useLoad } from '../state'
+import { CardHead } from './ui'
+import { tr } from '../i18n/t'
+
+type Ref = { id: number; name: string; url: string | null }
+type Brief = {
+  written: boolean; experience: string; theme: string; kit_main: string; kit_second: string; palette: string[]
+  ambiance: string; forbidden: string[]; refs: Ref[]; updated_by?: string | null
+}
+
+export function BriefStyle({ mapId }: { mapId: number }) {
+  const { toast } = useApp()
+  const { data, reload } = useLoad<Brief>(`/api/maps/${mapId}/brief`, [mapId])
+  useLive(['brief'], reload)
+  const [edition, setEdition] = useState<Brief | null>(null)
+  const [envoi, setEnvoi] = useState(false)
+  const fichier = useRef<HTMLInputElement>(null)
+  if (!data) return null
+
+  const enregistrer = async () => {
+    if (!edition) return
+    try {
+      await api.put(`/api/maps/${mapId}/brief`, {
+        experience: edition.experience, theme: edition.theme, kit_main: edition.kit_main, kit_second: edition.kit_second,
+        ambiance: edition.ambiance,
+        palette: edition.palette.map(c => c.trim()).filter(Boolean),
+        forbidden: edition.forbidden.map(c => c.trim()).filter(Boolean),
+      })
+      setEdition(null); reload()
+    } catch (e: any) { toast(e.message, true) }
+  }
+
+  const ajouter = async (f: File) => {
+    setEnvoi(true)
+    try {
+      const r = await api.post<{ id: number; url: string }>(`/api/maps/${mapId}/brief/refs`, { name: f.name, type: f.type })
+      const res = await fetch(r.url, { method: 'PUT', body: f, headers: { 'content-type': f.type } })
+      if (!res.ok) {
+        await api.del(`/api/maps/${mapId}/brief/refs/${r.id}`)
+        throw new Error(tr("Envoi de l’image refusé par le stockage ({0}).", [res.status]))
+      }
+      reload()
+    } catch (e: any) { toast(e.message, true) } finally { setEnvoi(false) }
+  }
+
+  const retirer = async (id: number) => {
+    try { await api.del(`/api/maps/${mapId}/brief/refs/${id}`); reload() } catch (e: any) { toast(e.message, true) }
+  }
+
+  const b = edition ?? data
+  const champ = (k: 'experience' | 'theme' | 'kit_main' | 'kit_second' | 'ambiance', label: string, aide: string) => (
+    <label className="label">{label}
+      <input className="field" value={b[k]} placeholder={aide} onChange={e => setEdition({ ...b, [k]: e.target.value })} />
+    </label>
+  )
+
+  return (
+    <section className="card brief-style">
+      <CardHead icon={<Paintbrush size={22} strokeWidth={1.5} />} title={tr("Brief de style")}
+        sub={tr("Ce que les IA lisent avant de dessiner le plan et de construire")} />
+      {edition ? (
+        <div className="brief-form">
+          {champ('experience', tr("L’expérience en entrant"), tr("Une phrase : « un hall gigantesque, où l’on entre par une réception »"))}
+          {champ('theme', tr("Thème"), tr("Ex. banque Art déco des années 30"))}
+          <div className="brief-ligne">
+            {champ('kit_main', tr("Kit Fortnite principal"), 'ArtDeco_Bank')}
+            {champ('kit_second', tr("Kit secondaire (facultatif)"), 'HLOD_City')}
+          </div>
+          {champ('ambiance', tr("Ambiance"), tr("Heure, lumière : fin d’après-midi dorée"))}
+          <label className="label">{tr("Palette (3 à 5 couleurs #RRGGBB, séparées par des virgules)")}
+            <input className="field" value={b.palette.join(', ')} onChange={e => setEdition({ ...b, palette: e.target.value.split(',') })} />
+          </label>
+          <label className="label">{tr("Interdits (un par ligne)")}
+            <textarea className="field" rows={3} value={b.forbidden.join('\n')} onChange={e => setEdition({ ...b, forbidden: e.target.value.split('\n') })} />
+          </label>
+          <div className="row">
+            <button className="btn pri" onClick={enregistrer}>{tr("Enregistrer")}</button>
+            <button className="btn" onClick={() => setEdition(null)}>{tr("Annuler")}</button>
+          </div>
+        </div>
+      ) : !data.written ? (
+        <div className="brief-vide">
+          <p className="muted">{tr("Pas encore de brief : écrivez-le avant que les IA ne dessinent le plan. Trois lignes suffisent.")}</p>
+          <button className="btn pri" onClick={() => setEdition({ ...data })}><Pencil size={16} strokeWidth={1.5} />{tr("Écrire le brief")}</button>
+        </div>
+      ) : (
+        <div className="brief-lu">
+          {data.experience && <p className="brief-exp">{tr("« {0} »", [data.experience])}</p>}
+          <dl>
+            {data.theme && <><dt>{tr("Thème")}</dt><dd>{data.theme}</dd></>}
+            {data.kit_main && <><dt>{tr("Kit")}</dt><dd>{data.kit_main}{data.kit_second ? ` · ${data.kit_second}` : ''}</dd></>}
+            {data.ambiance && <><dt>{tr("Ambiance")}</dt><dd>{data.ambiance}</dd></>}
+            {data.palette.length > 0 && <><dt>{tr("Palette")}</dt><dd className="brief-palette">{data.palette.map(c => <span key={c} title={c} style={{ background: c }} />)}</dd></>}
+            {data.forbidden.length > 0 && <><dt>{tr("Interdits")}</dt><dd>{data.forbidden.join(' · ')}</dd></>}
+          </dl>
+          <button className="btn" onClick={() => setEdition({ ...data })}><Pencil size={16} strokeWidth={1.5} />{tr("Modifier")}</button>
+        </div>
+      )}
+      <div className="brief-refs">
+        <div className="small muted">{tr("Images de référence ({0} / 6)", [data.refs.length])}</div>
+        <div className="brief-vignettes">
+          {data.refs.map(r => (
+            <figure key={r.id}>
+              {r.url ? <img src={r.url} alt={r.name} /> : <div className="muted small">{r.name}</div>}
+              <button className="btn icon" title={tr("Retirer")} aria-label={tr("Retirer")} onClick={() => retirer(r.id)}><Trash2 size={14} strokeWidth={1.5} /></button>
+            </figure>
+          ))}
+          {data.refs.length < 6 && (
+            <button className="btn brief-ajout" disabled={envoi} onClick={() => fichier.current?.click()}>
+              <Plus size={18} strokeWidth={1.5} />{envoi ? tr("Envoi…") : tr("Ajouter une image")}
+            </button>
+          )}
+        </div>
+        <input ref={fichier} type="file" accept="image/png,image/jpeg,image/webp" hidden
+          onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) ajouter(f) }} />
+      </div>
+    </section>
+  )
+}

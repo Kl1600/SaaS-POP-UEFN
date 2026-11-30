@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.65 · 30/11/2026
+- Plan 2D : chaque zone a un usage (place, jardin, rue…) et peut être un repère ; « Valider le plan » et l'image de chaque étage. Les IA ne construisent le blockout que d'après un plan que vous avez validé.
+
 ## 0.3.64 · 30/11/2026
 - Kits modulaires : les IA peuvent remplacer un blockout par de vraies pièces de Fortnite (murs, sols, portes, escaliers, garde-corps, immeubles), en une seule action annulable. Le blockout est masqué, pas supprimé.
 
