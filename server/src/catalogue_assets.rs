@@ -235,9 +235,17 @@ pub async fn search(st: &AppState, a: &Value) -> Result<Value, AppError> {
         sql += " AND category = ?";
         binds.push(c.to_string());
     }
-    if let Some(s) = a["set"].as_str().filter(|s| !s.is_empty()) {
-        sql += " AND set_name LIKE ?";
-        binds.push(s.to_string());
+    // Set : le set rangé (`set_name`), ou un dossier du chemin de la classe (#840 : les props Sungold sont rangés sous
+    // « Helios », d'après /Game/Environments/Helios/Props/Sungold/…).
+    if let Some(s) = a["set"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
+        // Le nom est échappé : « % » ou « _ » ne servent pas de jokers.
+        let e = s
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        sql += " AND (set_name LIKE ? ESCAPE '\\' OR class LIKE ? ESCAPE '\\')";
+        binds.push(e.clone());
+        binds.push(format!("%/{e}%"));
     }
     if let Some(f) = a["flag"].as_str().filter(|f| !f.is_empty()) {
         if !FLAGS.iter().any(|(k, _)| *k == f) {
@@ -604,6 +612,27 @@ mod tests {
             .await
             .unwrap();
         assert!(n > 300, "graine d'Escape : {n}");
+        // #840 : le set est aussi cherché dans le chemin (Sungold est rangé sous « Helios »).
+        let r = search(&st, &json!({ "set": "Sungold", "limit": 200 }))
+            .await
+            .unwrap();
+        let sungold = r["assets"].as_array().unwrap();
+        assert!(sungold.len() > 20, "{}", sungold.len());
+        assert!(sungold
+            .iter()
+            .all(|x| x["class"].as_str().unwrap().contains("/Sungold")
+                || x["class"].as_str().unwrap().contains("/SunGold")));
+        let r = search(&st, &json!({ "set": "ArtDeco_Bank", "limit": 200 }))
+            .await
+            .unwrap();
+        assert!(r["assets"].as_array().unwrap().len() > 10);
+        let r = search(&st, &json!({ "set": "%", "limit": 200 }))
+            .await
+            .unwrap();
+        assert!(
+            r["assets"].as_array().unwrap().is_empty(),
+            "un % n'est pas un joker"
+        );
         // Critère 1 : des bancs vérifiés, avec leur taille et leur catégorie.
         let r = search(&st, &json!({ "query": "bench" })).await.unwrap();
         let bancs = r["assets"].as_array().unwrap();
