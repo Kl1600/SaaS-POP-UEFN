@@ -144,7 +144,7 @@ function Maps() {
   const [going, setGoing] = useState<number | null>(null)
   const [del, setDel] = useState<DeleteTarget | null>(null)
   const { data, reload } = useLoad<any[]>(studio ? `/api/studios/${studio.id}/maps` : null, [studio?.id])
-  const STATUS: Record<string, string> = { early_access: tr("Accès anticipé"), live: tr("Publiée") }
+  const STATUS: Record<string, string> = { early_access: tr("Accès anticipé"), live: tr("Publiée"), archived: tr("Archivée") }
   return <section className="card">
     <div className="row" style={{ gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
       {isAdmin && <button className="btn pri" onClick={() => openCreate({ kind: 'map', studioId: studio?.id })}><Plus size={16} />{tr("Créer une map")}</button>}
