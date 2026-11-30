@@ -567,3 +567,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : design choisi par l'humain sur maquette (variante B parmi 4). PosteAgent : `.poste` en display:contents dans `.postes` (têtes en rangée, discussions `.tiroir` en dessous, order:1) ; bulle `.bd` au-dessus de la tête (question ask_user, demandes d'autorisation remontées par TerminalDirect `onEtat.demandes`, carte « tâche finie », sinon dernière phrase 8 s, sinon « … ») ; étiquette sous la tête avec ce que fait l'agent : `phraseOutil()` traduit le nom de l'outil (PHRASES_OUTILS, à compléter quand POP ajoute un outil MCP). Agent MCP : `Terminal` remonte `onActivite` (dernier appel < 60 s) et `onPhrase`. Cause des « sauts de ligne » : un message assistant sans texte rendait un <div> vide en mode conversation.
 Reste : essai dans le vrai POP Forge (pont Tauri simulé) ; captures et schémas montrés par l'agent : #758 puis #759
 ```
+
+```
+FAIT | #812 Forge : lancer UEFN affichait « UEFN est déjà ouvert : rien n'a été lancé » alors qu'UEFN démarrait | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : cause : UEFN met une minute ou plus à se relier après le lancement, les boutons restaient actifs et une seconde demande (choix de map à l'ouverture puis « Reprendre… », double clic, bouton du bandeau) tombait sur `poste::ouvrir_uefn` → erreur. Forge `ouvrir_uefn` : processus UEFN présent sans projet relié → Ok « UEFN démarre : choisissez le projet… ». Web (Forge.tsx) : `lancerUefn` + `useDemarrageUefn(etat)` (état partagé au niveau du module) désactivent les boutons de lancement avec « UEFN démarre… » jusqu'à « connecté » ou 3 min. Forge 0.3.62.
+Reste : essai avec le vrai UEFN dans POP Forge (lecture du code et compilation seulement)
+```
