@@ -316,7 +316,21 @@ fn traiter(
     }
 }
 
+/// Date d'arrivée d'une ligne JSON (#901), en millisecondes : `{"pop_at":…,` devant ses champs. L'heure s'affiche dans
+/// les bulles de la discussion. Une ligne brute ou un objet vide reste tel quel.
+fn dater(ligne: String, ms: u128) -> String {
+    match ligne.strip_prefix('{') {
+        Some(reste) if !reste.trim_start().starts_with('}') => format!("{{\"pop_at\":{ms},{reste}"),
+        _ => ligne,
+    }
+}
+
 fn ajouter(l: &Lignes, ligne: String) {
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let ligne = dater(ligne, ms);
     let mut g = l.lock().unwrap();
     g.1.push(ligne);
     if g.1.len() > MAX_LIGNES {
@@ -1149,6 +1163,17 @@ pub fn traduire_codex(ligne: &str, ms: u64, cumul: &mut CumulCodex) -> Traductio
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn date_les_lignes_json_seulement() {
+        let l = super::dater(r#"{"type":"moi","text":"go"}"#.into(), 1_700_000_000_000);
+        assert_eq!(l, r#"{"pop_at":1700000000000,"type":"moi","text":"go"}"#);
+        let v: serde_json::Value = serde_json::from_str(&l).unwrap();
+        assert_eq!(v["pop_at"], 1_700_000_000_000u64);
+        assert_eq!(super::dater("texte brut".into(), 1), "texte brut");
+        assert_eq!(super::dater("{}".into(), 1), "{}");
+        assert_eq!(super::dater("{ }".into(), 1), "{ }");
+    }
+
     #[test]
     fn gemini_arguments_et_config() {
         assert_eq!(
