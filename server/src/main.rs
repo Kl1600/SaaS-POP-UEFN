@@ -478,7 +478,10 @@ fn api() -> Router<AppState> {
         .route("/api/admin/journal", get(admin::journal))
         .route(
             "/api/admin/miniatures",
-            get(miniature::liste).post(miniature::ajouter),
+            // Image en base64 de 10 Mo au plus (#810) : au-delà des 2 Mo que JSON accepte par défaut.
+            get(miniature::liste)
+                .post(miniature::ajouter)
+                .layer(axum::extract::DefaultBodyLimit::max(miniature::CORPS_MAX)),
         )
         .route("/api/admin/miniatures/{id}", delete(miniature::retirer))
         .route("/api/maps/{mid}/miniatures", get(miniature::de_la_map))
