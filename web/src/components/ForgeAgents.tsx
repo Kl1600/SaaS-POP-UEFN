@@ -4,7 +4,7 @@ import { useApp, useLive, useLoad } from '../state'
 import { LOCALE, tr, txPhrase } from '../i18n/t'
 import { CONSO_VIDE, type Conso, detail, jetonsDe, resume, suivreConso } from './jetons'
 import { Selecteur } from './Selecteur'
-import { CarteQuestion, useQuestionsIA } from './QuestionsIA'
+import { CarteQuestion, EVT_VOIR_QUESTION, QuestionRepondue, montrerQuestion, prendreQuestionAttendue, useQuestionsIA } from './QuestionsIA'
 import { oublierBrouillon } from './Retour'
 import { iaActive, nomAgent } from './StudioScene'
 import { ExternalLink, Loader2, LogOut, Pencil, Plus, X } from '../icons'
@@ -157,6 +157,19 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
   // Bulles de dialogue ouvertes (#739) : un agent qui reçoit une consigne ou pose une question ouvre la sienne.
   const [bulles, setBulles] = useState<number[]>([])
   const basculer = (id: number, v: boolean) => setBulles(l => v ? (l.includes(id) ? l : [...l, id]) : l.filter(x => x !== id))
+  // « Voir » sur l'annonce d'une question (#891) : la discussion de l'agent s'ouvre et défile jusqu'à la question.
+  const voir = (d: { id: number; agent: number | null } | null) => {
+    if (!d) return
+    if (d.agent && document.getElementById(`agent-${d.agent}`)) basculer(d.agent, true)
+    montrerQuestion(d.id)
+  }
+  useEffect(() => {
+    const f = () => voir(prendreQuestionAttendue())
+    window.addEventListener(EVT_VOIR_QUESTION, f)
+    return () => window.removeEventListener(EVT_VOIR_QUESTION, f)
+  }, [])
+  // Arrivée sur la page par « Voir » depuis une autre section : la question attendue est montrée une fois les agents chargés.
+  useEffect(() => { if (data) voir(prendreQuestionAttendue()) }, [!!data])
   // L'agent de la tâche ouverte depuis le site : sa bulle s'ouvre (on peut ensuite la réduire).
   useEffect(() => { if (porteur) basculer(porteur.id, true) }, [porteur?.id])
   const { enAttente: questions, peut: peutRepondre } = useQuestionsIA(mapId)
@@ -410,7 +423,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
   fin?: { number: number; title: string }; finir?: (choix: 'suivante' | 'discuter' | 'fermer') => void }) {
   const app = useApp()
   const mode = modeAgent(a.scope)
-  // Questions à boutons de cet agent (#590), au-dessus de son terminal ; le dernier message écrit est proposé comme réponse.
+  // Questions à boutons de cet agent (#590), en bas de son terminal (#891) ; le dernier message écrit est proposé comme réponse.
   const { enAttente, peut } = useQuestionsIA(mapId)
   const questions = enAttente.filter(q => q.agent_id === a.id)
   const [dernier, setDernier] = useState('')
@@ -430,6 +443,8 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
     Promise.resolve(envoi).catch(() => {})
     setDernier('')
   }
+  const basFil = questions.length ? questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} fil />) : null
+  useEffect(() => { if (questions.length) requestAnimationFrame(() => { const c = document.querySelector(`#agent-${a.id} .term-corps`); if (c) c.scrollTop = c.scrollHeight }) }, [questions.map(q => q.id).join(',')])
   return <div id={`agent-${a.id}`} className={'term' + (cible ? ' forge-cible' : '')} style={style}>
     <div className="term-barre">
       <span className="forge-point" style={{ background: mode === 'off' ? 'var(--red)' : actif(a.last_used) ? 'var(--tg)' : '#6b6b6b' }} aria-hidden="true" />
@@ -463,7 +478,6 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
         </span>}
       {app.canEdit && <span className="term-doux term-indice">{tr("Un changement de mode s’applique au prochain appel de l’IA.")}</span>}
     </div>
-    {questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
     {fin && finir && <div className="forge-question" role="status" aria-label={tr("Tâche #{0} finie", [fin.number])}>
       <div className="forge-question-texte">{tr("Tâche #{0} « {1} » finie.", [fin.number, fin.title])}</div>
       {app.canEdit && <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -472,7 +486,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
         {direct && <button className="btn" onClick={() => finir('fermer')}>{tr("Fermer le terminal")}</button>}
       </div>}
     </div>}
-    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} />}
+    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} bas={basFil} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} bas={basFil} />}
     {app.canEdit && <div className="term-pied">
       <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
         options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}
@@ -490,7 +504,7 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
   fin?: { number: number; title: string }; finir: (choix: 'suivante' | 'discuter' | 'fermer') => void; ouvert: boolean; basculer: (v: boolean) => void }) {
   const app = useApp()
   const mode = modeAgent(a.scope)
-  const { enAttente, peut } = useQuestionsIA(mapId)
+  const { enAttente, toutes, peut } = useQuestionsIA(mapId)
   const questions = enAttente.filter(q => q.agent_id === a.id)
   const [dernier, setDernier] = useState('')
   const [auto, setAuto] = useState<boolean | undefined>(undefined)
@@ -511,6 +525,24 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
   const appel = questions.length > 0 || demandes.length > 0
   // Sa dernière phrase reste 8 secondes au-dessus de sa tête ; elle reste dans la discussion.
   const derniere = direct ? etat.phrase : phraseMcp
+  // Questions répondues (#891) : repliées en une ligne « Vous avez répondu : … » en bas du fil, jusqu'à ce que l'agent
+  // reprenne la parole (sa réponse suit alors dans la conversation). Seulement celles vues en attente sur cette page.
+  const vues = useRef(new Set<number>())
+  questions.forEach(q => vues.current.add(q.id))
+  const repondues = toutes.filter(q => q.agent_id === a.id && q.answer && vues.current.has(q.id))
+  const [repliees, setRepliees] = useState<Record<number, string>>({})
+  const clePhrase = derniere?.cle ?? ''
+  useEffect(() => {
+    setRepliees(r => repondues.some(q => !(q.id in r)) ? { ...r, ...Object.fromEntries(repondues.filter(q => !(q.id in r)).map(q => [q.id, clePhrase])) } : r)
+  }, [repondues.map(q => q.id).join(',')])
+  const lignesRepondues = repondues.filter(q => (repliees[q.id] ?? clePhrase) === clePhrase)
+  // Ouverte, la discussion montre les questions en bas de son fil, là où on lit ; fermée, dans la bulle au-dessus de la tête.
+  const questionsBulle = ouvert ? [] : questions
+  const cleFil = ouvert ? [...lignesRepondues, ...questions].map(q => q.id + (q.answer ? 'r' : '')).join(',') : ''
+  useEffect(() => {
+    if (!cleFil) return
+    requestAnimationFrame(() => { const c = tiroir.current?.querySelector('.term-corps'); if (c) c.scrollTop = c.scrollHeight })
+  }, [cleFil])
   const [montree, setMontree] = useState('')
   useEffect(() => {
     if (!derniere) return
@@ -543,6 +575,10 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
     setDernier('')
   }
   const nom = nomAffiche(a)
+  const basFil = cleFil ? <>
+    {lignesRepondues.map(q => <QuestionRepondue key={q.id} q={q} />)}
+    {questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} fil />)}
+  </> : null
   // Renommer l'agent (#796) : champ en place, Entrée garde, Échap annule.
   const [renomme, setRenomme] = useState<string | null>(null)
   const renommer = () => {
@@ -560,8 +596,8 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
     : phrase ? txPhrase(phrase)
     : mode === 'off' ? tr("coupé")
     : tr("en attente d’une consigne")
-  const bulleBd = appel || fin ? <div className="bd" role="alert" aria-label={tr("{0} vous attend", [nom])}>
-      {questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
+  const bulleBd = questionsBulle.length || demandes.length || fin ? <div className="bd" role="alert" aria-label={tr("{0} vous attend", [nom])}>
+      {questionsBulle.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
       {demandes.map(d => <div key={d.id} className="bd-demande">
         <b>{tr("Claude demande à utiliser {0}", [d.outil])}</b>
         <div className="bd-commande">{d.commande}</div>
@@ -618,8 +654,8 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
         <button className="term-bouton" title={direct ? tr("Arrêter l’agent") : tr("Retirer de la page (l’agent continue)")} aria-label={direct ? tr("Arrêter {0}", [a.name]) : tr("Retirer {0} de la page", [a.name])} onClick={fermer}><LogOut size={14} /></button>
         <button className="term-bouton" title={tr("Fermer la discussion")} aria-label={tr("Fermer la discussion avec {0}", [a.name])} onClick={() => basculer(false)}><X size={14} /></button>
       </div>
-      {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} onEtat={setEtat} conversation />
-        : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} onActivite={setActiviteMcp} onPhrase={setPhraseMcp} conversation />}
+      {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} onEtat={setEtat} conversation bas={basFil} />
+        : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} onActivite={setActiviteMcp} onPhrase={setPhraseMcp} conversation bas={basFil} />}
       <div className="bulle-pied">
         {app.canEdit && <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
           options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}
@@ -635,7 +671,9 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
 /** Mini-terminal d'un agent (#432), au style de Claude Code : sa tâche, ses appels d'outils (⏺ outil, ⎿ détail) et
  * la discussion (#381), en direct ; l'invite « › » écrit à l'agent, qui lit avec read_messages et répond avec
  * send_message. */
-export function Terminal({ mapId, a, phrase, onEnvoi, conversation, onActivite, onPhrase }: { mapId: number; a: any; phrase?: string; onEnvoi?: (t: string) => void; conversation?: boolean
+export function Terminal({ mapId, a, phrase, onEnvoi, conversation, onActivite, onPhrase, bas }: { mapId: number; a: any; phrase?: string; onEnvoi?: (t: string) => void; conversation?: boolean
+  /** En bas du fil (#891) : les questions de l'agent, là où on lit. */
+  bas?: React.ReactNode
   /** Page Agents (#755) : ce que fait l'agent, et sa dernière phrase (pour la bulle au-dessus de sa tête). */
   onActivite?: (t: string) => void; onPhrase?: (p: { cle: string; texte: string } | null) => void }) {
   const app = useApp()
@@ -690,6 +728,7 @@ export function Terminal({ mapId, a, phrase, onEnvoi, conversation, onActivite, 
             : <div key={l.k} className="term-l"><span className="term-ia">⏺</span> {l.msg.body}<span className="term-doux"> · {ago(l.msg.at)}</span></div>
           : ligneMoi(l.msg))}
       {travaille && <AuTravail texte={activite} />}
+      {bas}
     </div>
     <form className="term-invite" onSubmit={envoyer}>
       {!conversation && <span aria-hidden="true">›</span>}
@@ -896,7 +935,9 @@ export type Demande = { id: string; outil: string; commande: string }
 /** État d'un agent en direct, pour son icône (#739) et sa bulle (#755) : il réfléchit (et ce qu'il fait), il attend une
  * autorisation, il tourne encore, sa dernière phrase. */
 export type EtatDirect = { attend: boolean; autorisation: boolean; vivant: boolean; activite?: string; phrase?: { cle: string; texte: string } | null; demandes?: Demande[] }
-export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversation, onEtat }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void; onMode?: (auto: boolean) => void; onConso?: (c: Conso) => void
+export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversation, onEtat, bas }: { a: any; invoke: Invoke; onEnvoi?: (t: string) => void; onMode?: (auto: boolean) => void; onConso?: (c: Conso) => void
+  /** En bas du fil (#891) : les questions de l'agent, là où on lit. */
+  bas?: React.ReactNode
   /** Discussion de la page Agents (#739) : la conversation seule, sans les outils. */
   conversation?: boolean; onEtat?: (e: EtatDirect) => void }) {
   const app = useApp()
@@ -1019,6 +1060,7 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
           {nom === 'Claude' && <button className="btn" onClick={relancer}>{tr("Relancer")}</button>}
         </div>
       </div>}
+      {bas}
     </div>
     {images.length > 0 && <div className="term-jointes" aria-label={tr("Images jointes au prochain message")}>
       {images.map((im, j) => <span key={j} className="term-jointe">
