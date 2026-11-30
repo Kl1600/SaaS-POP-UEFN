@@ -33,6 +33,9 @@ pub struct Fiche {
     pub status: String,
     /// Pièce d'escalier d'un kit (#817) : bornes autour du pivot.
     pub escalier: Option<([f64; 3], [f64; 3])>,
+    /// Lumière posée par son pivot : taille de son corps [largeur, hauteur] (ses bornes sont la portée de sa lumière ;
+    /// Escape : « on la contrôle avec la taille de son corps »).
+    pub corps: Option<(f64, f64)>,
 }
 
 /// Un acteur du niveau, avec ce que le catalogue en dit.
@@ -87,19 +90,39 @@ impl Acteur {
             .as_ref()
             .is_some_and(|x| x.flags.iter().any(|g| g == f))
     }
+    fn corps(&self) -> Option<(f64, f64)> {
+        self.fiche
+            .as_ref()
+            .and_then(|f| f.corps)
+            .filter(|_| self.a("pivot"))
+    }
     fn base(&self) -> f64 {
-        self.c[2] - self.e[2]
+        match self.corps() {
+            Some(_) => self.loc[2],
+            None => self.c[2] - self.e[2],
+        }
     }
     fn haut(&self) -> f64 {
-        self.c[2] + self.e[2]
+        match self.corps() {
+            Some((_, h)) => self.loc[2] + h,
+            None => self.c[2] + self.e[2],
+        }
     }
     fn boite(&self) -> [f64; 4] {
-        [
-            self.c[0] - self.e[0],
-            self.c[1] - self.e[1],
-            self.c[0] + self.e[0],
-            self.c[1] + self.e[1],
-        ]
+        match self.corps() {
+            Some((l, _)) => [
+                self.loc[0] - l / 2.0,
+                self.loc[1] - l / 2.0,
+                self.loc[0] + l / 2.0,
+                self.loc[1] + l / 2.0,
+            ],
+            None => [
+                self.c[0] - self.e[0],
+                self.c[1] - self.e[1],
+                self.c[0] + self.e[0],
+                self.c[1] + self.e[1],
+            ],
+        }
     }
     /// Un prop d'habillage (catégorie du catalogue, hors structure et particules).
     fn habillage(&self) -> bool {
@@ -205,7 +228,12 @@ pub fn auditer(
     let mut comptes: Vec<BTreeMap<String, usize>> = vec![BTreeMap::new(); zones.len()];
     let mut hors: Vec<Value> = vec![];
     for a in acteurs {
-        let iz = zone_de(a.c[0], a.c[1], a.base());
+        let (px, py) = if a.corps().is_some() {
+            (a.loc[0], a.loc[1])
+        } else {
+            (a.c[0], a.c[1])
+        };
+        let iz = zone_de(px, py, a.base());
         let mut ici: Vec<Value> = vec![];
         let sol = iz
             .map(|i| zones[i].zone.z)
@@ -347,7 +375,10 @@ pub fn auditer(
                 }
             }
             for (e, p, q, l) in &passages.chemins {
-                if *e == et && dist_segment(a.c[0], a.c[1], *p, *q) < l + a.e[0].min(a.e[1]) {
+                if *e == et
+                    && dist_segment((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0, *p, *q)
+                        < l + ((b[2] - b[0]).min(b[3] - b[1])) / 2.0
+                {
                     ici.push(constat(
                         "bloque",
                         a,
@@ -457,16 +488,19 @@ pub fn auditer(
 
 /// Ce que le catalogue sait de chaque classe, par nom court en minuscules (sans _C).
 pub async fn catalogue(st: &AppState) -> Result<BTreeMap<String, Fiche>, AppError> {
-    let rows: Vec<(String, String, String, String, Option<String>, i64)> = sqlx::query_as(
+    let rows: Vec<(String, String, String, String, Option<String>, i64, Option<String>)> = sqlx::query_as(
         "SELECT a.name, a.category, a.flags, a.status, a.bounds,
-                EXISTS (SELECT 1 FROM fortnite_kit_pieces k WHERE k.class = a.class AND k.role LIKE 'escalier%')
+                EXISTS (SELECT 1 FROM fortnite_kit_pieces k WHERE k.class = a.class AND k.role LIKE 'escalier%'), a.body
          FROM fortnite_assets a",
     )
     .fetch_all(&st.db)
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(nom, cat, flags, status, bounds, escalier)| {
+        .map(|(nom, cat, flags, status, bounds, escalier, body)| {
+            let corps = body
+                .and_then(|b| serde_json::from_str::<Value>(&b).ok())
+                .and_then(|v| Some((v[0].as_f64()?, v[1].as_f64()?)));
             let b: Value = bounds
                 .and_then(|b| serde_json::from_str(&b).ok())
                 .unwrap_or_default();
@@ -494,6 +528,7 @@ pub async fn catalogue(st: &AppState) -> Result<BTreeMap<String, Fiche>, AppErro
                         .collect(),
                     status,
                     escalier: esc,
+                    corps,
                 },
             )
         })
@@ -662,6 +697,9 @@ mod tests {
                         } else {
                             None
                         },
+                        corps: e["body"]
+                            .as_array()
+                            .and_then(|b| Some((b.first()?.as_f64()?, b.get(1)?.as_f64()?))),
                     },
                 )
             })
@@ -1038,5 +1076,34 @@ mod tests {
                 "{attendu:?} absent de {v:?}"
             );
         }
+    }
+
+    /// Banc d'essai (#820, ignoré) : audit des acteurs posés dans le vrai UEFN (`POP_FICHES`, relevés par le relais)
+    /// d'après le plan du banc (`POP_PLAN_BANC`), avec le catalogue de la graine en base.
+    #[tokio::test]
+    #[ignore]
+    async fn audit_du_banc() {
+        let st = crate::test_state().await;
+        crate::catalogue_assets::seed(&st.db).await.unwrap();
+        crate::modulaire::seed(&st.db).await.unwrap();
+        let plan: Value = serde_json::from_str(
+            &std::fs::read_to_string(std::env::var("POP_PLAN_BANC").unwrap()).unwrap(),
+        )
+        .unwrap();
+        let fiches: Vec<Value> = serde_json::from_str(
+            &std::fs::read_to_string(std::env::var("POP_FICHES").unwrap()).unwrap(),
+        )
+        .unwrap();
+        let cat = catalogue(&st).await.unwrap();
+        let acteurs: Vec<Acteur> = fiches
+            .iter()
+            .filter_map(|x| Acteur::de_la_fiche(x, &cat))
+            .collect();
+        let (zones, etages, passages) = depuis_plan(&plan);
+        let r = auditer(&zones, &etages, &passages, &acteurs);
+        println!(
+            "AUDIT={}",
+            json!({ "score": r["score"], "ok": r["ok"], "missing": r["zones"][0]["missing"], "issues": r["zones"][0]["issues"].as_array().map(|v| v.iter().map(|c| format!("{} {}", c["rule"], c["actor"])).collect::<Vec<_>>()), "outside": r["outside"].as_array().map(|v| v.len()), "counts": r["zones"][0]["counts"] })
+        );
     }
 }

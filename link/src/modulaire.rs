@@ -219,6 +219,26 @@ print('BLOCS=' + json.dumps(ids))",
                 std::fs::write(f, p).unwrap();
             }
         }
+        // Seconde vue (`POP_VUE2` = « x,y,z,tangage,lacet » → `POP_CAPTURE2`) et fiches des acteurs posés
+        // (`POP_FICHES`, pour l'audit d'habillage, #820).
+        if let (Ok(v2), Ok(f)) = (std::env::var("POP_VUE2"), std::env::var("POP_CAPTURE2")) {
+            let v: Vec<f64> = v2.split(',').map(|x| x.trim().parse().unwrap()).collect();
+            match m
+                .capture(
+                    &json!([v[0], v[1], v[2]]),
+                    &json!([v[3], v[4], 0.0]),
+                    1280,
+                    720,
+                )
+                .await
+            {
+                Ok(p) => std::fs::write(f, p).unwrap(),
+                Err(e) => println!("capture 2 impossible : {e:#}"),
+            }
+        }
+        if let Ok(f) = std::env::var("POP_FICHES") {
+            std::fs::write(f, r["changed"].to_string()).unwrap();
+        }
         if std::env::var("POP_ENVOI").as_deref() == Ok("1") {
             let e = m.push_session(false).await;
             println!("envoi en session : {e:?}");

@@ -124,7 +124,7 @@ pub const KITS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("repere+exposition", "1"),
             ("siege", "/120"),
-            ("plante+vegetation_basse+vegetation_haute", "/90"),
+            ("plante+vegetation_basse+vegetation_haute", "/110"),
             ("eclairage_exterieur+lumiere", "/150"),
             ("mobilier_urbain+sol", "/150"),
         ],
@@ -503,7 +503,7 @@ pub fn habiller(
     };
     // Grille au centre (grandes zones), du centre vers l'extérieur.
     let mut grille: Vec<(f64, f64)> = vec![(0.0, 0.0)];
-    let g = 600.0;
+    let g = if ext { 500.0 } else { 600.0 };
     let (nu, nv) = (
         ((z.du - 300.0) / g).floor().max(0.0) as i64,
         ((z.dv - 300.0) / g).floor().max(0.0) as i64,
@@ -688,16 +688,25 @@ pub fn habiller(
                 }
                 // Une console au sol doit tenir debout (borne, terminal) : pas une caisse enregistreuse par terre.
                 "sur_surface" | "console" if cat == "console" && p.l(2) < 80.0 && !ext => None,
-                _ => contre_bord(&p, libre, &mut libres_bord, nom(&cat), false).map(
-                    |(pose, b, cu, cv, face)| {
+                _ => contre_bord(&p, libre, &mut libres_bord, nom(&cat), false)
+                    .map(|(pose, b, cu, cv, face)| {
                         libre.boites.push(b);
                         if cat == "surface" || cat == "console" {
                             let _ = (cu, cv);
                             tables.push((pose.clone(), p.clone(), 0.0, 0.0, face));
                         }
                         pose
-                    },
-                ),
+                    })
+                    // Dehors, quand les bords sont pleins : sur la grille du centre (îlots d'une grande place).
+                    .or_else(|| {
+                        if !ext {
+                            return None;
+                        }
+                        au_centre(&p, libre, &mut grille, nom(&cat)).map(|(pose, b)| {
+                            libre.boites.push(b);
+                            pose
+                        })
+                    }),
             };
             match posee {
                 Some(x) => poses.push(x),
@@ -742,6 +751,10 @@ pub async fn props(
     .collect();
     let mut tous: BTreeMap<String, Vec<Prop>> = BTreeMap::new();
     for (class, nom, set, cat, flags, bounds) in rows {
+        // Une lumière suspendue ne se pose pas au sol (son pivot est en haut : elle pendrait sous le sol).
+        if nom.to_lowercase().contains("hanging") && cat != "mural" {
+            continue;
+        }
         let b: Value = bounds
             .and_then(|b| serde_json::from_str(&b).ok())
             .unwrap_or_default();
@@ -1409,5 +1422,189 @@ mod tests {
             tout.extend(bureau["items"].as_array().unwrap().iter().cloned());
             std::fs::write(f, json!({ "items": tout, "hide": [] }).to_string()).unwrap();
         }
+    }
+
+    /// Banc d'essai (#820, ignoré) : le même brief, une place de village de 40 × 40 m, construit « avant » (cubes de
+    /// blockout et dispersion au hasard de props mélangés, comme scatter_props) et « après » (sol et façades en vraies
+    /// pièces avec build_modular, habillage par dress_zone avec le thème du brief). Écrit avant.json et apres.json
+    /// dans `POP_BANC` (à 600 m au sud de l'île) pour le test du relais `kit_vrai_uefn`.
+    #[tokio::test]
+    #[ignore]
+    async fn banc_d_essai_place_de_village() {
+        let dir = std::env::var("POP_BANC").unwrap();
+        let st = crate::test_state().await;
+        crate::catalogue_assets::seed(&st.db).await.unwrap();
+        crate::modulaire::seed(&st.db).await.unwrap();
+        for q in [
+            "INSERT INTO users (id, email, name, password_hash, email_verified_at) VALUES (1, 'a@a.fr', 'Ben', 'x', datetime('now'))",
+            "INSERT INTO studios (id, name) VALUES (1, 'S')",
+            "INSERT INTO memberships (studio_id, user_id, role) VALUES (1, 1, 'owner')",
+            "INSERT INTO maps (id, studio_id, name) VALUES (7, 1, 'Banc')",
+            "INSERT INTO style_briefs (map_id, experience, theme, kit_main, kit_second, palette) VALUES (7, 'Une petite place de village ensoleillée, où l''on se retrouve autour d''une fontaine', 'Village méditerranéen', 'Sungold', 'HLOD_City', '[\"#F2E6D0\", \"#C8643C\", \"#5E9E4A\"]')",
+        ] {
+            sqlx::query(q).execute(&st.db).await.unwrap();
+        }
+        crate::plan2d::plan(&st, 7).await.unwrap();
+        let (cx, cy, d) = (2048.0, -60000.0, 2048.0);
+        for (kind, nom, usage, x, y, w, h, pts) in [
+            (
+                "zone",
+                "Place du village",
+                "place",
+                cx,
+                cy,
+                2.0 * d,
+                2.0 * d,
+                "[]".to_string(),
+            ),
+            (
+                "chemin",
+                "Grand-rue",
+                "",
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                format!("[[{}, {cy}], [{}, {cy}]]", cx - d, cx + d),
+            ),
+            (
+                "chemin",
+                "Rue de l'église",
+                "",
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                format!("[[{cx}, {}], [{cx}, {}]]", cy - d, cy + d),
+            ),
+        ] {
+            sqlx::query("INSERT INTO plan_objects (map_id, floor_id, kind, name, usage, x, y, w, h, points) SELECT 7, id, ?, ?, ?, ?, ?, ?, ?, ? FROM plan_floors WHERE map_id = 7")
+                .bind(kind).bind(nom).bind(usage).bind(x).bind(y).bind(w).bind(h).bind(pts)
+                .execute(&st.db).await.unwrap();
+        }
+        let zone_id: i64 = sqlx::query_scalar("SELECT id FROM plan_objects WHERE kind = 'zone'")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        // Après : sol en dalles du kit, façades d'immeubles au nord et à l'est, habillage de la place.
+        let boite = |nom: &str, role: &str, min: [f64; 3], max: [f64; 3]| crate::modulaire::Boite {
+            nom: nom.into(),
+            role: role.into(),
+            min,
+            max,
+            sens: None,
+        };
+        let sol = crate::modulaire::kit(&st, "ArtDeco_Bank").await.unwrap();
+        let ville = crate::modulaire::kit(&st, "HLOD_City").await.unwrap();
+        let mut apres: Vec<Value> = crate::modulaire::planifier(
+            &sol,
+            &[boite(
+                "Place",
+                "sol",
+                [cx - d, cy - d, -20.0],
+                [cx + d, cy + d, 0.0],
+            )],
+            "",
+            false,
+        )
+        .unwrap()
+        .iter()
+        .map(|p| p.json("Banc/Sol"))
+        .collect();
+        apres.extend(
+            crate::modulaire::planifier(
+                &ville,
+                &[
+                    boite(
+                        "Rangée nord",
+                        "immeuble",
+                        [cx - d, cy + d, 0.0],
+                        [cx + d, cy + d + 1000.0, 1540.0],
+                    ),
+                    boite(
+                        "Rangée est",
+                        "immeuble",
+                        [cx + d, cy - d, 0.0],
+                        [cx + d + 1000.0, cy + d, 1155.0],
+                    ),
+                ],
+                "Sand",
+                false,
+            )
+            .unwrap()
+            .iter()
+            .map(|p| p.json("Banc/Immeubles")),
+        );
+        let (habillage, resume) = preparer(&st, 7, &json!({ "zone_id": zone_id }))
+            .await
+            .unwrap();
+        println!("habillage : {resume}");
+        apres.extend(
+            habillage.unwrap()["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .cloned(),
+        );
+        // Avant : cubes blancs, puis 30 props mélangés dispersés au hasard dans un cercle (graine fixe).
+        let cube = |nom: &str, c: [f64; 3], s: [f64; 3]| json!({ "class": "/Engine/BasicShapes/Cube", "location": c, "rotation": [0.0, 0.0, 0.0], "scale": s, "name": nom, "folder": "Banc/Avant" });
+        let mut avant = vec![
+            cube(
+                "Sol",
+                [cx, cy, -10.0],
+                [2.0 * d / 100.0, 2.0 * d / 100.0, 0.2],
+            ),
+            cube(
+                "Bloc nord",
+                [cx, cy + d + 500.0, 770.0],
+                [2.0 * d / 100.0, 10.0, 15.4],
+            ),
+            cube(
+                "Bloc est",
+                [cx + d + 500.0, cy, 577.5],
+                [10.0, 2.0 * d / 100.0, 11.55],
+            ),
+        ];
+        let melange = [
+            "/Game/Building/ActorBlueprints/Prop/Flamingos01a.Flamingos01a_C",
+            "/Game/Environments/Asteria/Foliage/JunglePlants/BananaPalmPlants/Blueprints/BP_JunglePlants_BananaPalmPlant_A.BP_JunglePlants_BananaPalmPlant_A_C",
+            "/Game/Building/ActorBlueprints/Prop/Recreation_ParkBench_01.Recreation_ParkBench_01_C",
+            "/Game/Building/ActorBlueprints/Containers/Utility_Dumpster_01.Utility_Dumpster_01_C",
+            "/Game/Environments/Helios/Props/Construction/Construction_Barricades_A/Blueprints/BP_Construction_Barricade_A.BP_Construction_Barricade_A_C",
+            "/Game/Creative/Environments/ApolloTrees/CP_Apollo_BigBush.CP_Apollo_BigBush_C",
+            "/Game/Environments/Helios/Props/Sungold/Sungold_LargePottery_A/Blueprints/BP_Sungold_LargePottery_A.BP_Sungold_LargePottery_A_C",
+        ];
+        let mut graine: u64 = 820;
+        let mut alea = || {
+            graine = graine
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (graine >> 33) as f64 / (1u64 << 31) as f64
+        };
+        for i in 0..30 {
+            let (r, a) = (1800.0 * alea().sqrt(), alea() * std::f64::consts::TAU);
+            let yaw = alea() * 360.0;
+            avant.push(json!({ "class": melange[i % melange.len()], "location": [cx + r * a.cos(), cy + r * a.sin(), 0.0], "rotation": [0.0, yaw, 0.0], "scale": [1.0, 1.0, 1.0], "name": format!("Dispersion {}", i + 1), "folder": "Banc/Avant" }));
+        }
+        std::fs::write(
+            format!("{dir}/avant.json"),
+            json!({ "items": avant, "hide": [] }).to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            format!("{dir}/apres.json"),
+            json!({ "items": apres, "hide": [] }).to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            format!("{dir}/plan.json"),
+            crate::plan2d::plan(&st, 7).await.unwrap().to_string(),
+        )
+        .unwrap();
+        println!(
+            "avant : {} acteurs, après : {} acteurs",
+            avant.len(),
+            apres.len()
+        );
     }
 }
