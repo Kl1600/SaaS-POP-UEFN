@@ -62,6 +62,7 @@ fn main() {
             "outils_ia",
             "lancer_agent",
             "ouvrir_uefn",
+            "etat_lancement",
             "apps_ia",
             "consigne_mon_ia",
             "ouvrir_ia",

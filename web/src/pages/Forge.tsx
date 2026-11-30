@@ -107,31 +107,33 @@ const ouvrirSite = (chemin: string) => { window.location.href = chemin }
 const cheminSite = (p: string) => p === '/forge' || p === '/forge/' ? '' : p.startsWith('/forge/') ? p.slice(6) : p
 const DISCORD = 'https://discord.gg/UVhrZKMUE'
 // Dans Forge, Tauri ouvre un site externe dans le navigateur du système et refuse la navigation (#576).
-// UEFN lancé par Forge (#812) : il met une minute ou plus à se relier. D'ici là (3 min au plus), les boutons de
-// lancement restent désactivés avec « UEFN démarre… », sinon une seconde demande le trouvait « déjà ouvert ».
-const DEMARRAGE_MS = 3 * 60_000
-let demarrageDepuis = 0
-const abonnesDemarrage = new Set<() => void>()
-const signalerDemarrage = (t: number) => { demarrageDepuis = t; abonnesDemarrage.forEach(f => f()) }
+// Lancement d'UEFN (#812, #881) : le relais suit le processus d'UEFN et dit où il en est (`etat_lancement`, lu avec
+// l'état du relais toutes les 2 s). Les boutons de lancement restent désactivés tant qu'un lancement ne peut pas
+// marcher : UEFN qui démarre (une minute ou plus avant de se relier), encore ouvert, ou qui finit de se fermer.
+type Lancement = 'libre' | 'demarre' | 'ouvert' | 'se_ferme' | 'echoue'
+let lancementUefn: Lancement = 'libre'
+// Un lancement de Forge attend sa connexion : s'il n'aboutit pas, on le dit une fois.
+let attenteLancement = false
+let attenteDepuis = 0
+const abonnesLancement = new Set<() => void>()
+const majLancement = (l: Lancement) => { if (l !== lancementUefn) { lancementUefn = l; abonnesLancement.forEach(f => f()) } }
 /** Lance UEFN sur `projet` et marque son démarrage ; rend le message de Forge traduit. */
 async function lancerUefn(invoke: Invoke, projet: string): Promise<string> {
   const r = await invoke<string>('ouvrir_uefn', { projet })
-  signalerDemarrage(Date.now())
+  attenteLancement = true
+  attenteDepuis = Date.now()
+  majLancement('demarre')
   return tx(r)
 }
-/** Vrai pendant le démarrage d'UEFN lancé par Forge, jusqu'à sa connexion ou 3 min. */
-function useDemarrageUefn(etat: string): boolean {
+/** Ce qui empêche de lancer UEFN maintenant, ou null. Rien ne bloque une fois UEFN relié. */
+function useLancementUefn(etat: string): { off: string; texte: string } | null {
   const [, maj] = useState(0)
-  useEffect(() => { const f = () => maj(n => n + 1); abonnesDemarrage.add(f); return () => { abonnesDemarrage.delete(f) } }, [])
-  const connecte = codeEtat(etat) === 'connecte'
-  useEffect(() => { if (connecte && demarrageDepuis) signalerDemarrage(0) }, [connecte])
-  const reste = demarrageDepuis + DEMARRAGE_MS - Date.now()
-  useEffect(() => {
-    if (reste <= 0) return
-    const t = setTimeout(() => maj(n => n + 1), reste + 50)
-    return () => clearTimeout(t)
-  }, [demarrageDepuis])
-  return !connecte && reste > 0
+  useEffect(() => { const f = () => maj(n => n + 1); abonnesLancement.add(f); return () => { abonnesLancement.delete(f) } }, [])
+  if (codeEtat(etat) === 'connecte') return null
+  if (lancementUefn === 'demarre') return { off: tr("UEFN démarre…"), texte: tr("UEFN démarre : choisissez le projet dans UEFN, il se reliera tout seul.") }
+  if (lancementUefn === 'ouvert') return { off: tr("UEFN est ouvert…"), texte: tr("UEFN est encore ouvert (ou finit de se fermer) : le bouton revient dès qu'il est fermé.") }
+  if (lancementUefn === 'se_ferme') return { off: tr("UEFN se ferme…"), texte: tr("UEFN finit de se fermer : le bouton revient dans quelques secondes.") }
+  return null
 }
 const ouvrirExterne = (url: string) => { if ((window as unknown as { __TAURI__?: unknown }).__TAURI__) window.location.href = url; else window.open(url, '_blank', 'noopener') }
 
@@ -209,8 +211,19 @@ export default function Forge() {
   const lire = useCallback(async () => {
     if (!invoke) return
     try {
-      setEtat(await invoke<string>('etat_relais'))
+      const e = await invoke<string>('etat_relais')
+      setEtat(e)
       setLiaison(await invoke<Liaison>('liaison'))
+      const l = await invoke<Lancement>('etat_lancement')
+      const perime = attenteLancement && Date.now() - attenteDepuis < 5000 && (l === 'libre' || l === 'echoue')
+      if (!perime) majLancement(l)
+      // Lancement de Forge sans suite (#881) : UEFN jamais apparu, ou fermé avant de se relier.
+      // Une lecture partie avant le lancement peut revenir après : on ne juge qu'au-delà de 5 s.
+      if (attenteLancement && codeEtat(e) === 'connecte') attenteLancement = false
+      else if (attenteLancement && l !== 'demarre' && Date.now() - attenteDepuis > 5000) {
+        attenteLancement = false
+        app.toast(l === 'ouvert' ? tr("UEFN est ouvert mais pas encore relié : choisissez le projet dans UEFN.") : tr("UEFN ne s'est pas lancé, ou s'est fermé avant de se relier : vous pouvez recommencer."), l !== 'ouvert')
+      }
     } catch { /* relais indisponible : on réessaie au prochain tour */ }
   }, [invoke])
   useEffect(() => { lire(); const t = setInterval(lire, 2000); return () => clearInterval(t) }, [lire])
@@ -566,7 +579,7 @@ function Accueil({ invoke, etat, liaison, relire, aller, prendre, retour }: { in
   const [msg, setMsg] = useState<{ ok: boolean; texte: string } | null>(null)
   const [choix, setChoix] = useState<Record<number, string>>({})
   const [ouverte, setOuverte] = useState<number | null>(null)
-  const demarrage = useDemarrageUefn(etat)
+  const bloque = useLancementUefn(etat)
 
   // Vrai après la première détection du projet ouvert (#445) : avant, les boutons ne devinent pas le contexte.
   const [projetsLus, setProjetsLus] = useState(false)
@@ -664,7 +677,7 @@ function Accueil({ invoke, etat, liaison, relire, aller, prendre, retour }: { in
                 <span>{m.nom} <span className="small muted">· {m.studio}</span></span>
                 <span className="small muted">{p ? tr("Reliée à {0}", [nomDossier(p)]) : tr("Pas encore reliée à un projet UEFN")}</span>
               </span>
-              {p && ouvert?.toLowerCase() !== p.toLowerCase() && <button className="btn pri" disabled={occupe === 'uefn' + m.id || demarrage} onClick={() => ouvrirUefn(m.id, p)}>{occupe === 'uefn' + m.id ? tr("Ouverture…") : demarrage ? tr("UEFN démarre…") : tr("Ouvrir dans UEFN")}</button>}
+              {p && ouvert?.toLowerCase() !== p.toLowerCase() && <button className="btn pri" disabled={occupe === 'uefn' + m.id || !!bloque} title={bloque?.texte} onClick={() => ouvrirUefn(m.id, p)}>{occupe === 'uefn' + m.id ? tr("Ouverture…") : bloque ? bloque.off : tr("Ouvrir dans UEFN")}</button>}
               {p && ouvert?.toLowerCase() === p.toLowerCase() && <span className="small muted">{tr("Ouvert dans UEFN")}</span>}
               <button className={'btn' + (p ? '' : ' pri')} onClick={() => setOuverte(ouverte === m.id ? null : m.id)}>{p ? tr("Changer de projet") : tr("Relier")}</button>
             </div>
@@ -733,7 +746,7 @@ function ActionsContexte({ etat, ouvert, projetsLus, maps, projetDe, ouvrirUefn,
   versMaps?: () => void
 }) {
   const app = useApp()
-  const demarrage = useDemarrageUefn(etat)
+  const bloque = useLancementUefn(etat)
   const reliees = maps.filter(m => projetDe(m.nom))
   const choisie = mapId ? reliees.find(m => m.id === mapId) : undefined
   // Map ouverte dans UEFN : celle dont le projet relié est le projet ouvert (dans l'Accueil d'une map, seulement elle).
@@ -758,8 +771,8 @@ function ActionsContexte({ etat, ouvert, projetsLus, maps, projetDe, ouvrirUefn,
   const suivante = guide?.suggestions?.[0]
   const reprendre: Action = {
     titre: tr("Reprendre là où j'en étais"),
-    texte: !cible ? tr("Reliez d'abord une map à son projet UEFN.") : demarrage ? tr("UEFN démarre : choisissez le projet dans UEFN, il se reliera tout seul.") : tr("Ouvre {0} dans UEFN.", [cible.nom]),
-    Icon: Play, off: !cible ? tr("Aucune map reliée") : demarrage ? tr("UEFN démarre…") : undefined,
+    texte: !cible ? tr("Reliez d'abord une map à son projet UEFN.") : bloque ? bloque.texte : tr("Ouvre {0} dans UEFN.", [cible.nom]),
+    Icon: Play, off: !cible ? tr("Aucune map reliée") : bloque ? bloque.off : undefined,
     faire: () => { if (cible) ouvrirUefn(cible.id, projetDe(cible.nom)!) },
   }
   const ouvrir: Action = { titre: tr("Ouvrir une map"), texte: tr("Choisissez une de vos maps et ouvrez-la dans UEFN."), Icon: FolderOpen, faire: versMaps }
@@ -1048,7 +1061,7 @@ function Bandeau({ mapId, etat, aller, invoke, projet, ailleurs }: { mapId: numb
     setLancement(tr("Ouverture…"))
     try { setLancement(await lancerUefn(invoke, projet)) } catch (e: any) { setLancement(String(e?.message ?? e)) }
   }
-  const demarrage = useDemarrageUefn(etat)
+  const bloque = useLancementUefn(etat)
   const { data, reload } = useLoad<any>(`/api/maps/${mapId}/diagnostic`, [mapId, etat])
   const [aide, setAide] = useState<string | null>(null)
   useEffect(() => app.subscribe(m => { if (m?.t === 'uefn' || m?.t === 'agent' || m?.t === 'relay') reload() }), [mapId])
@@ -1073,7 +1086,7 @@ function Bandeau({ mapId, etat, aller, invoke, projet, ailleurs }: { mapId: numb
         {/* Agent parti sans libérer sa tâche (#670) : on la libère d'ici, avec une note de reprise. */}
         {p.code === 'agent-muet' && p.agent && <button className="btn pri" onClick={() => api.post(`/api/maps/${mapId}/agents/${p.agent.id}/release`, {}).then(() => { app.toast(tr("Tâche #{0} libérée", [p.agent.task])); reload() }).catch((e: any) => app.toast(e.message, true))}>{tr("Libérer la tâche")}</button>}
         {p.code === 'mcp-arrete' && ailleurs?.mapId && <button className="btn pri" onClick={() => app.setMapId(ailleurs.mapId!)}>{tr("Passer à {0}", [ailleurs.nom])}</button>}
-        {p.code === 'mcp-arrete' && projet && !ailleurs && <button className="btn pri" disabled={lancement === tr("Ouverture…") || demarrage} onClick={ouvrirUefn}>{demarrage ? tr("UEFN démarre…") : tr("Ouvrir UEFN")}</button>}
+        {p.code === 'mcp-arrete' && projet && !ailleurs && <button className="btn pri" disabled={lancement === tr("Ouverture…") || !!bloque} title={bloque?.texte} onClick={ouvrirUefn}>{bloque ? bloque.off : tr("Ouvrir UEFN")}</button>}
         <button className="btn" onClick={() => agir(p)}>{tr(p.label)}</button>
         <button className="linkbtn" onClick={() => setAide(aide === p.code + i ? null : p.code + i)}>{tr("Pourquoi ?")}</button>
       </div>
