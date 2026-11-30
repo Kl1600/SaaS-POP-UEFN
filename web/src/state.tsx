@@ -142,9 +142,24 @@ export function useLive(what: string[], fn: () => void) {
 export function useLoad<T>(url: string | null, deps: any[] = []) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const load = useCallback(async () => {
-    if (!url) return
-    try { setData(await api.get<T>(url)); setError(null) } catch (e: any) { setError(e.message) }
+  // Une seule requête à la fois par adresse (#809) : une rafale de rafraîchissements (appels d'outils d'un agent, WebSocket)
+  // ne lance qu'une requête de plus, à la fin de celle en cours, au lieu de les empiler.
+  const course = useRef<{ url: string | null; p: Promise<void> | null; encore: boolean }>({ url: null, p: null, encore: false })
+  const load = useCallback((): Promise<void> => {
+    if (!url) return Promise.resolve()
+    const c = course.current
+    if (c.p && c.url === url) { c.encore = true; return c.p }
+    const n = { url, p: null as Promise<void> | null, encore: false }
+    course.current = n
+    n.p = (async () => {
+      do {
+        n.encore = false
+        try { const d = await api.get<T>(url); if (course.current === n) { setData(d); setError(null) } }
+        catch (e: any) { if (course.current === n) setError(e.message) }
+      } while (n.encore && course.current === n)
+      n.p = null
+    })()
+    return n.p
   }, [url])
   useEffect(() => { load() }, [load, ...deps])
   return { data, error, reload: load, setData }
