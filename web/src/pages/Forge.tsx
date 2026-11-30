@@ -28,9 +28,6 @@ import { tr, tx, txPhrase, txAction } from '../i18n/t'
 import { codeEtat, libelleEtat } from '../forgeEtat'
 import { ForgeBibliotheque } from '../components/ForgeBibliotheque'
 import { ForgeVerse } from '../components/ForgeVerse'
-import { ForgeVerifications } from '../components/ForgeVerifications'
-import { ForgeAudit } from '../components/ForgeAudit'
-import { ForgeScenarios } from '../components/ForgeScenarios'
 import { ForgeAssistant } from '../components/ForgeAssistant'
 import Plan2D from './Plan2D'
 import Pages, { NavPagesCtx } from './Pages'
@@ -71,35 +68,28 @@ const forgeInvoke = (): Invoke | null => {
   return invokeTraduit
 }
 type Liaison = { projet: string; map: string; serveur: string; liens?: { projet: string; map: string }[]; ignores?: string[] } | null
-type Section = 'accueil' | 'agents' | 'equipe' | 'documentation' | 'verifier' | 'plan' | 'bibliotheque' | 'outils' | 'reglages'
+type Section = 'accueil' | 'agents' | 'equipe' | 'documentation' | 'plan' | 'bibliotheque' | 'outils' | 'reglages'
+/** Écran demandé par un lien de Forge : une section, ou un onglet de Lancer et suivre (anciennes Vérifications, #884). */
+type Cible = Section | 'verifier' | 'tester'
 
 const SECTIONS: [Section, string, any][] = [
   ['accueil', tr("Accueil"), Home],
   ['agents', tr("Agents"), Bot],
   ['equipe', tr("Équipe"), Users],
   ['documentation', tr("Documentation"), FileText],
-  ['verifier', tr("Vérifications"), ShieldCheck],
   ['plan', tr("Plan 2D"), Grid3x3],
   ['bibliotheque', tr("Bibliothèque"), Library],
   ['outils', tr("Outils"), Wrench],
 ]
-/** Catégories de la barre latérale (#521), comme sur le site : Accueil seul en tête, puis des catégories
- * repliables dont on peut réordonner les onglets. */
+/** Catégories de la barre latérale (#521, #884) : Accueil et Dashboard en tête, puis Construire, Organiser, Publier et
+ * Studio, repliables, dont on peut réordonner les onglets. Ici les écrans de Forge ; navSite() donne ceux du site, rangés
+ * sous les mêmes clés. Plus d'écran « Vérifications » (#884) : il est dans Lancer et suivre (Vérification, Test). */
 const GROUPES: [string, string, Section[]][] = [
   ['', '', ['accueil']],
-  ['construire', tr("Construire"), ['agents', 'equipe', 'plan', 'outils']],
-  // Documentation : c'est l'onglet « Pages » de la catégorie Créer du site (#846).
-  ['projet', tr("Projet"), ['verifier', 'bibliotheque']],
+  ['construire', tr("Construire"), ['agents', 'equipe', 'plan', 'bibliotheque', 'outils']],
 ]
+const CATEGORIES = ['', 'construire', 'organiser', 'publier', 'studio']
 type NavForge = { order?: Record<string, string[]>; collapsed?: string[] }
-/** Ordre choisi par le compte, puis les onglets absents des préférences (nouveaux) à leur place d'origine. */
-function ranger(p: NavForge): [string, string, Section[]][] {
-  return GROUPES.map(([k, t, items]) => {
-    if (!k) return [k, t, items]
-    const choisis = (p.order?.[k] ?? []).filter((x): x is Section => items.includes(x as Section))
-    return [k, t, [...choisis, ...items.filter(x => !choisis.includes(x))]]
-  })
-}
 // Écrans encore vides : ce qu'ils feront et les issues qui les rempliront (critère 7 de #78).
 const A_VENIR: Partial<Record<Section, [string, string]>> = {
   bibliotheque: [tr("Tout ce que le studio réutilise : modules Verse, 3D, images et sons, installés en un clic."), '#86, #92, #382'],
@@ -191,8 +181,14 @@ export default function Forge() {
     nbQuestions.current = n
   }, [questionsIA.length])
   const [leo, setLeo] = useState(false)
+  // Anciennes Vérifications (#884) : contrôle du niveau dans Lancer et suivre → Vérification, scénarios dans → Test.
+  const allerForge = (s: Cible) => {
+    if (s !== 'verifier' && s !== 'tester') { setSection(s); return }
+    if (app.map) ouvrirPOP(`/map/${app.map.id}/lancer?onglet=${s === 'verifier' ? 'verification' : 'test'}`)
+    else setSection('accueil')
+  }
   const allerLeo = (to: string) => {
-    if (to.startsWith('forge:')) { const sec = to.slice(6) as Section; if (sec === 'accueil') setVue('map'); setSection(sec); return }
+    if (to.startsWith('forge:')) { const sec = to.slice(6) as Cible; if (sec === 'accueil') setVue('map'); allerForge(sec); return }
     const p = resolvePath(to, app.map?.id, app.studio?.id)
     if (p.startsWith('/')) ouvrirPOP(p); else ouvrirExterne(p)
   }
@@ -306,15 +302,14 @@ export default function Forge() {
         {(section === 'accueil' || section === 'reglages') && <AdresseRelais invoke={invoke} liaison={liaison} relire={lire} />}
         <ForgeDictee invoke={invoke} />
         {section !== 'reglages' && <Didacticiel page={'forge-' + section} />}
-        {app.map && section !== 'reglages' && <Bandeau mapId={app.map.id} etat={etat} aller={setSection} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
+        {app.map && section !== 'reglages' && <Bandeau mapId={app.map.id} etat={etat} aller={allerForge} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
         {app.map && <BandeauNonEnregistreMap />}
         {section === 'accueil' ? (vue === 'map' && app.map
-            ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} aller={setSection} prendre={prendre} envoyerAIA={envoyerAIA} ouvrirPage={id => allerPages(id ? `/pages/${id}` : '/pages')} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />
-            : <Accueil invoke={invoke} etat={etat} liaison={liaison} relie={relie} relire={lire} aller={setSection} prendre={prendre} retour={app.map ? () => setVue('map') : undefined} />)
+            ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} aller={allerForge} prendre={prendre} envoyerAIA={envoyerAIA} ouvrirPage={id => allerPages(id ? `/pages/${id}` : '/pages')} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />
+            : <Accueil invoke={invoke} etat={etat} liaison={liaison} relie={relie} relire={lire} aller={allerForge} prendre={prendre} retour={app.map ? () => setVue('map') : undefined} />)
           : section === 'reglages' ? <Reglages invoke={invoke} />
           : section === 'agents' ? (app.map ? <ForgeAgents mapId={app.map.id} tache={mission ? null : tacheCible ?? (app.map.id === lien.map ? lien.tache : null)} demande={tacheCible ? demande : undefined} mission={mission} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'equipe' ? (app.map ? <ForgeEquipe mapId={app.map.id} ouvrir={ouvrirPOP} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
-          : section === 'verifier' ? (app.map ? <div className="stack" style={{ gap: 18 }}><ForgeVerifications mapId={app.map.id} ouvrir={ouvrirPOP} /><ForgeAudit mapId={app.map.id} /><ForgeScenarios mapId={app.map.id} capturer={() => captureJeu(invoke)} /></div> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'plan' ? (app.map ? <Plan2D /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'documentation' ? (app.map ? <NavPagesCtx.Provider value={{ pid: page ? String(page) : undefined, aller: allerPages }}><Pages /></NavPagesCtx.Provider> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'bibliotheque' ? <Bibliotheque mapId={app.map?.id ?? null} studioId={app.studio?.id ?? null} />
@@ -561,7 +556,7 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
  * relier une map à un projet trouvé tout seul (Documents, projets récents d'UEFN, projet ouvert) ou choisi avec
  * « Parcourir… » ; plusieurs projets reliés à la fois. « Créer une map » crée la map dans Forge
  * (#846, #874). */
-function Accueil({ invoke, etat, liaison, relire, aller, prendre, retour }: { invoke: Invoke; etat: string; liaison: Liaison; relie: boolean; relire: () => Promise<void>; aller: (s: Section) => void; prendre: (n: number) => void; retour?: () => void }) {
+function Accueil({ invoke, etat, liaison, relire, aller, prendre, retour }: { invoke: Invoke; etat: string; liaison: Liaison; relie: boolean; relire: () => Promise<void>; aller: (s: Cible) => void; prendre: (n: number) => void; retour?: () => void }) {
   const app = useApp()
   const [ouvert, setOuvert] = useState<string | null>(null)
   const [projets, setProjets] = useState<string[]>([])
@@ -729,7 +724,7 @@ type Action = { titre: string; texte: string; Icon: any; faire: () => void; off?
 function ActionsContexte({ etat, ouvert, projetsLus, maps, projetDe, ouvrirUefn, occupe, aller, prendre, mapId, versMaps: versMapsVue }: {
   etat: string; ouvert: string | null; projetsLus: boolean; maps: { id: number; nom: string; studio: string }[]
   projetDe: (nom: string) => string | undefined; ouvrirUefn: (mapId: number, projet: string) => void; occupe: string | null
-  aller: (s: Section) => void; prendre: (n: number) => void
+  aller: (s: Cible) => void; prendre: (n: number) => void
   /** Accueil d'une map (#537) : les boutons ne parlent que de cette map. */
   mapId?: number
   /** « Ouvrir une map » : par défaut, la liste des maps plus bas ; dans l'Accueil d'une map, le choix du projet. */
@@ -781,7 +776,7 @@ function ActionsContexte({ etat, ouvert, projetsLus, maps, projetDe, ouvrirUefn,
     ]
     : [
       { titre: tr("Préparer la publication"), texte: tr("Toutes les tâches sont faites : « Prête à publier ? »."), Icon: Rocket, faire: () => aller('verifier') },
-      { titre: tr("Lancer un test à plusieurs"), texte: tr("Scénarios de test joués par des playtesteurs."), Icon: Users, faire: () => aller('verifier') },
+      { titre: tr("Lancer un test à plusieurs"), texte: tr("Scénarios de test joués par des playtesteurs."), Icon: Users, faire: () => aller('tester') },
       { titre: tr("Voir les nouveautés à faire"), texte: tr("Prochaine mise à jour : planifiez la suite."), Icon: CalendarDays, faire: () => ouvrirPOP(`/map/${m!.id}/planifier`) },
     ]
   return <section aria-label={tr("Que faire maintenant")} className="stack" style={{ gap: 10 }}>
@@ -875,7 +870,7 @@ function Ouverture({ invoke, liaison, choisir, gerer }: {
  * est dans « Gérer mes maps et mon studio ». */
 function AccueilMap({ invoke, etat, liaison, ouvert, projetLu, aller, prendre, envoyerAIA, ouvrirPage, changer, gerer }: {
   invoke: Invoke; etat: string; liaison: Liaison; ouvert: string | null; projetLu: boolean
-  aller: (s: Section) => void; prendre: (n: number) => void; envoyerAIA: (titre: string, consigne: string) => void; ouvrirPage: (id: number | null) => void; changer: () => void; gerer: () => void
+  aller: (s: Cible) => void; prendre: (n: number) => void; envoyerAIA: (titre: string, consigne: string) => void; ouvrirPage: (id: number | null) => void; changer: () => void; gerer: () => void
 }) {
   const app = useApp()
   const m = app.map!
@@ -1098,15 +1093,6 @@ function Bibliotheque({ mapId, studioId }: { mapId: number | null; studioId: num
   </div>
 }
 
-/** Photo de l'écran du jeu par Forge (#350) : PNG en base64 → Blob prêt à envoyer au stockage. */
-async function captureJeu(invoke: Invoke): Promise<Blob> {
-  const b64 = await invoke('capture_jeu') as string
-  const bin = atob(b64)
-  const o = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i)
-  return new Blob([o], { type: 'image/png' })
-}
-
 /** Barre latérale de Forge (#521), comme celle du site (#493, #506) : titres de catégorie en petites capitales,
  * repliables au clic ; au survol, des points ⋮⋮ à droite d'un onglet ; en les tenant, l'onglet suit la souris dans sa
  * catégorie et les autres s'écartent. Ordre et catégories repliées gardés sur le compte (ui_prefs.forge_nav). */
@@ -1123,7 +1109,6 @@ function NavForge({ section, site, aller, badges = {} }: { section: Section | nu
   }
   const replie = (k: string) => (p.collapsed ?? []).includes(k)
   const plier = (k: string) => { const c = p.collapsed ?? []; garder({ ...p, collapsed: c.includes(k) ? c.filter(x => x !== k) : [...c, k] }) }
-  const groupes = ranger(p)
   const [tire, setTire] = useState<string | null>(null)
   const tri = useRef<{ k: string; els: HTMLElement[]; from: number; to: number; y0: number; pas: number; z: number } | null>(null)
   const debut = (e: React.PointerEvent<HTMLElement>, k: string, s: string) => {
@@ -1160,51 +1145,52 @@ function NavForge({ section, site, aller, badges = {} }: { section: Section | nu
     requestAnimationFrame(() => { for (const el of t.els) el.style.transition = '' })
     if (t.to === t.from) return
     const order: Record<string, string[]> = { ...(p.order ?? {}) }
-    for (const [k, , items] of groupes) if (k) order[k] = [...items]
-    // Écrans du site (#871) : rangés par adresse sans numéro de map, sous la clé « site-<catégorie> ».
-    if (listesSite.current[t.k]) order[t.k] = [...listesSite.current[t.k]]
-    const l = order[t.k]
+    // Ordre de la catégorie tel qu'affiché : écrans de Forge par leur nom, écrans du site par adresse sans numéro de map.
+    const l = order[t.k] = [...(listes.current[t.k] ?? [])]
     l.splice(t.to, 0, ...l.splice(t.from, 1))
     garder({ ...p, order })
   }
-  // Écrans de gestion du site (#846) : mêmes catégories et même ordre que la barre du site, ouverts dans Forge ;
-  // le Dashboard de la map juste sous l'Accueil. « Pages » est la Documentation de Forge.
-  // Ordre choisi par le compte pour les écrans du site (#871), puis les nouveaux à leur place d'origine.
-  const listesSite = useRef<Record<string, string[]>>({})
+  // Écrans du site ouverts dans Forge (#846) mêlés à ceux de Forge dans les mêmes catégories (#884) ; le Dashboard de
+  // la map juste sous l'Accueil. « Pages » est la Documentation de Forge. Ordre choisi par le compte (#871) sous la clé
+  // de la catégorie, sinon l'ancienne clé « site-<catégorie> » ; puis les onglets absents à leur place d'origine. Une
+  // clé inconnue (ancien onglet, comme « verifier ») est ignorée.
+  const listes = useRef<Record<string, string[]>>({})
   const idSite = (chemin: string) => chemin.replace(/\/\d+/g, '')
-  const groupeSite = ([k, titre, bruts]: [string, string, [string, string, any][]]) => {
-    const cle = 'site-' + (k || 'tete')
-    const choisis = (p.order?.[cle] ?? []).filter(x => bruts.some(i => idSite(i[0]) === x))
-    const items = [...choisis.map(x => bruts.find(i => idSite(i[0]) === x)!), ...bruts.filter(i => !choisis.includes(idSite(i[0])))]
-    listesSite.current[cle] = items.map(i => idSite(i[0]))
-    return <div key={cle} className={'nav' + (tire && tri.current?.k === cle ? ' nav-tri' : '')}>
-    {titre && <button type="button" className="navsec navsec-btn lbl" aria-expanded={!replie(cle)} onClick={() => plier(cle)}>{titre}{k === 'analyse' && !app.me?.analyse && <Lock size={12} className="nav-lock" />}<ChevronDown size={14} className={'navsec-chev' + (replie(cle) ? ' off' : '')} /></button>}
-    {!replie(cle) && items.map(([p, label, Icon]) => {
-      const doc = p.endsWith('/pages')
-      const on = doc ? section === 'documentation' || site.startsWith(p) : site === p || (!/^\/map\/\d+$/.test(p) && site.startsWith(p + '/'))
-      return <a key={p} href={'/forge' + p} draggable={false} className={(on ? 'on' : '') + (tire === p ? ' dragging' : '')} aria-current={on ? 'page' : undefined} onClick={e => { e.preventDefault(); if (doc) aller('documentation'); else navigate('/forge' + p) }}>
-        <Icon size={20} strokeWidth={1.5} /><span className="lbl">{label}</span>
-        {k && items.length > 1 ? <span className="nav-grip" title={tr('Glisser pour déplacer dans la catégorie')} aria-hidden
-          onClick={e => { e.preventDefault(); e.stopPropagation() }}
-          onPointerDown={e => debut(e, cle, p)} onPointerMove={bouge} onPointerUp={fin} onPointerCancel={fin}><GripVertical size={14} strokeWidth={1.75} /></span> : null}
-      </a>
-    })}
-  </div> }
+  type Onglet = { id: string; label: string; Icon: any; on: boolean; href: string; aller: () => void; badge?: number; cadenas?: boolean }
   const site_ = navSite(app)
+  const categorie = (k: string): [string, Onglet[]] => {
+    const forge = GROUPES.find(g => g[0] === k)
+    const duSite = site_.find(g => g[0] === k)
+    const bruts: Onglet[] = [
+      ...(forge?.[2] ?? []).map(s => { const [, label, Icon] = SECTIONS.find(x => x[0] === s)!; return { id: s, label, Icon, on: section === s, href: '#', aller: () => aller(s), badge: badges[s] } }),
+      ...(duSite?.[2] ?? []).map(([chemin, label, Icon]) => {
+        const doc = chemin.endsWith('/pages')
+        const on = doc ? section === 'documentation' || site.startsWith(chemin) : site === chemin || (!/^\/map\/\d+$/.test(chemin) && site.startsWith(chemin + '/'))
+        return { id: idSite(chemin), label, Icon, on, href: '/forge' + chemin, aller: () => { if (doc) aller('documentation'); else navigate('/forge' + chemin) }, cadenas: chemin.startsWith('/analyse') && !app.me?.analyse }
+      }),
+    ]
+    if (!k) return ['', bruts]
+    const voulu = p.order?.[k] ?? p.order?.['site-' + k] ?? []
+    const choisis = voulu.filter((x, i) => bruts.some(o => o.id === x) && voulu.indexOf(x) === i)
+    const items = [...choisis.map(x => bruts.find(o => o.id === x)!), ...bruts.filter(o => !choisis.includes(o.id))]
+    listes.current[k] = items.map(o => o.id)
+    return [forge?.[1] || duSite?.[1] || '', items]
+  }
   return <nav className="nav" aria-label="Forge">
-    {groupes.map(([k, titre, items]) => [<div key={k || 'tete'} className={'nav' + (tire && k && tri.current?.k === k ? ' nav-tri' : '')}>
-      {titre && <button type="button" className="navsec navsec-btn lbl" aria-expanded={!replie(k)} onClick={() => plier(k)}>{titre}<ChevronDown size={14} className={'navsec-chev' + (replie(k) ? ' off' : '')} /></button>}
-      {!replie(k) && items.map(s => {
-        const [, label, Icon] = SECTIONS.find(x => x[0] === s)!
-        return <a key={s} href="#" draggable={false} className={(section === s ? 'on' : '') + (tire === s ? ' dragging' : '')} aria-current={section === s ? 'page' : undefined} onClick={e => { e.preventDefault(); aller(s) }}>
-          <Icon size={20} strokeWidth={1.5} /><span className="lbl">{label}</span>
-          {!!badges[s] && <span className="nav-badge" title={tr("{0} question(s) en attente", [badges[s]])} aria-label={tr("{0} question(s) en attente", [badges[s]])}>{badges[s]}</span>}
+    {CATEGORIES.map(k => {
+      const [titre, items] = categorie(k)
+      if (!items.length) return null
+      return <div key={k || 'tete'} className={'nav' + (tire && k && tri.current?.k === k ? ' nav-tri' : '')}>
+        {titre && <button type="button" className="navsec navsec-btn lbl" aria-expanded={!replie(k)} onClick={() => plier(k)}>{titre}<ChevronDown size={14} className={'navsec-chev' + (replie(k) ? ' off' : '')} /></button>}
+        {!(k && replie(k)) && items.map(o => <a key={o.id} href={o.href} draggable={false} className={(o.on ? 'on' : '') + (tire === o.id ? ' dragging' : '')} aria-current={o.on ? 'page' : undefined} onClick={e => { e.preventDefault(); o.aller() }}>
+          <o.Icon size={20} strokeWidth={1.5} /><span className="lbl">{o.label}</span>
+          {o.cadenas && <Lock size={12} className="nav-lock" />}
+          {!!o.badge && <span className="nav-badge" title={tr("{0} question(s) en attente", [o.badge])} aria-label={tr("{0} question(s) en attente", [o.badge])}>{o.badge}</span>}
           {k && items.length > 1 ? <span className="nav-grip" title={tr('Glisser pour déplacer dans la catégorie')} aria-hidden
             onClick={e => { e.preventDefault(); e.stopPropagation() }}
-            onPointerDown={e => debut(e, k, s)} onPointerMove={bouge} onPointerUp={fin} onPointerCancel={fin}><GripVertical size={14} strokeWidth={1.75} /></span> : null}
-        </a>
-      })}
-    </div>, ...(k ? [] : site_.filter(g => !g[0]).map(groupeSite))])}
-    {site_.filter(g => g[0]).map(groupeSite)}
+            onPointerDown={e => debut(e, k, o.id)} onPointerMove={bouge} onPointerUp={fin} onPointerCancel={fin}><GripVertical size={14} strokeWidth={1.75} /></span> : null}
+        </a>)}
+      </div>
+    })}
   </nav>
 }

@@ -8,7 +8,8 @@ import { tr, tx } from '../i18n/t'
 // contrôles automatiques, et « feu vert de publication ». La publication reste sur le Creator Portal d'Epic.
 const PORTAIL = 'https://create.fortnite.com/'
 
-export function ForgeVerifications({ mapId, ouvrir }: { mapId: number; ouvrir: (url: string) => void }) {
+// Dans Lancer et suivre → Vérification (#884) : la liste de modération est affichée à part (sansListe), sans doublon ici.
+export function ForgeVerifications({ mapId, ouvrir, sansListe }: { mapId: number; ouvrir: (url: string) => void; sansListe?: boolean }) {
   const app = useApp()
   const { data: rap, reload: relireRap } = useLoad<any>(`/api/maps/${mapId}/level-checks`, [mapId])
   const { data: build, reload: relireBuild } = useLoad<any>(`/api/maps/${mapId}/build`, [mapId])
@@ -94,7 +95,7 @@ export function ForgeVerifications({ mapId, ouvrir }: { mapId: number; ouvrir: (
             {i === 0 && c?.by && <small className="muted" style={{ display: 'block' }}>{tr("Compilé par {0}, {1}", [c.by, ago(c.at)])}</small>}
           </div>
         </div>)}
-        {liste.map(c => <label key={c.key} className="verif-ligne" style={{ cursor: 'pointer' }}>
+        {!sansListe && liste.map(c => <label key={c.key} className="verif-ligne" style={{ cursor: 'pointer' }}>
           <input type="checkbox" checked={c.status === 'ok'} onChange={e => cocher(c.key, e.target.checked)} />
           <div style={{ flex: 1 }}><div>{c.title}</div><small className="muted">{c.rule}</small></div>
         </label>)}
