@@ -1,1 +1,1 @@
-{"version": "0.3.70", "date": "2026-11-30", "notes": "· Terrain : votre IA peut peindre le sol de votre terrain d'après le plan (gravier sur la place, terre sur les chemins…), en une action annulable qui remet le terrain à l'identique."}
+{"version": "0.3.71", "date": "2026-11-30", "notes": "· Page de connexion de Forge : « Retour au studio » et un code d'appairage sans renvoi à l'ancien Organiseur du site.\n· Les consignes données à vos IA disent « POP Forge » ; plus de bouton « Télécharger Forge » dans Forge."}
