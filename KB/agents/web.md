@@ -631,3 +631,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : dans Forge.tsx, Discord + `ProfileMenu` enveloppés dans `.forge-side-pied` ; styles.css : `.forge-shell .forge-side-pied{position:sticky;bottom:-14px;…;background:#000}` (le -14px couvre le padding bas de `.side`, qui reste le conteneur qui défile). Le menu du profil est en `position:fixed`, inchangé. Le site n'a pas cette classe. Testé en local (Playwright 1300x600, Tauri simulé) : défilement haut/milieu/bas, catégories repliées, thème clair/sombre, menu qui s'ouvre.
 Reste : essai dans le vrai POP Forge sous Windows
 ```
+
+```
+FAIT | #879 Forge · Réglages : parties bien délimitées, on ne s'y perd plus | 30/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : `Reglages` (pages/Forge.tsx) : chaque catégorie (Compte, Apparence, Dictée vocale, Mises à jour, Aide, Nouveautés) dans une `.card` (`carte(id, titre, phrase, lignes)`, `<section id="reglages-…">`) avec titre et `.sub` ; lignes `.li.forge-reglage` (libellé + aide à gauche, contrôle `.forge-reglage-ctrl` à droite, trait entre les lignes) ; navigation de la page à gauche (`.forge-reglages-nav`, collante, en ligne sous 860 px) : clic → `scrollIntoView`, catégorie active d'après le défilement de `#contenu`. CSS `.forge .forge-reglages*` (styles.css, après `.forge-h2`). Aucun réglage ajouté ni retiré. Testé en local (Playwright + Tauri simulé), clair, sombre, étroit.
+Reste : essai dans le vrai POP Forge sous Windows
+```
