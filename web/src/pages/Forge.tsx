@@ -1161,7 +1161,7 @@ function NavForge({ section, site, aller, badges = {} }: { section: Section | nu
   const groupes = ranger(p)
   const [tire, setTire] = useState<string | null>(null)
   const tri = useRef<{ k: string; els: HTMLElement[]; from: number; to: number; y0: number; pas: number; z: number } | null>(null)
-  const debut = (e: React.PointerEvent<HTMLElement>, k: string, s: Section) => {
+  const debut = (e: React.PointerEvent<HTMLElement>, k: string, s: string) => {
     if (e.button !== 0) return
     e.preventDefault(); e.stopPropagation()
     const a = e.currentTarget.closest('a') as HTMLElement | null
@@ -1194,21 +1194,34 @@ function NavForge({ section, site, aller, badges = {} }: { section: Section | nu
     for (const el of t.els) { el.style.transition = 'none'; el.style.transform = '' }
     requestAnimationFrame(() => { for (const el of t.els) el.style.transition = '' })
     if (t.to === t.from) return
-    const order: Record<string, string[]> = {}
+    const order: Record<string, string[]> = { ...(p.order ?? {}) }
     for (const [k, , items] of groupes) if (k) order[k] = [...items]
+    // Écrans du site (#871) : rangés par adresse sans numéro de map, sous la clé « site-<catégorie> ».
+    if (listesSite.current[t.k]) order[t.k] = [...listesSite.current[t.k]]
     const l = order[t.k]
     l.splice(t.to, 0, ...l.splice(t.from, 1))
     garder({ ...p, order })
   }
   // Écrans de gestion du site (#846) : mêmes catégories et même ordre que la barre du site, ouverts dans Forge ;
   // le Dashboard de la map juste sous l'Accueil. « Pages » est la Documentation de Forge.
-  const groupeSite = ([k, titre, items]: [string, string, [string, string, any][]]) => { const cle = 'site-' + (k || 'tete'); return <div key={cle} className="nav">
+  // Ordre choisi par le compte pour les écrans du site (#871), puis les nouveaux à leur place d'origine.
+  const listesSite = useRef<Record<string, string[]>>({})
+  const idSite = (chemin: string) => chemin.replace(/\/\d+/g, '')
+  const groupeSite = ([k, titre, bruts]: [string, string, [string, string, any][]]) => {
+    const cle = 'site-' + (k || 'tete')
+    const choisis = (p.order?.[cle] ?? []).filter(x => bruts.some(i => idSite(i[0]) === x))
+    const items = [...choisis.map(x => bruts.find(i => idSite(i[0]) === x)!), ...bruts.filter(i => !choisis.includes(idSite(i[0])))]
+    listesSite.current[cle] = items.map(i => idSite(i[0]))
+    return <div key={cle} className={'nav' + (tire && tri.current?.k === cle ? ' nav-tri' : '')}>
     {titre && <button type="button" className="navsec navsec-btn lbl" aria-expanded={!replie(cle)} onClick={() => plier(cle)}>{titre}{k === 'analyse' && !app.me?.analyse && <Lock size={12} className="nav-lock" />}<ChevronDown size={14} className={'navsec-chev' + (replie(cle) ? ' off' : '')} /></button>}
     {!replie(cle) && items.map(([p, label, Icon]) => {
       const doc = p.endsWith('/pages')
       const on = doc ? section === 'documentation' || site.startsWith(p) : site === p || (!/^\/map\/\d+$/.test(p) && site.startsWith(p + '/'))
-      return <a key={p} href={'/forge' + p} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined} onClick={e => { e.preventDefault(); if (doc) aller('documentation'); else navigate('/forge' + p) }}>
+      return <a key={p} href={'/forge' + p} draggable={false} className={(on ? 'on' : '') + (tire === p ? ' dragging' : '')} aria-current={on ? 'page' : undefined} onClick={e => { e.preventDefault(); if (doc) aller('documentation'); else navigate('/forge' + p) }}>
         <Icon size={20} strokeWidth={1.5} /><span className="lbl">{label}</span>
+        {k && items.length > 1 ? <span className="nav-grip" title={tr('Glisser pour déplacer dans la catégorie')} aria-hidden
+          onClick={e => { e.preventDefault(); e.stopPropagation() }}
+          onPointerDown={e => debut(e, cle, p)} onPointerMove={bouge} onPointerUp={fin} onPointerCancel={fin}><GripVertical size={14} strokeWidth={1.75} /></span> : null}
       </a>
     })}
   </div> }
