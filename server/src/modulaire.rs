@@ -805,10 +805,26 @@ pub async fn lister(st: &AppState) -> Result<Value, AppError> {
             "size": [x, y, z],
         }));
     }
+    // Aperçu de chaque kit (#893) : bâtiment témoin posé sur le vrai UEFN (2 captures), palette tirée des captures.
+    let apercus: Vec<Value> =
+        serde_json::from_str(include_str!("../data/kits_apercu.json")).unwrap_or_default();
+    let site = crate::mail::public_url();
+    let apercu = |k: &str| {
+        apercus.iter().find(|a| a["kit"] == k).map(|a| {
+            let mut a = a.clone();
+            if let Some(im) = a["images"].as_array_mut() {
+                for i in im.iter_mut() {
+                    *i = json!(format!("{site}{}", i.as_str().unwrap_or("")));
+                }
+            }
+            a.as_object_mut().map(|o| o.remove("kit"));
+            a
+        })
+    };
     Ok(json!({
-        "kits": kits.into_iter().map(|(k, p)| json!({ "kit": k, "pieces": p })).collect::<Vec<_>>(),
+        "kits": kits.into_iter().map(|(k, p)| json!({ "kit": k, "preview": apercu(&k), "pieces": p })).collect::<Vec<_>>(),
         "roles": ROLES.iter().map(|(r, d)| json!({ "role": r, "description": d })).collect::<Vec<_>>(),
-        "help": "build_modular remplace des volumes de blockout par les pièces d'un kit : murs coupés en pièces de 5,12 m, sols en dalles, escaliers à leur taille (3,84 m de montée, 5,12 m de course par pièce), garde-corps au bord des sols en hauteur, immeubles en étages de 3,85 m (HLOD_City, style Brick, Deco ou Sand).",
+        "help": "Montrez à votre humain les aperçus (preview : titre, ambiance, palette, captures du bâtiment témoin) pour choisir le kit et la palette du brief. build_modular remplace des volumes de blockout par les pièces d'un kit : murs coupés en pièces de 5,12 m, sols en dalles, escaliers à leur taille (3,84 m de montée, 5,12 m de course par pièce), garde-corps au bord des sols en hauteur, immeubles en étages de 3,85 m (HLOD_City, style Brick, Deco ou Sand).",
     }))
 }
 
@@ -1210,10 +1226,8 @@ mod tests {
     #[test]
     fn les_kits_de_la_graine_sont_mesures_et_verifies() {
         let kits = kits_de_la_graine();
-        assert_eq!(
-            kits.keys().collect::<Vec<_>>(),
-            ["ArtDeco_Bank", "HLOD_City"]
-        );
+        // Les deux kits d'origine (#817) et ceux trouvés en passant en revue la bibliothèque (#893).
+        assert!(kits.contains_key("ArtDeco_Bank") && kits.contains_key("HLOD_City"));
         for k in kits.values() {
             for p in k.pieces.values().flatten() {
                 assert_eq!(p.status, "verifie", "{}", p.class);
@@ -1299,6 +1313,88 @@ mod tests {
         assert!(n("garde-corps") >= 2, "{}", n("garde-corps"));
         assert!(n("sol") >= 8 && n("plafond") == 4 && n("mur") >= 15);
         controler(k, &p).unwrap();
+    }
+
+    /// Chaque kit de la graine (#893) a son aperçu (titre, ambiance, palette de 3 à 5 couleurs, 2 captures présentes
+    /// dans `web/public/kits`), toutes ses pièces validées par un envoi en session, et le planificateur sait construire
+    /// la scène d'essai avec lui.
+    #[test]
+    fn chaque_kit_a_son_apercu_et_des_pieces_validees() {
+        let apercus: Vec<Value> =
+            serde_json::from_str(include_str!("../data/kits_apercu.json")).unwrap();
+        let cat: Vec<Value> =
+            serde_json::from_str(include_str!("../data/catalogue_escape.json")).unwrap();
+        let kits = kits_de_la_graine();
+        assert!(kits.len() >= 10, "{} kits", kits.len());
+        let racine = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/public");
+        for (nom, k) in &kits {
+            let a = apercus
+                .iter()
+                .find(|a| a["kit"] == nom.as_str())
+                .unwrap_or_else(|| panic!("{nom} sans aperçu"));
+            assert!(
+                !a["title"].as_str().unwrap().is_empty() && !a["mood"].as_str().unwrap().is_empty()
+            );
+            let pal = a["palette"].as_array().unwrap();
+            assert!(
+                (3..=5).contains(&pal.len()),
+                "{nom} : palette de {}",
+                pal.len()
+            );
+            for im in a["images"].as_array().unwrap() {
+                let f = racine.join(im.as_str().unwrap().trim_start_matches('/'));
+                assert!(f.exists(), "{nom} : {} manquante", f.display());
+            }
+            for p in k.pieces.values().flatten() {
+                let e = cat.iter().find(|e| e["class"] == p.class.as_str()).unwrap();
+                assert_eq!(e["status"], "verifie", "{nom} : {} pas validée", p.class);
+            }
+            if nom != "HLOD_City" {
+                let boites: Vec<Boite> = scene(0.0)
+                    .into_iter()
+                    .filter(|b| match b.role.as_str() {
+                        "porte" => k.a("porte") && k.a("mur-porte"),
+                        r @ ("fenetre" | "escalier" | "plafond") => k.a(r),
+                        _ => true,
+                    })
+                    .collect();
+                let p = planifier(k, &boites, "", true).unwrap();
+                controler(k, &p).unwrap();
+            }
+        }
+    }
+
+    /// Bâtiments témoins des kits (#893) : pour chaque kit de la graine (sauf les immeubles HLOD), le plan de la scène
+    /// d'essai sans ce que le kit n'a pas (porte, fenêtre, escalier, plafond), écrit dans `POP_PLANS/<kit>.json`.
+    #[test]
+    #[ignore]
+    fn plans_des_temoins() {
+        let dossier = std::path::PathBuf::from(std::env::var("POP_PLANS").unwrap());
+        for (nom, k) in kits_de_la_graine() {
+            if k.nom == "HLOD_City" {
+                continue;
+            }
+            let boites: Vec<Boite> = scene(-60000.0)
+                .into_iter()
+                .filter(|b| match b.role.as_str() {
+                    "porte" => k.a("porte") && k.a("mur-porte"),
+                    r @ ("fenetre" | "escalier" | "plafond") => k.a(r),
+                    _ => true,
+                })
+                .collect();
+            match planifier(&k, &boites, "", true) {
+                Ok(p) => {
+                    let items: Vec<Value> = p.iter().map(|x| x.json("POP_Essai_Kit")).collect();
+                    println!("{nom} : {} pièces", items.len());
+                    std::fs::write(
+                        dossier.join(format!("{nom}.json")),
+                        json!({ "items": items, "hide": [] }).to_string(),
+                    )
+                    .unwrap();
+                }
+                Err(e) => println!("{nom} : REFUS {e}"),
+            }
+        }
     }
 
     /// Écrit le plan de la scène d'essai dans le fichier `POP_PLAN` (pour le test du relais sur le vrai UEFN).
