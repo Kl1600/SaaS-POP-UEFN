@@ -209,6 +209,7 @@ pub(crate) async fn etape(
         "place_device",
         "place_mesh",
         "build_modular",
+        "dress_zone",
         "import_asset",
         "set_island_settings",
     ]) {

@@ -3119,6 +3119,7 @@ const EN: Record<string, string> = {
  "tâche n° {0}": "task #{0}",
  "Créer une tâche": "Create a task",
  "Catalogue des appareils": "Device catalog",
+ "Habillage de « {0} » : {1} prop(s) posés (dossier « {2} »)": "Dressing of “{0}”: {1} prop(s) placed (folder “{2}”)",
  "Kit modulaire : aucune pièce, ou trop de pièces pour un seul envoi.": "Modular kit: no pieces, or too many pieces for a single send.",
  "Kit modulaire : pièce invalide.": "Modular kit: invalid piece.",
  "Kit modulaire {0} : {1} pièces posées (dossier « {2} »), {3} volume(s) du blockout masqué(s)": "Modular kit {0}: {1} pieces placed (folder “{2}”), {3} blockout volume(s) hidden",

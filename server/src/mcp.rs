@@ -257,9 +257,10 @@ fn tools() -> Value {
         tool("list_actors", "Liste les acteurs du niveau. Filtre facultatif : texte cherché dans le nom, le type, le dossier, les tags et les options.", json!({ "query": { "type": "string" } }), &[]),
         tool("get_actor", "Détails d'un acteur : transformation, tags, options, propriétés Verse, liens d'événements.", json!({ "id": { "type": "string" } }), &["id"]),
         tool("update_actors", "Modifie un ou plusieurs acteurs avec les mêmes changes. Passez tous les ids visés en UN SEUL appel (ids: [\"…\", \"…\"]) : un appel par acteur est très lent dans UEFN. Pour supprimer des acteurs, utilisez delete_actors, pas cet outil. changes peut contenir name, folder, hidden, transform {location,rotation,scale}, options {clé: valeur}, props {clé: valeur}, tags_add, tags_remove, events.", json!({ "ids": ids, "changes": { "type": "object" }, "task": task }), &["ids", "changes"]),
-        tool("scatter_props", "Disperse des props (arbres, rochers, décor) dans une zone ronde, en une seule action annulable (#118). props : 1 à 20 classes de props (…_C) prises dans le catalogue de POP (search_assets : vérifiées à l'envoi en session, avec leur taille), utilisées à tour de rôle ; une classe refusée par Epic est refusée, un mesh brut de /Game donne un avertissement ; center [x, y, z] et radius en cm (100 à 100 000) ; count 1 à 300 ; min_spacing : écart minimal en cm entre deux éléments ; random_rotation (oui par défaut) ; seed pour retrouver la même dispersion ; folder (« Dispersion » par défaut).", json!({ "props": { "type": "array", "items": { "type": "string" } }, "center": { "type": "array", "items": { "type": "number" } }, "radius": { "type": "number" }, "count": { "type": "integer" }, "min_spacing": { "type": "number" }, "random_rotation": { "type": "boolean" }, "seed": { "type": "integer" }, "folder": { "type": "string" }, "task": task }), &["props", "center", "radius", "count"]),
+        tool("scatter_props", "Disperse de la végétation ou des détails de sol (herbe, cailloux, buissons) dans une zone ronde, en une seule action annulable (#118) ; pour habiller une zone selon son usage, utilisez dress_zone. props : 1 à 20 classes de props (…_C) du catalogue de POP (search_assets : vérifiées à l'envoi en session, avec leur taille), utilisées à tour de rôle ; une classe hors catalogue ou refusée par Epic est refusée ; center [x, y, z] et radius en cm (100 à 100 000) ; count 1 à 300 ; min_spacing : écart minimal en cm entre deux éléments ; random_rotation (oui par défaut) ; seed pour retrouver la même dispersion ; folder (« Dispersion » par défaut).", json!({ "props": { "type": "array", "items": { "type": "string" } }, "center": { "type": "array", "items": { "type": "number" } }, "radius": { "type": "number" }, "count": { "type": "integer" }, "min_spacing": { "type": "number" }, "random_rotation": { "type": "boolean" }, "seed": { "type": "integer" }, "folder": { "type": "string" }, "task": task }), &["props", "center", "radius", "count"]),
         tool("list_kits", "Kits modulaires de Fortnite (#817) : pour chaque kit (ArtDeco_Bank : intérieur Art déco ; HLOD_City : immeubles de ville), ses pièces par rôle (mur, mur-porte, porte, fenetre, sol, plafond, escalier, escalier-large, garde-corps, etage-bas, etage-milieu, toit), avec taille et statut de validation, et les rôles des volumes de blockout qu'accepte build_modular.", json!({}), &[]),
         tool("build_modular", "Remplace un blockout par les vraies pièces de construction d'un kit Fortnite (#817), en une seule action journalisée et annulable ; le blockout est masqué, pas supprimé. kit : voir list_kits. Volumes : soit folder (dossier du blockout dans le niveau : rôle lu dans le nom de chaque bloc, « Mur nord », « Escalier 1 », « Sol étage »…, sinon deviné par la forme), soit boxes : [{role, min [x, y, z], max [x, y, z] en cm, name, id (acteur de blockout à masquer), dir (escalier : +x, -x, +y ou -y ; deviné d'après le sol d'arrivée sinon)}]. Rôles : mur (pièces de 5,12 m au plus, rangées de 3,84 m), porte et fenetre (la case du mur qui les contient), sol et plafond (dalles qui remplissent la surface, le haut du volume = le niveau), escalier (jamais étiré : montée multiple de 3,84 m et 5,12 m de course par pièce, sinon refus), garde-corps, immeuble (kit HLOD_City : étages de 3,85 m, façades d'environ 10 m ; style Brick, Deco ou Sand). Les sols en hauteur reçoivent des garde-corps sur leurs bords libres (railings: false pour l'éviter). Refus avant tout envoi : montée d'escalier non entière, escalier qui débouche sur le vide, pièce du kit pas validée. out_folder (« Modulaire » par défaut) ; dry_run : rend le plan sans rien poser. Pièces posées indestructibles.", json!({ "kit": { "type": "string" }, "style": { "type": "string" }, "folder": { "type": "string" }, "boxes": { "type": "array", "items": { "type": "object" } }, "railings": { "type": "boolean" }, "out_folder": { "type": "string" }, "dry_run": { "type": "boolean" }, "task": task }), &["kit"]),
+        tool("dress_zone", "Habille une zone du plan d'après son usage (#818), au lieu d'une dispersion au hasard : kit de l'usage (pièces : bureau, securite, controle, reserve, labo, galerie, salon, couloir, tresor, serre, banque, interieur ; extérieur : place, jardin, parc, rue, arene, base, point-de-vue, chemin), props vérifiés du catalogue (thème du brief de style d'abord, ou theme), posés de façon déterministe : contre les bords en regardant la zone, en groupes ; décorations murales à hauteur des yeux ; une table avec un ou deux objets dessus et une chaise en face ; repères et grands éléments au centre. Jamais sur un chemin, une porte, un escalier, une apparition ou un objectif du plan. Compte ce que la zone a déjà : relancé sur une zone complète, il ne pose rien. zone_id : une zone du plan (get_plan), ou box {min, max, name} en cm ; kit : remplace l'usage de la zone ; dry_run : le plan sans rien poser. Une seule action annulable, dossier Habillage/<zone>.", json!({ "zone_id": { "type": "integer" }, "box": { "type": "object" }, "kit": { "type": "string" }, "theme": { "type": "string" }, "dry_run": { "type": "boolean" }, "task": task }), &[]),
         tool("search_assets", "Cherche dans le catalogue des assets de Fortnite de POP (#815) : props et pièces de construction de la galerie Fortnite, avec leur taille en cm, leurs bornes autour du pivot, leur catégorie d'habillage, leurs drapeaux (face_avant, pivot, pose_par_origine, sans_collision, modulaire) et leur statut de validation. À faire AVANT de poser un prop : ne devinez jamais un chemin /Game/… (un mesh brut ou un prop refusé bloque tout l'envoi en session). Filtres facultatifs : query (mots en anglais du nom, du chemin ou du set : bench, lamp, crate, tree…), category (chaise, siege, surface, console, sur_surface, mural, lumiere, tapis, plante, sol, exposition, rangement, valeur, structure, vegetation_haute, vegetation_basse, rocher, cloture, mobilier_urbain, eclairage_exterieur, repere, vehicule, particules), set (ArtDeco_Bank, Helios…), flag, max_size (cm : un nombre ou [x, y, z]), verified_only (oui par défaut), limit (50 par défaut), with_lists (rend aussi les catégories et drapeaux expliqués).", json!({ "query": { "type": "string" }, "category": { "type": "string" }, "set": { "type": "string" }, "flag": { "type": "string" }, "max_size": {}, "verified_only": { "type": "boolean" }, "limit": { "type": "integer" }, "with_lists": { "type": "boolean" } }), &[]),
         tool("catalog_scan", "Enrichit le catalogue des assets de Fortnite (#815) depuis l'UEFN ouvert : cherche les classes de props dont le nom contient l'un des mots (queries, 1 à 10 mots en anglais), les pose un instant loin de l'île, les mesure, prend une vignette de chacune (thumbs, oui par défaut), puis les retire : rien ne reste dans le niveau. 40 props au plus par scan ; folder (/Game par défaut) ; limit par mot (10 par défaut). Les props ajoutés ont le statut « inconnu » tant qu'un envoi en session ne les a pas validés (catalog_validate).", json!({ "queries": { "type": "array", "items": { "type": "string" } }, "folder": { "type": "string" }, "limit": { "type": "integer" }, "thumbs": { "type": "boolean" } }), &["queries"]),
         tool("catalog_validate", "Valide des props du catalogue (#815) par un vrai envoi en session, le seul juge de ce qu'Epic accepte : les pose en rang loin de l'île, fait l'envoi, lit les refus (« Disallowed reference ») dans le journal d'UEFN, ferme la fenêtre « Unable to Refresh », retire le rang et met les statuts à jour (verifie ou refuse). Seulement si votre humain l'a demandé (human_asked: true), sur un projet de test avec une session lancée : l'envoi prend environ 2 minutes. classes : 1 à 40 classes (…_C) ; sans classes, les props « inconnu » du catalogue.", json!({ "classes": { "type": "array", "items": { "type": "string" } }, "human_asked": { "type": "boolean" } }), &["human_asked"]),
@@ -1492,6 +1493,20 @@ async fn call_as(
                 .filter_map(|p| p.as_str().map(String::from))
                 .collect();
             let avert = crate::catalogue_assets::controler(st, &props).await?;
+            // Seulement des classes du catalogue (#818) : un chemin deviné ou un mesh brut bloque l'envoi en session.
+            for p in &props {
+                let connu: Option<i64> = sqlx::query_scalar("SELECT id FROM fortnite_assets WHERE class = ? OR class = ? || '_C'")
+                    .bind(p.trim())
+                    .bind(p.trim())
+                    .fetch_optional(&st.db)
+                    .await?;
+                if connu.is_none() {
+                    return Err(bad(format!(
+                        "« {} » n'est pas dans le catalogue de POP : scatter_props ne disperse que des classes du catalogue (vérifiées à l'envoi en session). Cherchez-en une avec search_assets (végétation, cailloux…) ; pour habiller une zone, utilisez dress_zone.",
+                        p.trim()
+                    )));
+                }
+            }
             let mut args = a.clone();
             if let Some(o) = args.as_object_mut() {
                 o.remove("task");
@@ -1499,6 +1514,26 @@ async fn call_as(
             avec_avertissements(exec(st, o(), "actor_scatter", args).await?, avert)
         }
         "search_assets" => crate::catalogue_assets::search(st, &a).await,
+        "dress_zone" => {
+            ctx.can_edit()?;
+            let (args, mut resume) = crate::habillage::preparer(st, mid, &a).await?;
+            match args {
+                None => {
+                    resume["message"] = json!("Zone déjà complète pour son kit : rien à poser.");
+                    Ok(resume)
+                }
+                Some(args) if a["dry_run"].as_bool().unwrap_or(false) => {
+                    resume["dry_run"] = json!(true);
+                    resume["items"] = args["items"].clone();
+                    Ok(resume)
+                }
+                Some(args) => {
+                    let mut r = exec(st, o(), "dress_build", args).await?;
+                    r["dressing"] = resume;
+                    Ok(r)
+                }
+            }
+        }
         "list_kits" => crate::modulaire::lister(st).await,
         "build_modular" => {
             ctx.can_edit()?;

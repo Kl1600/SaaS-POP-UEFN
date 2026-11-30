@@ -328,3 +328,16 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
   les 9 blocs du plan d'essai (2 zones, escalier, mur, repère, apparition, objectif, mezzanine) posés et retirés en 3 s.
 - Une couleur de rôle (`sol`, `chemin`…) crée une fois `MI_Blockout_<rôle>` dans `/<projet>/POP/Blockout`, **gardé dans le
   projet** : l'essai sur le projet d'un humain s'est fait sans couleur pour ne pas y ajouter de matériaux.
+
+## Habillage par zones (#818, **vérifié avec le vrai UEFN le 30/11/2026**, GrassCutter)
+
+- 42 props (place de 30 × 30 m et bureau de 8 × 6 m) posés en 0,3 s par la pose par lot des kits modulaires ; envoi en
+  session accepté ; annulation : tout retiré d'un coup.
+- **`CP_ArtDeco_WallArt_08_C` est refusé par Epic** (« Disallowed reference ») alors que la liste d'Escape le donnait
+  accepté : passé `refuse` dans la graine. Valider un lot avec `catalog_validate` avant de l'envoyer en session.
+- Un envoi refusé laisse « Unable to Refresh » ouverte et coupe les appels MCP : la fermer (`WM_CLOSE`) avant toute autre
+  action, sinon l'annulation n'arrive pas.
+- **Cadres muraux sans « face avant »** dont l'épaisseur va de y = 0 à +y (WallArt, OrnateFrame, AnglePatch) : la face
+  peinte est au pivot et regarde **-Y** à lacet 0. Un cadre symétrique (PaintingFrame, -2,5 à 2,5) regarde +Y.
+- `pose_par_origine` sur un cadre : le pivot est au milieu ; on place le milieu des bornes à 1,60 m.
+- `act.set_actor_enable_collision(False)` rend une plante traversable.
