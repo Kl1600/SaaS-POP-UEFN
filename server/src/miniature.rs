@@ -28,6 +28,8 @@ pub const MAX_OCTETS: usize = 5 * 1024 * 1024;
 /// En dessous de cette distance (sur 64 bits d'empreinte), l'image est trop proche d'une inspiration.
 pub const TROP_PROCHE: u32 = 10;
 const MAX_FICHIER: usize = 10 * 1024 * 1024;
+/// Corps d'un ajout (#810) : le fichier en base64 (4/3 de 10 Mo) et le reste du JSON, sous la limite générale de 16 Mo.
+pub const CORPS_MAX: usize = 16 * 1024 * 1024;
 
 /// Mots refusés par Epic dans une miniature (récompenses trompeuses, marques d'Epic et d'autres jeux).
 const INTERDITS: &[&str] = &[
@@ -1317,6 +1319,26 @@ mod tests {
             "une inspiration n'entre jamais dans l'image"
         );
         assert!(valider(&e("inspiration", "cadre", "")).is_err());
+    }
+
+    /// #810 : l'import simple de l'admin n'envoie que le tiroir, la sorte, le titre, les mots-clés et le fichier ;
+    /// une inspiration passe sans source, sans licence et sans mots-clés.
+    #[test]
+    fn inspiration_sans_rien_remplir() {
+        let e: ElementIn = serde_json::from_value(json!({
+            "drawer": "inspiration", "kind": "image", "title": "Guess the number", "data": "AAAA"
+        }))
+        .unwrap();
+        assert!(valider(&e).is_ok());
+        assert!(e.source.is_empty() && e.license.is_empty() && e.keywords.is_empty());
+        let ingr: ElementIn = serde_json::from_value(json!({
+            "drawer": "ingredient", "kind": "cadre", "title": "Cadre", "data": "AAAA"
+        }))
+        .unwrap();
+        assert!(
+            valider(&ingr).is_err(),
+            "un ingrédient garde sa licence obligatoire"
+        );
     }
 
     /// #707 : l'IA choisie dans Forge reçoit la tâche et une consigne pour son terminal ; un agent d'une autre personne

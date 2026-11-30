@@ -1630,6 +1630,9 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .p2-page .p2-svg{height:auto;min-height:300px}
 
 /* Bibliothèque miniature de l'Administration (#307) */
+.mini-depot{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;border:2px dashed var(--border);border-radius:14px;padding:22px 16px;margin-bottom:16px}
+.mini-depot.on{border-color:var(--text);background:var(--hover)}
+.mini-depot progress{accent-color:var(--text);height:8px}
 .mini-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
 .mini-carte{display:flex;flex-direction:column;gap:4px;border:1px solid var(--border);border-radius:12px;padding:8px}
 .mini-carte img,.mini-police{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:var(--surface)}

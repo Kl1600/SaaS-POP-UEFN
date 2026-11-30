@@ -574,3 +574,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : cause : UEFN met une minute ou plus à se relier après le lancement, les boutons restaient actifs et une seconde demande (choix de map à l'ouverture puis « Reprendre… », double clic, bouton du bandeau) tombait sur `poste::ouvrir_uefn` → erreur. Forge `ouvrir_uefn` : processus UEFN présent sans projet relié → Ok « UEFN démarre : choisissez le projet… ». Web (Forge.tsx) : `lancerUefn` + `useDemarrageUefn(etat)` (état partagé au niveau du module) désactivent les boutons de lancement avec « UEFN démarre… » jusqu'à « connecté » ou 3 min. Forge 0.3.62.
 Reste : essai avec le vrai UEFN dans POP Forge (lecture du code et compilation seulement)
 ```
+
+```
+FAIT | #810 Bibliothèque miniature : import simple d’images ou d’un dossier, sans rien remplir | 30/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : Admin → Bibliothèque miniature : zone unique (fichiers, dossier récursif, glisser-déposer) → Importer ; titre et mots-clés tirés du nom et des dossiers, inspiration sans source ni licence ; non-images listées ; images > 2560 px ou > 7 Mo réduites (canvas). Serveur : route POST /api/admin/miniatures à 16 Mo (Json bloquait à 2 Mo, 413). Formulaire détaillé replié.
+Reste : glisser-déposer d’un vrai dossier dans un vrai navigateur ; essai sur le site (R2)
+```

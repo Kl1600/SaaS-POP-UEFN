@@ -450,7 +450,40 @@ function LegalInfo() {
   </section>
 }
 
-/** Annonce en bandeau pour tous les comptes connectés (#67). Une seule à la fois : publier remplace l'ancienne. */
+/** Image retenue pour l'import simple de la bibliothèque miniature (#810), avec son chemin dans le dossier choisi. */
+type Choisi = { f: File; chemin: string }
+const IMAGES = /\.(png|jpe?g|webp)$/i
+/** Lit un fichier ou un dossier déposé, sous-dossiers compris. */
+async function lireEntree(e: any, base: string): Promise<Choisi[]> {
+  if (e.isFile) return [{ f: await new Promise<File>((ok, ko) => e.file(ok, ko)), chemin: base + e.name }]
+  if (!e.isDirectory) return []
+  const r = e.createReader(), tous: any[] = []
+  for (;;) { const l: any[] = await new Promise((ok, ko) => r.readEntries(ok, ko)); if (!l.length) break; tous.push(...l) }
+  return (await Promise.all(tous.map(x => lireEntree(x, base + e.name + '/')))).flat()
+}
+/** Titre (nom du fichier nettoyé) et mots-clés (nom et sous-dossiers) d'une image importée. */
+function nommer(chemin: string): { titre: string; mots: string } {
+  const sans = chemin.replace(/\.[^./]+$/, '')
+  const mots = [...new Set(sans.split(/[\/\\_\-.\s()[\]]+/).map(m => m.toLowerCase()).filter(m => m.length > 1 && !/^\d+$/.test(m) && !['image', 'img', 'copie', 'copy'].includes(m)))]
+  const nom = sans.split(/[\/\\]/).pop()!.replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const titre = (nom ? nom[0].toUpperCase() + nom.slice(1) : chemin).slice(0, 120)
+  return { titre, mots: mots.join(' ').slice(0, 200) }
+}
+/** Image en data URL, réduite dans le navigateur si elle est trop grande (2560 px, 7 Mo) ou en WebP : le serveur
+ * prend 10 Mo au plus et lit le PNG et le JPEG. */
+async function preparerImage(f: File): Promise<string> {
+  const lire = (b: Blob) => new Promise<string>((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = ko; r.readAsDataURL(b) })
+  const bmp = await createImageBitmap(f).catch(() => null)
+  if (!bmp) throw new Error(tr("Image illisible."))
+  const cote = Math.max(bmp.width, bmp.height)
+  if (/\.(png|jpe?g)$/i.test(f.name) && f.size <= 7e6 && cote <= 2560) { bmp.close(); return lire(f) }
+  const k = Math.min(1, 2560 / cote), c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k))
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height); bmp.close()
+  const png = c.toDataURL('image/png')
+  return png.length < 9e6 ? png : c.toDataURL('image/jpeg', 0.9)
+}
+
 /** Bibliothèque miniature (#307), équipe POP seulement : inspirations (images trouvées sur Internet, que l'IA regarde
  * sans jamais les recopier ni les mettre dans l'image) et ingrédients (polices, cadres, effets, fonds), licence
  * obligatoire. */
@@ -472,24 +505,46 @@ function BibliothequeMiniature() {
   const ingr = f.drawer === 'ingredient'
   const [lot, setLot] = useState<{ fait: number; total: number; echecs: string[] } | null>(null)
   const [choix, setChoix] = useState<number[]>([])
-  // Import en lot (#460) : chaque image devient une inspiration ; mots-clés tirés du nom du fichier et du dossier.
-  const importer = async (fichiers: FileList | null) => {
-    const l = Array.from(fichiers ?? []).filter(x => /\.(png|jpe?g)$/i.test(x.name))
-    if (!l.length) { toast(tr("Aucune image PNG ou JPEG."), true); return }
+  // Import simple (#460, #810) : on choisit ou dépose des images ou un dossier, puis « Importer ». Chaque image devient une
+  // inspiration, sans rien remplir : titre tiré du nom du fichier, mots-clés du nom et des sous-dossiers.
+  const [prets, setPrets] = useState<Choisi[]>([])
+  const [ignores, setIgnores] = useState<string[]>([])
+  const [survol, setSurvol] = useState(false)
+  const [details, setDetails] = useState(false)
+  const enCours = lot !== null && lot.fait < lot.total
+  // Les fichiers cachés (.DS_Store, ._photo.jpg de macOS, Thumbs.db) sont écartés sans être listés.
+  const cache = (x: Choisi) => x.f.name.startsWith('.') || /^thumbs\.db$/i.test(x.f.name)
+  const retenir = (l: Choisi[]) => {
+    if (enCours) return
+    // Un import fini : la nouvelle sélection repart de zéro.
+    const fini = lot !== null
+    const avant = fini ? [] : prets, vus = new Set(avant.map(x => x.chemin))
+    setPrets([...avant, ...l.filter(x => !cache(x) && IMAGES.test(x.f.name) && !vus.has(x.chemin))])
+    setIgnores([...new Set([...(fini ? [] : ignores), ...l.filter(x => !cache(x) && !IMAGES.test(x.f.name)).map(x => x.chemin)])])
+    if (fini) setLot(null)
+  }
+  const depuisListe = (fl: FileList | null) => retenir(Array.from(fl ?? []).map(f => ({ f, chemin: (f as any).webkitRelativePath || f.name })))
+  const deposer = async (ev: React.DragEvent) => {
+    ev.preventDefault(); setSurvol(false)
+    // Les entrées se lisent avant tout await : le navigateur vide le glisser-déposer ensuite.
+    const entrees = Array.from(ev.dataTransfer.items ?? []).map(i => (i as any).webkitGetAsEntry?.()).filter(Boolean)
+    if (!entrees.length) { depuisListe(ev.dataTransfer.files); return }
+    try { retenir((await Promise.all(entrees.map(e => lireEntree(e, '')))).flat()) } catch (er: any) { toast(er.message, true) }
+  }
+  const importer = async () => {
+    const l = prets
+    if (!l.length) return
     const echecs: string[] = []
     setLot({ fait: 0, total: l.length, echecs })
     for (const [i, x] of l.entries()) {
-      const chemin = ((x as any).webkitRelativePath || x.name).replace(/\.[^.]+$/, '')
-      const mots = chemin.split(/[\/_\-.\s]+/).map((m: string) => m.toLowerCase()).filter((m: string) => m.length > 1 && !/^\d+$/.test(m) && m !== 'image')
-      const titre = chemin.split('/').pop()!.replace(/[_-]+/g, ' ').trim().slice(0, 120) || x.name
+      const { titre, mots } = nommer(x.chemin)
       try {
-        const data = await new Promise<string>((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = ko; r.readAsDataURL(x) })
-        await api.post('/api/admin/miniatures', { drawer: 'inspiration', kind: 'image', title: titre, keywords: [...new Set(mots)].join(' '), source: tr("Import en lot"), license: '', data })
-      } catch (er: any) { echecs.push(`${x.name} : ${er.message}`) }
+        await api.post('/api/admin/miniatures', { drawer: 'inspiration', kind: 'image', title: titre, keywords: mots, data: await preparerImage(x.f) })
+      } catch (er: any) { echecs.push(`${x.chemin} : ${er.message}`) }
       setLot({ fait: i + 1, total: l.length, echecs: [...echecs] })
     }
-    reload()
-    toast(echecs.length ? tr("{0} ajoutée(s), {1} en échec", [l.length - echecs.length, echecs.length]) : tr("{0} inspiration(s) ajoutée(s)", [l.length]), echecs.length > 0)
+    setPrets([]); reload()
+    toast(tr("{0} inspiration(s) ajoutée(s), {1} en échec, {2} fichier(s) ignoré(s)", [l.length - echecs.length, echecs.length, ignores.length]), echecs.length > 0)
   }
   const retirerChoix = async () => {
     if (!confirm(tr("Retirer {0} élément(s) de la bibliothèque ?", [choix.length]))) return
@@ -498,7 +553,26 @@ function BibliothequeMiniature() {
   }
   return <section className="card">
     <CardHead title={tr("Bibliothèque miniature")} sub={tr("Réservée à l’équipe POP. Inspirations : l’IA du client les regarde pour le style, jamais dans l’image. Ingrédients : polices, cadres, effets et fonds libres de droits ou créés par POP, licence obligatoire.")} />
-    <form className="stack" onSubmit={ajouter} style={{ marginBottom: 20 }}>
+    <div className={'mini-depot' + (survol ? ' on' : '')} onDragOver={e => { e.preventDefault(); setSurvol(true) }} onDragLeave={() => setSurvol(false)} onDrop={deposer}>
+      <b>{tr("Importer des images")}</b>
+      <span className="small muted">{tr("Déposez ici des images ou un dossier (PNG, JPEG, WebP), puis Importer. Rien à remplir : chaque image devient une inspiration, titre et mots-clés tirés du nom du fichier et des dossiers.")}</span>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+        <label className="btn">{tr("Choisir des fichiers")}<input type="file" multiple accept="image/png,image/jpeg,image/webp" hidden onChange={e => { depuisListe(e.target.files); e.target.value = '' }} /></label>
+        <label className="btn">{tr("Choisir un dossier")}<input type="file" multiple hidden {...{ webkitdirectory: '' } as any} onChange={e => { depuisListe(e.target.files); e.target.value = '' }} /></label>
+        <button className="btn pri" disabled={!prets.length || enCours} onClick={importer}>{prets.length ? tr("Importer {0} image(s)", [prets.length]) : tr("Importer")}</button>
+        {(prets.length > 0 || ignores.length > 0) && !enCours && <button className="linkbtn small" onClick={() => { setPrets([]); setIgnores([]); setLot(null) }}>{tr("Vider")}</button>}
+      </div>
+      {prets.length > 0 && <span className="small">{tr("Prêtes : {0}", [prets.slice(0, 5).map(x => x.chemin).join(', ') + (prets.length > 5 ? '…' : '')])}</span>}
+      {ignores.length > 0 && <span className="small muted">{tr("Ignorés (pas une image PNG, JPEG ou WebP) : {0}", [ignores.slice(0, 10).join(', ') + (ignores.length > 10 ? tr(" et {0} autre(s)", [ignores.length - 10]) : '')])}</span>}
+      {lot && <div role="status" style={{ width: '100%' }}>
+        <progress max={lot.total} value={lot.fait} style={{ width: '100%' }} />
+        <span className="small">{tr("Import {0}/{1}", [lot.fait, lot.total])}</span>
+        {lot.echecs.length > 0 && <ul className="small" style={{ margin: '4px 0 0', color: 'var(--red)', textAlign: 'left' }}>{lot.echecs.map((e, i) => <li key={i}>{e}</li>)}</ul>}
+      </div>}
+    </div>
+    <details open={details} onToggle={e => setDetails((e.target as HTMLDetailsElement).open)} style={{ marginBottom: 20 }}>
+      <summary className="small" style={{ cursor: 'pointer' }}>{tr("Ajouter avec détails (ingrédient, source, licence, lien)")}</summary>
+    <form className="stack" onSubmit={ajouter} style={{ marginTop: 12 }}>
       <div className="grid2">
         <label className="label">{tr("Tiroir")}<select className="field" value={f.drawer} onChange={e => maj('drawer', e.target.value)}><option value="inspiration">{tr("Inspiration")}</option><option value="ingredient">{tr("Ingrédient")}</option></select></label>
         <label className="label">{tr("Sorte")}<select className="field" value={f.kind} disabled={!ingr} onChange={e => maj('kind', e.target.value)}>
@@ -519,19 +593,7 @@ function BibliothequeMiniature() {
       </div>
       <div><button className="btn pri" disabled={busy || (!fichier && !f.url)}>{busy ? tr("Envoi…") : tr("Ajouter")}</button></div>
     </form>
-    <div className="stack" style={{ marginBottom: 20 }}>
-      <b>{tr("Import en lot")}</b>
-      <span className="small muted">{tr("Chaque image devient une inspiration. Les mots-clés viennent du nom du fichier et du dossier (ex. competitif-rang/progression-unreal.jpg).")}</span>
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <label className="btn">{tr("Choisir des images")}<input type="file" multiple accept="image/png,image/jpeg" hidden onChange={e => { importer(e.target.files); e.target.value = '' }} /></label>
-        <label className="btn">{tr("Choisir un dossier")}<input type="file" multiple hidden {...{ webkitdirectory: '' } as any} onChange={e => { importer(e.target.files); e.target.value = '' }} /></label>
-      </div>
-      {lot && <div role="status">
-        <progress max={lot.total} value={lot.fait} style={{ width: '100%' }} />
-        <span className="small">{tr("{0} / {1} envoyée(s)", [lot.fait, lot.total])}</span>
-        {lot.echecs.length > 0 && <ul className="small" style={{ margin: '4px 0 0', color: 'var(--red)' }}>{lot.echecs.map((e, i) => <li key={i}>{e}</li>)}</ul>}
-      </div>}
-    </div>
+    </details>
     {data && data.length > 0 && <div className="row" style={{ gap: 8, marginBottom: 10 }}>
       <button className="btn" onClick={() => setChoix(choix.length === data.length ? [] : data.map(x => x.id))}>{choix.length === data.length ? tr("Tout désélectionner") : tr("Tout sélectionner")}</button>
       <button className="btn" disabled={!choix.length} onClick={retirerChoix}>{tr("Retirer la sélection ({0})", [choix.length])}</button>
@@ -550,6 +612,7 @@ function BibliothequeMiniature() {
   </section>
 }
 
+/** Annonce en bandeau pour tous les comptes connectés (#67). Une seule à la fois : publier remplace l'ancienne. */
 function AnnounceAdmin() {
   const { toast } = useApp()
   const { data, reload } = useLoad<any>('/api/admin/announcement')
