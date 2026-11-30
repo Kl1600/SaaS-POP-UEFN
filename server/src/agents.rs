@@ -210,6 +210,7 @@ pub(crate) async fn etape(
         "place_mesh",
         "build_modular",
         "dress_zone",
+        "paint_terrain",
         "import_asset",
         "set_island_settings",
     ]) {

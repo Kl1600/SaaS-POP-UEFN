@@ -13,6 +13,7 @@ pub mod lowmesh;
 mod mcpdriver;
 mod modulaire;
 pub mod poste;
+mod terrain;
 pub mod texte3d;
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -810,6 +811,19 @@ impl Link {
                 out = catalogue::validate(&mut self.mcp, a).await?;
             }
             // Habillage d'une zone (#818) : même pose par lot que les kits modulaires.
+            // Terrain peint d'après le plan (#854).
+            "terrain_info" => {
+                self.need_uefn()?;
+                out = terrain::info(&mut self.mcp).await?;
+            }
+            "terrain_paint" => {
+                self.need_uefn()?;
+                out = terrain::peindre(&mut self.mcp, a).await?;
+            }
+            "terrain_restore" => {
+                self.need_uefn()?;
+                out = terrain::remettre(&mut self.mcp, a).await?;
+            }
             "modular_build" | "dress_build" => {
                 self.need_uefn()?;
                 out = modulaire::poser(&mut self.mcp, a).await?;

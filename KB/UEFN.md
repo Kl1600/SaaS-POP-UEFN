@@ -359,3 +359,24 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
   `GetRevisionControlStatus` → message `dirty` vers POP (durées en secondes, converties en heures du serveur).
 - À vérifier : `get_package()` rend bien le paquet externe `__ExternalActors__` de l'acteur, et son nom est celui que
   rend `get_dirty_map_packages()` ; `GetRevisionControlStatus` sans argument ; essai sans `modify()` dans `PY_PATCH`.
+
+## Terrain (Landscape) peint par script (#854, **vérifié avec le vrai UEFN le 30/11/2026**, GrassCutter, UEFN 43.12)
+
+- **Pas de création par script** : ni toolset Landscape dans le serveur MCP, ni `LandscapeEditorSubsystem`. L'humain crée
+  le terrain en mode Landscape. Celui de GrassCutter : 504 × 504 m centré sur l'île (`pos` -25 200, échelle 100,
+  16 `LandscapeStreamingProxy` de 4 composants), matériau `MI_Creative_Landscape_Apollo_Standard`.
+- **Couches** : le matériau a 6 emplacements `Layer1`…`Layer6` ; tant qu'ils n'ont pas de fiche (`LayerInfo`),
+  `get_target_layer_names()` est vide et rien n'est peignable. L'humain crée les fiches : mode Landscape → Paint → « + »
+  sur chaque couche → Weight-Blended Layer (normal) ; puis **Save All** (sinon « hard references an unsaved package »).
+- **Rendu des couches de `MI_Creative_Landscape_Apollo_Standard`** (sans peinture : herbe verte par défaut) :
+  1 terre battue sableuse (chemin), 2 terre brune, 3 sable très clair, 4 goudron, 5 herbe mêlée de terre, 6 gravier.
+- **Peindre** : image PNG de 505 × 505 (un pixel par mètre, colonne → X, ligne → Y, (0, 0) = coin -25 200,
+  -25 200) → `RenderingLibrary.import_file_as_texture2d` → `begin_draw_canvas_to_render_target` + `canvas.draw_texture`
+  (BLEND_OPAQUE) sur une cible RTF_RGBA8 → `landscape.landscape_import_weightmap_from_render_target(rt, "LayerN")` sur
+  l'acteur `Landscape` (il couvre tous les proxies). La peinture est nette, sans fondu : adoucir les bords dans l'image.
+- **Sauvegarder et remettre** : `render_weightmap(Transform(), Box2D(), "LayerN", rt)` (étendue nulle = tout le terrain)
+  puis `RenderingLibrary.export_render_target` → PNG ; la hauteur : `landscape_export_heightmap_to_render_target(rt16f,
+  True, True)` → EXR. Réimporter la sauvegarde remet le terrain à l'identique (vérifié par capture).
+- **Piège** : `render_weightmap` relu juste après un import rend l'état **précédent** (une étape de retard) : ne pas
+  s'en servir pour vérifier un import ; vérifier par capture.
+

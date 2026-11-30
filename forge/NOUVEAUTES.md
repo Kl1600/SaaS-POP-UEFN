@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.70 · 30/11/2026
+- Terrain : votre IA peut peindre le sol de votre terrain d'après le plan (gravier sur la place, terre sur les chemins…), en une action annulable qui remet le terrain à l'identique.
+
 ## 0.3.69 · 30/11/2026
 - Correction interne des tests du relais (aucun changement visible).
 

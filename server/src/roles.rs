@@ -115,6 +115,7 @@ pub const ROLES: &[Role] = &[
                 "search_assets",
                 "list_kits",
                 "dress_zone",
+                "paint_terrain",
                 "build_modular",
                 "catalog_scan",
                 "catalog_validate",
