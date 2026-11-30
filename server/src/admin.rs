@@ -544,8 +544,8 @@ async fn grant(st: &AppState, admin: &AuthUser, wid: i64) -> Result<Value, AppEr
     let mut mailed = false;
     if crate::mail::configured() {
         let first = name.split_whitespace().next().unwrap_or(&name);
-        let body = format!("Bonjour {first},\n\nBonne nouvelle : votre accès à la bêta de POP est validé.\nCréez votre compte avec ce lien (valable 30 jours) :\n\n{link}\n\nÀ très vite,\nL’équipe POP");
-        mailed = crate::mail::send(&email, "Votre accès à la bêta de POP", &body)
+        let body = format!("Bonjour {first},\n\nBonne nouvelle : votre accès à la bêta de POP Forge est validé.\nCréez votre compte avec ce lien (valable 30 jours) :\n\n{link}\n\nÀ très vite,\nL’équipe POP");
+        mailed = crate::mail::send(&email, "Votre accès à la bêta de POP Forge", &body)
             .await
             .is_ok();
     }

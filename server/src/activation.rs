@@ -57,7 +57,7 @@ pub async fn issue(st: &AppState, uid: i64, waitlist_id: Option<i64>) -> Result<
     let first = name.split_whitespace().next().unwrap_or("").to_string();
     let login = username.unwrap_or_else(|| email.clone());
     let body = format!(
-        "Bonjour {first},\n\nVotre compte POP est prêt. Votre identifiant : {login}\n\nPour l'activer et choisir votre mot de passe, ouvrez ce lien (valable {VALID_DAYS} jours, une seule fois) :\n{link}\n\nSi vous n'attendiez pas ce message, ignorez-le.\n\nÀ très vite,\nL’équipe POP"
+        "Bonjour {first},\n\nVotre compte POP Forge est prêt. Votre identifiant : {login}\n\nPour l'activer et choisir votre mot de passe, ouvrez ce lien (valable {VALID_DAYS} jours, une seule fois) :\n{link}\n\nSi vous n'attendiez pas ce message, ignorez-le.\n\nÀ très vite,\nL’équipe POP"
     );
     let to = email.clone();
     tokio::spawn(async move {

@@ -1,6 +1,6 @@
 # Bienvenue dans la documentation de POP
 
-POP est l'espace de travail des créateurs de maps Fortnite (UEFN) et de leurs studios. Cette documentation s'adresse **aux humains** qui utilisent POP et **aux IA** qui travaillent avec eux : elle explique comment tout marche et comment résoudre les problèmes.
+POP Forge est l'espace de travail des créateurs de maps Fortnite (UEFN) et de leurs studios, sur votre PC. Cette documentation s'adresse **aux humains** qui utilisent POP et **aux IA** qui travaillent avec eux : elle explique comment tout marche et comment résoudre les problèmes.
 
 ## Ce que fait POP
 
@@ -25,4 +25,4 @@ POP est l'espace de travail des créateurs de maps Fortnite (UEFN) et de leurs s
 
 Chaque page existe en Markdown brut : ajoutez `.md` sous `/doc/` (par exemple `/doc/fr/guide-ia.md`). La liste de toutes les pages est dans [/llms.txt](/llms.txt) et le texte complet dans [/llms-full.txt](/llms-full.txt).
 
-> **Bon à savoir** : POP fonctionne dans le navigateur, sur Windows comme sur Mac. Seul POP Forge doit tourner sur le PC Windows où UEFN est ouvert.
+> **Bon à savoir** : POP Forge tourne sur le PC Windows où UEFN est ouvert. Le site sert au compte, à l'abonnement et à sa résiliation, au téléchargement de POP Forge et à cette documentation.

@@ -33,9 +33,9 @@ def premiere_phrase(md: str) -> str:
 
 def generer():
     s = sommaire()
-    llms = ["# POP", "",
-            "> POP est l'espace de travail des créateurs de maps Fortnite (UEFN) et de leurs studios. "
-            "POP is the workspace for Fortnite (UEFN) map creators and their studios.", "",
+    llms = ["# POP Forge", "",
+            "> POP Forge est l'espace de travail des créateurs de maps Fortnite (UEFN) et de leurs studios, sur leur PC. "
+            "POP Forge is the workspace for Fortnite (UEFN) map creators and their studios, on their PC.", "",
             "Documentation publique, en français et en anglais. Chaque page existe en Markdown brut. "
             "Public documentation in French and English; every page is available as raw Markdown.", ""]
     complet = []

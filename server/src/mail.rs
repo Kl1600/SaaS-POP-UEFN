@@ -214,7 +214,7 @@ Le bouton ne fonctionne pas ? Copiez ce lien dans votre navigateur :<br>{list}</
 <tr><td style=\"padding:32px 36px 12px\"><h1 style=\"margin:0 0 20px;font-size:21px;line-height:1.35;font-weight:600;color:#111111\">{title}</h1>{content}</td></tr>\
 {fallback}</table></td></tr>\
 <tr><td style=\"padding:20px 36px;text-align:center;font-size:12px;line-height:1.6;color:#8a8a8a\">\
-POP · l’espace de travail des créateurs UEFN<br><a href=\"{site}\" style=\"color:#8a8a8a\">{site_label}</a><br>\
+POP Forge · l’espace de travail des créateurs UEFN<br><a href=\"{site}\" style=\"color:#8a8a8a\">{site_label}</a><br>\
 E-mail automatique : merci de ne pas y répondre.</td></tr>\
 </table></td></tr></table></body></html>",
         title = esc(&title_of(subject)),
