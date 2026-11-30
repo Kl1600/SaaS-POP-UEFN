@@ -600,3 +600,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : barre du site partagée (`navSite()` dans components/Layout.tsx) et routes partagées (`siteRoutes()` dans web/src/siteRoutes.tsx, utilisées par main.tsx et Forge.tsx). Dans Forge (Tauri détecté), `Gate` rend toujours Forge ; Forge affiche une page du site quand l'adresse est /forge/<adresse du site> (`<Routes location>` sans le préfixe) et remet /forge devant toute adresse du site (liens absolus des pages). `ouvrirPOP` ouvre désormais dans Forge ; `ouvrirSite` (compte, abonnement) passe par le garde de navigation → navigateur. « Pages » du site = Documentation de Forge (retirée de Projet). forge/ inchangé (le garde autorise déjà /forge/*). Testé en local (Playwright + Tauri simulé) : chaque onglet, F5, liens absolus, profil.
 Reste : essai dans le vrai POP Forge sous Windows (garde de navigation, Mon compte dans le navigateur)
 ```
+
+```
+FAIT | #848 Site web : après connexion, page « Télécharger POP Forge » ; les écrans de gestion ne s'ouvrent plus dans le navigateur | 30/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : `Gate` (main.tsx) : Forge détecté par `estForge()` (session.ts, `__TAURI__`) → Forge comme avant (Onboarding seulement là) ; navigateur connecté → `/` et `/forge` = `TelechargerForge` (pages/EspaceSite.tsx, sortie de Forge.tsx), `/parametres` (compte + abonnement seulement, `Settings` sans onglets hors Forge) et `/admin` dans `CadreSite` (barre : Télécharger, Mon compte, Mon abonnement, Admin, Docs, Déconnexion), `/vitrine`, `/aide` → `/docs` ; toute autre adresse → `/` avec la note « Ouvrez ce lien dans POP Forge » (+ « Ouvrir dans Forge » pour /map/N). Inchangés avant le Gate : légal, /docs, /invitation, /lien, /reinitialiser, /verifier-email, /activer, /autoriser (OAuth), Paywall. `Layout` et `Welcome` ne sont plus rendus (code mort laissé). Testé en local (Playwright, navigateur + Tauri simulé).
+Reste : essai dans le vrai POP Forge sous Windows
+```

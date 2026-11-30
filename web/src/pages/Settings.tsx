@@ -12,12 +12,21 @@ import { lazy, Suspense } from 'react'
 const UefnLinkSettings = lazy(() => import('./Organizer').then(m => ({ default: m.UefnLinkSettings })))
 import { useApp } from '../state'
 import { tr } from '../i18n/t'
+import { estForge } from '../session'
 
 export default function Settings() {
   const { map } = useApp()
   const [sp, setSp] = useSearchParams()
   const o = sp.get('onglet')
   const tab = o === 'ia' || o === 'uefn' || o === 'maps' ? o : 'compte'
+  // Dans un navigateur (#848) : seulement le compte et l'abonnement (résiliation en ligne) ; maps, IA connectées et
+  // relais se gèrent dans POP Forge.
+  if (!estForge()) return (
+    <main className="content">
+      <PageHead title={tr("Mon compte")} help={tr("Votre compte et votre abonnement. Les maps, les studios et les IA connectées se gèrent dans POP Forge.")} />
+      <BillingSettings /><Account />
+    </main>
+  )
   return (
     <main className="content">
       <PageHead title={tr("Paramètres")} help={tr("Votre compte et vos connexions.")} />
