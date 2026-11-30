@@ -104,7 +104,7 @@ const PAGES_FORGE: [RegExp, string, () => string][] = [
   [/\b(agents?|ia|ias|ai|ais)\b/, 'forge:agents', () => tr("Agents")],
   [/\b(plan 2d|plan2d|plan|2d plan|2d)\b/, 'forge:plan', () => tr("Plan 2D")],
   [/\b(outils?|tools?|miniature|texte 3d|texte 2d|low mesh|blender)\b/, 'forge:outils', () => tr("Outils")],
-  [/\b(verifications?|verifier|checks?|checklist)\b/, 'forge:verifier', () => tr("Vérifications")],
+  [/\b(verifications?|verifier|checks?|checklist)\b/, 'forge:verifier', () => tr("Lancer et suivre")],
   [/\b(bibliotheque|library|modules?|assets?)\b/, 'forge:bibliotheque', () => tr("Bibliothèque")],
   [/\b(reglages|parametres|settings)\b/, 'forge:reglages', () => tr("Réglages")],
   [/\b(accueil|home|dashboard|tableau de bord)\b/, 'forge:accueil', () => tr("Accueil")],

@@ -10,6 +10,8 @@ const forge = (): Invoke | null => {
 }
 /** Dans POP Forge (fenêtre Tauri) plutôt que dans un navigateur (#848 : les écrans de gestion ne s'ouvrent que dans Forge). */
 export const estForge = () => !!forge()
+/** Commandes de Forge (Tauri), ou null dans un navigateur. */
+export const invokeForge = forge
 
 /** Après une connexion « Rester connecté » dans Forge : demande et garde le jeton de reprise. */
 export async function garderSessionForge() {

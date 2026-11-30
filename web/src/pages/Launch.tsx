@@ -1,6 +1,7 @@
 import { ForgeMiniature } from '../components/ForgeMiniature'
 import { Passage } from '../components/Scenarios'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { CheckCircle2, AlertTriangle, Ban, Circle } from '../icons'
 import { ago, api, frDate } from '../api'
 import { useApp, useLive, useLoad } from '../state'
@@ -8,19 +9,35 @@ import { CardHead, Modal, PageHead, Tabs } from '../components/ui'
 import { tr, tx } from '../i18n/t'
 import LaunchDiscover from './LaunchDiscover'
 import { Scenarios } from '../components/Scenarios'
+import { ForgeVerifications } from '../components/ForgeVerifications'
+import { ForgeAudit } from '../components/ForgeAudit'
+import { ForgeScenarios, captureJeu } from '../components/ForgeScenarios'
+import { invokeForge } from '../session'
+
+type Onglet = 'discover' | 'checks' | 'swap' | 'dday'
+const ONGLETS: Record<string, Onglet> = { discover: 'discover', verification: 'checks', test: 'swap', 'jour-j': 'dday' }
 
 const ST: Record<string, [string, string, any]> = { ok: [tr("Conforme"), 'b-g', CheckCircle2], warn: [tr("À corriger"), 'b-o', AlertTriangle], block: [tr("Bloquant"), 'b-r', Ban], todo: [tr("À vérifier"), '', Circle] }
 
 export default function Launch() {
-  const [tab, setTab] = useState<'discover' | 'checks' | 'swap' | 'dday'>('discover')
+  // Onglet choisi par l'adresse (#884) : ?onglet=verification|test|jour-j, pour les liens de Forge et de Léo.
+  const [q] = useSearchParams()
+  const onglet = ONGLETS[q.get('onglet') ?? ''] ?? 'discover'
+  const [tab, setTab] = useState<Onglet>(onglet)
+  useEffect(() => { setTab(onglet) }, [onglet])
   const { map } = useApp()
+  // Contrôle du niveau et scénarios joués à côté d'UEFN (anciennes Vérifications de Forge, #884) : seulement dans Forge.
+  const invoke = invokeForge()
   return (
     <main className="content">
       <PageHead title={tr("Lancer et suivre")} help={tr("Préparez la sortie selon l’algorithme de Discover, suivez les 14 jours de test d’Epic, faites tester la map et préparez le jour J.")} />
       <Tabs value={tab} onChange={setTab} items={[['discover', 'Discover'], ['checks', tr("Vérification")], ['swap', tr("Test")], ['dday', tr("Jour J")]]} />
       {tab === 'discover' && <><LaunchDiscover />{map && <div style={{ marginTop: 18 }}><ForgeMiniature mapId={map.id} versions /></div>}</>}
-      {tab === 'checks' && <Checks />}
-      {tab === 'swap' && <><Scenarios /><Swap /></>}
+      {tab === 'checks' && <div className="stack" style={{ gap: 18 }}>
+        {invoke && map && <><ForgeVerifications mapId={map.id} sansListe ouvrir={url => { window.location.href = url }} /><ForgeAudit mapId={map.id} /></>}
+        <Checks />
+      </div>}
+      {tab === 'swap' && <>{invoke && map && <div style={{ marginBottom: 18 }}><ForgeScenarios mapId={map.id} capturer={() => captureJeu(invoke)} /></div>}<Scenarios /><Swap /></>}
       {tab === 'dday' && <DDay />}
     </main>
   )

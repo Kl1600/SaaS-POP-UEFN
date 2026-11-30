@@ -644,3 +644,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : boutons « Télécharger » cachés dans Forge (Paramètres → UEFN, OuvrirForge) ; consignes des IA « sur POP Forge » ; textes de Forge.tsx (hors sélecteur #873), composants Forge*, Léo (guideKB), page locale forge/ui, messages MCP (mcp.rs, plan_blockout, plan_image), aide_forge et compétences : « dans POP / sur le site » → « POP Forge » ou rien ; « Mettez Forge à jour (pop-uefn.com/forge) » → Réglages → Vérifier les mises à jour. Le site ne garde que Mon compte, Mon abonnement, docs, admin. Liste complète et liens à trancher dans la PR.
 Reste : essai dans le vrai POP Forge sous Windows
 ```
+
+```
+FAIT | #884 Forge · barre latérale : 4 catégories et une seule Vérification (dans Lancer et suivre) | 30/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : section Forge `verifier` supprimée ; `ForgeVerifications` (sansListe) + `ForgeAudit` dans Launch → Vérification, `ForgeScenarios` (+ `captureJeu`) dans → Test, seulement si `invokeForge()` (session.ts). Launch lit `?onglet=verification|test|jour-j|discover`. Liens « verifier »/« tester » (cartes de l'Accueil, Bandeau, Léo `forge:verifier`) → `allerForge` → /forge/map/N/lancer?onglet=…. Barre : `navSite()` (Layout.tsx, seulement Forge) rend ''/organiser/publier/studio (Maps à faire dans Studio, cadenas sur l'onglet) ; NavForge mêle GROUPES (''/construire) et navSite par clé dans CATEGORIES ; ordre ⋮⋮ sous `forge_nav.order[k]`, repli sur l'ancienne clé `site-<k>`, clés inconnues ignorées. Testé en local (Playwright + Tauri simulé).
+Reste : essai dans le vrai POP Forge sous Windows
+```

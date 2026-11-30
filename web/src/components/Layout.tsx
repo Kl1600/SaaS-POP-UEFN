@@ -59,12 +59,20 @@ const analyseItems = (): Item[] => [
   ['/analyse/a-faire', tr("Maps à faire"), Target],
 ]
 
-/** Barre du site, partagée avec POP Forge (#846) : mêmes catégories, mêmes onglets, même ordre. Clé, titre, onglets. */
+/** Écrans du site ouverts dans POP Forge (#846), rangés par catégorie de la barre de Forge (#884) : en tête (sans
+ * titre), Organiser, Publier et Studio. Forge y ajoute ses propres écrans (Construire). Clé, titre, onglets. */
 export function navSite(app: { map: { id: number } | null; studio: Studio | null; me: { analyse?: boolean } | null }): [string, string, Item[]][] {
   const st = app.studio
-  const groups = app.map ? mapGroups(app.map.id).map(([t, items], i) => [i ? GROUP_KEYS[i - 1] : '', t, items] as [string, string, Item[]]) : []
+  const mid = app.map?.id
+  const m = (fin: string, label: string, Icon: any): Item => [`/map/${mid}${fin}`, label, Icon]
   const studio: Item[] = st ? [[studioHome(st), st.personal ? tr("Mes outils") : st.name, st.personal ? Wrench : Users], ...(studioMarket(st) ? [[studioMarket(st), tr("Marché"), ChartNoAxesCombined] as Item] : [])] : []
-  return [...groups, ...(studio.length ? [['studio', tr("Studio"), studio] as [string, string, Item[]]] : []), ['analyse', tr("Analyse"), analyseItems()]]
+  return [
+    ['', '', mid ? [m('', tr("Dashboard"), LDashboard)] : []],
+    ['organiser', tr("Organiser"), mid ? [m('/taches', tr("Tâches"), LKanban), m('/planifier', tr("Planifier"), LCalendar), m('/pages', tr("Pages"), LPage), m('/tableau', tr("Tableau blanc"), LBoard)] : []],
+    ['publier', tr("Publier"), mid ? [m('/lancer', tr("Lancer et suivre"), LRocket), m('/remunerer', tr("Rémunérer"), Coins)] : []],
+    // Maps à faire : de l'ancienne catégorie Analyse (cadenas si le compte n'a pas l'analyse).
+    ['studio', tr("Studio"), [...studio, ...analyseItems()]],
+  ]
 }
 const studioHome = (st: Studio) => `/studio/${st.id}/${st.personal ? 'maps' : 'equipe'}`
 // Onglet « Marché » du studio : seulement dans un studio d'équipe, si son créateur a le plan (cadenas pour le créateur sinon).
