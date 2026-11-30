@@ -5268,5 +5268,13 @@ const EN: Record<string, string> = {
  "Une icône par agent. Au-dessus de sa tête : sa dernière phrase, sa question ou sa demande d’autorisation ; dessous : ce qu’il fait. Cliquez-la pour toute la discussion.": "One icon per agent. Above its head: its last sentence, its question or its permission request; below: what it is doing. Click it for the whole conversation.",
  "La barre de la discussion": "The conversation bar",
  "Le mode de l’agent, son terminal complet dans une fenêtre à part, l’arrêter ou fermer la discussion.": "The agent's mode, its full terminal in a separate window, stop it or close the conversation.",
+ "Catégorie inconnue : « {0} ». Catégories : {1}.": "Unknown category: “{0}”. Categories: {1}.",
+ "Drapeau inconnu : « {0} ». Drapeaux : {1}.": "Unknown flag: “{0}”. Flags: {1}.",
+ "catalog_validate fait un envoi en session dans le projet de votre humain (environ 2 minutes) : lancez-le seulement s'il l'a demandé, sur un projet de test avec une session lancée, avec human_asked: true.": "catalog_validate pushes changes to the session in your human's project (about 2 minutes): only run it if they asked for it, on a test project with a running session, with human_asked: true.",
+ "classes : de 1 à 40 classes de props (…_C) ; sans classes, POP prend les props « inconnu » du catalogue, et il n'y en a pas.": "classes: 1 to 40 prop classes (…_C); without classes, POP takes the catalog's “unknown” props, and there are none.",
+ "folder : un dossier sous /Game ou /Fortnite.": "folder: a folder under /Game or /Fortnite.",
+ "max_size : un nombre en cm, ou [x, y, z].": "max_size: a number in cm, or [x, y, z].",
+ "queries : de 1 à 10 mots de 3 lettres ou plus (ex. [\"bench\", \"lamp\"]).": "queries: 1 to 10 words of 3 letters or more (e.g. [\"bench\", \"lamp\"]).",
+ "« {0} » est refusé par Epic à l'envoi en session (catalogue de POP) : il bloquerait tout l'envoi. Cherchez un autre prop avec search_assets.": "“{0}” is refused by Epic when pushing to the session (POP catalog): it would block the whole push. Find another prop with search_assets.",
 }
 export default EN

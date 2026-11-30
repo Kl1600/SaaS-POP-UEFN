@@ -257,7 +257,10 @@ fn tools() -> Value {
         tool("list_actors", "Liste les acteurs du niveau. Filtre facultatif : texte cherché dans le nom, le type, le dossier, les tags et les options.", json!({ "query": { "type": "string" } }), &[]),
         tool("get_actor", "Détails d'un acteur : transformation, tags, options, propriétés Verse, liens d'événements.", json!({ "id": { "type": "string" } }), &["id"]),
         tool("update_actors", "Modifie un ou plusieurs acteurs avec les mêmes changes. Passez tous les ids visés en UN SEUL appel (ids: [\"…\", \"…\"]) : un appel par acteur est très lent dans UEFN. Pour supprimer des acteurs, utilisez delete_actors, pas cet outil. changes peut contenir name, folder, hidden, transform {location,rotation,scale}, options {clé: valeur}, props {clé: valeur}, tags_add, tags_remove, events.", json!({ "ids": ids, "changes": { "type": "object" }, "task": task }), &["ids", "changes"]),
-        tool("scatter_props", "Disperse des props (arbres, rochers, décor) dans une zone ronde, en une seule action annulable (#118). props : 1 à 20 chemins d'assets (/Game/… ou /Fortnite…), utilisés à tour de rôle ; center [x, y, z] et radius en cm (100 à 100 000) ; count 1 à 300 ; min_spacing : écart minimal en cm entre deux éléments ; random_rotation (oui par défaut) ; seed pour retrouver la même dispersion ; folder (« Dispersion » par défaut).", json!({ "props": { "type": "array", "items": { "type": "string" } }, "center": { "type": "array", "items": { "type": "number" } }, "radius": { "type": "number" }, "count": { "type": "integer" }, "min_spacing": { "type": "number" }, "random_rotation": { "type": "boolean" }, "seed": { "type": "integer" }, "folder": { "type": "string" }, "task": task }), &["props", "center", "radius", "count"]),
+        tool("scatter_props", "Disperse des props (arbres, rochers, décor) dans une zone ronde, en une seule action annulable (#118). props : 1 à 20 classes de props (…_C) prises dans le catalogue de POP (search_assets : vérifiées à l'envoi en session, avec leur taille), utilisées à tour de rôle ; une classe refusée par Epic est refusée, un mesh brut de /Game donne un avertissement ; center [x, y, z] et radius en cm (100 à 100 000) ; count 1 à 300 ; min_spacing : écart minimal en cm entre deux éléments ; random_rotation (oui par défaut) ; seed pour retrouver la même dispersion ; folder (« Dispersion » par défaut).", json!({ "props": { "type": "array", "items": { "type": "string" } }, "center": { "type": "array", "items": { "type": "number" } }, "radius": { "type": "number" }, "count": { "type": "integer" }, "min_spacing": { "type": "number" }, "random_rotation": { "type": "boolean" }, "seed": { "type": "integer" }, "folder": { "type": "string" }, "task": task }), &["props", "center", "radius", "count"]),
+        tool("search_assets", "Cherche dans le catalogue des assets de Fortnite de POP (#815) : props et pièces de construction de la galerie Fortnite, avec leur taille en cm, leurs bornes autour du pivot, leur catégorie d'habillage, leurs drapeaux (face_avant, pivot, pose_par_origine, sans_collision, modulaire) et leur statut de validation. À faire AVANT de poser un prop : ne devinez jamais un chemin /Game/… (un mesh brut ou un prop refusé bloque tout l'envoi en session). Filtres facultatifs : query (mots en anglais du nom, du chemin ou du set : bench, lamp, crate, tree…), category (chaise, siege, surface, console, sur_surface, mural, lumiere, tapis, plante, sol, exposition, rangement, valeur, structure, vegetation_haute, vegetation_basse, rocher, cloture, mobilier_urbain, eclairage_exterieur, repere, vehicule, particules), set (ArtDeco_Bank, Helios…), flag, max_size (cm : un nombre ou [x, y, z]), verified_only (oui par défaut), limit (50 par défaut), with_lists (rend aussi les catégories et drapeaux expliqués).", json!({ "query": { "type": "string" }, "category": { "type": "string" }, "set": { "type": "string" }, "flag": { "type": "string" }, "max_size": {}, "verified_only": { "type": "boolean" }, "limit": { "type": "integer" }, "with_lists": { "type": "boolean" } }), &[]),
+        tool("catalog_scan", "Enrichit le catalogue des assets de Fortnite (#815) depuis l'UEFN ouvert : cherche les classes de props dont le nom contient l'un des mots (queries, 1 à 10 mots en anglais), les pose un instant loin de l'île, les mesure, prend une vignette de chacune (thumbs, oui par défaut), puis les retire : rien ne reste dans le niveau. 40 props au plus par scan ; folder (/Game par défaut) ; limit par mot (10 par défaut). Les props ajoutés ont le statut « inconnu » tant qu'un envoi en session ne les a pas validés (catalog_validate).", json!({ "queries": { "type": "array", "items": { "type": "string" } }, "folder": { "type": "string" }, "limit": { "type": "integer" }, "thumbs": { "type": "boolean" } }), &["queries"]),
+        tool("catalog_validate", "Valide des props du catalogue (#815) par un vrai envoi en session, le seul juge de ce qu'Epic accepte : les pose en rang loin de l'île, fait l'envoi, lit les refus (« Disallowed reference ») dans le journal d'UEFN, ferme la fenêtre « Unable to Refresh », retire le rang et met les statuts à jour (verifie ou refuse). Seulement si votre humain l'a demandé (human_asked: true), sur un projet de test avec une session lancée : l'envoi prend environ 2 minutes. classes : 1 à 40 classes (…_C) ; sans classes, les props « inconnu » du catalogue.", json!({ "classes": { "type": "array", "items": { "type": "string" } }, "human_asked": { "type": "boolean" } }), &["human_asked"]),
         tool("capture_island", "Prend de vraies photos de l'île dans UEFN (#306), en 1920 × 1080, en vue jeu (sans icônes ni aides de l'éditeur) ; la vue de l'éditeur est remise comme avant. shots : 1 à 6 angles { location [x, y, z] en cm, rotation [pitch, yaw, roll] en degrés }. Rend un lien (valable 1 h) par photo, rangée avec la map. voir: true pour recevoir aussi les photos comme images (JPEG de 1280 px de large) et les regarder directement : à utiliser pour vérifier ce que vous venez de construire, avec 1 ou 2 angles (chaque image alourdit la conversation).", json!({ "shots": { "type": "array", "items": { "type": "object", "properties": { "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } } } } }, "voir": { "type": "boolean" } }), &["shots"]),
         tool("place_device", "Pose un appareil dans le niveau. Soit asset (chemin de l'appareil dans le Content Browser d'UEFN, ex. /Game/…), soit like (identifiant d'un appareil du niveau à copier avec ses réglages). Facultatifs : name, folder, location [x, y, z] et rotation [pitch, yaw, roll] en coordonnées du moteur. Journalisé et annulable (l'annulation demandée par une IA attend un humain).", json!({ "asset": { "type": "string" }, "like": { "type": "string" }, "name": { "type": "string" }, "folder": { "type": "string" }, "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } }, "task": task }), &[]),
         tool("place_mesh", "Pose un mesh dans le niveau (décor : sol, mur, bloc, mesh importé). Soit shape : forme de base d'1 m de côté (plan, cube, sphere, cylindre, cone ; un plan de 20 m × 20 m = shape plan, scale [20, 20, 1]), soit mesh : chemin d'un mesh du Content Browser (ex. un mesh importé par import_asset). Facultatifs : name, folder, location [x, y, z] en cm, rotation [pitch, yaw, roll] en degrés, scale [x, y, z], color : couleur unie du blockout, un rôle de la palette (sol, mur, couverture, chemin, plateforme, eau, vegetation, equipe-a, equipe-b, objectif, danger, interactif, interdit) ou #RRGGBB ; lisez la compétence blockout avant un blockout. Journalisé et annulable. Un mesh importé est aussi utilisable en Verse (Scene Graph) : voir KB « mesh importé en Verse ».", json!({ "shape": { "type": "string", "enum": ["plan", "cube", "sphere", "cylindre", "cone"] }, "mesh": { "type": "string" }, "name": { "type": "string" }, "folder": { "type": "string" }, "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } }, "scale": { "type": "array", "items": { "type": "number" } }, "color": { "type": "string", "description": "Rôle de la palette de blockout ou #RRGGBB" }, "task": task }), &[]),
@@ -357,7 +360,16 @@ pub(crate) fn tool_names() -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Ajoute au résultat d'un outil qui pose les avertissements du catalogue des assets (#815).
+fn avec_avertissements(mut r: Value, avert: Vec<String>) -> Result<Value, AppError> {
+    if !avert.is_empty() {
+        r["warnings"] = json!(avert);
+    }
+    Ok(r)
+}
+
 const READ_TOOLS: &[&str] = &[
+    "search_assets",
     "list_maps",
     "end_session",
     "get_thumbnail_kit",
@@ -1434,21 +1446,43 @@ async fn call_as(
             .await
         }
         "place_device" => {
-            exec(
+            let avert = crate::catalogue_assets::controler(
+                st,
+                &a["asset"].as_str().map(String::from).into_iter().collect::<Vec<_>>(),
+            )
+            .await?;
+            let r = exec(
                 st,
                 o(),
                 "actor_spawn",
                 json!({ "asset": a["asset"], "like": a["like"], "name": a["name"], "folder": a["folder"], "location": a["location"], "rotation": a["rotation"] }),
             )
-            .await
+            .await?;
+            avec_avertissements(r, avert)
         }
         "blockout" => exec(st, o(), "actor_blockout", json!({ "items": a["items"], "folder": a["folder"] })).await,
         "scatter_props" => {
+            let props: Vec<String> = a["props"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|p| p.as_str().map(String::from))
+                .collect();
+            let avert = crate::catalogue_assets::controler(st, &props).await?;
             let mut args = a.clone();
             if let Some(o) = args.as_object_mut() {
                 o.remove("task");
             }
-            exec(st, o(), "actor_scatter", args).await
+            avec_avertissements(exec(st, o(), "actor_scatter", args).await?, avert)
+        }
+        "search_assets" => crate::catalogue_assets::search(st, &a).await,
+        "catalog_scan" => {
+            ctx.can_edit()?;
+            crate::catalogue_assets::scanner(st, mid, user.id, agent, &a).await
+        }
+        "catalog_validate" => {
+            ctx.can_edit()?;
+            crate::catalogue_assets::valider(st, mid, user.id, agent, &a).await
         }
         "capture_island" => {
             crate::captures::capturer(st, mid, user.id, &a["shots"], a["voir"].as_bool().unwrap_or(false))
@@ -1463,13 +1497,19 @@ async fn call_as(
             crate::studio3d::construire(st, mid, user.id, agent, &a).await
         }
         "place_mesh" => {
-            exec(
+            let avert = crate::catalogue_assets::controler(
+                st,
+                &a["mesh"].as_str().map(String::from).into_iter().collect::<Vec<_>>(),
+            )
+            .await?;
+            let r = exec(
                 st,
                 o(),
                 "mesh_spawn",
                 json!({ "shape": a["shape"], "mesh": a["mesh"], "name": a["name"], "folder": a["folder"], "location": a["location"], "rotation": a["rotation"], "scale": a["scale"], "color": a["color"] }),
             )
-            .await
+            .await?;
+            avec_avertissements(r, avert)
         }
         "get_island_settings" => {
             let r = exec(st, o(), "island_settings", json!({})).await?;

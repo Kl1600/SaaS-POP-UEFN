@@ -5,6 +5,7 @@
 //!
 //! `pop-link.exe` (téléchargeable sur le site) est recompilé sous Windows par le workflow « relais Windows » (#358).
 pub mod blender;
+mod catalogue;
 mod digest;
 mod files;
 pub mod journal;
@@ -669,6 +670,14 @@ impl Link {
                 out["width"] = json!(w);
                 out["height"] = json!(h);
             }
+            "catalog_scan" => {
+                self.need_uefn()?;
+                out = catalogue::scan(&mut self.mcp, a).await?;
+            }
+            "catalog_validate" => {
+                self.need_uefn()?;
+                out = catalogue::validate(&mut self.mcp, a).await?;
+            }
             "render_topview" => {
                 self.need_uefn()?;
                 let (img, b) = self.mcp.topview().await?;
@@ -684,7 +693,7 @@ impl Link {
 /// Version du protocole entre le relais et le serveur (#158). À augmenter, avec `RELAY_PROTO` dans
 /// `server/src/uefn.rs`, chaque fois que le relais apprend une action : un relais plus ancien est alors signalé
 /// « périmé » dans POP. 1 = relais d'avant #158, qui n'annonce rien.
-pub const PROTO: u32 = 2;
+pub const PROTO: u32 = 3;
 
 /// Commande externe lancée sans fenêtre (#410) : depuis POP Forge (application fenêtrée), Windows ouvrirait sinon une
 /// console noire à chaque appel, ce qui ressemble à un virus.
