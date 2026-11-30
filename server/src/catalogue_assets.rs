@@ -105,10 +105,20 @@ pub async fn seed(db: &SqlitePool) -> Result<(), sqlx::Error> {
         .await?;
     let items: Vec<Value> =
         serde_json::from_str(include_str!("../data/catalogue_escape.json")).unwrap_or_default();
-    if n as usize >= items.len() {
-        return Ok(());
-    }
     let mut tx = db.begin().await?;
+    // Une pièce validée depuis (par exemple les kits modulaires, #817) passe « verifie » dans une base déjà remplie ;
+    // un statut donné par un scan ou une validation de ce serveur n'est jamais écrasé.
+    for e in items.iter().filter(|e| e["status"] != "inconnu") {
+        sqlx::query("UPDATE fortnite_assets SET status = ?, checked_at = ?, updated_at = datetime('now') WHERE class = ? AND source = 'escape' AND status = 'inconnu'")
+            .bind(e["status"].as_str().unwrap_or("inconnu"))
+            .bind(e["checked_at"].as_str().unwrap_or("2026-10-28"))
+            .bind(e["class"].as_str().unwrap_or(""))
+            .execute(&mut *tx)
+            .await?;
+    }
+    if n as usize >= items.len() {
+        return tx.commit().await;
+    }
     for e in &items {
         let size = |i: usize| e["size"][i].as_f64();
         let bounds = e["min"]
@@ -120,7 +130,7 @@ pub async fn seed(db: &SqlitePool) -> Result<(), sqlx::Error> {
             .flatten()
             .filter_map(|f| f.as_str())
             .collect();
-        sqlx::query("INSERT OR IGNORE INTO fortnite_assets (class, name, set_name, category, flags, size_x, size_y, size_z, bounds, body, status, source, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'escape', CASE WHEN ? = 'inconnu' THEN NULL ELSE '2026-10-28' END)")
+        sqlx::query("INSERT OR IGNORE INTO fortnite_assets (class, name, set_name, category, flags, size_x, size_y, size_z, bounds, body, status, source, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'escape', CASE WHEN ? = 'inconnu' THEN NULL ELSE ? END)")
             .bind(e["class"].as_str().unwrap_or(""))
             .bind(e["name"].as_str().unwrap_or(""))
             .bind(e["set"].as_str().unwrap_or(""))
@@ -133,6 +143,7 @@ pub async fn seed(db: &SqlitePool) -> Result<(), sqlx::Error> {
             .bind(e["body"].is_array().then(|| e["body"].to_string()))
             .bind(e["status"].as_str().unwrap_or("inconnu"))
             .bind(e["status"].as_str().unwrap_or("inconnu"))
+            .bind(e["checked_at"].as_str().unwrap_or("2026-10-28"))
             .execute(&mut *tx)
             .await?;
     }

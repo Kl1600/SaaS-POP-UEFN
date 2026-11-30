@@ -26,6 +26,7 @@ const NIVEAU: &[&str] = &[
     "update_actors",
     "place_device",
     "place_mesh",
+    "build_modular",
     "duplicate_actors",
     "delete_actors",
     "set_island_settings",

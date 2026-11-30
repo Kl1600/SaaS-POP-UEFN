@@ -942,7 +942,7 @@ pub struct Origin<'a> {
 
 fn role_for(action: &str) -> Role {
     match action {
-        "actor_delete" | "delete_file" | "asset_delete" => Role::Member,
+        "actor_delete" | "delete_file" | "asset_delete" | "modular_undo" => Role::Member,
         "refresh_actors" | "render_topview" | "session_output" | "island_settings"
         | "actor_select" => Role::Viewer,
         _ => Role::Freelance,
@@ -1421,6 +1421,74 @@ async fn prepare(
             ))
         }
 
+        "modular_build" => {
+            // Kit modulaire (#817) : pièces calculées par `modulaire::construire`, posées d'un coup ; le blockout
+            // d'origine est masqué (pas supprimé). Une seule action, annulée en bloc par `modular_undo`.
+            let items = args["items"].as_array().cloned().unwrap_or_default();
+            if items.is_empty() || items.len() > crate::modulaire::MAX_PIECES {
+                return Err(bad(
+                    "Kit modulaire : aucune pièce, ou trop de pièces pour un seul envoi.",
+                ));
+            }
+            let nombres = |v: &Value| {
+                v.as_array().is_some_and(|a| {
+                    a.len() == 3
+                        && a.iter().all(|x| {
+                            x.as_f64()
+                                .is_some_and(|f| f.is_finite() && f.abs() <= 1_000_000.0)
+                        })
+                })
+            };
+            for it in &items {
+                let class = it["class"].as_str().unwrap_or("");
+                if !class.starts_with('/')
+                    || !class.ends_with("_C")
+                    || !nombres(&it["location"])
+                    || !nombres(&it["rotation"])
+                    || !nombres(&it["scale"])
+                {
+                    return Err(bad("Kit modulaire : pièce invalide."));
+                }
+                let dossier = it["folder"].as_str().unwrap_or("");
+                check_len("Dossier", dossier, 1, 200)?;
+                check_lock(dossier)?;
+                check_len("Nom", it["name"].as_str().unwrap_or(""), 0, 160)?;
+            }
+            let hide: Vec<String> = args["hide"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect();
+            for id in &hide {
+                check_lock(id)?;
+            }
+            Ok((
+                format!(
+                    "Kit modulaire {} : {} pièces posées (dossier « {} »), {} volume(s) du blockout masqué(s)",
+                    args["kit"].as_str().unwrap_or(""),
+                    items.len(),
+                    args["folder"].as_str().unwrap_or(""),
+                    hide.len()
+                ),
+                Value::Null,
+                None,
+            ))
+        }
+
+        "modular_undo" => {
+            let ids = args["ids"].as_array().map(Vec::len).unwrap_or(0);
+            let show = args["show"].as_array().map(Vec::len).unwrap_or(0);
+            for id in args["ids"].as_array().into_iter().flatten() {
+                check_lock(id.as_str().unwrap_or(""))?;
+            }
+            Ok((
+                format!("Kit modulaire annulé : {ids} pièces retirées, {show} volume(s) du blockout réaffiché(s)"),
+                Value::Null,
+                None,
+            ))
+        }
+
         "actor_scatter" => {
             // Dispersion de props (#118) : positions tirées ici, puis une seule action annulable en bloc.
             let props: Vec<String> = args["props"]
@@ -1839,8 +1907,9 @@ async fn run_action(
             | "asset_import"
     ) {
         120
-    } else if action == "start_session" {
-        // Démarrer une session peut prendre plusieurs minutes (chargement du niveau).
+    } else if matches!(action, "start_session" | "modular_build" | "modular_undo") {
+        // Démarrer une session peut prendre plusieurs minutes (chargement du niveau) ; un kit modulaire pose jusqu'à
+        // 1 200 pièces en un script.
         300
     } else {
         30
@@ -1884,6 +1953,13 @@ async fn run_action(
                 // Une duplication ou une pose s'annule en supprimant les acteurs créés.
                 let mut extra_undo = None;
                 // Un import s'annule en retirant les assets créés (refusé par UEFN s'ils sont utilisés).
+                // Un kit modulaire s'annule en retirant ses pièces et en réaffichant le blockout masqué (#817).
+                if action == "modular_build" {
+                    extra_undo = Some(
+                        json!({ "action": "modular_undo", "args": { "ids": data["created_ids"], "show": data["hidden"] } })
+                            .to_string(),
+                    );
+                }
                 if action == "asset_import" {
                     if let Some(p) = data.get("imported") {
                         extra_undo = Some(

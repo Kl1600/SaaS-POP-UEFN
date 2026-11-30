@@ -11,6 +11,7 @@ mod files;
 pub mod journal;
 pub mod lowmesh;
 mod mcpdriver;
+mod modulaire;
 pub mod poste;
 pub mod texte3d;
 
@@ -677,6 +678,14 @@ impl Link {
             "catalog_validate" => {
                 self.need_uefn()?;
                 out = catalogue::validate(&mut self.mcp, a).await?;
+            }
+            "modular_build" => {
+                self.need_uefn()?;
+                out = modulaire::poser(&mut self.mcp, a).await?;
+            }
+            "modular_undo" => {
+                self.need_uefn()?;
+                out = modulaire::defaire(&mut self.mcp, a).await?;
             }
             "render_topview" => {
                 self.need_uefn()?;

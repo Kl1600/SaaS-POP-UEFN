@@ -208,6 +208,7 @@ pub(crate) async fn etape(
         "duplicate_actors",
         "place_device",
         "place_mesh",
+        "build_modular",
         "import_asset",
         "set_island_settings",
     ]) {

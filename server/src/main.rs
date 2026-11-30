@@ -51,6 +51,7 @@ mod mcp_sse;
 mod messages;
 mod miniature;
 mod model;
+mod modulaire;
 mod money;
 mod oauth;
 mod orchestre;
@@ -987,6 +988,7 @@ async fn main() -> anyhow::Result<()> {
     sqlx::migrate!("./migrations").run(&db).await?;
     // Graine du catalogue des assets de Fortnite (#815).
     catalogue_assets::seed(&db).await?;
+    modulaire::seed(&db).await?;
     // `pop-server admin …` : gérer les administrateurs depuis la machine du serveur, puis s'arrêter.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("admin") {

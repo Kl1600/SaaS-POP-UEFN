@@ -208,3 +208,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : table fortnite_assets + graine Escape (395) ; search_assets, catalog_scan (mesure + vignette), catalog_validate (envoi en session, refus lus dans le journal, fenêtre fermée) ; refus et avertissements dans scatter_props/place_mesh/place_device ; PROTO 3 ; Forge 0.3.63
 Piège : registre = BlueprintGeneratedClass ; Git Bash déforme « /Game/… » dans une variable d'environnement (MSYS_NO_PATHCONV=1)
 ```
+
+```
+FAIT | #817 Level design : kits modulaires (build_modular) | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : fortnite_kit_pieces (ArtDeco_Bank, HLOD_City) ; modulaire.rs calcule murs, portes, fenêtres, dalles, escaliers à leur taille, garde-corps, immeubles ; refus avant envoi ; relais : un script, blockout masqué, modular_undo ; Forge 0.3.64
+Reste : kit d'extérieur, rôles pilier et mur-fenêtre
+```
+
