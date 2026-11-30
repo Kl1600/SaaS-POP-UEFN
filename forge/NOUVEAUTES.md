@@ -3,6 +3,13 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.74 · 30/11/2026
+- Notes de version complétées (aucun changement visible).
+
+## 0.3.73 · 30/11/2026
+- « Ouvrir dans UEFN » juste après avoir fermé UEFN : Forge attend qu'UEFN ait fini de se fermer au lieu de lancer un UEFN qui s'arrêtait aussitôt.
+- Forge ne reste plus bloqué sur « UEFN démarre… » quand UEFN ne s'est pas lancé : les boutons reviennent et Forge le dit.
+
 ## 0.3.71 · 30/11/2026
 - Page de connexion de Forge : « Retour au studio » et un code d'appairage sans renvoi à l'ancien Organiseur du site.
 - Les consignes données à vos IA disent « POP Forge » ; plus de bouton « Télécharger Forge » dans Forge.
