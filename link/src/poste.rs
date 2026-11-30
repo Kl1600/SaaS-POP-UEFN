@@ -5,6 +5,8 @@
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 const EXE: &str = "UnrealEditorFortnite-Win64-Shipping.exe";
 /// À afficher quand POP ne trouve pas le réglage dans les fichiers d'UEFN.
@@ -125,6 +127,118 @@ pub fn uefn_ouvert() -> bool {
     }
     #[cfg(not(windows))]
     false
+}
+
+/// Après la disparition du processus d'UEFN, un nouveau lancement part dans le vide pendant quelques secondes : UEFN
+/// finit de se fermer (Epic, Lore) et le nouveau s'arrête sans rien écrire (#881, constaté le 30/11/2026).
+pub const DELAI_FERMETURE: Duration = Duration::from_secs(15);
+/// Délai pour voir apparaître le processus d'un UEFN lancé par Forge ; au-delà, le lancement a échoué (#881).
+pub const DELAI_APPARITION: Duration = Duration::from_secs(30);
+/// Durée du démarrage d'un UEFN lancé par Forge, jusqu'à sa connexion au plus tard (#812).
+pub const DELAI_DEMARRAGE: Duration = Duration::from_secs(180);
+
+/// Où en est le lancement d'UEFN, vu de Forge (#881).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lancement {
+    /// UEFN fermé : on peut le lancer.
+    Libre,
+    /// UEFN lancé par Forge, en train de démarrer.
+    Demarre,
+    /// UEFN ouvert sans avoir été lancé par Forge à l'instant (ou en train de se fermer) : rien à lancer.
+    Ouvert,
+    /// UEFN vient de se fermer : un lancement maintenant échouerait.
+    SeFerme,
+    /// UEFN lancé par Forge mais jamais apparu, ou fermé avant la fin du démarrage : on peut recommencer.
+    Echoue,
+}
+
+impl Lancement {
+    pub fn code(self) -> &'static str {
+        match self {
+            Lancement::Libre => "libre",
+            Lancement::Demarre => "demarre",
+            Lancement::Ouvert => "ouvert",
+            Lancement::SeFerme => "se_ferme",
+            Lancement::Echoue => "echoue",
+        }
+    }
+}
+
+/// Suivi du processus d'UEFN entre deux observations (#881).
+#[derive(Debug, Default)]
+pub struct Suivi {
+    present: bool,
+    disparu: Option<Instant>,
+    lance: Option<Instant>,
+    vu: bool,
+}
+
+impl Suivi {
+    pub const fn new() -> Self {
+        Suivi {
+            present: false,
+            disparu: None,
+            lance: None,
+            vu: false,
+        }
+    }
+
+    /// Note si le processus d'UEFN est là à l'instant `t`.
+    pub fn observer(&mut self, present: bool, t: Instant) {
+        if self.present && !present {
+            self.disparu = Some(t);
+        }
+        if present {
+            self.disparu = None;
+            if self.lance.is_some() {
+                self.vu = true;
+            }
+        }
+        self.present = present;
+    }
+
+    /// Forge vient de lancer UEFN.
+    pub fn lancer(&mut self, t: Instant) {
+        self.lance = Some(t);
+        self.vu = false;
+        self.disparu = None;
+    }
+
+    pub fn etat(&self, t: Instant) -> Lancement {
+        let depuis = |i: Instant| t.saturating_duration_since(i);
+        let lance = self.lance.filter(|&l| depuis(l) < DELAI_DEMARRAGE);
+        if self.present {
+            return if lance.is_some() {
+                Lancement::Demarre
+            } else {
+                Lancement::Ouvert
+            };
+        }
+        if let Some(l) = lance {
+            if !self.vu && depuis(l) < DELAI_APPARITION {
+                return Lancement::Demarre;
+            }
+        }
+        if self.disparu.is_some_and(|d| depuis(d) < DELAI_FERMETURE) {
+            return Lancement::SeFerme;
+        }
+        if lance.is_some() {
+            return Lancement::Echoue;
+        }
+        Lancement::Libre
+    }
+}
+
+static SUIVI: Mutex<Suivi> = Mutex::new(Suivi::new());
+
+/// Où en est le lancement d'UEFN maintenant (regarde le processus, #881). À appeler souvent (toutes les 2 s dans
+/// Forge) pour voir UEFN disparaître.
+pub fn lancement() -> Lancement {
+    let present = uefn_ouvert();
+    let t = Instant::now();
+    let mut s = SUIVI.lock().unwrap_or_else(|e| e.into_inner());
+    s.observer(present, t);
+    s.etat(t)
 }
 
 /// Active le démarrage automatique du serveur MCP (accord de l'utilisateur dans Forge). UEFN doit être fermé.
@@ -318,8 +432,14 @@ pub fn maj_dernier_lancement(ini: &str, quand: &str) -> String {
 /// Ouvre UEFN sur un projet sans passer par le launcher Epic (#402) : le projet est présélectionné dans l'écran de
 /// choix d'UEFN (il reste à cliquer « Lancer », aucun moyen de l'éviter n'est connu). Ne fait rien si UEFN est ouvert.
 pub fn ouvrir_uefn(projet: &Path) -> Result<String> {
-    if uefn_ouvert() {
-        bail!("UEFN est déjà ouvert : rien n'a été lancé.");
+    match lancement() {
+        Lancement::Libre | Lancement::Echoue => {}
+        Lancement::SeFerme => {
+            bail!("UEFN finit de se fermer : réessayez dans quelques secondes.")
+        }
+        Lancement::Demarre | Lancement::Ouvert => {
+            bail!("UEFN est déjà ouvert : rien n'a été lancé.")
+        }
     }
     let Some(exe) = uefn_installe() else {
         bail!(
@@ -349,6 +469,10 @@ pub fn ouvrir_uefn(projet: &Path) -> Result<String> {
         .current_dir(exe.parent().unwrap_or(Path::new(".")))
         .spawn()
         .with_context(|| format!("lancement d'UEFN ({})", exe.display()))?;
+    SUIVI
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .lancer(Instant::now());
     Ok("UEFN démarre avec ce projet présélectionné : cliquez sur « Lancer » dans UEFN.".into())
 }
 
@@ -386,6 +510,48 @@ pub async fn bilan(projet: Option<&Path>, mcp_url: Option<&str>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lancement_pendant_la_fermeture() {
+        // #881 : UEFN ouvert, puis fermé ; tant qu'il se ferme, on ne lance pas.
+        let t0 = Instant::now();
+        let s = |n: u64| t0 + Duration::from_secs(n);
+        let mut suivi = Suivi::new();
+        assert_eq!(suivi.etat(t0), Lancement::Libre);
+        suivi.observer(true, s(0));
+        assert_eq!(suivi.etat(s(0)), Lancement::Ouvert);
+        suivi.observer(false, s(10));
+        assert_eq!(suivi.etat(s(12)), Lancement::SeFerme);
+        assert_eq!(suivi.etat(s(24)), Lancement::SeFerme);
+        assert_eq!(suivi.etat(s(26)), Lancement::Libre);
+    }
+
+    #[test]
+    fn lancement_normal_puis_echec() {
+        let t0 = Instant::now();
+        let s = |n: u64| t0 + Duration::from_secs(n);
+        // Lancé, apparu : démarre jusqu'à 3 min, puis simplement ouvert.
+        let mut suivi = Suivi::new();
+        suivi.lancer(s(0));
+        assert_eq!(suivi.etat(s(1)), Lancement::Demarre);
+        suivi.observer(true, s(5));
+        assert_eq!(suivi.etat(s(60)), Lancement::Demarre);
+        assert_eq!(suivi.etat(s(200)), Lancement::Ouvert);
+        // Lancé mais jamais apparu : échec après 30 s.
+        let mut suivi = Suivi::new();
+        suivi.lancer(s(0));
+        suivi.observer(false, s(20));
+        assert_eq!(suivi.etat(s(20)), Lancement::Demarre);
+        assert_eq!(suivi.etat(s(31)), Lancement::Echoue);
+        assert_eq!(suivi.etat(s(200)), Lancement::Libre);
+        // Apparu puis fermé pendant le démarrage : « se ferme », puis échec (on peut relancer).
+        let mut suivi = Suivi::new();
+        suivi.lancer(s(0));
+        suivi.observer(true, s(3));
+        suivi.observer(false, s(8));
+        assert_eq!(suivi.etat(s(9)), Lancement::SeFerme);
+        assert_eq!(suivi.etat(s(24)), Lancement::Echoue);
+    }
 
     #[test]
     fn manifeste_uefn() {

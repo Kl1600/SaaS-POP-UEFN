@@ -693,16 +693,26 @@ async fn ouvrir_uefn(projet: String) -> Result<String, String> {
             ))
         };
     }
-    // UEFN lancé mais pas encore relié (projet en cours de choix ou de chargement, #812) : ce n'est pas une erreur,
-    // la demande précédente est en train d'aboutir.
+    // UEFN lancé par Forge mais pas encore relié (projet en cours de choix ou de chargement, #812) : ce n'est pas une
+    // erreur, la demande précédente est en train d'aboutir. Un UEFN qui se ferme n'est pas un UEFN qui démarre (#881) :
+    // le relais refuse alors, au lieu de laisser Forge attendre un lancement qui n'a pas eu lieu.
     tokio::task::spawn_blocking(move || {
-        if pop_link::poste::uefn_ouvert() {
+        if pop_link::poste::lancement() == pop_link::poste::Lancement::Demarre {
             return Ok(UEFN_DEMARRE.to_string());
         }
         pop_link::poste::ouvrir_uefn(&p).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Où en est le lancement d'UEFN (#881) : `libre`, `demarre`, `ouvert`, `se_ferme` ou `echoue`.
+#[tauri::command]
+async fn etat_lancement() -> String {
+    tokio::task::spawn_blocking(|| pop_link::poste::lancement().code())
+        .await
+        .unwrap_or("libre")
+        .to_string()
 }
 
 /// Réponse à une demande de lancement pendant qu'UEFN démarre déjà (#812).
@@ -1725,6 +1735,7 @@ fn main() {
             outils_ia,
             lancer_agent,
             ouvrir_uefn,
+            etat_lancement,
             apps_ia,
             consigne_mon_ia,
             ouvrir_ia,
@@ -1833,6 +1844,12 @@ fn main() {
             tauri::async_runtime::spawn(async move { relay::demarrer(&h).await });
             relay::suivre(app.handle().clone());
             relay::surveiller(app.handle().clone());
+            // Le relais voit UEFN se fermer même si la page ne lit pas l'état du lancement (#881) : sans cette
+            // observation, un clic juste après la fermeture lançait un UEFN qui s'arrêtait aussitôt.
+            std::thread::spawn(|| loop {
+                pop_link::poste::lancement();
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            });
             Ok(())
         })
         .build(tauri::generate_context!())
