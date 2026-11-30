@@ -11,11 +11,11 @@ import '@fontsource/geist-mono/400.css'
 import '@fontsource/geist-mono/500.css'
 import './styles.css'
 import { AppProvider, useApp } from './state'
-import Layout from './components/Layout'
-import { Login, Signup, Onboarding, InviteAccept, PublicPage, ResetPassword, VerifyEmail, Activate, Welcome, FirstPassword } from './pages/Auth'
-import Home from './pages/Home'
+import Settings from './pages/Settings'
+import { CadreSite, TelechargerForge } from './pages/EspaceSite'
+import { estForge } from './session'
+import { Login, Signup, Onboarding, InviteAccept, PublicPage, ResetPassword, VerifyEmail, Activate, FirstPassword } from './pages/Auth'
 import { Paywall } from './components/Billing'
-import { siteRoutes } from './siteRoutes'
 import { tr } from './i18n/t'
 const Landing = lazy(() => import('./pages/Landing'))
 const Docs = lazy(() => import('./pages/Docs'))
@@ -24,7 +24,6 @@ const Authorize = lazy(() => import('./pages/Authorize'))
 const Organizer = lazy(() => import('./pages/Organizer'))
 const Forge = lazy(() => import('./pages/Forge'))
 const ForgeTerminal = lazy(() => import('./pages/ForgeTerminal'))
-const enForge = () => { const w = window as any; return !!(w.__TAURI__?.core?.invoke ?? w.__TAURI_INTERNALS__?.invoke) }
 const L = (C: any) => <Suspense fallback={<main className="content"><p className="muted" style={{ padding: 28 }}>{tr("Chargement…")}</p></main>}><C /></Suspense>
 
 function Gate() {
@@ -48,28 +47,36 @@ function Gate() {
   if (me.billing_state === 'expired') return <Paywall />
   // Connecté depuis la page de connexion : on part sur l'accueil (l'adresse ne reste pas « /connexion »).
   if (['/connexion', '/inscription'].includes(loc.pathname)) return <Navigate to="/" replace />
-  if (me.studios.length === 0) return <Onboarding />
   // Dans POP Forge (#846), tout passe par Forge : les écrans de gestion du site s'y ouvrent, sous /forge/… (le garde de
   // navigation de Forge renvoie toute autre adresse au navigateur ; Forge remet /forge devant une adresse du site).
-  if (enForge()) return loc.pathname === '/forge/terminal' ? L(ForgeTerminal) : L(Forge)
-  // Forge contient déjà le relais : pas d'écran de bienvenue du site (« Télécharger POP Forge ») dans Forge, son
-  // Accueil relie UEFN lui-même (test de Kl1600 du 24/11).
-  if (me.studios.every(s => s.maps.length === 0) && !loc.pathname.startsWith('/forge')) return <Welcome />
+  if (estForge()) {
+    if (me.studios.length === 0) return <Onboarding />
+    return loc.pathname === '/forge/terminal' ? L(ForgeTerminal) : L(Forge)
+  }
+  // Dans un navigateur (#848, décision du 30/11) : POP Forge est le seul endroit où l'on travaille. Le site garde la
+  // vitrine, le compte et l'abonnement (résiliation en ligne), l'administration, /docs (plus haut) et le
+  // téléchargement de Forge, qui est l'accueil ; tout écran de gestion y renvoie, avec « Ouvrez ce lien dans POP Forge ».
   return (
     <Routes>
-      {/* POP Forge (#78) : interface propre de l'application de bureau, sans la barre du site. */}
-      {/* La vitrine reste visible quand on est connecté (#777) : logo POP de la barre latérale → /vitrine. */}
+      {/* La vitrine reste visible quand on est connecté (#777). */}
       <Route path="vitrine" element={<Suspense fallback={<div className="auth" />}><Landing /></Suspense>} />
-      <Route path="forge" element={L(Forge)} />
-      <Route path="forge/terminal" element={L(ForgeTerminal)} />
-      <Route element={<Layout />}>
-        <Route index element={<Home />} />
-        {siteRoutes()}
+      <Route index element={<TelechargerForge />} />
+      <Route path="forge" element={<TelechargerForge />} />
+      <Route element={<CadreSite />}>
+        <Route path="parametres" element={<Settings />} />
         <Route path="admin" element={L(Admin)} />
-        <Route path="*" element={<Home />} />
       </Route>
+      {/* Aide et support (#848) : la documentation publique la remplace dans le navigateur. */}
+      <Route path="aide" element={<Navigate to="/docs" replace />} />
+      <Route path="*" element={<VersForge />} />
     </Routes>
   )
+}
+
+/** Écran de gestion ouvert dans un navigateur (lien d'e-mail, de notification, ancien favori) : page de téléchargement. */
+function VersForge() {
+  const loc = useLocation()
+  return <Navigate to="/" replace state={{ depuis: loc.pathname + loc.search }} />
 }
 
 function InviteRoute() {

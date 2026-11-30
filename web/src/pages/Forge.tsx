@@ -10,6 +10,7 @@ import { Routes, useLocation, useNavigate } from 'react-router-dom'
 import { navSite } from '../components/Layout'
 import { CreateHost, openCreate } from '../components/MapSwitcher'
 import { siteRoutes } from '../siteRoutes'
+import { TelechargerForge } from './EspaceSite'
 import { AlertTriangle, Bell, Lock, Bot, Building2, CalendarDays, FileText, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, User, Users, Wrench, X } from '../icons'
 import LangPicker from '../components/LangPicker'
 import { ForgeAgents, type Mission } from '../components/ForgeAgents'
@@ -236,7 +237,7 @@ export default function Forge() {
   }, [])
 
   // Ouverte dans un navigateur : page de téléchargement de Forge (#80).
-  if (!invoke) return <Telecharger />
+  if (!invoke) return <TelechargerForge />
 
   const relie = !!liaison && memeServeur(liaison.serveur, location.origin) && codeEtat(etat) !== 'non_relie'
   const projetCourant = (liaison?.liens ?? []).find(l => app.map && l.map.toLowerCase() === app.map.name.toLowerCase())?.projet
@@ -1117,51 +1118,6 @@ function Bandeau({ mapId, etat, aller, invoke, projet, ailleurs }: { mapId: numb
       {p.code === 'mcp-arrete' && lancement && <p className="small" style={{ margin: '8px 0 0' }}>{lancement}</p>}
       {(aide === p.code + i || aide === p.code) && <p className="small" style={{ margin: '8px 0 0' }}>{tr(p.help)}</p>}
     </div>)}
-  </div>
-}
-
-/** Page de téléchargement de POP Forge (#80), quand /forge s'ouvre dans un navigateur. */
-function Telecharger() {
-  const app = useApp()
-  const navigate = useNavigate()
-  const [info, setInfo] = useState<any>(null)
-  const [refus, setRefus] = useState('')
-  useEffect(() => { api.get('/api/forge/download').then(setInfo).catch((e: any) => setRefus(e.message)) }, [])
-  return <div className={'app' + (app.dark ? ' dark' : '')}>
-    <div className="main" style={{ margin: 12, padding: 32, overflow: 'auto' }}>
-      <div className="stack" style={{ maxWidth: 680, margin: '0 auto', gap: 18 }}>
-        <h1 style={{ margin: 0, fontWeight: 500 }}>{tr("Télécharger POP Forge")}</h1>
-        <p className="muted" style={{ margin: 0 }}>{tr("L’application Windows de POP : elle relie vos projets UEFN à POP (gratuit), et avec Pro vos IA y construisent la map pendant que vous suivez tout au même endroit.")}</p>
-        <section className="card" style={{ padding: 20 }}>
-          {refus ? <p style={{ margin: 0 }}>{refus}</p> : !info ? <p className="muted" style={{ margin: 0 }}>{tr("Chargement…")}</p> : !info.available ? <p style={{ margin: 0 }}>{tr("Aucune version publiée pour l’instant : revenez bientôt.")}</p> : <>
-            <div className="forge-ligne" style={{ justifyContent: 'space-between' }}>
-              <div><b>{tr("POP Forge {0}", [info.version ?? ''])}</b><div className="small muted">{tr("Windows 10 ou 11, 64 bits · {0} Mo · publiée le {1}", [Math.max(1, Math.round(info.size / 1e6)), info.date ?? '—'])}</div></div>
-              <a className="btn pri" href={info.url} download>{tr("Télécharger l’installateur")}</a>
-            </div>
-          </>}
-        </section>
-        <section className="card" style={{ padding: 20 }}>
-          <h2 style={{ marginTop: 0, fontSize: 17, fontWeight: 500 }}>{tr("Configuration requise")}</h2>
-          <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
-            <li>{tr("Windows 10 ou 11, 64 bits.")}</li>
-            <li>{tr("Unreal Editor for Fortnite (UEFN) installé, avec son serveur MCP pour piloter le projet.")}</li>
-            <li>{tr("Un compte POP (bêta, essai, Starter ou Pro) : POP Forge est inclus dans tous les abonnements.")}</li>
-          </ul>
-        </section>
-        <section className="card" style={{ padding: 20 }}>
-          <h2 style={{ marginTop: 0, fontSize: 17, fontWeight: 500 }}>{tr("Si Windows affiche « Windows a protégé votre ordinateur »")}</h2>
-          <p style={{ marginTop: 0 }}>{tr("Pendant la bêta, l’installateur n’est pas encore signé : Windows SmartScreen le signale comme une application inconnue. C’est normal.")}</p>
-          <ol style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
-            <li>{tr("Cliquez sur « Informations complémentaires ».")}</li>
-            <li>{tr("Vérifiez que l’éditeur indiqué est « POP » ou « Éditeur inconnu » et que le fichier s’appelle pop-forge-setup.exe.")}</li>
-            <li>{tr("Cliquez sur « Exécuter quand même », puis suivez l’installation.")}</li>
-            <li>{tr("Au premier lancement, entrez l’adresse de POP : pop-uefn.com, puis connectez-vous.")}</li>
-          </ol>
-        </section>
-        <p className="small muted" style={{ margin: 0 }}>{tr("POP Forge remplace UEFN Link (pop-link.exe) : fermez l’ancien relais avant de lancer Forge, vos projets déjà reliés sont repris.")}</p>
-        <div><button className="btn" onClick={() => navigate('/')}>{tr("Retour à POP")}</button></div>
-      </div>
-    </div>
   </div>
 }
 
