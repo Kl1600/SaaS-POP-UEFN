@@ -673,3 +673,18 @@ Fait : GET /api/kits (aperçus de server/data/kits_apercu.json, seulement les ki
 Piège : pour voir l'interface de Forge dans un navigateur, définir window.__TAURI_INTERNALS__ = { invoke: async () => '' } puis naviguer (pushState + popstate) vers /forge/map/N
 Reste : tendances (pas de source réelle mesurée pour l'instant) ; titres et ambiances des kits en français seulement
 ```
+
+```
+FAIT | #888 Forge · Agents : discussion en bulles façon messagerie | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : mode conversation de Terminal/TerminalDirect (ForgeAgents.tsx) en bulles : IA à gauche (carte bordée), humain à droite (fond plein), groupes resserrés (:has), heure + ✓/✓✓ (MCP), bulle trois points. `TexteRiche.tsx` : gras, code, listes, titres en éléments React, jamais d'HTML brut. Testé en local (rendu statique, clair et sombre).
+Reste : essai dans le vrai POP Forge sous Windows
+```
+
+```
+FAIT | #901 Forge · Agents : l'heure dans les bulles des agents en direct | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : forge/src/direct.rs `dater` (dans `ajouter`) met `"pop_at":<ms>` en tête de chaque ligne JSON ; `heureDirecte` l'affiche dans la bulle (rien sans pop_at). Forge 0.3.72. Testé : `dater` avec rustc ; Forge compilé par le CI Windows.
+Piège : cargo test de forge exige libclang (absent sur le PC de benybens)
+Reste : essai dans le vrai POP Forge 0.3.72
+```
