@@ -358,6 +358,17 @@ pub fn habiller(
     choix: &BTreeMap<String, Vec<Prop>>,
     libre: &mut Libre,
 ) -> Result<(Vec<Pose>, Vec<String>), AppError> {
+    habiller_densite(z, deja, choix, libre, 1.0)
+}
+
+/// Comme `habiller`, avec les quantités « par m² » du kit multipliées par `densite` (banc de notation, #844).
+pub fn habiller_densite(
+    z: &Zone,
+    deja: &BTreeMap<String, usize>,
+    choix: &BTreeMap<String, Vec<Prop>>,
+    libre: &mut Libre,
+    densite: f64,
+) -> Result<(Vec<Pose>, Vec<String>), AppError> {
     let kit = KITS
         .iter()
         .find(|(k, _)| *k == z.kit)
@@ -372,7 +383,11 @@ pub fn habiller(
     let ext = exterieur(&z.kit);
     let mut demande: Vec<(String, usize)> = vec![];
     for (cats, q) in kit {
-        let n = quantite(q, z.m2());
+        let n = if q.starts_with('/') {
+            (quantite(q, z.m2()) as f64 * densite).round() as usize
+        } else {
+            quantite(q, z.m2())
+        };
         let a: usize = cats
             .split('+')
             .map(|c| deja.get(c).copied().unwrap_or(0))
@@ -1606,5 +1621,209 @@ mod tests {
             avant.len(),
             apres.len()
         );
+    }
+
+    /// Banc de notation (#844, ignoré) : la place de village en variantes, un réglage à la fois, pour que l'humain les
+    /// note. Écrit `<POP_NOTATION>/<id>.json` (pièces et props à poser, à 720 m au sud de l'île), `variantes.json`
+    /// (titre et réglage de chacune) et `plan.json` (pour l'audit).
+    #[tokio::test]
+    #[ignore]
+    async fn variantes_a_noter() {
+        let dir = std::env::var("POP_NOTATION").unwrap();
+        let st = crate::test_state().await;
+        crate::catalogue_assets::seed(&st.db).await.unwrap();
+        crate::modulaire::seed(&st.db).await.unwrap();
+        let (cx, cy, d) = (2048.0, -72000.0, 2048.0);
+        let zone = Zone {
+            nom: "Place du village".into(),
+            kit: "place".into(),
+            cx,
+            cy,
+            z: 0.0,
+            du: d,
+            dv: d,
+            rot: 0.0,
+        };
+        let rues = vec![
+            (cx - d, cy, cx + d, cy, 200.0),
+            (cx, cy - d, cx, cy + d, 200.0),
+        ];
+        let boite = |nom: &str, role: &str, min: [f64; 3], max: [f64; 3]| crate::modulaire::Boite {
+            nom: nom.into(),
+            role: role.into(),
+            min,
+            max,
+            sens: None,
+        };
+        // Sols : le kit ArtDeco, ou une dalle de trottoir du catalogue.
+        let sol_kit = |classe: &str, min: [f64; 3], max: [f64; 3]| {
+            let mut k = crate::modulaire::Kit {
+                nom: "sol".into(),
+                ..Default::default()
+            };
+            k.pieces.insert(
+                "sol".into(),
+                vec![crate::modulaire::Piece {
+                    class: classe.into(),
+                    min,
+                    max,
+                    status: "verifie".into(),
+                }],
+            );
+            k
+        };
+        let art_deco = crate::modulaire::kit(&st, "ArtDeco_Bank").await.unwrap();
+        // Dalle de trottoir : chemin et bornes lus dans le catalogue (jamais devinés).
+        let (classe, bornes): (String, String) = sqlx::query_as(
+            "SELECT class, bounds FROM fortnite_assets WHERE name = 'CP_NeoSidewalk_Full'",
+        )
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        let b: Value = serde_json::from_str(&bornes).unwrap();
+        let t = |k: &str| [0, 1, 2].map(|i| b[k][i].as_f64().unwrap());
+        let neo = sol_kit(&classe, t("min"), t("max"));
+        let ville = crate::modulaire::kit(&st, "HLOD_City").await.unwrap();
+        let tous = props(&st, &["Sungold".to_string()]).await.unwrap();
+        // Thème strict : seulement des props Sungold (et la fontaine en repère).
+        let strict: BTreeMap<String, Vec<Prop>> = tous
+            .iter()
+            .map(|(c, v)| {
+                (
+                    c.clone(),
+                    v.iter()
+                        .filter(|p| p.class.to_lowercase().contains("sungold") || c == "repere")
+                        .cloned()
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .filter(|(_, v)| !v.is_empty())
+            .collect();
+        struct V {
+            id: &'static str,
+            titre: &'static str,
+            reglage: &'static str,
+            strict: bool,
+            densite: f64,
+            sol: &'static str,
+            style: &'static str,
+            immeubles: bool,
+            fontaine: bool,
+        }
+        let base = V {
+            id: "",
+            titre: "",
+            reglage: "",
+            strict: true,
+            densite: 1.0,
+            sol: "artdeco",
+            style: "Sand",
+            immeubles: true,
+            fontaine: true,
+        };
+        let variantes = [
+            V { id: "A", titre: "Référence", reglage: "Sungold strict, densité normale, dalles Art déco, façades Sand, fontaine", ..base },
+            V { id: "B", titre: "Thème mélangé", reglage: "tous les props du catalogue quand Sungold n'a rien (comme dress_zone aujourd'hui)", strict: false, ..base },
+            V { id: "C", titre: "Densité faible", reglage: "moitié moins de props", densite: 0.5, ..base },
+            V { id: "D", titre: "Densité forte", reglage: "60 % de props en plus", densite: 1.6, ..base },
+            V { id: "E", titre: "Sol trottoir", reglage: "dalles de trottoir de ville au lieu du marbre Art déco", sol: "trottoir", ..base },
+            V { id: "F", titre: "Sans sol", reglage: "pas de dalles : seulement les props et les immeubles", sol: "aucun", ..base },
+            V { id: "G", titre: "Façades briques", reglage: "immeubles HLOD_City en style Brick", style: "Brick", ..base },
+            V { id: "H", titre: "Façades Deco", reglage: "immeubles HLOD_City en style Deco", style: "Deco", ..base },
+            V { id: "I", titre: "Place ouverte", reglage: "sans immeubles autour", immeubles: false, ..base },
+            V { id: "J", titre: "Statue au lieu de fontaine", reglage: "le repère est une statue Sungold", fontaine: false, ..base },
+        ];
+        let mut meta = vec![];
+        for v in &variantes {
+            let mut items: Vec<Value> = vec![];
+            let sol_boite = [boite(
+                "Place",
+                "sol",
+                [cx - d, cy - d, -20.0],
+                [cx + d, cy + d, 0.0],
+            )];
+            match v.sol {
+                "artdeco" => items.extend(
+                    crate::modulaire::planifier(&art_deco, &sol_boite, "", false)
+                        .unwrap()
+                        .iter()
+                        .map(|p| p.json("Notation/Sol")),
+                ),
+                "trottoir" => items.extend(
+                    crate::modulaire::planifier(&neo, &sol_boite, "", false)
+                        .unwrap()
+                        .iter()
+                        .map(|p| p.json("Notation/Sol")),
+                ),
+                _ => {}
+            }
+            if v.immeubles {
+                items.extend(
+                    crate::modulaire::planifier(
+                        &ville,
+                        &[
+                            boite(
+                                "Rangée nord",
+                                "immeuble",
+                                [cx - d, cy + d, 0.0],
+                                [cx + d, cy + d + 1000.0, 1540.0],
+                            ),
+                            boite(
+                                "Rangée est",
+                                "immeuble",
+                                [cx + d, cy - d, 0.0],
+                                [cx + d + 1000.0, cy + d, 1155.0],
+                            ),
+                        ],
+                        v.style,
+                        false,
+                    )
+                    .unwrap()
+                    .iter()
+                    .map(|p| p.json("Notation/Immeubles")),
+                );
+            }
+            let mut choix = if v.strict {
+                strict.clone()
+            } else {
+                tous.clone()
+            };
+            if !v.fontaine {
+                choix.remove("repere");
+            }
+            let mut libre = Libre {
+                segments: rues.clone(),
+                ..Default::default()
+            };
+            let (poses, manques) =
+                habiller_densite(&zone, &BTreeMap::new(), &choix, &mut libre, v.densite).unwrap();
+            items.extend(poses.iter().map(|p| {
+                json!({ "class": p.class, "location": p.location, "rotation": [0.0, p.yaw, 0.0], "scale": [1.0, 1.0, 1.0], "name": p.nom, "folder": "Notation/Habillage", "collision": p.collision })
+            }));
+            std::fs::write(
+                format!("{dir}/{}.json", v.id),
+                json!({ "items": items, "hide": [] }).to_string(),
+            )
+            .unwrap();
+            meta.push(json!({ "id": v.id, "title": v.titre, "setting": v.reglage, "actors": items.len(), "props": poses.len(), "missing": manques }));
+            println!(
+                "{} {} : {} acteurs, {} props, manques {:?}",
+                v.id,
+                v.titre,
+                items.len(),
+                poses.len(),
+                manques
+            );
+        }
+        std::fs::write(format!("{dir}/variantes.json"), json!(meta).to_string()).unwrap();
+        let plan = json!({
+            "floors": [{ "id": 1, "name": "Rez-de-chaussée", "z_min": 0.0, "z_max": 400.0 }],
+            "objects": [
+                { "id": 1, "floor_id": 1, "kind": "zone", "name": "Place du village", "usage": "place", "x": cx, "y": cy, "w": 2.0 * d, "h": 2.0 * d, "rotation": 0.0, "points": [], "landmark": false },
+                { "id": 2, "floor_id": 1, "kind": "chemin", "name": "Grand-rue", "usage": "", "x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0, "rotation": 0.0, "points": [[cx - d, cy], [cx + d, cy]] },
+                { "id": 3, "floor_id": 1, "kind": "chemin", "name": "Rue de l'église", "usage": "", "x": 0.0, "y": 0.0, "w": 0.0, "h": 0.0, "rotation": 0.0, "points": [[cx, cy - d], [cx, cy + d]] },
+            ],
+        });
+        std::fs::write(format!("{dir}/plan.json"), plan.to_string()).unwrap();
     }
 }
