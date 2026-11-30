@@ -36,9 +36,19 @@ pub const POP: &[(&str, &str, &str)] = &[
         include_str!("../skills/lore.md"),
     ),
     (
+        "level-design",
+        "Faire le level design d'une map : brief, plan, blockout, kit modulaire, habillage, audit, captures",
+        include_str!("../skills/level-design.md"),
+    ),
+    (
         "blockout",
         "Faire un blockout lisible, en couleurs",
         include_str!("../skills/blockout.md"),
+    ),
+    (
+        "habillage",
+        "Habiller une map par zones, avec les props du catalogue, puis l'auditer",
+        include_str!("../skills/habillage.md"),
     ),
     (
         "rangement",
@@ -220,6 +230,23 @@ mod tests {
         // Blockout en couleurs (#667) : listé et lisible comme par list_skills et get_skill.
         let noms = liste(&st, s1).await.unwrap();
         assert!(noms.iter().any(|s| s["name"] == "blockout"));
+        assert!(noms.iter().any(|s| s["name"] == "level-design"));
+        assert!(noms.iter().any(|s| s["name"] == "habillage"));
+        let ld = lire(&st, s1, "level-design").await.unwrap();
+        let texte = ld.to_string();
+        for outil in [
+            "blockout_from_plan",
+            "build_modular",
+            "dress_zone",
+            "audit_level",
+            "capture_island",
+            "Lisibilité",
+        ] {
+            assert!(
+                texte.contains(outil),
+                "level-design ne parle pas de {outil}"
+            );
+        }
         let bl = lire(&st, s1, "blockout").await.unwrap();
         let c = bl["content"].as_str().unwrap();
         assert!(c.contains("equipe-a") && c.contains("5,12"), "{c}");

@@ -363,3 +363,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : audit_habillage.rs (local) : comptes par zone face au kit, flotte, mural loin du mur, chaise loin, devant vers un mur (lacet corrigé), passages/escalier/mur/bâtiment, escalier vers le vide, Verse visible, classe refusée ; level_audits (0083) ; outil MCP audit_level ; carte « Audit d'habillage » (Vérifications de Forge et page de la map) ; usages du plan = kits de pièces
 Reste : StaticMesh brut de /Game pas détectable (la fiche ne donne pas le chemin du mesh) ; « page Analyse » de l'issue = Vérifications de Forge + page de la map
 ```
+
+```
+EN REVUE | #820 Level design : compétences level-design et habillage, banc d'essai | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : skills level-design.md (ordre obligatoire, composition, grille de critique), habillage.md, blockout.md réécrit ; banc d'essai KB/banc-level-design (avant 0/1, après 1/1 sur le vrai UEFN) ; corrections trouvées par le banc (lumières suspendues, brasero géant, îlots au centre, corps des lumières « pivot » dans l'audit)
+Reste : critère 2 (une IA par Forge refait la place) : déploiement de la production et Forge 0.3.66 chez l'humain
+```

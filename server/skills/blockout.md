@@ -1,8 +1,21 @@
 # Faire un blockout lisible
 
-Un blockout sert à **se projeter** : en un coup d'œil, l'humain doit voir où l'on marche, où l'on se cache, par où
-l'on passe, où sont les équipes et les objectifs. Un blockout tout blanc ne montre rien : **chaque bloc a une couleur
-qui dit son rôle**.
+Un blockout sert à **se projeter et à jouer tôt** : en un coup d'œil, l'humain voit où l'on marche, où l'on se cache,
+par où l'on passe, où sont les équipes et les objectifs. **Ce n'est jamais un résultat** : c'est l'étape 4 de la
+compétence `level-design`, entre le plan validé et la conversion en vraies pièces Fortnite (`build_modular`), puis
+l'habillage (`dress_zone`). Un blockout tout blanc ne montre rien : **chaque bloc a une couleur qui dit son rôle**.
+
+## Partir du plan validé
+
+- Le blockout se construit **d'après le plan 2D que l'humain a validé** dans POP : `blockout_from_plan` le pose d'un
+  coup (une dalle par zone, colorée selon son usage, les murs, les chemins, les repères, les apparitions, les
+  objectifs). Il refuse un plan non validé : montrez d'abord `render_plan` à votre humain.
+- Ce qui manque au plan s'ajoute **dans le plan** (`edit_plan`), puis on le refait valider : pas de bloc inventé à
+  côté du plan.
+- Les blocs posés à la main (`place_mesh` avec `color`) servent aux retouches : une couverture, une rampe, un muret.
+- Dès que la forme est validée en jeu, **convertissez** : `build_modular` remplace murs, sols, escaliers et immeubles
+  par les pièces du kit du brief (le blockout est masqué, pas supprimé). Pas de mesh plat là où une pièce Fortnite
+  existe.
 
 ## La palette de POP
 
@@ -48,16 +61,17 @@ Règles :
 
 ## La méthode
 
-1. **Lisez le plan** (`get_plan`, tableau blanc, document de la map) et listez les zones, chemins et objectifs.
-2. **Sol** : les grandes surfaces jouables (`sol`), puis l'eau et le vide (`eau`, `danger`).
-3. **Masses** : les murs, bâtiments et reliefs (`mur`), les hauteurs accessibles (`plateforme`).
-4. **Circulation** : les chemins principaux (`chemin`) ; vérifiez qu'on peut aller de chaque apparition à chaque
-   objectif.
-5. **Couvertures** le long des chemins et autour des objectifs (`couverture`), jamais plus de 2 ou 3 cases à découvert
-   sur un axe de tir.
-6. **Gameplay** : bases et apparitions (`equipe-a`, `equipe-b`), objectifs (`objectif`), appareils prévus
-   (`interactif`, ou de vrais appareils avec `blockout`), limites (`interdit`).
-7. **Vérifiez** avec `capture_island` ou une vue du dessus, corrigez, puis notez ce qui est posé (`save_progress`).
+1. **Lisez le brief et le plan validé** (`get_style_brief`, `get_plan`) ; s'il n'est pas validé, arrêtez-vous et
+   montrez-le (`render_plan`) à votre humain.
+2. **`blockout_from_plan`** : sols, masses, chemins, repères et points de jeu, d'un coup, annulable.
+3. **Retouches** à la main (`place_mesh` avec `color`) : couvertures le long des chemins (jamais plus de 2 ou 3 cases à
+   découvert sur un axe de tir), hauteurs accessibles (`plateforme`), limites (`interdit`).
+4. **Circulation** : vérifiez qu'on peut aller de chaque apparition à chaque objectif ; les escaliers montent d'un
+   nombre entier de pièces de 3,84 m.
+5. **Vérifiez** avec `capture_island` (voir) et jouez une session si possible ; corrigez le plan, pas seulement les
+   blocs.
+6. **Convertissez** avec `build_modular`, puis passez à l'habillage (compétence `habillage`) et à `audit_level`.
+7. Notez ce qui est posé et ce qui reste (`save_progress`).
 
 ## Ranger
 

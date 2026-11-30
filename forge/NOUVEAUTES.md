@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.68 · 30/11/2026
+- Level design : nouvelles méthodes pour les IA (compétences « level-design » et « habillage ») ; outils d'essai du relais seulement, rien ne change pour vous.
+
 ## 0.3.67 · 30/11/2026
 - Après chaque action d'une IA sur le niveau, Forge vérifie qu'UEFN a bien marqué les acteurs comme modifiés ; sinon l'action est notée en échec, au lieu d'être perdue à la fermeture d'UEFN.
 - Bandeau « N changements non enregistrés depuis X min » au-delà de 15 min sans Ctrl+S ni check-in Lore, et rappel aux IA.
