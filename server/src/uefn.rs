@@ -1596,6 +1596,58 @@ async fn prepare(
             Ok((resume, Value::Null, None))
         }
 
+        "terrain_paint" | "terrain_restore" => {
+            // Terrain peint d'après le plan (#854) : une seule action ; le relais sauvegarde d'abord chaque couche, et
+            // `terrain_restore` la remet. Refusé si le terrain est verrouillé dans Lore par quelqu'un d'autre.
+            for t in snap.actors.iter().filter(|t| {
+                t["class"]
+                    .as_str()
+                    .is_some_and(|c| c.starts_with("Landscape"))
+            }) {
+                check_lock(t["id"].as_str().unwrap_or(""))?;
+            }
+            if action == "terrain_restore" {
+                let b = args["backup"].as_str().unwrap_or("");
+                if b.is_empty() || b.len() > 20 || !b.chars().all(|c| c.is_ascii_digit()) {
+                    return Err(bad("Sauvegarde du terrain invalide."));
+                }
+                return Ok((
+                    "Terrain remis comme avant la peinture".into(),
+                    Value::Null,
+                    None,
+                ));
+            }
+            let couches = args["layers"].as_object().cloned().unwrap_or_default();
+            if couches.is_empty() || couches.len() > 32 {
+                return Err(bad(
+                    "Terrain : aucune couche à peindre, ou trop de couches.",
+                ));
+            }
+            for (nom, img) in &couches {
+                check_len("Couche", nom, 1, 64)?;
+                if !nom
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                    || img
+                        .as_str()
+                        .is_none_or(|s| s.is_empty() || s.len() > 40_000_000)
+                {
+                    return Err(bad("Terrain : couche invalide."));
+                }
+            }
+            let zones: Vec<String> = args["zones"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|z| z.as_str().map(String::from))
+                .collect();
+            Ok((
+                format!("Terrain peint d'après le plan : {}", zones.join(", ")),
+                Value::Null,
+                None,
+            ))
+        }
+
         "modular_undo" => {
             let ids = args["ids"].as_array().map(Vec::len).unwrap_or(0);
             let show = args["show"].as_array().map(Vec::len).unwrap_or(0);
@@ -2051,7 +2103,12 @@ async fn run_action(
         120
     } else if matches!(
         action,
-        "start_session" | "modular_build" | "dress_build" | "modular_undo"
+        "start_session"
+            | "modular_build"
+            | "dress_build"
+            | "modular_undo"
+            | "terrain_paint"
+            | "terrain_restore"
     ) {
         // Démarrer une session peut prendre plusieurs minutes (chargement du niveau) ; un kit modulaire pose jusqu'à
         // 1 200 pièces en un script.
@@ -2102,6 +2159,13 @@ async fn run_action(
                 if action == "modular_build" || action == "dress_build" {
                     extra_undo = Some(
                         json!({ "action": "modular_undo", "args": { "ids": data["created_ids"], "show": data["hidden"] } })
+                            .to_string(),
+                    );
+                }
+                // Un terrain peint s'annule en réimportant les couches sauvegardées par le relais (#854).
+                if action == "terrain_paint" {
+                    extra_undo = Some(
+                        json!({ "action": "terrain_restore", "args": { "backup": data["backup"] } })
                             .to_string(),
                     );
                 }

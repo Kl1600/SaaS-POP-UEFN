@@ -80,6 +80,7 @@ mod studio;
 mod studio3d;
 mod suggestions;
 mod tasks;
+mod terrain;
 mod uefn;
 mod verify;
 mod verse;

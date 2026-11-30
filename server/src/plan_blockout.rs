@@ -184,9 +184,8 @@ pub fn blocs(plan: &Value) -> (Vec<Value>, Vec<String>) {
     (out, notes)
 }
 
-/// `blockout_from_plan` : refuse un plan que l'humain n'a pas validé dans sa version actuelle, sinon rend les blocs.
-pub async fn preparer(st: &AppState, mid: i64) -> Result<(Vec<Value>, Vec<String>), AppError> {
-    let plan = crate::plan2d::plan(st, mid).await?;
+/// Refuse un plan que l'humain n'a pas validé dans sa version actuelle (blockout, terrain #854).
+pub fn exiger_valide(plan: &Value) -> Result<(), AppError> {
     let v = &plan["validated"];
     if v.is_null() {
         return Err(refus("Plan pas encore validé : montrez-le à votre humain (render_plan) et corrigez-le avec lui (edit_plan). Il le valide dans POP (Plan 2D → « Valider le plan ») ; ensuite seulement, blockout_from_plan le construit. Dessiner coûte des minutes, reconstruire coûte des heures."));
@@ -199,6 +198,13 @@ pub async fn preparer(st: &AppState, mid: i64) -> Result<(Vec<Value>, Vec<String
             plan["version"].as_str().unwrap_or("?")
         )));
     }
+    Ok(())
+}
+
+/// `blockout_from_plan` : refuse un plan que l'humain n'a pas validé dans sa version actuelle, sinon rend les blocs.
+pub async fn preparer(st: &AppState, mid: i64) -> Result<(Vec<Value>, Vec<String>), AppError> {
+    let plan = crate::plan2d::plan(st, mid).await?;
+    exiger_valide(&plan)?;
     let (b, notes) = blocs(&plan);
     if b.is_empty() {
         return Err(refus(

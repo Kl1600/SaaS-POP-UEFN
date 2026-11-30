@@ -224,3 +224,11 @@ Fait : fortnite_kit_pieces (ArtDeco_Bank, HLOD_City) ; modulaire.rs calcule murs
 Reste : kit d'extérieur, rôles pilier et mur-fenêtre
 ```
 
+
+```
+FAIT | #854 UEFN : terrain peint d'après le plan (paint_terrain) | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : serveur terrain.rs (zones du rez-de-chaussée → couche de l'usage, chemins devant, bords adoucis ; une PNG par couche : RVB = couche choisie, alpha = intensité) ; relais terrain_info / terrain_paint (sauvegarde PNG de chaque couche dans %LOCALAPPDATA%\POP Forge\terrain\<jeton>, mélange BLEND_TRANSLUCENT sur le GPU, import) / terrain_restore ; annulation journalisée ; refus sans terrain → aide « Créer un terrain » ; Forge 0.3.70
+Piège : la sauvegarde reste sur le PC qui a peint : l'annulation depuis un autre PC est refusée
+Reste : carte de hauteur (option du périmètre, non faite) ; aide Forge et ask_user (#855)
+```
