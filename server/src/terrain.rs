@@ -351,7 +351,7 @@ fn rasteriser(formes: &[APeindre], t: &Terrain, soft: f64) -> Result<Peinture, A
         }
         let mut png = Vec::new();
         img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .map_err(|e| AppError::Conflict(format!("Image du terrain : {e}")))?;
+            .map_err(|e| refus(format!("Image du terrain : {e}")))?;
         images.insert(
             c.clone(),
             json!(base64::engine::general_purpose::STANDARD.encode(png)),
