@@ -14,6 +14,40 @@ type Brief = {
   ambiance: string; forbidden: string[]; refs: Ref[]; updated_by?: string | null
 }
 
+const COULEUR = /^#[0-9a-fA-F]{6}$/
+const MAX_COULEURS = 5
+
+// Palette en édition (#887) : une pastille par couleur qui ouvre le sélecteur de couleur, le code #RRGGBB modifiable
+// à la main à côté (signalé s'il est invalide), et de quoi ajouter (5 au plus) ou retirer une couleur.
+function Palette({ couleurs, onChange }: { couleurs: string[]; onChange: (c: string[]) => void }) {
+  const changer = (i: number, c: string) => onChange(couleurs.map((x, j) => j === i ? c : x))
+  return (
+    <div className="label">{tr("Palette (3 à 5 couleurs)")}
+      <div className="brief-palette-edit">
+        {couleurs.map((c, i) => {
+          const ok = COULEUR.test(c.trim())
+          return (
+            <div key={i} className={'brief-couleur' + (ok ? '' : ' faux')}>
+              <input type="color" value={ok ? c.trim().toLowerCase() : '#000000'} title={tr("Choisir la couleur")}
+                aria-label={tr("Choisir la couleur {0}", [i + 1])} onChange={e => changer(i, e.target.value.toUpperCase())} />
+              <input className="field" value={c} maxLength={7} spellCheck={false} aria-invalid={!ok}
+                aria-label={tr("Code de la couleur {0}", [i + 1])} onChange={e => changer(i, e.target.value)} />
+              <button type="button" className="btn icon" title={tr("Retirer la couleur")} aria-label={tr("Retirer la couleur")}
+                onClick={() => onChange(couleurs.filter((_, j) => j !== i))}><Trash2 size={14} strokeWidth={1.5} /></button>
+            </div>
+          )
+        })}
+        {couleurs.length < MAX_COULEURS && (
+          <button type="button" className="btn" onClick={() => onChange([...couleurs, '#808080'])}>
+            <Plus size={16} strokeWidth={1.5} />{tr("Ajouter une couleur")}
+          </button>
+        )}
+      </div>
+      {couleurs.some(c => !COULEUR.test(c.trim())) && <span className="small brief-erreur">{tr("Code invalide : format attendu #RRGGBB.")}</span>}
+    </div>
+  )
+}
+
 export function BriefStyle({ mapId }: { mapId: number }) {
   const { toast } = useApp()
   const { data, reload } = useLoad<Brief>(`/api/maps/${mapId}/brief`, [mapId])
@@ -25,11 +59,13 @@ export function BriefStyle({ mapId }: { mapId: number }) {
 
   const enregistrer = async () => {
     if (!edition) return
+    const fausses = edition.palette.map(c => c.trim()).filter(c => c && !COULEUR.test(c))
+    if (fausses.length) { toast(tr("Palette : code invalide ({0}). Format attendu : #RRGGBB.", [fausses.join(', ')]), true); return }
     try {
       await api.put(`/api/maps/${mapId}/brief`, {
         experience: edition.experience, theme: edition.theme, kit_main: edition.kit_main, kit_second: edition.kit_second,
         ambiance: edition.ambiance,
-        palette: edition.palette.map(c => c.trim()).filter(Boolean),
+        palette: edition.palette.map(c => c.trim().toUpperCase()).filter(Boolean),
         forbidden: edition.forbidden.map(c => c.trim()).filter(Boolean),
       })
       setEdition(null); reload()
@@ -73,9 +109,7 @@ export function BriefStyle({ mapId }: { mapId: number }) {
             {champ('kit_second', tr("Kit secondaire (facultatif)"), 'HLOD_City')}
           </div>
           {champ('ambiance', tr("Ambiance"), tr("Heure, lumière : fin d’après-midi dorée"))}
-          <label className="label">{tr("Palette (3 à 5 couleurs #RRGGBB, séparées par des virgules)")}
-            <input className="field" value={b.palette.join(', ')} onChange={e => setEdition({ ...b, palette: e.target.value.split(',') })} />
-          </label>
+          <Palette couleurs={b.palette} onChange={palette => setEdition({ ...b, palette })} />
           <label className="label">{tr("Interdits (un par ligne)")}
             <textarea className="field" rows={3} value={b.forbidden.join('\n')} onChange={e => setEdition({ ...b, forbidden: e.target.value.split('\n') })} />
           </label>
