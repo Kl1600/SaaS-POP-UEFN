@@ -600,10 +600,13 @@ async fn importer(app: AppHandle, code: String, projets: Vec<String>) -> Result<
         return Err("Aucun projet UEFN à relier.".into());
     }
     let device = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "POP Forge".into());
-    let nouveaux = pop_link::pair_studio(&server, &code, &dossiers, &device)
+    let (nouveaux, note) = pop_link::pair_studio(&server, &code, &dossiers, &device)
         .await
         .map_err(|e| format!("Liaison refusée : {e:#}"))?;
-    let premier = nouveaux.first().cloned().ok_or("Aucun projet relié.")?;
+    let premier = nouveaux
+        .first()
+        .cloned()
+        .ok_or_else(|| note.clone().unwrap_or_else(|| "Aucun projet relié.".into()))?;
     let n = nouveaux.len();
     let mut c = match pop_link::load() {
         Ok(c) if c.server.trim_end_matches('/') == server.trim_end_matches('/') => c,
@@ -627,7 +630,11 @@ async fn importer(app: AppHandle, code: String, projets: Vec<String>) -> Result<
     c.links = liens;
     pop_link::save(&c).map_err(|e| format!("Configuration non enregistrée : {e:#}"))?;
     relay::demarrer(&app).await;
-    Ok(format!("{n} projet(s) relié(s)"))
+    // #925 : en version gratuite, POP dit pourquoi les autres projets ne sont pas reliés.
+    Ok(match note {
+        Some(m) => format!("{n} projet(s) relié(s). {m}"),
+        None => format!("{n} projet(s) relié(s)"),
+    })
 }
 
 /// Barre de titre propre à Forge (#78, retour de Kl1600 du 24/11) : la fenêtre n'a plus le cadre ni le menu de

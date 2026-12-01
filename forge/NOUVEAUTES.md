@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.75 · 01/12/2026
+- Version gratuite : « Créer les maps et relier » avec plusieurs projets relie la première map et dit pourquoi les autres projets ne sont pas reliés, au lieu d'échouer au milieu.
+
 ## 0.3.74 · 30/11/2026
 - Notes de version complétées (aucun changement visible).
 

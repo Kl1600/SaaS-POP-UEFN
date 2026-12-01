@@ -716,7 +716,7 @@ function Accueil({ invoke, etat, liaison, relire, aller, prendre, retour }: { in
         })}
       </div>}
       {projets.length === 0 && <p className="small muted" style={{ margin: 0 }}>{tr("Aucun projet UEFN trouvé sur ce PC. Ouvrez votre projet dans UEFN, puis « Actualiser », ou reliez une map avec « Parcourir… ».")}</p>}
-      {msg && (!msg.ok && refusGratuit({ message: msg.texte }) ? <PasserForgePro message={msg.texte} />
+      {msg && (refusGratuit({ message: msg.texte }) ? <PasserForgePro message={msg.texte} />
         : <p className="small" style={{ margin: 0, color: msg.ok ? 'var(--text)' : 'var(--red)' }}>{msg.texte}</p>)}
     </section>
 
