@@ -434,3 +434,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : admin::signup_allowed refuse l'invitation seule pendant la bêta (INVITE_BETA) ; mark_registered → studio::accept_invites_by_email (invitations non acceptées à l'adresse du compte, 30 jours) ; GET /api/invitations/info (studio, e-mail, beta) ; page /invitation : connexion ou demande d'accès préremplie ; e-mail d'invitation adapté ; tests tests_invitation_beta
 Piège : l'invitation est retrouvée par l'adresse, pas par le jeton : demander l'accès avec une autre adresse la perd ; signup_allowed_beta(…, beta) pour tester sans toucher POP_BETA
 ```
+
+```
+FAIT | #955 Blender : un modèle importé dans UEFN est publié dans la bibliothèque d'assets publique | 01/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : server/src/blender_biblio.rs : après un asset_import réussi dont local_path est un FBX de la galerie (« …\creations\blender\<id>\ »), POP lit le glTF, le FBX et l'aperçu sur le relais du créateur (action blender_galerie_lire, morceaux de 4 Mo), les dépose dans le stockage (asset public en dossier, titre = nom, droits et description « Créé avec Blender dans POP Forge » + mots-clés), puis prévient la galerie (blender_galerie_publie) ; migration 0087 (assets.description, assets.empreinte unique = SHA-256 du glTF : pas de doublon) ; search_library et la Bibliothèque cherchent aussi dans la description ; la Bibliothèque montre l'aperçu (GET /api/assets/{id}/files/{n}) ; Forge 0.3.78
+Piège : une erreur de publication (stockage absent…) n'annule pas l'import : elle revient dans `library.error` ; un import mis en attente (UEFN fermé) n'est pas publié quand il part plus tard
+Reste : rien
+```

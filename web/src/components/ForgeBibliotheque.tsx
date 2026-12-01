@@ -20,6 +20,8 @@ const SONS = ['wav', 'ogg', 'mp3']
 function Apercu({ a }: { a: any }) {
   const k = String(a.kind).toLowerCase()
   if (IMAGES.includes(k)) return <img className="asset-img" src={`/api/assets/${a.id}/download`} alt={a.title || a.name} loading="lazy" />
+  // Modèle Blender publié depuis Forge (#955) : son aperçu rendu.
+  if (a.apercu != null) return <img className="asset-img" src={`/api/assets/${a.id}/files/${a.apercu}`} alt={a.title || a.name} title={a.description || undefined} loading="lazy" />
   const Icone = SONS.includes(k) ? Music : k === 'tga' ? ImageIcon : Box
   return <div className="asset-img asset-ico" aria-hidden="true"><Icone size={26} strokeWidth={1.25} /></div>
 }

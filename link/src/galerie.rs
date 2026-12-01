@@ -25,6 +25,9 @@ pub struct Infos {
     /// Nom du FBX à importer dans UEFN (vide si le script n'en a pas produit).
     #[serde(default)]
     pub fbx: String,
+    /// Asset de la bibliothèque publique où le modèle a été publié à son import dans UEFN (#955).
+    #[serde(default)]
+    pub publie: Option<i64>,
     /// Chemin complet du FBX (rempli à la lecture).
     #[serde(default, skip_deserializing)]
     pub chemin: String,
@@ -95,6 +98,7 @@ pub fn garder(base: &Path, nom: &str, createur: &str, r: &Resultat) -> Result<In
         objets: r.objets,
         taille: r.glb.len() as u64,
         fbx,
+        publie: None,
         chemin: String::new(),
     };
     std::fs::write(d.join("infos.json"), serde_json::to_vec_pretty(&i)?)?;
@@ -150,6 +154,37 @@ pub fn supprimer(base: &Path, id: &str) -> Result<()> {
     std::fs::remove_dir_all(&d).context("Suppression impossible")
 }
 
+/// Taille d'un morceau envoyé à POP pour la bibliothèque (#955).
+const MORCEAU: usize = 4 << 20;
+
+/// Bibliothèque (#955) : un morceau d'un fichier du modèle (`modele.glb`, `apercu.png` ou `fbx`) à partir de
+/// `offset`, en base64, avec ses infos et la taille totale du fichier.
+pub fn morceau(base: &Path, id: &str, quoi: &str, offset: usize) -> Result<serde_json::Value> {
+    use base64::Engine;
+    let i = liste(base)
+        .into_iter()
+        .find(|i| i.id == id)
+        .ok_or_else(|| anyhow!("Modèle introuvable dans la galerie de Forge."))?;
+    let data = match quoi {
+        "fbx" if !i.chemin.is_empty() => std::fs::read(&i.chemin)?,
+        "fbx" => bail!("Ce modèle n'a pas de FBX."),
+        _ => lire(base, id, quoi)?,
+    };
+    let bout = &data[offset.min(data.len())..(offset + MORCEAU).min(data.len())];
+    Ok(serde_json::json!({ "infos": i, "total": data.len(),
+        "data": base64::engine::general_purpose::STANDARD.encode(bout) }))
+}
+
+/// Note dans la galerie l'asset de la bibliothèque où le modèle est publié (#955).
+pub fn marquer_publie(base: &Path, id: &str, asset: i64) -> Result<()> {
+    valide(id)?;
+    let f = base.join(id).join("infos.json");
+    let mut i: Infos = serde_json::from_slice(&std::fs::read(&f).context("Modèle introuvable.")?)?;
+    i.publie = Some(asset);
+    std::fs::write(f, serde_json::to_vec_pretty(&i)?)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,6 +223,18 @@ mod tests {
         assert!(lire(&base, "../x", "modele.glb").is_err());
         assert!(lire(&base, &a.id, "infos.json").is_err());
         assert!(supprimer(&base, "..").is_err() && supprimer(&base, "inconnu_1").is_err());
+        // Bibliothèque (#955) : fichiers lus en morceaux, publication notée.
+        let m = morceau(&base, &a.id, "fbx", 1).unwrap();
+        assert_eq!(
+            (m["total"].as_u64(), m["data"].as_str()),
+            (Some(3), Some("Yng="))
+        );
+        assert!(morceau(&base, &b.id, "fbx", 0).is_err());
+        marquer_publie(&base, &a.id, 42).unwrap();
+        assert_eq!(
+            liste(&base).iter().find(|i| i.id == a.id).unwrap().publie,
+            Some(42)
+        );
         supprimer(&base, &a.id).unwrap();
         assert_eq!(
             liste(&base).iter().map(|i| &i.id).collect::<Vec<_>>(),

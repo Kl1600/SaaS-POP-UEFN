@@ -2065,7 +2065,11 @@ pub async fn exec(
             json!({ "queued": true, "action_id": aid, "message": "UEFN n’est pas disponible sur votre PC : modification mise en attente, elle partira quand votre POP Forge et UEFN seront ouverts (jamais sur le PC d’un autre membre)." }),
         );
     }
-    let r = run_action(st, mid, uid, aid, action, &args).await;
+    let mut r = run_action(st, mid, uid, aid, action, &args).await;
+    // Bibliothèque (#955) : un modèle de la galerie Blender importé dans UEFN y est publié.
+    if let (Ok(v), "asset_import") = (&mut r, action) {
+        crate::blender_biblio::apres_import(st, o.ctx, &args, v).await;
+    }
     if matches!(&r, Ok(v) if v["retry"].as_bool() == Some(true)) {
         let st2 = st.clone();
         tokio::spawn(async move { flush_queue(&st2, mid).await });

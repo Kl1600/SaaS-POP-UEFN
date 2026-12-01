@@ -23,7 +23,7 @@ bpy.ops.object.modifier_add(type='BEVEL')
 bpy.context.object.modifiers["Bevel"].width = 0.1
 `
 
-export function ForgeBlender({ invoke, mapId, retour }: { invoke: Invoke | null; mapId: number; retour: () => void }) {
+export function ForgeBlender({ invoke, mapId, retour, allerBibliotheque }: { invoke: Invoke | null; mapId: number; retour: () => void; allerBibliotheque?: () => void }) {
   const app = useApp()
   const [etat, setEtat] = useState<Etat | null>(null)
   const [script, setScript] = useState(SCRIPT_ESSAI)
@@ -97,20 +97,20 @@ export function ForgeBlender({ invoke, mapId, retour }: { invoke: Invoke | null;
           </div>
         </div>}
       </section>}
-    {invoke && etat?.disponible && <Galerie invoke={invoke} mapId={mapId} maj={galerie} />}
+    {invoke && etat?.disponible && <Galerie invoke={invoke} mapId={mapId} maj={galerie} biblio={allerBibliotheque} />}
     {erreur && etat && <p className="small" role="alert" style={{ color: 'var(--danger, #c0392b)', whiteSpace: 'pre-wrap' }}>{erreur}</p>}
   </div>
 }
 
 /** Un modèle de la galerie (link/src/galerie.rs). */
-type Modele = { id: string; nom: string; createur: string; date: number; triangles: number; objets: number; taille: number; fbx: string; chemin: string }
+type Modele = { id: string; nom: string; createur: string; date: number; triangles: number; objets: number; taille: number; fbx: string; chemin: string; publie?: number | null }
 const vignettes = new Map<string, string>()
 const ko = (o: number) => tr("{0} Ko", [Math.ceil(o / 1024).toLocaleString('fr-FR')])
 const quand = (s: number) => new Date(s * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
 const octets = (b64: string) => { const t = atob(b64); const u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u.buffer }
 
 /** Galerie des modèles faits dans Blender (#954), relue sur le PC à l'ouverture puis toutes les 10 s (agents). */
-function Galerie({ invoke, mapId, maj }: { invoke: Invoke; mapId: number; maj: number }) {
+function Galerie({ invoke, mapId, maj, biblio }: { invoke: Invoke; mapId: number; maj: number; biblio?: () => void }) {
   const [liste, setListe] = useState<Modele[] | null>(null)
   const [, setVues] = useState(0)
   const [ouvert, setOuvert] = useState<Modele | null>(null)
@@ -140,14 +140,15 @@ function Galerie({ invoke, mapId, maj }: { invoke: Invoke; mapId: number; maj: n
           <span className="small muted">{tr("{0} triangles · {1} objet(s)", [m.triangles.toLocaleString('fr-FR'), m.objets])}</span>
           <span className="small muted">{quand(m.date)} · {ko(m.taille)}</span>
           <span className="small muted">{tr("Par {0}", [m.createur])}</span>
+          {m.publie && <span className="small">{tr("Publié dans la bibliothèque")}</span>}
         </button>)}
       </div>}
-    {ouvert && <Fiche invoke={invoke} mapId={mapId} m={ouvert} fermer={() => setOuvert(null)} retire={() => { setOuvert(null); lire() }} />}
+    {ouvert && <Fiche invoke={invoke} mapId={mapId} m={ouvert} biblio={biblio} fermer={() => setOuvert(null)} retire={() => { setOuvert(null); lire() }} publie={a => { setOuvert({ ...ouvert, publie: a }); lire() }} />}
   </section>
 }
 
 /** Un modèle ouvert : aperçu 3D, détails, import dans UEFN (action journalisée et annulable), suppression. */
-function Fiche({ invoke, mapId, m, fermer, retire }: { invoke: Invoke; mapId: number; m: Modele; fermer: () => void; retire: () => void }) {
+function Fiche({ invoke, mapId, m, fermer, retire, publie, biblio }: { invoke: Invoke; mapId: number; m: Modele; fermer: () => void; retire: () => void; publie: (a: number) => void; biblio?: () => void }) {
   const app = useApp()
   const [glb, setGlb] = useState<ArrayBuffer | null>(null)
   const [erreur, setErreur] = useState('')
@@ -156,8 +157,11 @@ function Fiche({ invoke, mapId, m, fermer, retire }: { invoke: Invoke; mapId: nu
   const importer = async () => {
     setErreur(''); setOccupe(true)
     try {
-      await api.post(`/api/maps/${mapId}/uefn/action`, { action: 'asset_import', args: { local_path: m.chemin, filename: m.fbx, folder: '' } })
+      const r = await api.post(`/api/maps/${mapId}/uefn/action`, { action: 'asset_import', args: { local_path: m.chemin, filename: m.fbx, folder: '' } })
       app.toast(tr("{0} : import envoyé à UEFN (annulable dans le journal)", [m.fbx]))
+      // Bibliothèque (#955) : le modèle importé y est publié (une seule fois).
+      if (r?.library?.asset_id) publie(r.library.asset_id)
+      else if (r?.library?.error) setErreur(tr("Pas publié dans la bibliothèque : {0}", [r.library.error]))
     } catch (er: any) { setErreur(er?.message ?? String(er)) }
     setOccupe(false)
   }
@@ -174,6 +178,8 @@ function Fiche({ invoke, mapId, m, fermer, retire }: { invoke: Invoke; mapId: nu
         <span><Box size={14} strokeWidth={1.6} /> {tr("{0} triangles · {1} objet(s)", [m.triangles.toLocaleString('fr-FR'), m.objets])}</span>
         <span className="muted">{tr("Créé le {0} par {1}", [quand(m.date), m.createur])}</span>
         <span className="muted">{tr("Fichier glTF : {0} Ko", [Math.ceil(m.taille / 1024)])}{m.fbx ? ` · ${m.fbx}` : ''}</span>
+        {m.publie ? <span>{tr("Publié dans la bibliothèque")} {biblio && <button className="linkbtn small" onClick={() => { fermer(); biblio() }}>{tr("Voir la bibliothèque")}</button>}</span>
+          : <span className="muted">{tr("À l’import dans UEFN, il est publié dans la bibliothèque publique (créé avec Blender dans POP Forge).")}</span>}
       </div>
       {erreur && <p className="small" role="alert" style={{ color: 'var(--danger, #c0392b)', margin: 0, whiteSpace: 'pre-wrap' }}>{erreur}</p>}
       <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
