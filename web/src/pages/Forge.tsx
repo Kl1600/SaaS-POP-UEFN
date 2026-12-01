@@ -4,7 +4,7 @@
 // gestion du site s'y ouvrent sous /forge/… ; seuls le compte et l'abonnement s'ouvrent dans le navigateur.
 import { deconnecter } from '../session'
 import { BandeauNonEnregistreMap } from '../components/NonEnregistre'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import NOUVEAUTES from '../../../forge/NOUVEAUTES.md?raw'
 import { Routes, useLocation, useNavigate } from 'react-router-dom'
 import { navSite } from '../components/Layout'
@@ -1226,18 +1226,19 @@ function NavForge({ section, site, aller, badges = {}, perso, fermerPerso }: { s
   </a>
   return <>
   <nav className="nav" aria-label="Forge">
-    {epingles.length > 0 && <div className="nav">
-      {titres && <div className="navsec lbl">{tr("Épinglés")}</div>}
-      {epingles.map(o => lien(o, '', 0))}
-    </div>}
     {cats.map(([k, titre, tout]) => {
+      // #950 : Accueil et Dashboard (catégorie sans titre) d'abord, puis les Épinglés, s'il y en a.
+      const sectionEpingles = !k && epingles.length > 0 ? <div key="epingles" className="nav">
+        {titres && <div className="navsec lbl">{tr("Épinglés")}</div>}
+        {epingles.map(o => lien(o, '', 0))}
+      </div> : null
       const items = tout.filter(o => !epingles.includes(o) && visible(k, o))
       if (k) listes.current[k] = items.map(o => o.id)
-      if (!items.length) return null
-      return <div key={k || 'tete'} className={'nav' + (tire && k && tri.current?.k === k ? ' nav-tri' : '')}>
+      if (!items.length) return sectionEpingles
+      return <Fragment key={k || 'tete'}><div className={'nav' + (tire && k && tri.current?.k === k ? ' nav-tri' : '')}>
         {titre && titres && <button type="button" className="navsec navsec-btn lbl" aria-expanded={!replie(k)} onClick={() => plier(k)}>{titre}<ChevronDown size={14} className={'navsec-chev' + (replie(k) ? ' off' : '')} /></button>}
         {!(k && replie(k)) && items.map(o => lien(o, k, items.length))}
-      </div>
+      </div>{sectionEpingles}</Fragment>
     })}
   </nav>
   {perso && <MenuPerso p={p} cats={cats} fixe={fixe} fermer={fermerPerso}
