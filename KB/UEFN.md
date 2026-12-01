@@ -406,3 +406,53 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
   processus (`link/src/poste.rs`, `DELAI_FERMETURE`).
 - Lancé 15 s ou plus après la disparition du processus, il démarre normalement (3 essais sur 3, 30/11 23:31–23:35).
 - Une demande de fermeture (message de fermeture de fenêtre) envoyée pendant qu'UEFN charge un projet est ignorée.
+
+## Animation FBX en Vertex Animation Texture (AutoVAT, #326, étude du 01/12/2026, **pas encore vérifié sur le vrai UEFN**)
+
+**Principe.** Une VAT rejoue une animation sans squelette : un mesh statique au repos, une texture de position (une
+colonne par sommet, une ligne par image, décalage par rapport au repos) et souvent une texture de normale ; le
+matériau lit la ligne de l'image courante (`Time`) au second jeu d'UV du sommet et la branche sur **World Position
+Offset** (et la normale sur `Normal`, espace tangent coupé). Rien n'a besoin d'un plugin : seulement un matériau.
+
+**Ce qui marche ou pas dans UEFN (d'après les sources, à vérifier) :**
+- Pas de plugin moteur dans UEFN : le plugin `AnimToTexture` d'Unreal (cuisson dans l'éditeur) n'y est **pas** ; la
+  cuisson doit se faire hors d'UEFN (Blender, Houdini). Le matériau, lui, se fait dans l'éditeur de matériaux
+  d'UEFN (World Position Offset disponible, utilisé par les effets de matériaux d'Epic).
+- **Bogue connu** depuis la v41.00 (juin 2026) : des meshes animés par VAT ou par World Position Offset s'affichent
+  en silhouette noire (fil de fer qui bouge, rendu noir), surtout en mode de fusion *Masked* ; ticket Epic
+  FORT-1113646 « Ready for QA » le 10/08/2026, sans correction annoncée (fil « Vertex Animations Broken » du forum
+  Epic). À tester sur 43.x en premier : matériau **Opaque**, éclairé et non éclairé.
+- Textures : 4096 texels au plus par côté ; au-delà de 1024, puissance de deux et streaming obligatoires
+  (« Textures best practices in Fortnite ») ; un cube map est limité à 1024. Une VAT doit être lue **sans
+  compression ni sRGB, filtre Nearest, sans mips** (sinon les sommets tremblent : « jaggy », lignes dans la
+  texture, cas signalé sur le forum en avril 2026) ; un EXR importé par Unreal prend d'office la compression HDR
+  (RGBA16F). À vérifier : import EXR accepté par UEFN, réglages `compression_settings`, `filter`,
+  `mip_gen_settings`, `srgb` modifiables (texture et Python) et acceptés par la validation à la publication.
+- Mesh : Nanite coupé (Nanite étire les VAT, signalé avec AnimToTexture) ; second jeu d'UV en pleine précision
+  (`use_full_precision_uvs`) pour viser le bon sommet.
+- Outils existants : OpenVAT (extension Blender 4.2+, **GPL-3**, export PNG 16 bits ou EXR + JSON de bornes, matériau
+  UE5 en WPO, demande le *Forward Shading* pour un éclairage juste : réglage de projet, sans doute pas accessible
+  dans UEFN, à vérifier) ; VAT de SideFX Labs (demande Houdini) ; AnimToTexture (plugin UE5, absent d'UEFN). On n'embarque pas leur code : POP a son propre
+  script.
+
+**Prototype de cuisson (testé en local, Blender 4.5.17 en module Python, pas dans Forge) :** `tools/autovat_bake.py`
+(lancement dans son en-tête) produit `vat_mesh.fbx` (repos, UV « VAT »), `vat_pos.exr` (décalage en cm, axes
+d'Unreal x, -y, z), `vat_nrm.exr` et `vat.json`. Essai : cylindre de 1 440 sommets plié par deux os sur 40 images
+→ textures 2048 × 64 ; positions reconstruites à partir du FBX et de l'EXR relus : écart max 0,6 mm, normales
+unitaires à 0,0003 près.
+
+**À faire par benybens sur une copie de projet (étape « étude sur le vrai UEFN » de l'issue) :**
+1. Importer à la main `vat_mesh.fbx`, `vat_pos.exr`, `vat_nrm.exr` (produits par le script ci-dessus).
+2. Textures : compression HDR, sRGB décoché, filtre Nearest, Mip Gen « NoMipmaps ». Mesh : Nanite coupé.
+3. Matériau Opaque : `TexCoord[1]` ; V = (floor(Time × fps mod images) + 0,5) / hauteur ; U de l'UV ; échantillonner
+   la position → `TransformVector` local → monde → World Position Offset ; même chose pour la normale.
+4. Poser le mesh, lancer une session : noter si l'animation joue, si le rendu est noir (FORT-1113646), et si la
+   validation de publication accepte les textures.
+5. Tester `unreal.MaterialEditingLibrary.create_material_expression` et `connect_material_property` en Python
+   d'UEFN : sans eux, le matériau ne peut pas être créé « sans manipulation » (critère 2).
+
+**Estimation de la réalisation si les 5 points passent : environ 2,5 j**, en trois morceaux : outil Forge
+(Outils → AutoVAT, cuisson par Blender, aperçu) ~1 j ; import EXR + réglages des textures et du mesh par le relais
+~0,5 j ; matériau VAT créé par Python et posé ~1 j. Si le point 4 échoue (bogue Epic), rien à réaliser tant
+qu'Epic ne l'a pas corrigé ; si le point 5 échoue, Forge livrerait un matériau à copier à la main (critère 2 non
+tenu).
