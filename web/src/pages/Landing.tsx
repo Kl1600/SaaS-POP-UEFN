@@ -5,7 +5,7 @@ import { tr } from '../i18n/t'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../state'
-import { Check, ChevronDown, Minus, LayoutGrid, ListChecks, FileText, PenTool, Users, Link2, Bot, LineChart, Flame, Rocket, Coins, ArrowRight, MessagesSquare, Monitor } from '../icons'
+import { Check, ChevronDown, Minus, LayoutGrid, ListChecks, FileText, PenTool, Users, Link2, Bot, LineChart, Flame, Rocket, Coins, ArrowRight, MessagesSquare, Monitor, Sparkles, MapPin, Code, Play, Image, Type, Box, ShieldCheck, Library, Undo2, Lightbulb, TrendingUp, Activity, Network, Bell } from '../icons'
 import type { Dict } from '../i18n'
 import '../landing.css'
 import { WaitlistModal } from '../components/Waitlist'
@@ -43,6 +43,8 @@ const FONCTIONS: (Fonction | null)[] = [
   null, { icon: Link2, to: 'ia' }, { icon: Bot, to: 'ia' }, null,
   { icon: LineChart, to: 'toutes' }, { icon: Flame, to: 'toutes' }, { icon: Rocket, tab: 3 }, { icon: Coins, tab: 4 },
 ]
+// Les autres fonctionnalités (#922) : seulement dans la grille « Toutes les fonctionnalités », pour garder le menu court.
+const PLUS_IC = [Sparkles, Bot, MapPin, Code, Play, Image, Type, Box, ShieldCheck, Library, Undo2, Lightbulb, TrendingUp, Activity, Network, Bell]
 const listeFonctions = (t: Dict) => t.menu.items.map((it, k) => ({ it, f: FONCTIONS[k] })).filter((x): x is { it: Dict['menu']['items'][number]; f: Fonction } => !!x.f)
 
 // Menu « Fonctionnalités » de la barre : s'ouvre au survol (et au clic, pour le tactile et le clavier).
@@ -176,7 +178,9 @@ export default function Landing() {
         <b className="vtoutes-titre">{t.menu.all}</b>
         <div className="vtoutes-grille">{listeFonctions(t).map(({ it, f }) => <button key={it.t} className="vtoute" onClick={() => ouvrir(f)}>
           <span className="vmega-ic"><f.icon size={18} strokeWidth={1.7} /></span><span><b>{it.t}</b><small>{it.d}</small></span>
-        </button>)}</div>
+        </button>)}{t.menu.more.map((it, k) => { const I = PLUS_IC[k] ?? Sparkles; return <div key={it.t} className="vtoute">
+          <span className="vmega-ic"><I size={18} strokeWidth={1.7} /></span><span><b>{it.t}</b><small>{it.d}</small></span>
+        </div> })}</div>
       </div>
     </section>
 
