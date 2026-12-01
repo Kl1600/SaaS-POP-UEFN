@@ -23,8 +23,9 @@ use serde_json::{json, Value};
 /// triangles (ordre de grandeur équivalent).
 const TRIANGLES_LOURD: i64 = 50_000;
 
-/// Ajouté à la fin du script de l'IA : export FBX (le format d'import vérifié dans UEFN, #90).
-const EXPORT_FBX: &str = "\n\n# --- POP (#327) : export pour UEFN ---\nimport bpy as _pop_bpy, os as _pop_os\n_pop_bpy.ops.export_scene.fbx(filepath=_pop_os.path.join(TRAVAIL, \"sortie.fbx\"), object_types={\"MESH\", \"EMPTY\"}, mesh_smooth_type=\"FACE\")\n";
+/// Ajouté à la fin du script de l'IA : export FBX (le format d'import vérifié dans UEFN, #90) et aperçu en 4 vues
+/// (#956, lu par l'enveloppe de Forge ; un Forge plus ancien l'ignore).
+const EXPORT_FBX: &str = "\n\n# --- POP (#327) : export pour UEFN ---\nimport bpy as _pop_bpy, os as _pop_os\n_pop_bpy.ops.export_scene.fbx(filepath=_pop_os.path.join(TRAVAIL, \"sortie.fbx\"), object_types={\"MESH\", \"EMPTY\"}, mesh_smooth_type=\"FACE\")\nPOP_APERCU_VUES = True\n";
 
 fn nom_propre(n: &str) -> String {
     n.trim()
@@ -108,15 +109,40 @@ pub async fn construire(
         .fetch_one(&st.db)
         .await?;
     crate::access::notify(st, mid, json!({ "t": "refresh", "what": "studio3d" }));
-    Ok(json!({
+    let mut out = json!({
         "id": id,
         "triangles": triangles,
         "objects": r["objects"],
         "too_heavy": triangles > TRIANGLES_LOURD,
         "local_path": chemin,
         "filename": fichier,
-        "message": "Modèle construit ; le FBX est sur le PC du créateur (local_path). Décrivez-le à l'humain ; s'il le veut, importez-le avec import_asset (local_path, folder) : journalisé et annulable. S'il est trop lourd, simplifiez le script, ou l'humain utilisera Forge → Outils → Low Mesh.",
-    }))
+        "message": "Modèle construit ; le FBX est sur le PC du créateur (local_path). Vérifiez d'abord (compétence studio3d, §7) : regardez l'aperçu, comparez dimensions_cm à votre référence, triangles au budget, corrigez chaque avertissement et renvoyez. Ensuite seulement, décrivez-le à l'humain ; s'il le veut, importez-le avec import_asset (local_path, folder) : journalisé et annulable. Trop lourd : simplifiez le script, ou l'humain utilisera Forge → Outils → Low Mesh.",
+    });
+    // De quoi se vérifier (#958) : dimensions en cm, matériaux, avertissements, rendus par l'enveloppe de Forge.
+    let infos = &r["infos"];
+    if infos.is_object() {
+        for k in [
+            "dimensions_cm",
+            "min_cm",
+            "max_cm",
+            "materiaux",
+            "collisions",
+            "details",
+            "avertissements",
+            "apercu",
+        ] {
+            if !infos[k].is_null() {
+                out[k] = infos[k].clone();
+            }
+        }
+    } else {
+        out["avertissements"] = json!(["POP Forge est trop ancien pour rendre les dimensions et les 4 vues : demandez à l'humain de le mettre à jour (Réglages → Mises à jour)."]);
+    }
+    if !apercu.is_empty() {
+        use base64::Engine;
+        out["_images"] = json!([{ "type": "image", "data": base64::engine::general_purpose::STANDARD.encode(&apercu), "mimeType": "image/png" }]);
+    }
+    Ok(out)
 }
 
 /// L'IA connectée de la personne sur cette map (la plus récente, active depuis moins d'un jour).
@@ -329,7 +355,7 @@ mod tests {
                 return Err("Le script Blender a échoué : NameError".into());
             }
             Ok(
-                json!({ "local_path": "C:\\x\\Arbre_1.fbx", "filename": "Arbre_1.fbx", "preview": "iVBORw0KGgo=", "triangles": 1200, "objects": 2 }),
+                json!({ "local_path": "C:\\x\\Arbre_1.fbx", "filename": "Arbre_1.fbx", "preview": "iVBORw0KGgo=", "triangles": 1200, "objects": 2, "infos": { "dimensions_cm": [260.0, 260.0, 450.0], "materiaux": ["Ecorce"], "avertissements": [], "apercu": "4 vues" } }),
             )
         });
         let r = construire(
@@ -343,12 +369,21 @@ mod tests {
         .unwrap();
         assert_eq!(r["triangles"], 1200);
         assert_eq!(r["too_heavy"], false);
+        // #958 : dimensions en cm, matériaux et aperçu rendus à l'agent (l'image en bloc MCP à part).
+        assert_eq!(r["dimensions_cm"], json!([260.0, 260.0, 450.0]));
+        assert_eq!(r["materiaux"], json!(["Ecorce"]));
+        assert_eq!(r["_images"][0]["mimeType"], "image/png");
+        assert!(r["message"].as_str().unwrap().contains("regardez l'aperçu"));
         let envoye = recues.lock().unwrap()[0].clone();
         assert_eq!(envoye["args"]["keep"], true);
         assert!(envoye["args"]["script"]
             .as_str()
             .unwrap()
             .contains("export_scene.fbx"));
+        assert!(envoye["args"]["script"]
+            .as_str()
+            .unwrap()
+            .ends_with("POP_APERCU_VUES = True\n"));
         let e = construire(&st, 7, 1, None, &json!({ "name": "X", "script": "raise" }))
             .await
             .unwrap_err();

@@ -3,6 +3,14 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #958 Agents · Blender : compétence de modélisation pour UEFN, blender_build rend dimensions et 4 vues | 01/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : compétence studio3d (aussi « blender ») : échelle Epic, méthode, budgets, UCX_, vérification ; blender_build rend cm, avertissements, image
+Reste : essai avec une IA dans Forge ; exemples dans #959
+Bloque : rien
+```
+
+```
 FAIT | #925 Version gratuite : studio avec map et « Créer les maps et relier » sans résultat à moitié fait | 01/12
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : create_studio vérifie la limite (billing::verifier_nouvelle_map sur l'espace perso du compte) avant de créer le studio ; pair_studio saute les projets refusés par gratuit_une_map (refuses, message), refus habituel 403 si aucun n'est relié ; relais pair_studio rend (liens, message), Forge l'ajoute à « N projet(s) relié(s) » (0.3.75). Tests studio::tests::gratuit_studio_avec_map_refuse_sans_studio_vide, link::tests::gratuit_relie_une_map_et_le_dit
