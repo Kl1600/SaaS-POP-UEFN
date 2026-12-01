@@ -2,7 +2,7 @@
 import { deconnecter } from '../session'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CreditCard, Check, LogOut, Download, ShieldCheck, RotateCcw } from '../icons'
+import { CreditCard, Check, LogOut, Download, ShieldCheck, RotateCcw, ExternalLink } from '../icons'
 import { api } from '../api'
 import { useApp, useLoad } from '../state'
 import { CardHead } from './ui'
@@ -87,5 +87,19 @@ export function Paywall() {
         <button className="btn" onClick={async () => { await deconnecter(); location.href = '/' }}><LogOut size={16} />{tr("Me déconnecter")}</button>
       </div>
     </div>
+  </div>
+}
+
+/** Refus de la version gratuite (#892) : le serveur répond 403 avec le code « gratuit_une_map » à la 2e map. Une erreur
+ *  passée par le relais (« Créer les maps et relier ») n'a plus le code : on reconnaît alors le message. */
+export const refusGratuit = (e: any): boolean => e?.code === 'gratuit_une_map'
+  || /version gratuite comprend une map|free version includes one map/i.test(String(e?.message ?? ''))
+
+/** #916 : le message du serveur et un bouton vers Mon abonnement (dans POP Forge, l'adresse du site s'ouvre dans le
+ *  navigateur). */
+export function PasserForgePro({ message }: { message: string }) {
+  return <div className="warn" role="alert" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+    <span style={{ flex: 1, minWidth: 200 }}>{message}</span>
+    <button type="button" className="btn pri" title={tr("S'ouvre dans le navigateur")} onClick={() => { window.location.href = '/abonnement' }}>{tr("Mon abonnement")}<ExternalLink size={14} /></button>
   </div>
 }

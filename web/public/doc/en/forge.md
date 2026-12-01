@@ -2,7 +2,7 @@
 
 POP Forge is POP's desktop app. It contains the **relay** that links the POP website to the UEFN project open on your PC: your AIs then see the real level (actors, devices, Verse) and can edit it, with every action logged and reversible.
 
-> POP Forge is free in relay mode. UEFN only exists on Windows: POP Forge installs on the Windows PC where UEFN is open. The website is for your account, your subscription and cancelling it, downloading POP Forge and this documentation.
+> POP Forge is free for one map; the Forge Pro subscription gives you unlimited maps. UEFN only exists on Windows: POP Forge installs on the Windows PC where UEFN is open. The website is for your account, your subscription and cancelling it, downloading POP Forge and this documentation.
 
 ## Why a relay?
 

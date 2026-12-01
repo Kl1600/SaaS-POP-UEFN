@@ -2,7 +2,7 @@
 
 POP Forge est l'application de bureau de POP. Elle contient le **relais** qui relie le site POP au projet UEFN ouvert sur votre PC : vos IA voient alors le vrai niveau (acteurs, appareils, Verse) et peuvent le modifier, avec chaque action journalisée et annulable.
 
-> POP Forge est gratuit en mode relais. UEFN n'existe que sur Windows : POP Forge s'installe sur le PC Windows où UEFN est ouvert. Le site sert au compte, à l'abonnement et à sa résiliation, au téléchargement de POP Forge et à cette documentation.
+> POP Forge est gratuit pour une map ; l'abonnement Forge Pro donne les maps illimitées. UEFN n'existe que sur Windows : POP Forge s'installe sur le PC Windows où UEFN est ouvert. Le site sert au compte, à l'abonnement et à sa résiliation, au téléchargement de POP Forge et à cette documentation.
 
 ## Pourquoi un relais ?
 
