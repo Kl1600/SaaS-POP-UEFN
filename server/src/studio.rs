@@ -148,6 +148,7 @@ pub async fn insert_map(
     genre: &str,
     release: Option<&str>,
 ) -> Result<i64, AppError> {
+    crate::billing::verifier_nouvelle_map(st, sid).await?;
     if let Some(d) = release {
         if !d.is_empty()
             && time::Date::parse(d, time::macros::format_description!("[year]-[month]-[day]"))

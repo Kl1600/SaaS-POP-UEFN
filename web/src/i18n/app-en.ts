@@ -425,6 +425,8 @@ const EN: Record<string, string> = {
  "Général": "General",
  "Vue d'ensemble": "Overview",
  "Dashboard": "Dashboard",
+ "La version gratuite comprend une map. Passez à Forge Pro pour en créer d'autres : Mon abonnement.": "The free version includes one map. Upgrade to Forge Pro to create more: My subscription.",
+ "Votre essai est terminé : passez à Forge Pro pour continuer.": "Your trial has ended: upgrade to Forge Pro to continue.",
  "Ton offre, son paiement et sa résiliation.": "Your plan, its payment and cancellation.",
  "Votre nom, votre e-mail, votre mot de passe et vos appareils. Les maps, les studios et les IA connectées se gèrent dans POP Forge.": "Your name, email, password and devices. Maps, studios and connected AIs are managed in POP Forge.",
  "Équipe POP": "POP team",

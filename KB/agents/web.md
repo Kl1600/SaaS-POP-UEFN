@@ -25,6 +25,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #875 : site connecté, /abonnement (Abonnement, BillingSettings seul) séparé de /parametres (Mon compte seul) ; Forge → Mon abonnement ouvre /abonnement. /docs défile dans son propre conteneur (.docs height 100vh, overflow-y:auto), car html,body ont overflow:hidden. Onglet « Infos légales » retiré de l'administration (l'API /api/admin/legal reste).
 
+#892 (serveur) : version gratuite = une map (billing::verifier_nouvelle_map dans studio::insert_map : propriétaire sans Forge Pro et déjà une map → Guard gratuit_une_map ; COALESCE autour de SQL_PRO car trial_until NULL donne NULL), plus d'essai à l'inscription, access_state toujours « ok », paiement Forge Pro seul (STRIPE_PRICE_PRO, annuel si STRIPE_PRICE_PRO_ANNUAL). Les tests qui créent plusieurs maps mettent leurs comptes en Pro.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.

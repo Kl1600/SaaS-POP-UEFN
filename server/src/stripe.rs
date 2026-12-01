@@ -1,4 +1,4 @@
-//! Paiements Stripe : abonnements Starter / Pro, portail client, webhook (crédits IA retirés le 25/11, #384).
+//! Paiements Stripe : abonnement unique Forge Pro (#892), portail client, webhook (crédits IA retirés le 25/11, #384).
 //!
 //! Variables d'environnement :
 //! - `STRIPE_SECRET_KEY` (sk_live_… ou sk_test_…), `STRIPE_WEBHOOK_SECRET` (whsec_…)
@@ -40,7 +40,7 @@ fn plan_of_price(price: &str) -> Option<&'static str> {
 
 /// Le choix annuel n'est proposé que si les deux prix annuels existent.
 fn annual() -> bool {
-    env("STRIPE_PRICE_STARTER_ANNUAL").is_some() && env("STRIPE_PRICE_PRO_ANNUAL").is_some()
+    env("STRIPE_PRICE_PRO_ANNUAL").is_some()
 }
 
 async fn stripe_post(
@@ -80,14 +80,9 @@ pub async fn access_state(st: &AppState, uid: i64) -> Result<&'static str, AppEr
     let Some((source, trial, sub)) = r else {
         return Ok("ok");
     };
-    if source == "manual"
-        || trial
-        || matches!(sub.as_deref(), Some("active" | "trialing" | "past_due"))
-    {
-        Ok("ok")
-    } else {
-        Ok("expired")
-    }
+    // Décision du 30/11 (#892) : sans abonnement, le compte reste en version gratuite (une map), il n'expire jamais.
+    let _ = (source, trial, sub);
+    Ok("ok")
 }
 
 /// Chemins encore utilisables quand l'essai est fini (choisir un abonnement, exporter ses données, partir).
@@ -106,8 +101,8 @@ pub async fn status(State(st): State<AppState>, u: AuthUser) -> ApiResult<Value>
     Ok(Json(json!({
         "configured": configured(), "state": access_state(&st, u.id).await?,
         "plan": plan, "source": source, "trial_until": trial, "sub_status": sub, "sub_end": end, "has_customer": customer.is_some(),
-        "prices": { "starter": "12,99 €", "pro": "24,99 €" },
-        "annual": annual(), "prices_year": { "starter": "129,90 €", "pro": "249,90 €" },
+        "prices": { "pro": "24,99 €" },
+        "annual": annual(), "prices_year": { "pro": "249,90 €" },
     })))
 }
 
@@ -169,7 +164,8 @@ pub async fn checkout(
         ("locale".into(), "auto".into()),
     ];
     match b.kind.as_str() {
-        "starter" | "pro" => {
+        // Un seul abonnement, Forge Pro (#892).
+        "pro" => {
             // Déjà abonné : le changement de plan se fait dans le portail (prorata géré par Stripe).
             let sub: Option<String> =
                 sqlx::query_scalar("SELECT sub_status FROM users WHERE id = ?")
@@ -179,11 +175,10 @@ pub async fn checkout(
             if matches!(sub.as_deref(), Some("active" | "trialing" | "past_due")) {
                 return portal(State(st), u).await;
             }
-            let price = env(match (b.kind.as_str(), b.annuel && annual()) {
-                ("pro", true) => "STRIPE_PRICE_PRO_ANNUAL",
-                ("pro", false) => "STRIPE_PRICE_PRO",
-                (_, true) => "STRIPE_PRICE_STARTER_ANNUAL",
-                _ => "STRIPE_PRICE_STARTER",
+            let price = env(if b.annuel && annual() {
+                "STRIPE_PRICE_PRO_ANNUAL"
+            } else {
+                "STRIPE_PRICE_PRO"
             })
             .ok_or_else(|| bad("Ce plan n’est pas encore en vente."))?;
             form.extend([

@@ -1,14 +1,38 @@
-//! Abonnements : qui a accès à Analyse.
-//! Plans : Starter et Pro (Pro = Analyse). Essai de Pro de 7 jours pour les nouveaux comptes.
+//! Abonnements (décision du 30/11, #892) : la version gratuite (plan `starter`) comprend une map ; l'abonnement unique
+//! Forge Pro (plan `pro`, 24,99 €/mois) donne tout : maps illimitées et Analyse. Plus d'essai pour les nouveaux comptes
+//! (un essai déjà en cours reste valable jusqu'à sa date).
 //! - La catégorie Analyse (marché, maps qui marchent, démarrages, tendances vidéo) suit le plan du compte.
 //! - L'onglet « Marché » d'un studio suit le plan du créateur (propriétaire) du studio : ses membres y ont
 //!   accès seulement dans ce studio.
 use crate::{auth::AuthUser, error::AppError, AppState};
 
-/// Deux abonnements : Starter (espace de travail) et Pro (+ Analyse et onglet Discover).
+/// Gratuit (`starter`, une map) et Forge Pro (`pro`, tout).
 pub const PLANS: &[&str] = &["starter", "pro"];
 /// Condition SQL « le compte a Analyse » (plan Pro ou essai en cours), sur la table users aliasée `u`.
 pub const SQL_PRO: &str = "((u.plan = 'pro' AND (u.plan_source <> 'stripe' OR u.sub_status IN ('active', 'trialing', 'past_due'))) OR u.trial_until > datetime('now'))";
+
+/// Version gratuite (#892) : une map par compte. Créer une map dans un studio dont un propriétaire n'a pas Forge Pro
+/// (ni bêta Pro, ni essai en cours) est refusé dès que ce propriétaire a déjà une map dans ses studios. Un studio sans
+/// propriétaire (données anciennes, tests) n'est pas limité.
+pub async fn verifier_nouvelle_map(st: &AppState, sid: i64) -> Result<(), AppError> {
+    let bloque: Option<i64> = sqlx::query_scalar(crate::sql!(
+        "SELECT u.id FROM memberships m JOIN users u ON u.id = m.user_id
+          WHERE m.studio_id = ? AND m.role = 'owner' AND NOT COALESCE({SQL_PRO}, 0)
+            AND (SELECT COUNT(*) FROM maps mp JOIN memberships o ON o.studio_id = mp.studio_id
+                  WHERE o.user_id = u.id AND o.role = 'owner') >= 1
+          LIMIT 1"
+    ))
+    .bind(sid)
+    .fetch_optional(&st.db)
+    .await?;
+    if bloque.is_some() {
+        return Err(AppError::Guard(
+            "gratuit_une_map",
+            "La version gratuite comprend une map. Passez à Forge Pro pour en créer d'autres : Mon abonnement.".into(),
+        ));
+    }
+    Ok(())
+}
 
 pub async fn user_plan(st: &AppState, uid: i64) -> Result<String, AppError> {
     Ok(sqlx::query_scalar("SELECT plan FROM users WHERE id = ?")
@@ -100,7 +124,7 @@ pub async fn require_forge(st: &AppState, uid: i64) -> Result<(), AppError> {
     } else {
         Err(AppError::Guard(
             "abonnement",
-            "Votre essai est terminé : choisissez Starter ou Pro pour continuer.".into(),
+            "Votre essai est terminé : passez à Forge Pro pour continuer.".into(),
         ))
     }
 }
@@ -213,5 +237,51 @@ mod tests_maj_forge {
             "http://pop.test/downloads/pop-forge-setup.exe"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod tests_gratuit {
+    // #892 : version gratuite = une map ; Forge Pro = illimité ; un studio sans propriétaire n'est pas limité.
+    #[tokio::test]
+    async fn une_map_en_gratuit() {
+        let st = crate::test_state().await;
+        let u: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash, plan, plan_source) VALUES ('g@a.fr', 'G', 'x', 'starter', 'trial') RETURNING id")
+            .fetch_one(&st.db).await.unwrap();
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'owner')")
+            .bind(sid)
+            .bind(u)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        crate::studio::insert_map(&st, sid, "Une", "", None)
+            .await
+            .unwrap();
+        let e = crate::studio::insert_map(&st, sid, "Deux", "", None)
+            .await
+            .unwrap_err();
+        assert!(format!("{e:?}").contains("gratuit_une_map"));
+        sqlx::query("UPDATE users SET plan = 'pro', plan_source = 'manual' WHERE id = ?")
+            .bind(u)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        crate::studio::insert_map(&st, sid, "Deux", "", None)
+            .await
+            .unwrap();
+        let libre: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('L') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        crate::studio::insert_map(&st, libre, "A", "", None)
+            .await
+            .unwrap();
+        crate::studio::insert_map(&st, libre, "B", "", None)
+            .await
+            .unwrap();
     }
 }
