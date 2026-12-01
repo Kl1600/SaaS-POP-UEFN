@@ -37,6 +37,7 @@ mod engine;
 mod error;
 mod faisabilite;
 mod fil;
+mod google;
 mod guide;
 mod habillage;
 mod ideas;
@@ -331,6 +332,9 @@ fn api() -> Router<AppState> {
     Router::new()
         .route("/api/auth/register", post(auth::register))
         .route("/api/auth/login", post(auth::login))
+        .route("/api/auth/google", get(google::etat))
+        .route("/api/auth/google/start", get(google::start))
+        .route("/api/auth/google/retour", get(google::retour))
         .route("/api/auth/logout", post(auth::logout))
         .route("/api/auth/forge-jeton", post(auth::forge_jeton))
         .route("/api/auth/forge-reprise", post(auth::forge_reprise))
