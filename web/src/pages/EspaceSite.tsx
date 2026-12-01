@@ -24,7 +24,7 @@ const finEssai = (d: string) => new Date(d.replace(' ', 'T') + 'Z').toLocaleDate
 function Barre() {
   const { me } = useApp()
   const lien = ({ isActive }: { isActive: boolean }) => isActive ? 'on' : ''
-  const offre = me?.trial_until ? tr("Pro · essai jusqu’au {0}", [finEssai(me.trial_until)]) : me?.plan === 'pro' ? tr("Plan Pro") : tr("Plan Starter")
+  const offre = me?.trial_until ? tr("Forge Pro · essai jusqu’au {0}", [finEssai(me.trial_until)]) : me?.plan === 'pro' ? "Forge Pro" : tr("Version gratuite")
   return <aside className="side esp-side">
     <div className="brand esp-brand"><Link to="/vitrine" aria-label={tr("POP, la vitrine")}><img src="/logo.png" alt="POP" /></Link><small>Forge</small></div>
     <nav className="nav" aria-label={tr("Mon espace")}>
@@ -74,7 +74,7 @@ export function TelechargerForge() {
   const [refus, setRefus] = useState('')
   useEffect(() => { api.get('/api/forge/download').then(setInfo).catch((e: any) => setRefus(e.message)) }, [])
   const essai = me?.trial_until ? finEssai(me.trial_until) : null
-  const offre = essai ? tr("Pro · essai jusqu’au {0}", [essai]) : me?.plan === 'pro' ? tr("Plan Pro") : tr("Plan Starter")
+  const offre = essai ? tr("Forge Pro · essai jusqu’au {0}", [essai]) : me?.plan === 'pro' ? "Forge Pro" : tr("Version gratuite")
   const etapes = [
     [tr("Installe"), tr("Lance l’installateur sur le PC où UEFN est installé.")],
     [tr("Connecte-toi"), tr("Avec ton compte POP, le même qu’ici.")],
@@ -109,7 +109,7 @@ export function TelechargerForge() {
         <ul>
           <li>{tr("Windows 10 ou 11, 64 bits.")}</li>
           <li>{tr("Unreal Editor for Fortnite (UEFN) installé, avec son serveur MCP pour piloter le projet.")}</li>
-          <li>{tr("Un compte POP (bêta, essai, Starter ou Pro) : POP Forge est inclus dans tous les abonnements.")}</li>
+          <li>{tr("Un compte POP : gratuit pour une map, Forge Pro pour des maps illimitées.")}</li>
         </ul>
       </div>
       <div className="esp-carte doux">

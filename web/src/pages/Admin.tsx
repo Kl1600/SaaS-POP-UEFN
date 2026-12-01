@@ -56,7 +56,7 @@ function ActivationBox({ s, onClose }: { s: Sent; onClose?: () => void }) {
 }
 
 /** Formulaire de création d'un compte bêta (depuis une demande ou à la main). */
-const PLANS: [string, string][] = [['starter', 'Starter (12,99 €)'], ['pro', 'Pro (24,99 €)']]
+const PLANS: [string, string][] = [['starter', 'Gratuit (une map)'], ['pro', 'Forge Pro (24,99 €)']]
 /** Plan d'un compte. Analyse est comprise dans le plan Pro. */
 /** Rôle d'un compte (#65) : choisi par un administrateur dans Utilisateurs. */
 const ROLES: [string, string][] = [['user', "Utilisateur"], ['moderator', "Modérateur"], ['admin', "Admin"]]
@@ -157,8 +157,8 @@ function Overview() {
       <Barres points={s.daily} cle="requests" titre={tr("Demandes d’accès")} sous={tr("Liste d’attente, par jour")} />
       <section className="card"><CardHead title={tr("Abonnements")} sub={tr("Comptes par plan aujourd’hui, avec l’évolution depuis le début de la période suivie")} />
         <div className="list">
-          <div className="li"><span style={{ flex: 1 }}>Starter</span><b style={{ fontWeight: 500 }}>{n(s.plans.starter)}</b><span className="small muted">{signe(evol('starter'))}</span></div>
-          <div className="li"><span style={{ flex: 1 }}>Pro</span><b style={{ fontWeight: 500 }}>{n(s.plans.pro)}</b><span className="small muted">{signe(evol('pro'))}</span></div>
+          <div className="li"><span style={{ flex: 1 }}>{tr("Gratuit")}</span><b style={{ fontWeight: 500 }}>{n(s.plans.starter)}</b><span className="small muted">{signe(evol('starter'))}</span></div>
+          <div className="li"><span style={{ flex: 1 }}>Forge Pro</span><b style={{ fontWeight: 500 }}>{n(s.plans.pro)}</b><span className="small muted">{signe(evol('pro'))}</span></div>
           <div className="li"><span style={{ flex: 1 }}>{tr("Essais Pro en cours")}</span><b style={{ fontWeight: 500 }}>{n(s.plans.trials)}</b><span className="small muted">{signe(evol('trials'))}</span></div>
         </div>
         {hist.length <= 1 && <p className="small muted" style={{ marginBottom: 0 }}>{tr("L’évolution apparaît à partir du deuxième jour de suivi.")}</p>}
@@ -337,7 +337,7 @@ function Users() {
         <td><button className="linkbtn" style={{ padding: 0, fontWeight: 500 }} onClick={() => setFiche(u.id)}>{u.name}</button>{u.me && <span className="small muted"> {tr("(vous)")}</span>}{u.must_change && <span className="badge b-o" style={{ marginLeft: 6 }} title={tr("N’a pas encore choisi son mot de passe")}>{tr("Mot de passe provisoire")}</span>}{u.activation_pending && <span className="badge b-o" style={{ marginLeft: 6 }} title={u.activation_sent_at ? tr("Lien envoyé le {0}", [frDate(u.activation_sent_at)]) : undefined}>{tr("En attente d’activation")}</span>}{u.activation_pending && u.activation_sent_at && <div className="small muted">{tr("Lien envoyé {0}", [ago(u.activation_sent_at)])}</div>}</td><td className="small mono">{u.username ?? '—'}</td><td className="small">{u.email}</td>
         <td className="small muted">{frDate(u.created_at)}</td><td className="small muted">{u.last_seen ? ago(u.last_seen) : '—'}</td>
         <td>{u.studios}</td><td>{u.tasks_done}</td>
-        <td>{!admin ? <span className="small">{u.plan === 'pro' ? 'Pro' : 'Starter'}</span> : <PlanSelect value={u.plan ?? 'starter'} onChange={async e => { try { await api.post(`/api/admin/users/${u.id}/plan`, { plan: e.target.value }); toast(tr("Plan mis à jour")); reload() } catch (er: any) { toast(er.message, true) } }} />}</td>
+        <td>{!admin ? <span className="small">{u.plan === 'pro' ? 'Forge Pro' : tr("Gratuit")}</span> : <PlanSelect value={u.plan ?? 'starter'} onChange={async e => { try { await api.post(`/api/admin/users/${u.id}/plan`, { plan: e.target.value }); toast(tr("Plan mis à jour")); reload() } catch (er: any) { toast(er.message, true) } }} />}</td>
         <td><div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>{u.env_admin ? <span className="badge b-v" title={tr("Défini sur le serveur (POP_ADMIN_EMAILS), non modifiable ici")}>{tr("Admin du serveur")}</span> : admin && !u.me
           ? <select className="field" style={{ width: 'auto' }} aria-label={tr("Rôle de {0}", [u.name])} value={roleOf(u)} onChange={e => { const r = e.target.value; if (confirm(tr(ROLE_ASK[r], [u.name]))) set(u.id, { is_admin: r === 'admin', is_moderator: r === 'moderator' }, tr("Rôle mis à jour")); else e.target.value = roleOf(u) }}>{ROLES.map(([v, l]) => <option key={v} value={v}>{tr(l)}</option>)}</select>
           : u.is_admin ? <span className="badge b-v">{tr("Admin")}</span> : u.is_moderator ? <span className="badge b-g">{tr("Modérateur")}</span> : <span className="badge">{tr("Utilisateur")}</span>}

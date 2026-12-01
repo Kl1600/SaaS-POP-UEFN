@@ -2,14 +2,12 @@
 
 Cette page vous guide de la création du compte à votre première tâche.
 
-## 1. Créer votre compte
-
-Créez votre compte sur [pop-uefn.com](https://pop-uefn.com). Chaque nouveau compte a **7 jours d'essai gratuit** de l'offre Pro. Ensuite, deux abonnements :
+## 1. Créez votre compte sur [pop-uefn.com](https://pop-uefn.com). POP Forge est **gratuit pour une map**, sans limite de durée et sans carte. Pour plus de maps, un seul abonnement :
 
 | Offre | Prix | Contenu |
 |---|---|---|
-| Starter | 12,99 € par mois | tout l'espace de travail |
-| Pro | 24,99 € par mois | Starter + Analyse et l'onglet Discover |
+| Gratuit | 0 € | tout POP Forge sur une map |
+| Forge Pro | 24,99 € par mois | maps illimitées, Analyse et l'onglet Discover |
 
 ## 2. Choisir : seul ou en studio
 

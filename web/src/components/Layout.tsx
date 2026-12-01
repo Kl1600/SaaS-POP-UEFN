@@ -255,7 +255,7 @@ export default function Layout() {
           {acct && (
             <div className="menu acct-menu" style={acctPos}>
               <div className="small muted acct-mail" title={app.me?.user.email}>{app.me?.user.email}</div>
-              <div className="acct-plan small">{app.me?.trial_until ? tr("Essai Pro jusqu’au {0}", [new Date(app.me.trial_until.replace(' ', 'T') + 'Z').toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' })]) : app.me?.plan === 'pro' ? tr("Plan Pro") : tr("Plan Starter")}</div>
+              <div className="acct-plan small">{app.me?.trial_until ? tr("Essai Forge Pro jusqu’au {0}", [new Date(app.me.trial_until.replace(' ', 'T') + 'Z').toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' })]) : app.me?.plan === 'pro' ? "Forge Pro" : tr("Version gratuite")}</div>
               <button onClick={() => { setAcct(false); nav('/parametres') }}><Settings size={16} />{tr("Paramètres")}</button>
               <button onClick={() => { setAcct(false); nav('/nouveautes') }}><Megaphone size={16} />{tr("Nouveautés")}</button>
               <button onClick={() => { setAcct(false); nav('/aide') }}><LifeBuoy size={16} />{tr("Aide et support")}</button>

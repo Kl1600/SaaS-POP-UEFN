@@ -108,9 +108,9 @@ export function SalesEn({ F, contact }: P) {
     <p>During the beta, POP is free: no payment is requested. The terms below will apply once payments open; you will be notified before any payment.</p>
     <h2>1. Plans</h2>
     <ul>
-      <li><b>Starter</b>: €12.99 per month. The whole workspace: tasks, pages, whiteboard, UEFN organiser, connected AIs, launch, revenue sharing, alone or as a team.</li>
-      <li><b>Pro</b>: €24.99 per month. Everything in Starter, plus Analysis (map ideas, market, rising now, video trends) and the Discover tab. In a studio, members benefit from the studio Market when its creator has the Pro plan.</li>
-      <li><b>Trial</b>: every new account gets a 7-day free Pro trial, with no card. At the end of the trial, you must choose Starter or Pro to continue; no payment is taken automatically and your data is kept.</li>
+      <li><b>Free</b>: €0, with no time limit and no card. All of POP Forge for one map, alone or as a team.</li>
+      <li><b>Forge Pro</b>: €24.99 per month. Unlimited maps, plus Analysis (map ideas, market, rising now, video trends) and the Discover tab. In a studio, members benefit from the studio Market when its creator has Forge Pro.</li>
+      <li>If Forge Pro ends, the account goes back to the free version: no data is deleted, only creating new maps beyond one is blocked.</li>
     </ul>
     <p>Prices are in euros, including all taxes for consumers.</p>
     <h2>2. Order and payment</h2>

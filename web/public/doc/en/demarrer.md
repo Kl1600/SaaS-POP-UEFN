@@ -2,14 +2,12 @@
 
 This page takes you from creating your account to your first task.
 
-## 1. Create your account
-
-Create your account at [pop-uefn.com](https://pop-uefn.com). Every new account gets a **7-day free trial** of the Pro plan. After that, two plans:
+## 1. Create your account at [pop-uefn.com](https://pop-uefn.com). POP Forge is **free for one map**, with no time limit and no card. For more maps, a single plan:
 
 | Plan | Price | Includes |
 |---|---|---|
-| Starter | €12.99 per month | the whole workspace |
-| Pro | €24.99 per month | Starter + Analysis and the Discover tab |
+| Free | €0 | all of POP Forge on one map |
+| Forge Pro | €24.99 per month | unlimited maps, Analysis and the Discover tab |
 
 ## 2. Choose: solo or studio
 
