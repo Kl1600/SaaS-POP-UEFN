@@ -1,4 +1,4 @@
-import { deconnecter, garderSessionForge } from '../session'
+import { deconnecter, garderSessionForge, estForge } from '../session'
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useApp } from '../state'
@@ -8,12 +8,44 @@ import { tr } from '../i18n/t'
 import { LegalLinks } from './Legal'
 import LangPicker from '../components/LangPicker'
 
+// Retour de Google refusé (#932) : la raison arrive dans /connexion?google=…
+const GOOGLE_ERREURS = (): Record<string, string> => ({
+  config: tr("La connexion avec Google n’est pas encore ouverte."),
+  annule: tr("Connexion avec Google annulée."),
+  liste: tr("Aucun compte POP pour cette adresse Google. Les inscriptions se font sur liste d’attente : demandez l’accès à la bêta depuis la page d’accueil."),
+  acces: tr("Lien d’accès ou invitation invalide, expiré, ou prévu pour une autre adresse que celle de Google."),
+  verifie: tr("Google n’a pas vérifié cette adresse e-mail : utilisez une autre adresse ou votre mot de passe."),
+  autre: tr("Ce compte POP est déjà relié à un autre compte Google."),
+  desactive: tr("Ce compte est désactivé."),
+  attente: tr("Activez votre compte avec le lien reçu par e-mail."),
+  erreur: tr("La connexion avec Google a échoué. Réessayez."),
+})
+
+/** Bouton « Continuer avec Google » (#932), seulement si le serveur est configuré et hors de POP Forge
+ *  (Google refuse la connexion dans une fenêtre intégrée). */
+function BoutonGoogle({ invite, access, rester, inscription }: { invite?: string; access?: string; rester: boolean; inscription: boolean }) {
+  const [ok, setOk] = useState(false)
+  useEffect(() => { if (!estForge()) api.get('/api/auth/google').then((r: any) => setOk(!!r?.enabled)).catch(() => {}) }, [])
+  if (!ok) return null
+  const q = new URLSearchParams({ remember: rester ? '1' : '0' })
+  if (invite) q.set('invite', invite)
+  if (access) q.set('access', access)
+  return <>
+    <a className="btn btn-google" href={`/api/auth/google/start?${q}`}>
+      <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+      {tr("Continuer avec Google")}
+    </a>
+    {inscription && <span className="small muted" style={{ marginTop: -8 }}>{tr("En continuant avec Google, vous acceptez les conditions d’utilisation et la politique de confidentialité.")}</span>}
+    <div className="auth-ou"><span>{tr("ou")}</span></div>
+  </>
+}
+
 export function Login({ invite, initial, access }: { invite?: string; initial?: 'login' | 'register'; access?: { token: string; email: string; name: string } }) {
   const { reload } = useApp()
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(invite ? 'register' : initial ?? 'login')
   const [sent, setSent] = useState('')
   const [f, setF] = useState({ email: access?.email ?? '', name: access?.name ?? '', password: '' })
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState(() => GOOGLE_ERREURS()[new URLSearchParams(location.search).get('google') ?? ''] ?? '')
   const [terms, setTerms] = useState(false)
   const [busy, setBusy] = useState(false)
   // « Rester connecté » (#536), coché par défaut.
@@ -39,6 +71,7 @@ export function Login({ invite, initial, access }: { invite?: string; initial?: 
         <img src="/logo.png" alt="POP" style={{ filter: 'invert(1)' }} />
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 400 }}>{mode === 'login' ? tr("Connexion") : mode === 'forgot' ? tr("Mot de passe oublié") : tr("Créer un compte")}</h1>
         <p className="muted" style={{ margin: 0 }}>{location.pathname === '/autoriser' ? tr("Connectez-vous pour autoriser votre IA à accéder à POP.") : invite ? tr("Vous avez été invité dans un studio.") : access && mode === 'register' ? tr("Votre accès à la bêta est validé : créez votre compte.") : tr("L'espace de travail des créateurs de maps UEFN.")}</p>
+        {mode !== 'forgot' && <BoutonGoogle invite={invite} access={access?.token} rester={rester} inscription={mode === 'register' || !!invite || !!access} />}
         {mode === 'register' && <label className="label">{tr("Nom")}<input className="field" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} required maxLength={80} autoComplete="name" /></label>}
         <label className="label">{mode === 'login' ? tr("Identifiant") : 'E-mail'}<input className="field" type={mode === 'login' ? 'text' : 'email'} inputMode={mode === 'login' ? 'text' : 'email'} autoCapitalize="off" autoCorrect="off" spellCheck={false} value={f.email} onChange={e => setF({ ...f, email: e.target.value })} required autoComplete={mode === 'login' ? 'username' : 'email'} readOnly={!!access && mode === 'register'} />{mode === 'login' && <span className="small muted" style={{ fontWeight: 400 }}>{tr("Celui donné par l’équipe POP (ou votre e-mail).")}</span>}</label>
         {mode !== 'forgot' && <label className="label">{tr("Mot de passe")}{mode === 'register' && <span className="small muted">{' '}{tr("(10 caractères minimum, pas un mot courant)")}</span>}<input className="field" type="password" value={f.password} onChange={e => setF({ ...f, password: e.target.value })} required minLength={mode === 'register' ? 10 : 1} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>}

@@ -40,6 +40,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #932 : connexion avec Google côté serveur (server/src/google.rs, OpenID Connect avec PKCE, state et nonce dans un cookie court). Compte existant relié par l’adresse vérifiée (colonne users.google_sub, migration 0085), nouveau compte selon les règles de la liste d’attente. Bouton caché sans GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET, et dans POP Forge (Google refuse les WebView intégrées).
 
+#935 : bouton « Continuer avec Google » sur Connexion et Inscription (Auth.tsx, BoutonGoogle), caché sans configuration serveur et dans POP Forge ; messages de refus /connexion?google=… ; politique de confidentialité FR/EN.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.

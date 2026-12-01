@@ -36,7 +36,7 @@ export function PrivacyEn({ F, contact }: P) {
     <p>{F('editor_name')}, {F('address')}. Contact for any question about your data: {contact}.</p>
     <h2>The data we use</h2>
     <table className="legal-table"><thead><tr><th>Data</th><th>Why</th><th>Legal basis</th><th>Retention</th></tr></thead><tbody>
-      <tr><td>Account: display name, username, email address, password (stored with irreversible hashing), date you accepted the terms</td><td>Create and run your account</td><td>Performance of the contract</td><td>As long as the account exists; deleted when the account is deleted</td></tr>
+      <tr><td>Account: display name, username, email address, password (stored with irreversible hashing), date you accepted the terms; if you use “Continue with Google”: your Google account identifier, email address and name sent by Google</td><td>Create and run your account</td><td>Performance of the contract</td><td>As long as the account exists; deleted when the account is deleted</td></tr>
       <tr><td>Your work: maps, tasks, pages, whiteboards, comments, files and actors synced from UEFN, revenue sharing, studio profile</td><td>Provide the service you use</td><td>Performance of the contract</td><td>As long as the account or the studio exists</td></tr>
       <tr><td>Sessions: IP address, browser type, sign-in dates</td><td>Keep you signed in, show your devices, protect the account</td><td>Legitimate interest (security)</td><td>30 days at most, 14 days without activity</td></tr>
       <tr><td>Security log: sensitive actions (sign-in, password, administration) with the IP address</td><td>Detect and prove fraudulent access</td><td>Legitimate interest (security)</td><td>12 months</td></tr>
@@ -53,6 +53,7 @@ export function PrivacyEn({ F, contact }: P) {
     <p>If a studio member who can edit a map ticks “Share these figures, without names, to improve POP’s AI”, the impressions and clicks of the first three days imported from the Creator Portal for that map are used to train POP’s analysis AI, which runs on our servers. The box is unticked by default. These figures are used without the name of the map, the studio or any account, and are never shown to other studios or passed to any third party. We keep who gave consent and when. Unticking the box removes these figures from the next training run (once a day).</p>
     <h2>Who receives your data</h2>
     <ul>
+      <li>If you choose “Continue with Google”, Google knows you are signing in to POP; POP only receives your Google identifier, email address and name, and nothing else from your Google account.</li>
       <li>Members of your studios see what you share in those studios.</li>
       <li>POP’s host ({F('host_name')}) and, if emails are enabled, the email delivery service, as processors.</li>
       <li>Services you connect yourself (Discord, GitHub, the AI of your choice…) receive what you send them from POP, under their own rules.</li>
