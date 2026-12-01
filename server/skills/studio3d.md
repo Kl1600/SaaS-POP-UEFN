@@ -10,7 +10,8 @@ matériaux, avertissements et une **planche de 4 vues**. **N'importez dans UEFN 
 
 Avant de modéliser, cherchez avec `search_library` (query : le nom de l'objet, ex. « caisse », « arbre »). S'il existe
 un asset (`type: asset`) qui convient, importez-le avec `import_asset` et `asset_id` (un asset en dossier importe
-tous ses fichiers). Ne créez que s'il n'y a rien.
+tous ses fichiers). Ne créez que s'il n'y a rien. Puis partez d'un **exemple vérifié** (§6) plutôt que d'une page
+blanche.
 
 ## 1. Échelle UEFN (documentation d'Epic, « Fortnite-ready assets » et « Architectural modeling guidelines »)
 
@@ -72,7 +73,18 @@ méfier au-delà de 20 000 sommets sans LOD. Un mur simple : 700 sommets au plus
   applique tout, pivot au sol, normales, UV ; rend l'objet final.
 - `pop_collision(objet, boites=None)` : boîtes `UCX_<nom>_NN`.
 
-## 6. Vérifier avant de proposer
+## 6. Exemples vérifiés à adapter
+
+Lisez-les avec `get_skill` et le nom `blender:<exemple>`. Chacun a tourné dans Blender 4.5 avec l'enveloppe de
+Forge (dimensions, triangles, glTF relu : `tools/blender_exemples.py`).
+
+- `blender:caisse` : caisse de 100 cm, cadre de poutres biseautées, 2 matériaux.
+- `blender:barriere` : barrière de 200 × 100 cm, poteaux et lisses.
+- `blender:rocher` : rocher low poly de 120 × 100 × 80 cm, forme aléatoire reproductible, mise à la taille exacte.
+- `blender:arbre` : sapin stylisé de 450 cm, collision sur le tronc seulement.
+- `blender:mur_modulaire` : mur de 512 × 24 × 384 cm (grille de Fortnite) avec porte, 3 collisions.
+
+## 7. Vérifier avant de proposer
 
 `blender_build` rend `dimensions_cm` [X, Y, Z], `min_cm`, `triangles`, `objets`, `materiaux`, `collisions`,
 `avertissements` et l'image : **3/4 en haut à gauche, face (depuis -Y) en haut à droite, côté (depuis +X) en bas à

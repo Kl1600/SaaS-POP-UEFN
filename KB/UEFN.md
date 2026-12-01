@@ -182,6 +182,19 @@ concernée ; corrigez une ligne fausse en le disant.
 - À vérifier sur le vrai UEFN (benybens, copie de projet) : import d'un GLB produit par Blender (Interchange),
   taille maximale de texture, échelle (Blender en mètres, UEFN en centimètres : facteur 100 à l'export FBX).
 
+## Cotes et budgets pour modéliser (#958, #959, documentation d'Epic lue le 01/12/2026, **pas encore vérifié sur le vrai UEFN**)
+
+- « Fortnite-ready assets » : 1 unité = 1 cm, Z en haut, grille de 512 cm, joueur de 192 cm ; budgets LOD0 (polygones)
+  simple 400 / 900 / 2 500, moyen 700 / 2 000 / 6 000, complexe 1 200 / 4 000 / 9 000 (petit / moyen / grand) ;
+  collision obligatoire, formes convexes `UCX_<mesh>_01`, 10 au plus ; textures en puissance de 2, 2K au plus ; un
+  matériau par mesh de préférence ; LOD : chacun la moitié du précédent.
+- « Architectural modeling guidelines » : mur 512 × 24 × 384 cm (demi 192, quart 96), sol 512 × 512 × 24, escalier
+  et toit 512 × 512 × 384 ; sommets LOD0 max d'un mur 700 / 1 400 / 2 000, d'une porte 400 / 900 / 1 500.
+- Import par `AssetImportTask` automatique (options par défaut) : on suppose un StaticMesh par objet du FBX et les
+  `UCX_` reconnus comme collision. À vérifier (benybens, copie de projet) avec un exemple de `server/skills/blender/`.
+- Exemples bpy vérifiés hors Forge (Blender 4.5.17 en module) par `tools/blender_exemples.py` : dimensions, triangles,
+  glTF relu ; l'enveloppe par le test `enveloppe_avec_blender` du relais (`POP_BPY_PYTHON`).
+
 ## Décor : meshes, réglages de l'île, mesh en Verse (testé le 23/11/2026, projet TestPopHub, UEFN 43.12, #148)
 
 **Toolsets repérés** (62 au total) :
