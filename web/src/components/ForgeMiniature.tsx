@@ -225,7 +225,7 @@ function Composer({ occupe, base, annulerBase, envoyer }: { occupe: boolean; bas
 export function ForgeOutils({ mapId, allerAgents, invoke }: { mapId: number; allerAgents: () => void; invoke: any }) {
   const [outil, setOutil] = useState<'' | 'miniature' | 'blender' | 'texte' | 'texte3d' | 'lowmesh'>('')
   if (outil === 'miniature') return <ForgeMiniature mapId={mapId} retour={() => setOutil('')} allerAgents={allerAgents} invoke={invoke} />
-  if (outil === 'blender') return <ForgeBlender invoke={invoke} retour={() => setOutil('')} />
+  if (outil === 'blender') return <ForgeBlender invoke={invoke} mapId={mapId} retour={() => setOutil('')} />
   if (outil === 'texte3d') return <Suspense fallback={null}><ForgeTexte3D invoke={invoke} mapId={mapId} retour={() => setOutil('')} allerBlender={() => setOutil('blender')} /></Suspense>
   if (outil === 'lowmesh') return <ForgeLowMesh invoke={invoke} mapId={mapId} retour={() => setOutil('')} allerBlender={() => setOutil('blender')} />
   if (outil === 'texte') return <ForgeTexte invoke={invoke} mapId={mapId} retour={() => setOutil('')} allerBlender={() => setOutil('blender')} />

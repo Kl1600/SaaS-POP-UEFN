@@ -1,9 +1,14 @@
 // Blender dans Forge (#351) : installé au premier usage, après accord (taille annoncée), puis un essai de script isolé
 // (aperçu PNG et nombre de triangles). Base des outils Texte 3D/2D, Low Mesh et 3D Studio.
-import { useEffect, useRef, useState } from 'react'
-import { Box, Download, Play } from '../icons'
+// Galerie (#954) : chaque modèle (essai ou blender_build d'un agent) reste sur le PC ; aperçu 3D, import, suppression.
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Box, Download, Play, Trash2, Upload } from '../icons'
 import { useApp } from '../state'
+import { api } from '../api'
+import { Layer, Modal } from './ui'
 import { tr } from '../i18n/t'
+
+const Apercu3D = lazy(() => import('./ForgeBlenderApercu3D'))
 
 type Invoke = <T = any>(cmd: string, args?: Record<string, unknown>) => Promise<T>
 type Disque = { lettre: string; dossier: string; libre: number | null; actuel: boolean }
@@ -18,10 +23,12 @@ bpy.ops.object.modifier_add(type='BEVEL')
 bpy.context.object.modifiers["Bevel"].width = 0.1
 `
 
-export function ForgeBlender({ invoke, retour }: { invoke: Invoke | null; retour: () => void }) {
+export function ForgeBlender({ invoke, mapId, retour }: { invoke: Invoke | null; mapId: number; retour: () => void }) {
   const app = useApp()
   const [etat, setEtat] = useState<Etat | null>(null)
   const [script, setScript] = useState(SCRIPT_ESSAI)
+  const [nom, setNom] = useState('')
+  const [galerie, setGalerie] = useState(0)
   const [essai, setEssai] = useState<{ apercu: string; triangles: number; objets: number; taille: number } | null>(null)
   const [erreur, setErreur] = useState('')
   const [occupe, setOccupe] = useState(false)
@@ -44,8 +51,8 @@ export function ForgeBlender({ invoke, retour }: { invoke: Invoke | null; retour
   const tropPetit = !!(choisi && choisi.libre != null && etat?.besoin && choisi.libre < etat.besoin)
   const tester = async () => {
     setErreur(''); setEssai(null); setOccupe(true)
-    try { setEssai(await invoke!('blender_tester', { script })) } catch (er: any) { setErreur(String(er)) }
-    setOccupe(false)
+    try { setEssai(await invoke!('blender_tester', { script, nom: nom.trim() || null })) } catch (er: any) { setErreur(String(er)) }
+    setOccupe(false); setGalerie(n => n + 1)
   }
   return <div className="stack" style={{ gap: 16, maxWidth: 820 }}>
     <div className="row" style={{ gap: 10, alignItems: 'center' }}>
@@ -78,7 +85,8 @@ export function ForgeBlender({ invoke, retour }: { invoke: Invoke | null; retour
       : <section className="card stack" style={{ gap: 10 }}>
         <p style={{ margin: 0 }}>{tr("Blender {0} LTS est installé.", [etat.version])} {etat.dossier && <span className="small muted">({etat.dossier})</span>} <span className="small muted">{tr("Essayez un script : il tourne isolé et rend un modèle glTF et son aperçu.")}</span></p>
         <textarea className="field" rows={8} spellCheck={false} value={script} onChange={e => setScript(e.target.value)} aria-label={tr("Script Blender (Python)")} style={{ fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 13 }} />
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+          <input className="field" style={{ maxWidth: 260 }} value={nom} maxLength={60} onChange={e => setNom(e.target.value)} placeholder={tr("Nom du modèle (Essai)")} aria-label={tr("Nom du modèle")} />
           <button className="btn pri" disabled={occupe || !script.trim()} onClick={tester}><Play size={16} strokeWidth={1.6} />{occupe ? tr("Blender travaille…") : tr("Lancer l’essai")}</button>
         </div>
         {essai && <div className="row" style={{ gap: 14, alignItems: 'center' }}>
@@ -89,6 +97,90 @@ export function ForgeBlender({ invoke, retour }: { invoke: Invoke | null; retour
           </div>
         </div>}
       </section>}
+    {invoke && etat?.disponible && <Galerie invoke={invoke} mapId={mapId} maj={galerie} />}
     {erreur && etat && <p className="small" role="alert" style={{ color: 'var(--danger, #c0392b)', whiteSpace: 'pre-wrap' }}>{erreur}</p>}
   </div>
+}
+
+/** Un modèle de la galerie (link/src/galerie.rs). */
+type Modele = { id: string; nom: string; createur: string; date: number; triangles: number; objets: number; taille: number; fbx: string; chemin: string }
+const vignettes = new Map<string, string>()
+const ko = (o: number) => tr("{0} Ko", [Math.ceil(o / 1024).toLocaleString('fr-FR')])
+const quand = (s: number) => new Date(s * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+const octets = (b64: string) => { const t = atob(b64); const u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u.buffer }
+
+/** Galerie des modèles faits dans Blender (#954), relue sur le PC à l'ouverture puis toutes les 10 s (agents). */
+function Galerie({ invoke, mapId, maj }: { invoke: Invoke; mapId: number; maj: number }) {
+  const [liste, setListe] = useState<Modele[] | null>(null)
+  const [, setVues] = useState(0)
+  const [ouvert, setOuvert] = useState<Modele | null>(null)
+  const lire = async () => {
+    try {
+      const l = await invoke<Modele[]>('blender_galerie')
+      setListe(l)
+      for (const m of l) if (!vignettes.has(m.id)) {
+        vignettes.set(m.id, '')
+        invoke<string>('blender_fichier', { id: m.id, quoi: 'apercu.png' }).then(b => { vignettes.set(m.id, b); setVues(n => n + 1) }).catch(() => {})
+      }
+    } catch { setListe(l => l ?? []) }
+  }
+  useEffect(() => { lire(); const t = window.setInterval(lire, 10_000); return () => clearInterval(t) }, [maj])
+  if (!liste) return null
+  return <section className="card stack" style={{ gap: 10 }} aria-label={tr("Galerie des modèles")}>
+    <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+      <b>{tr("Galerie des modèles")}</b>
+      <span className="small muted">{tr("{0} modèle(s), gardés sur ce PC", [liste.length])}</span>
+    </div>
+    {!liste.length ? <p className="small muted" style={{ margin: 0 }}>{tr("Les modèles faits dans Blender (essai ci-dessus ou agent avec blender_build) apparaîtront ici.")}</p>
+      : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 10 }}>
+        {liste.map(m => <button key={m.id} className="card stack" style={{ gap: 4, padding: 8, textAlign: 'left', cursor: 'pointer' }} onClick={() => setOuvert(m)} aria-label={tr("Ouvrir {0}", [m.nom])}>
+          {vignettes.get(m.id) ? <img src={`data:image/png;base64,${vignettes.get(m.id)}`} alt="" style={{ width: '100%', aspectRatio: '1', objectFit: 'contain', borderRadius: 8, background: 'var(--bg2, #f2f2f2)' }} />
+            : <div style={{ width: '100%', aspectRatio: '1', borderRadius: 8, background: 'var(--bg2, #f2f2f2)' }} />}
+          <b className="small" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.nom}</b>
+          <span className="small muted">{tr("{0} triangles · {1} objet(s)", [m.triangles.toLocaleString('fr-FR'), m.objets])}</span>
+          <span className="small muted">{quand(m.date)} · {ko(m.taille)}</span>
+          <span className="small muted">{tr("Par {0}", [m.createur])}</span>
+        </button>)}
+      </div>}
+    {ouvert && <Fiche invoke={invoke} mapId={mapId} m={ouvert} fermer={() => setOuvert(null)} retire={() => { setOuvert(null); lire() }} />}
+  </section>
+}
+
+/** Un modèle ouvert : aperçu 3D, détails, import dans UEFN (action journalisée et annulable), suppression. */
+function Fiche({ invoke, mapId, m, fermer, retire }: { invoke: Invoke; mapId: number; m: Modele; fermer: () => void; retire: () => void }) {
+  const app = useApp()
+  const [glb, setGlb] = useState<ArrayBuffer | null>(null)
+  const [erreur, setErreur] = useState('')
+  const [occupe, setOccupe] = useState(false)
+  useEffect(() => { invoke<string>('blender_fichier', { id: m.id, quoi: 'modele.glb' }).then(b => setGlb(octets(b))).catch(e => setErreur(String(e))) }, [m.id])
+  const importer = async () => {
+    setErreur(''); setOccupe(true)
+    try {
+      await api.post(`/api/maps/${mapId}/uefn/action`, { action: 'asset_import', args: { local_path: m.chemin, filename: m.fbx, folder: '' } })
+      app.toast(tr("{0} : import envoyé à UEFN (annulable dans le journal)", [m.fbx]))
+    } catch (er: any) { setErreur(er?.message ?? String(er)) }
+    setOccupe(false)
+  }
+  const supprimer = async () => {
+    if (!confirm(tr("Supprimer « {0} » de la galerie ? Ses fichiers sont effacés de ce PC (un import déjà fait dans UEFN reste).", [m.nom]))) return
+    try { await invoke('blender_supprimer', { id: m.id }); vignettes.delete(m.id); app.toast(tr("Modèle supprimé.")); retire() } catch (er: any) { setErreur(String(er)) }
+  }
+  return <Layer><Modal onClose={fermer} label={m.nom}>
+    <div className="stack" style={{ gap: 12 }}>
+      <h2 style={{ margin: 0 }}>{m.nom}</h2>
+      {glb ? <Suspense fallback={<p className="muted">{tr("Chargement…")}</p>}><Apercu3D glb={glb} nom={m.nom} /></Suspense>
+        : !erreur && <p className="muted">{tr("Chargement…")}</p>}
+      <div className="stack small" style={{ gap: 2 }}>
+        <span><Box size={14} strokeWidth={1.6} /> {tr("{0} triangles · {1} objet(s)", [m.triangles.toLocaleString('fr-FR'), m.objets])}</span>
+        <span className="muted">{tr("Créé le {0} par {1}", [quand(m.date), m.createur])}</span>
+        <span className="muted">{tr("Fichier glTF : {0} Ko", [Math.ceil(m.taille / 1024)])}{m.fbx ? ` · ${m.fbx}` : ''}</span>
+      </div>
+      {erreur && <p className="small" role="alert" style={{ color: 'var(--danger, #c0392b)', margin: 0, whiteSpace: 'pre-wrap' }}>{erreur}</p>}
+      <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+        <button className="btn" onClick={supprimer}><Trash2 size={15} strokeWidth={1.6} />{tr("Supprimer")}</button>
+        <button className="btn pri" disabled={occupe || !m.fbx || !app.canEdit} title={!m.fbx ? tr("Ce modèle n’a pas de FBX à importer.") : undefined} onClick={importer}>
+          <Upload size={15} strokeWidth={1.6} />{occupe ? tr("Import…") : tr("Importer dans UEFN")}</button>
+      </div>
+    </div>
+  </Modal></Layer>
 }

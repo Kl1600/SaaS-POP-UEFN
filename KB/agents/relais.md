@@ -248,3 +248,11 @@ Fait : 38 ensembles sondés, 2 701 pièces mesurées sur le vrai UEFN ; choix de
 Piège : des ensembles entiers sont refusés par Epic (Explorer) : toujours valider avant de proposer un kit
 Reste : galerie dans Forge (#894)
 ```
+
+```
+FAIT | #954 Forge · Outils → Blender : galerie des modèles créés | 01/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : link/src/galerie.rs : chaque modèle (essai de Forge, blender_build) gardé dans « POP Forge\creations\blender\<id> » (modele.glb, apercu.png, FBX, infos.json avec nom, créateur, date, triangles, objets, taille) ; blender_run keep écrit là (local_path = le FBX de la galerie, gallery_id) ; le serveur passe le nom de l'agent (creator) ; commandes Forge blender_galerie / blender_fichier / blender_supprimer ; ForgeBlender : galerie relue toutes les 10 s, fiche avec aperçu 3D three.js (GLTFLoader, chargé à part), import par l'action asset_import ; Forge 0.3.76
+Piège : un glTF sans matériau est « métal » par défaut : noir dans three.js sans reflets, l'aperçu le rend mat
+Reste : rien ; publication dans la bibliothèque (#955)
+```

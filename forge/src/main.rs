@@ -158,6 +158,9 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .permission("allow-blender-etat")
         .permission("allow-blender-installer")
         .permission("allow-blender-tester")
+        .permission("allow-blender-galerie")
+        .permission("allow-blender-fichier")
+        .permission("allow-blender-supprimer")
         .permission("allow-texte-creer")
         .permission("allow-lowmesh-reduire")
         .permission("allow-jeton-lire")
@@ -1319,19 +1322,48 @@ async fn blender_installer(disque: Option<String>) -> Result<(), String> {
         .map_err(|e| format!("{e:#}"))
 }
 
-/// Essai d'un script Blender isolé : aperçu PNG (base64), triangles, taille du glTF.
+/// Essai d'un script Blender isolé : aperçu PNG (base64), triangles, taille du glTF. Le modèle rejoint la galerie
+/// (#954) sous le nom donné (« Essai » par défaut), avec un FBX prêt à importer dans UEFN.
 #[tauri::command]
-async fn blender_tester(script: String) -> Result<serde_json::Value, String> {
+async fn blender_tester(script: String, nom: Option<String>) -> Result<serde_json::Value, String> {
     use base64::Engine;
+    let script = format!("{script}{}", pop_link::galerie::EXPORT_FBX);
     let r = pop_link::blender::lancer(&script, vec![], pop_link::blender::DELAI)
         .await
+        .map_err(|e| format!("{e:#}"))?;
+    let nom = nom
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| "Essai".into());
+    let i = pop_link::galerie::garder(&pop_link::galerie::dossier(), &nom, "Essai", &r)
         .map_err(|e| format!("{e:#}"))?;
     Ok(serde_json::json!({
         "apercu": base64::engine::general_purpose::STANDARD.encode(&r.apercu),
         "triangles": r.triangles,
         "objets": r.objets,
         "taille": r.glb.len(),
+        "id": i.id,
     }))
+}
+
+/// Galerie Blender (#954) : les modèles gardés sur le PC, le plus récent d'abord (sans les fichiers).
+#[tauri::command]
+fn blender_galerie() -> Vec<pop_link::galerie::Infos> {
+    pop_link::galerie::liste(&pop_link::galerie::dossier())
+}
+
+/// Un fichier d'un modèle de la galerie, en base64 : `modele.glb` (aperçu 3D) ou `apercu.png` (vignette).
+#[tauri::command]
+fn blender_fichier(id: String, quoi: String) -> Result<String, String> {
+    use base64::Engine;
+    pop_link::galerie::lire(&pop_link::galerie::dossier(), &id, &quoi)
+        .map(|d| base64::engine::general_purpose::STANDARD.encode(d))
+        .map_err(|e| e.to_string())
+}
+
+/// Supprime un modèle de la galerie (Forge a demandé confirmation).
+#[tauri::command]
+fn blender_supprimer(id: String) -> Result<(), String> {
+    pop_link::galerie::supprimer(&pop_link::galerie::dossier(), &id).map_err(|e| e.to_string())
 }
 
 /// Outil Texte 3D/2D (#324) : Blender fait le mesh (FBX) ou l'image (PNG) ; le fichier est gardé dans
@@ -1793,6 +1825,9 @@ fn main() {
             blender_etat,
             blender_installer,
             blender_tester,
+            blender_galerie,
+            blender_fichier,
+            blender_supprimer,
             texte_creer,
             lowmesh_reduire,
             session::jeton_lire,

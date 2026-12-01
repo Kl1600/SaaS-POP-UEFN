@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.76 · 01/12/2026
+- Outils → Blender : galerie des modèles faits dans Blender (essai, ou agent avec blender_build) : vignette, nom, date, triangles, objets, taille et créateur ; clic pour l'aperçu 3D qu'on tourne à la souris, « Importer dans UEFN » (journalisé et annulable) et « Supprimer ».
+- L'essai Blender prend un nom et garde un FBX prêt à importer.
+
 ## 0.3.75 · 01/12/2026
 - Version gratuite : « Créer les maps et relier » avec plusieurs projets relie la première map et dit pourquoi les autres projets ne sont pas reliés, au lieu d'échouer au milieu.
 

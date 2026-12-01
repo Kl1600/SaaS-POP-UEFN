@@ -8,6 +8,7 @@ pub mod blender;
 mod catalogue;
 mod digest;
 mod files;
+pub mod galerie;
 pub mod journal;
 pub mod lowmesh;
 mod mcpdriver;
@@ -1359,38 +1360,20 @@ async fn blender_run(a: &Value) -> Result<Value> {
         .unwrap_or(blender::DELAI);
     let r = blender::lancer(script, entrees, delai).await?;
     if a["keep"].as_bool() == Some(true) {
-        // 3D Studio (#327) : le FBX reste sur le PC (« POP Forge\creations ») pour l'import après
-        // « Accepter » ; il ne repart pas vers POP.
-        let (nom, data) = r
-            .autres
-            .iter()
-            .find(|(n, _)| n == "sortie.fbx")
-            .ok_or_else(|| anyhow!("Le script n'a produit aucun modèle FBX."))?;
-        let base: String = a["name"]
-            .as_str()
-            .unwrap_or("Modele")
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-            .take(40)
-            .collect();
-        let quand = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let fichier = format!(
-            "{}_{quand}.{}",
-            base.trim_matches('_'),
-            nom.rsplit('.').next().unwrap_or("fbx")
-        );
-        let dossier = blender::dossier()
-            .parent()
-            .map(|p| p.join("creations"))
-            .ok_or_else(|| anyhow!("Dossier de Forge introuvable."))?;
-        std::fs::create_dir_all(&dossier)?;
-        let chemin = dossier.join(&fichier);
-        std::fs::write(&chemin, data)?;
-        out["local_path"] = json!(chemin.to_string_lossy());
-        out["filename"] = json!(fichier);
+        // 3D Studio (#327) : le FBX reste sur le PC pour l'import après « Accepter » ; il ne repart pas vers POP.
+        // Galerie Blender (#954) : il est gardé avec son glTF, son aperçu et le nom de l'agent qui l'a fait.
+        if !r.autres.iter().any(|(n, _)| n == "sortie.fbx") {
+            bail!("Le script n'a produit aucun modèle FBX.");
+        }
+        let i = galerie::garder(
+            &galerie::dossier(),
+            a["name"].as_str().unwrap_or("Modele"),
+            a["creator"].as_str().unwrap_or("Agent"),
+            &r,
+        )?;
+        out["local_path"] = json!(i.chemin);
+        out["filename"] = json!(i.fbx);
+        out["gallery_id"] = json!(i.id);
     } else {
         out["glb"] = json!(b64.encode(&r.glb));
     }
