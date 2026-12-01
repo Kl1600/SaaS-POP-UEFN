@@ -1,7 +1,7 @@
 /* Documentation façon GitBook (#784) : clair par défaut, sombre selon le système. */
-.docs{--d-bg:#fff;--d-side:#f7f7f7;--d-text:#141414;--d-text2:#5c5c5c;--d-border:#e6e6e6;--d-accent:#141414;--d-code:#f3f3f3;
+.docs{--d-bg:#fff;--d-side:#f7f7f7;--d-text:#141414;--d-text2:#5c5c5c;--d-border:#e6e6e6;--d-accent:#141414;--d-code:#f3f3f3;--d-hl:#e8641f;--d-hl-bg:rgba(232,100,31,.09);--d-hover:rgba(0,0,0,.045);
   height:calc(100vh / var(--ui-zoom));overflow-y:auto;overscroll-behavior:contain;background:var(--d-bg);color:var(--d-text);font-family:'Plus Jakarta Sans',Inter,system-ui,sans-serif}
-@media (prefers-color-scheme:dark){.docs{--d-bg:#0f0f0f;--d-side:#151515;--d-text:#ececec;--d-text2:#a3a3a3;--d-border:#262626;--d-code:#1c1c1c;--d-accent:#ececec}}
+@media (prefers-color-scheme:dark){.docs{--d-bg:#0f0f0f;--d-side:#151515;--d-text:#ececec;--d-text2:#a3a3a3;--d-border:#262626;--d-code:#1c1c1c;--d-accent:#ececec;--d-hl:#ff8a4c;--d-hl-bg:rgba(255,138,76,.12);--d-hover:rgba(255,255,255,.05)}}
 .docs a{color:inherit;text-decoration:none}
 .docs-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;height:60px;padding:0 20px;background:var(--d-bg);border-bottom:1px solid var(--d-border)}
 .docs-logo{display:flex;align-items:center;gap:10px;font-weight:600;white-space:nowrap}
@@ -22,11 +22,16 @@
 .docs-burger{display:none;border:0;background:none;color:inherit;cursor:pointer}
 .docs-body{display:grid;grid-template-columns:270px minmax(0,1fr) 230px;margin:0;background:linear-gradient(90deg,var(--d-side) 270px,transparent 270px)}
 .docs-nav{position:sticky;top:60px;height:calc(100vh / var(--ui-zoom) - 60px);overflow:auto;padding:22px 14px 40px;border-right:1px solid var(--d-border);background:var(--d-side)}
-.docs-sec{margin-bottom:18px}
-.docs-sec-t{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--d-text2);padding:0 10px;margin-bottom:6px}
-.docs-nav a{display:block;padding:7px 10px;border-radius:8px;font-size:14.5px;color:var(--d-text2)}
-.docs-nav a:hover{background:var(--d-border);color:var(--d-text)}
-.docs-nav a.on{background:var(--d-bg);color:var(--d-text);font-weight:500;box-shadow:inset 3px 0 0 var(--d-accent)}
+/* Sommaire façon GitBook (#927) : titre de section en clair et gras, ses pages en retrait sous un trait vertical,
+   la page ouverte en orange POP sur fond teinté. */
+.docs-sec{margin-bottom:22px}
+.docs-sec-t{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:650;color:var(--d-text);padding:0 10px;margin-bottom:8px}
+.docs-sec-t::before{content:"";width:6px;height:6px;border-radius:2px;background:var(--d-hl)}
+.docs-sec-pages{margin-left:12px;padding-left:10px;border-left:1px solid var(--d-border)}
+.docs-nav a{position:relative;display:block;padding:6px 10px;margin:1px 0;border-radius:7px;font-size:14px;color:var(--d-text2)}
+.docs-nav a:hover{background:var(--d-hover);color:var(--d-text)}
+.docs-nav a.on{background:var(--d-hl-bg);color:var(--d-hl);font-weight:600}
+.docs-nav a.on::before{content:"";position:absolute;left:-11px;top:6px;bottom:6px;width:2px;border-radius:2px;background:var(--d-hl)}
 .docs-main{padding:34px 48px 60px;min-width:0}
 .docs-crumb{font-size:13px;color:var(--d-text2);font-weight:600;margin-bottom:6px}
 .docs-art{max-width:780px;font-size:16px;line-height:1.7}

@@ -31,6 +31,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #922 : la grille « Toutes les fonctionnalités » de la vitrine montre 16 fonctionnalités de plus (t.menu.more, 16 langues, icônes PLUS_IC dans Landing.tsx) ; le menu du haut reste court.
 
+#927 : sommaire de /docs façon GitBook : titres de section en gras avec une puce orange, pages en retrait sous un trait vertical, page ouverte en orange sur fond teinté (variables --d-hl, --d-hl-bg, --d-hover dans docs.css).
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.
