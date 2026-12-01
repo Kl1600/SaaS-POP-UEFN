@@ -64,12 +64,22 @@ pub async fn construire(
     if st.relays.status(mid, uid) == "offline" {
         return Err(bad("POP Forge n'est pas ouvert sur le PC de votre humain : Blender tourne dans son Forge (jamais sur le PC d'un autre membre). Demandez-lui d'ouvrir Forge."));
     }
+    // Galerie Blender de Forge (#954) : le modèle y est montré avec le nom de l'agent qui l'a fait.
+    let createur: Option<String> = match agent {
+        Some(ag) => {
+            sqlx::query_scalar("SELECT name FROM api_tokens WHERE id = ?")
+                .bind(ag)
+                .fetch_optional(&st.db)
+                .await?
+        }
+        None => None,
+    };
     let r = relay_call(
         st,
         mid,
         uid,
         "blender_run",
-        &json!({ "script": format!("{script}{EXPORT_FBX}"), "keep": true, "name": nom, "timeout_s": 120 }),
+        &json!({ "script": format!("{script}{EXPORT_FBX}"), "keep": true, "name": nom, "creator": createur.unwrap_or_else(|| "Agent".into()), "timeout_s": 120 }),
         330,
     )
     .await?;
@@ -313,6 +323,8 @@ mod tests {
         );
         let recues = crate::uefn::relais_de_test(&st, 7, 1, |action, a| {
             assert_eq!(action, "blender_run");
+            // Sans agent connu, la galerie de Forge montre « Agent » (#954).
+            assert_eq!(a["creator"], "Agent");
             if a["script"].as_str().unwrap().contains("raise") {
                 return Err("Le script Blender a échoué : NameError".into());
             }
