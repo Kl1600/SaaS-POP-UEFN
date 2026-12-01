@@ -484,7 +484,7 @@ async fn me_json(st: &AppState, u: AuthUser) -> ApiResult<Value> {
     let ui_prefs: Value = serde_json::from_str(&ui_prefs).unwrap_or_else(|_| json!({}));
     Ok(Json(
         json!({ "user": u, "ui_prefs": ui_prefs, "credits": credits, "studios": out, "admin": admin, "moderator": moderator, "admin_pending": pending, "username": username, "must_change_password": must_change == 1, "email_verified": email_verified, "announcement": crate::announce::for_user(&st, u.id).await?,
-        "plan": crate::billing::user_plan(&st, u.id).await?, "trial_until": crate::billing::trial_until(&st, u.id).await?, "billing_state": crate::stripe::access_state(&st, u.id).await?, "analyse": crate::billing::user_analyse(&st, u.id).await?, "current_map": crate::courante::lire(&st, u.id).await?, "forge": crate::billing::has_forge(&st, u.id).await? }),
+        "plan": crate::billing::user_plan(&st, u.id).await?, "trial_until": crate::billing::trial_until(&st, u.id).await?, "billing_state": crate::stripe::access_state(&st, u.id).await?, "analyse": crate::billing::user_analyse(&st, u.id).await?, "current_map": crate::courante::lire(&st, u.id).await?, "forge": crate::billing::has_forge(&st, u.id).await?, "beta": crate::billing::user_beta(&st, u.id).await?, "limite_maps": crate::billing::limite_maps(&st, u.id).await? }),
     ))
 }
 

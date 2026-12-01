@@ -101,6 +101,7 @@ pub async fn status(State(st): State<AppState>, u: AuthUser) -> ApiResult<Value>
     Ok(Json(json!({
         "configured": configured(), "state": access_state(&st, u.id).await?,
         "plan": plan, "source": source, "trial_until": trial, "sub_status": sub, "sub_end": end, "has_customer": customer.is_some(),
+        "beta": crate::billing::user_beta(&st, u.id).await?, "limite_maps": crate::billing::limite_maps(&st, u.id).await?,
         "prices": { "pro": "24,99 €" },
         "annual": annual(), "prices_year": { "pro": "249,90 €" },
     })))
