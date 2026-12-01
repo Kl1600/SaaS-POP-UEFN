@@ -44,6 +44,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #938 : page de connexion façon Raycast (proposition A) : classe .auth-a dans styles.css, composant Connexions dans Auth.tsx (bouton large pour un seul fournisseur, ligne d’icônes à partir de deux).
 
+#945 : « Continuer avec Discord » (server/src/discord_login.rs, OAuth 2 identify+email, state en cookie court ; colonne users.discord_login_id, migration 0086). google::compte_pour_fournisseur sert aux deux fournisseurs. Bouton : issue suivante.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.
