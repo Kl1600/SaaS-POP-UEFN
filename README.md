@@ -130,6 +130,7 @@ Paramètres du compte → « IA connectées » donne la commande ou le fichier �
 | `POP_TRUST_PROXY` | vide | `1` derrière Caddy ou Nginx (dernier élément de `X-Forwarded-For`), `cloudflare` derrière Cloudflare seul (`cf-connecting-ip`). Vide sans proxy |
 | `POP_SMTP_HOST`, `POP_SMTP_PORT`, `POP_SMTP_USER`, `POP_SMTP_PASS`, `POP_SMTP_FROM` | — | Envoi d'e-mails (vérification d'adresse, invitations, mot de passe oublié). Sans eux, les liens s'affichent à copier et les adresses sont considérées comme vérifiées : **obligatoires en production** |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | — | « Continuer avec Google » à la connexion et à l'inscription (#932). Client OAuth « Application Web » chez Google, adresse de retour `{POP_PUBLIC_URL}/api/auth/google/retour`. Sans eux, le bouton n'apparaît pas |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | — | « Continuer avec Discord » à la connexion et à l'inscription (#945). Application du portail développeur de Discord, onglet OAuth2, adresse de retour `{POP_PUBLIC_URL}/api/auth/discord/retour`. Sans eux, le bouton n'apparaît pas |
 | `POP_BIND` | `127.0.0.1` | `0.0.0.0` pour le réseau local ou l'hébergement |
 | `PORT` | `8080` | Port (écoute sur 127.0.0.1) |
 | `POP_WEB_DIR` | `../web/dist` | Interface construite |

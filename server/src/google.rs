@@ -71,13 +71,13 @@ pub struct StartIn {
 
 /// Ce que le cookie court garde entre le départ vers Google et le retour.
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
-struct Flux {
-    state: String,
-    verifier: String,
-    nonce: String,
-    remember: bool,
-    invite: Option<String>,
-    access: Option<String>,
+pub(crate) struct Flux {
+    pub(crate) state: String,
+    pub(crate) verifier: String,
+    pub(crate) nonce: String,
+    pub(crate) remember: bool,
+    pub(crate) invite: Option<String>,
+    pub(crate) access: Option<String>,
 }
 
 fn nom_cookie(st: &AppState) -> &'static str {
@@ -98,7 +98,7 @@ fn cookie_flux(st: &AppState, valeur: String, age: time::Duration) -> Cookie<'st
         .build()
 }
 
-fn jeton_court(s: Option<String>) -> Option<String> {
+pub(crate) fn jeton_court(s: Option<String>) -> Option<String> {
     s.map(|t| t.trim().to_string()).filter(|t| {
         !t.is_empty()
             && t.len() <= 200
@@ -229,10 +229,44 @@ pub async fn compte_pour(
     invite: Option<&str>,
     access: Option<&str>,
 ) -> Result<i64, String> {
+    compte_pour_fournisseur(st, Fournisseur::Google, id, ip, invite, access).await
+}
+
+/// Fournisseur de connexion externe : sa colonne dans `users` (nom fixe, jamais venu d'une requête).
+#[derive(Clone, Copy)]
+pub(crate) enum Fournisseur {
+    Google,
+    Discord,
+}
+
+impl Fournisseur {
+    fn colonne(self) -> &'static str {
+        match self {
+            Fournisseur::Google => "google_sub",
+            Fournisseur::Discord => "discord_login_id",
+        }
+    }
+    fn nom(self) -> &'static str {
+        match self {
+            Fournisseur::Google => "google",
+            Fournisseur::Discord => "discord",
+        }
+    }
+}
+
+pub(crate) async fn compte_pour_fournisseur(
+    st: &AppState,
+    four: Fournisseur,
+    id: &Identite,
+    ip: &str,
+    invite: Option<&str>,
+    access: Option<&str>,
+) -> Result<i64, String> {
     let e = |_| "erreur".to_string();
-    let row: Option<(i64, Option<String>, i64, i64)> = sqlx::query_as(
-        "SELECT id, google_sub, disabled, activation_pending FROM users WHERE google_sub = ?1 OR email = ?2 ORDER BY google_sub = ?1 DESC LIMIT 1",
-    )
+    let row: Option<(i64, Option<String>, i64, i64)> = sqlx::query_as(crate::sql!(
+        "SELECT id, {c}, disabled, activation_pending FROM users WHERE {c} = ?1 OR email = ?2 ORDER BY {c} = ?1 DESC LIMIT 1",
+        c = four.colonne()
+    ))
     .bind(&id.sub)
     .bind(&id.email)
     .fetch_optional(&st.db)
@@ -249,20 +283,30 @@ pub async fn compte_pour(
             Some(s) if s != id.sub => return Err("autre".into()),
             Some(_) => {}
             None => {
-                sqlx::query("UPDATE users SET google_sub = ? WHERE id = ?")
-                    .bind(&id.sub)
-                    .bind(uid)
-                    .execute(&st.db)
-                    .await
-                    .map_err(e)?;
-                crate::security::audit(st, Some(uid), "google_relié", &id.email, ip).await;
+                sqlx::query(crate::sql!(
+                    "UPDATE users SET {} = ? WHERE id = ?",
+                    four.colonne()
+                ))
+                .bind(&id.sub)
+                .bind(uid)
+                .execute(&st.db)
+                .await
+                .map_err(e)?;
+                crate::security::audit(
+                    st,
+                    Some(uid),
+                    &format!("{}_relié", four.nom()),
+                    &id.email,
+                    ip,
+                )
+                .await;
             }
         }
         let _ = crate::verify::mark_verified(st, uid).await;
         if let Some(tok) = invite {
             let _ = crate::studio::accept_invite_for(st, uid, tok).await;
         }
-        crate::security::audit(st, Some(uid), "connexion", "google", ip).await;
+        crate::security::audit(st, Some(uid), "connexion", four.nom(), ip).await;
         return Ok(uid);
     }
     // Nouveau compte : mêmes règles que l'inscription par mot de passe.
@@ -275,9 +319,10 @@ pub async fn compte_pour(
     };
     // Pas de mot de passe : une empreinte d'un secret jamais montré. « Mot de passe oublié » permet d'en choisir un.
     let hash = auth::hash_password(&auth::random_token()).map_err(|_| "erreur".to_string())?;
-    let uid: i64 = sqlx::query_scalar(
-        "INSERT INTO users (email, name, password_hash, terms_at, plan, plan_source, google_sub) VALUES (?, ?, ?, datetime('now'), 'starter', 'trial', ?) RETURNING id",
-    )
+    let uid: i64 = sqlx::query_scalar(crate::sql!(
+        "INSERT INTO users (email, name, password_hash, terms_at, plan, plan_source, {}) VALUES (?, ?, ?, datetime('now'), 'starter', 'trial', ?) RETURNING id",
+        four.colonne()
+    ))
     .bind(&id.email)
     .bind(&id.name)
     .bind(hash)
@@ -296,7 +341,7 @@ pub async fn compte_pour(
         st,
         Some(uid),
         "compte_créé",
-        &format!("{} (Google)", id.email),
+        &format!("{} ({})", id.email, four.nom()),
         ip,
     )
     .await;
@@ -390,7 +435,7 @@ pub async fn retour(
 }
 
 /// Comparaison en temps constant.
-fn egal(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn egal(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 

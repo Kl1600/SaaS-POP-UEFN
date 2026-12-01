@@ -32,6 +32,7 @@ mod construire;
 mod courante;
 mod device_configs;
 mod devices;
+mod discord_login;
 mod discover;
 mod engine;
 mod error;
@@ -335,6 +336,9 @@ fn api() -> Router<AppState> {
         .route("/api/auth/google", get(google::etat))
         .route("/api/auth/google/start", get(google::start))
         .route("/api/auth/google/retour", get(google::retour))
+        .route("/api/auth/discord", get(discord_login::etat))
+        .route("/api/auth/discord/start", get(discord_login::start))
+        .route("/api/auth/discord/retour", get(discord_login::retour))
         .route("/api/auth/logout", post(auth::logout))
         .route("/api/auth/forge-jeton", post(auth::forge_jeton))
         .route("/api/auth/forge-reprise", post(auth::forge_reprise))
