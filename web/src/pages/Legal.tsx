@@ -104,7 +104,7 @@ function Privacy({ F, contact }: P) {
     <p>{F('editor_name')}, {F('address')}. Contact pour toute question sur vos données : {contact}.</p>
     <h2>Les données que nous utilisons</h2>
     <table className="legal-table"><thead><tr><th>Données</th><th>Pourquoi</th><th>Base légale</th><th>Durée</th></tr></thead><tbody>
-      <tr><td>Compte : nom affiché, identifiant, adresse e-mail, mot de passe (stocké chiffré de façon irréversible), date d’acceptation des conditions</td><td>Créer et faire fonctionner votre compte</td><td>Exécution du contrat</td><td>Tant que le compte existe ; supprimées à la suppression du compte</td></tr>
+      <tr><td>Compte : nom affiché, identifiant, adresse e-mail, mot de passe (stocké chiffré de façon irréversible), date d’acceptation des conditions ; si vous utilisez « Continuer avec Google » : l’identifiant de votre compte Google, votre adresse e-mail et votre nom transmis par Google</td><td>Créer et faire fonctionner votre compte</td><td>Exécution du contrat</td><td>Tant que le compte existe ; supprimées à la suppression du compte</td></tr>
       <tr><td>Votre travail : maps, tâches, pages, tableaux blancs, commentaires, fichiers et acteurs synchronisés depuis UEFN, partage des gains, profil dans le studio</td><td>Fournir le service que vous utilisez</td><td>Exécution du contrat</td><td>Tant que le compte ou le studio existe</td></tr>
       <tr><td>Sessions : adresse IP, type de navigateur, dates de connexion</td><td>Vous garder connecté, afficher vos appareils, protéger le compte</td><td>Intérêt légitime (sécurité)</td><td>30 jours au plus, 14 jours sans activité</td></tr>
       <tr><td>Journal de sécurité : actions sensibles (connexion, mot de passe, administration) avec l’adresse IP</td><td>Détecter et prouver un accès frauduleux</td><td>Intérêt légitime (sécurité)</td><td>12 mois</td></tr>
@@ -123,6 +123,7 @@ function Privacy({ F, contact }: P) {
     <ul>
       <li>Les membres de vos studios voient ce que vous partagez dans ces studios.</li>
       <li>L’hébergeur de POP ({F('host_name')}) et, si les e-mails sont activés, le service d’envoi d’e-mails, en tant que sous-traitants.</li>
+      <li>Si vous choisissez « Continuer avec Google », Google sait que vous vous connectez à POP ; POP ne reçoit que votre identifiant Google, votre adresse e-mail et votre nom, et rien d’autre de votre compte Google.</li>
       <li>Les services que vous connectez vous-même (Discord, GitHub, l’IA de votre choix…) reçoivent ce que vous leur envoyez depuis POP, selon leurs propres règles.</li>
     </ul>
     <p>Les polices de caractères et les vignettes vidéo sont servies par POP : votre navigateur ne contacte ni Google, ni TikTok, ni YouTube en utilisant POP. Une image que vous insérez vous-même par son adresse dans une page ou un tableau est chargée depuis le site d’origine.</p>

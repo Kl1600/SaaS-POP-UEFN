@@ -150,6 +150,10 @@ button{font:inherit}
 /* Auth */
 .auth{min-height:calc(100vh / var(--ui-zoom));display:grid;place-items:center;background:rgb(0,0,0);padding:24px;font-family:'Plus Jakarta Sans',Inter,system-ui,sans-serif}
 .auth .card{width:min(420px,100%);border-radius:22px}
+.auth .btn-google{display:flex;align-items:center;justify-content:center;gap:10px;height:44px;border:1px solid var(--line,#dadce0);background:#fff;color:#1f1f1f;font-weight:500;border-radius:12px;text-decoration:none}
+.auth .btn-google:hover{background:#f6f6f6}
+.auth-ou{display:flex;align-items:center;gap:12px;color:var(--muted,#888);font-size:12.5px}
+.auth-ou::before,.auth-ou::after{content:"";flex:1;height:1px;background:var(--line,#e5e5e5)}
 .auth img{height:56px;margin:0 auto 24px;display:block}
 /* Overlays */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:40;animation:fade .12s ease}
