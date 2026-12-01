@@ -2,7 +2,9 @@
 
 This page takes you from creating your account to your first task.
 
-## 1. Create your account at [pop-uefn.com](https://pop-uefn.com). POP Forge is **free for one map**, with no time limit and no card. For more maps, a single plan:
+## 1. Create your account
+
+Create your account at [pop-uefn.com](https://pop-uefn.com). POP Forge is **free for one map**, with no time limit and no card. For more maps, a single plan:
 
 | Plan | Price | Includes |
 |---|---|---|

@@ -2,7 +2,9 @@
 
 Cette page vous guide de la création du compte à votre première tâche.
 
-## 1. Créez votre compte sur [pop-uefn.com](https://pop-uefn.com). POP Forge est **gratuit pour une map**, sans limite de durée et sans carte. Pour plus de maps, un seul abonnement :
+## 1. Créer votre compte
+
+Créez votre compte sur [pop-uefn.com](https://pop-uefn.com). POP Forge est **gratuit pour une map**, sans limite de durée et sans carte. Pour plus de maps, un seul abonnement :
 
 | Offre | Prix | Contenu |
 |---|---|---|
