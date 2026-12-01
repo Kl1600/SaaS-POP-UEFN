@@ -446,6 +446,7 @@ fn api() -> Router<AppState> {
         )
         .route("/api/studios/{sid}/invitations", post(studio::invite))
         .route("/api/invitations/accept", post(studio::accept_invite))
+        .route("/api/invitations/info", get(studio::invite_info))
         .route("/api/studios/{sid}/integrations", get(studio::integrations))
         .route(
             "/api/studios/{sid}/integrations/{kind}",

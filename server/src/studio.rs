@@ -615,7 +615,13 @@ pub async fn invite(
             .fetch_one(&st.db)
             .await?;
         let link = format!("{}/invitation/{token}", crate::mail::public_url());
-        mailed = crate::mail::send(b.email.trim(), &format!("{} vous invite dans {sname} sur POP", u.name), &format!("Bonjour,\n\n{} vous invite à rejoindre le studio {sname} sur POP.\n\nPour accepter l’invitation, ouvrez ce lien (valable 7 jours) :\n{link}\n\nL’équipe POP", u.name)).await.is_ok();
+        // Pendant la bêta (#952) : se connecter, ou demander l'accès à la bêta pour créer son compte.
+        let comment = if crate::billing::beta_en_cours() {
+            format!("Pour accepter l’invitation, ouvrez ce lien (valable 7 jours) :\n{link}\n\nVous avez déjà un compte POP : connectez-vous, l’invitation est acceptée aussitôt.\nPas encore de compte : POP est en bêta, demandez l’accès à la bêta depuis ce lien avec cette adresse e-mail. L’invitation sera acceptée à la création de votre compte.")
+        } else {
+            format!("Pour accepter l’invitation, ouvrez ce lien (valable 7 jours) :\n{link}")
+        };
+        mailed = crate::mail::send(b.email.trim(), &format!("{} vous invite dans {sname} sur POP", u.name), &format!("Bonjour,\n\n{} vous invite à rejoindre le studio {sname} sur POP.\n\n{comment}\n\nL’équipe POP", u.name)).await.is_ok();
     }
     Ok(Json(
         json!({ "token": token, "link": format!("/invitation/{token}"), "mailed": mailed }),
@@ -641,6 +647,60 @@ pub async fn accept_invite_for(st: &AppState, user_id: i64, token: &str) -> Resu
         .execute(&st.db)
         .await?;
     Ok(sid)
+}
+
+/// Inscription par le lien d'accès de la bêta (#952) : accepte les invitations en attente pour l'adresse du compte,
+/// envoyées depuis 30 jours au plus (durée d'un lien d'accès : la demande peut attendre plus que les 7 jours d'un lien
+/// d'invitation). Renvoie le nombre d'invitations acceptées.
+pub async fn accept_invites_by_email(st: &AppState, user_id: i64) -> Result<usize, AppError> {
+    let rows: Vec<(i64, i64, String)> = sqlx::query_as(
+        "SELECT i.id, i.studio_id, i.role FROM invitations i JOIN users u ON u.id = ? AND lower(u.email) = lower(i.email)
+          WHERE i.accepted_at IS NULL AND i.created_at > datetime('now', '-30 days') ORDER BY i.id",
+    )
+    .bind(user_id)
+    .fetch_all(&st.db)
+    .await?;
+    for (iid, sid, role) in &rows {
+        sqlx::query(
+            "INSERT OR IGNORE INTO memberships (studio_id, user_id, role) VALUES (?, ?, ?)",
+        )
+        .bind(sid)
+        .bind(user_id)
+        .bind(role)
+        .execute(&st.db)
+        .await?;
+        sqlx::query("UPDATE invitations SET accepted_at = datetime('now') WHERE id = ?")
+            .bind(iid)
+            .execute(&st.db)
+            .await?;
+    }
+    Ok(rows.len())
+}
+
+#[derive(Deserialize)]
+pub struct InviteInfoQ {
+    token: String,
+}
+
+/// `GET /api/invitations/info?token=` (#952), sans compte : studio et adresse invitée, et bêta en cours, pour la page
+/// /invitation (se connecter, ou demander l'accès à la bêta avec l'adresse préremplie). Le jeton est le secret.
+pub async fn invite_info(
+    State(st): State<AppState>,
+    crate::security::ClientIp(ip): crate::security::ClientIp,
+    Query(q): Query<InviteInfoQ>,
+) -> ApiResult<Value> {
+    crate::auth::rate_limit(&st, &format!("ip:invinfo:{ip}"))?;
+    let r: Option<(String, String)> = sqlx::query_as(
+        "SELECT i.email, s.name FROM invitations i JOIN studios s ON s.id = i.studio_id
+          WHERE i.token_hash = ? AND i.accepted_at IS NULL AND i.created_at > datetime('now', '-7 days')",
+    )
+    .bind(sha256_hex(&q.token))
+    .fetch_optional(&st.db)
+    .await?;
+    let (email, studio) = r.ok_or_else(|| bad("Invitation invalide ou expirée."))?;
+    Ok(Json(
+        json!({ "email": email, "studio": studio, "beta": crate::billing::beta_en_cours() }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -1043,5 +1103,205 @@ mod tests {
         create_studio(State(st.clone()), u.clone(), studio(Some("Deux")))
             .await
             .unwrap();
+    }
+}
+
+/// #952 : pendant la bêta, une invitation de studio = se connecter, ou créer son compte par la demande d'accès.
+#[cfg(test)]
+mod tests_invitation_beta {
+    use super::*;
+    use crate::security::ClientIp;
+    use axum::http::HeaderMap;
+    use axum_extra::extract::cookie::CookieJar;
+
+    const IP: &str = "203.0.113.52";
+    const PW: &str = "Secret-de-test-952-solide";
+
+    /// Un studio dont `chef@exemple.com` est propriétaire, et une invitation de ce studio à `email`.
+    async fn studio_et_invitation(st: &AppState, email: &str) -> (i64, String) {
+        let id: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash, email_verified_at) VALUES ('chef@exemple.com', 'Chef', 'x', datetime('now')) RETURNING id")
+            .fetch_one(&st.db).await.unwrap();
+        let chef = AuthUser {
+            id,
+            email: "chef@exemple.com".into(),
+            name: "Chef".into(),
+            sid: String::new(),
+        };
+        sqlx::query("INSERT INTO studios (id, name) VALUES (52, 'Studio 952')")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (52, ?, 'owner')")
+            .bind(id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let r = invite(
+            State(st.clone()),
+            chef,
+            Path(52),
+            Json(InviteIn {
+                email: email.into(),
+                role: "member".into(),
+            }),
+        )
+        .await
+        .unwrap()
+        .0;
+        (52, r["token"].as_str().unwrap().to_string())
+    }
+    async fn membre(st: &AppState, sid: i64, email: &str) -> bool {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.studio_id = ? AND u.email = ?")
+            .bind(sid).bind(email).fetch_one(&st.db).await.unwrap()
+            > 0
+    }
+    async fn inscrire(st: &AppState, body: Value) -> Result<Value, AppError> {
+        crate::auth::register(
+            State(st.clone()),
+            ClientIp(IP.into()),
+            HeaderMap::new(),
+            CookieJar::new(),
+            Json(serde_json::from_value(body).unwrap()),
+        )
+        .await
+        .map(|(_, Json(v))| v)
+    }
+
+    /// Critère 1 : une adresse qui a un compte se connecte, l'invitation est acceptée et le studio apparaît.
+    #[tokio::test]
+    async fn compte_existant_se_connecte() {
+        let st = crate::test_state().await;
+        let (sid, tok) = studio_et_invitation(&st, "lea@exemple.com").await;
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash, email_verified_at) VALUES ('lea@exemple.com', 'Léa', ?, datetime('now')) RETURNING id")
+            .bind(crate::auth::hash_password(PW).unwrap()).fetch_one(&st.db).await.unwrap();
+        // La page /invitation lit le studio et l'adresse sans compte.
+        let info = invite_info(
+            State(st.clone()),
+            ClientIp(IP.into()),
+            Query(InviteInfoQ { token: tok.clone() }),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(info["email"], "lea@exemple.com");
+        assert_eq!(info["studio"], "Studio 952");
+        crate::auth::login(
+            State(st.clone()),
+            ClientIp(IP.into()),
+            HeaderMap::new(),
+            CookieJar::new(),
+            Json(
+                serde_json::from_value(json!({ "email": "lea@exemple.com", "password": PW }))
+                    .unwrap(),
+            ),
+        )
+        .await
+        .unwrap();
+        let u = AuthUser {
+            id: uid,
+            email: "lea@exemple.com".into(),
+            name: "Léa".into(),
+            sid: String::new(),
+        };
+        let r = accept_invite(State(st.clone()), u, Json(AcceptIn { token: tok }))
+            .await
+            .unwrap()
+            .0;
+        assert_eq!(r["studio_id"], sid);
+        assert!(membre(&st, sid, "lea@exemple.com").await);
+    }
+
+    /// Critère 2 : sans compte, pendant la bêta, l'invitation seule est refusée ; la demande d'accès puis le lien
+    /// d'accès créent un compte bêta (maps illimitées) et membre du studio.
+    #[tokio::test]
+    async fn sans_compte_passe_par_la_beta() {
+        assert!(crate::billing::beta_en_cours(), "POP_BETA n'est pas à 0");
+        let st = crate::test_state().await;
+        let (sid, tok) = studio_et_invitation(&st, "Max@Exemple.com").await;
+        let e = inscrire(&st, json!({ "email": "max@exemple.com", "name": "Max", "password": PW, "invite": tok, "accept_terms": true }))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&e, AppError::BadRequest(m) if m == crate::admin::INVITE_BETA),
+            "{e:?}"
+        );
+        let comptes: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE email = 'max@exemple.com'")
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        assert_eq!(comptes, 0);
+        // Demande d'accès à la bêta, avec l'adresse invitée.
+        crate::admin::join(
+            State(st.clone()),
+            ClientIp(IP.into()),
+            Json(
+                serde_json::from_value(json!({ "email": "max@exemple.com", "name": "Max" }))
+                    .unwrap(),
+            ),
+        )
+        .await
+        .unwrap();
+        let statut: String =
+            sqlx::query_scalar("SELECT status FROM waitlist WHERE email = 'max@exemple.com'")
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        assert_eq!(statut, "pending");
+        // L'équipe valide la demande : un lien d'accès.
+        sqlx::query("UPDATE waitlist SET status = 'approved', token_hash = ?, decided_at = datetime('now') WHERE email = 'max@exemple.com'")
+            .bind(sha256_hex("acces-952")).execute(&st.db).await.unwrap();
+        // Le lien d'accès, sans le jeton d'invitation : l'invitation est retrouvée par l'adresse.
+        let r = inscrire(&st, json!({ "email": "max@exemple.com", "name": "Max", "password": PW, "access": "acces-952", "accept_terms": true }))
+            .await
+            .unwrap();
+        let uid = r["id"].as_i64().unwrap();
+        assert!(membre(&st, sid, "max@exemple.com").await);
+        assert!(crate::billing::user_beta(&st, uid).await.unwrap());
+        assert_eq!(crate::billing::limite_maps(&st, uid).await.unwrap(), None);
+        let acceptee: Option<String> =
+            sqlx::query_scalar("SELECT accepted_at FROM invitations WHERE token_hash = ?")
+                .bind(sha256_hex(&tok))
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        assert!(acceptee.is_some());
+        // Lien d'accès et jeton d'invitation ensemble (page /invitation) : marche aussi.
+        sqlx::query("INSERT INTO waitlist (email, name, status, token_hash, decided_at) VALUES ('zoe@exemple.com', 'Zoé', 'approved', ?, datetime('now'))")
+            .bind(sha256_hex("acces-952b")).execute(&st.db).await.unwrap();
+        let tok2 = random_token();
+        sqlx::query("INSERT INTO invitations (studio_id, email, role, token_hash) VALUES (?, 'zoe@exemple.com', 'member', ?)")
+            .bind(sid).bind(sha256_hex(&tok2)).execute(&st.db).await.unwrap();
+        inscrire(&st, json!({ "email": "zoe@exemple.com", "name": "Zoé", "password": PW, "access": "acces-952b", "invite": tok2, "accept_terms": true }))
+            .await
+            .unwrap();
+        assert!(membre(&st, sid, "zoe@exemple.com").await);
+    }
+
+    /// Critère 3 : après la bêta (POP_BETA=0), l'invitation suffit pour s'inscrire, comme avant.
+    #[tokio::test]
+    async fn apres_la_beta_invitation_directe() {
+        let st = crate::test_state().await;
+        let (sid, tok) = studio_et_invitation(&st, "noe@exemple.com").await;
+        let w =
+            crate::admin::signup_allowed_beta(&st, "noe@exemple.com", IP, Some(&tok), None, false)
+                .await
+                .unwrap();
+        assert_eq!(w, None);
+        // Pendant la bêta, la même demande est refusée.
+        assert!(crate::admin::signup_allowed_beta(
+            &st,
+            "noe@exemple.com",
+            IP,
+            Some(&tok),
+            None,
+            true
+        )
+        .await
+        .is_err());
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash) VALUES ('noe@exemple.com', 'Noé', 'x') RETURNING id")
+            .fetch_one(&st.db).await.unwrap();
+        assert_eq!(accept_invite_for(&st, uid, &tok).await.unwrap(), sid);
+        assert!(membre(&st, sid, "noe@exemple.com").await);
     }
 }

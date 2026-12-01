@@ -411,3 +411,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : billing::SQL_BETA (plan_source 'manual' = créé ou passé en bêta par l'équipe, ou inscrit par un lien d'accès de la liste d'attente : waitlist.registered_user) ; billing::beta_en_cours() (vrai tant que POP_BETA ne vaut pas 0) ; verifier_nouvelle_map ignore les propriétaires bêta (création de map, studio avec map, « Créer les maps et relier » passent tous par studio::insert_map) ; /api/me et /api/billing exposent beta et limite_maps (null = illimité, 1 = gratuit) ; profil « Accès bêta · maps illimitées », Abonnement « Accès bêta : maps illimitées pendant la bêta. » ; test maps_illimitees_en_beta
 Piège : fin de la bêta = POP_BETA=0 sur le serveur ; un compte invité par un studio (sans liste d'attente) n'est pas bêta. CARGO_TARGET_DIR partagé entre worktrees : un autre agent peut écraser le binaire de test, touch src/main.rs et vérifier que le test voulu apparaît
 ```
+
+```
+FAIT | #952 Bêta : une invitation de studio = se connecter, ou créer son compte par la demande d'accès à la bêta | 01/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : admin::signup_allowed refuse l'invitation seule pendant la bêta (INVITE_BETA) ; mark_registered → studio::accept_invites_by_email (invitations non acceptées à l'adresse du compte, 30 jours) ; GET /api/invitations/info (studio, e-mail, beta) ; page /invitation : connexion ou demande d'accès préremplie ; e-mail d'invitation adapté ; tests tests_invitation_beta
+Piège : l'invitation est retrouvée par l'adresse, pas par le jeton : demander l'accès avec une autre adresse la perd ; signup_allowed_beta(…, beta) pour tester sans toucher POP_BETA
+```

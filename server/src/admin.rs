@@ -383,13 +383,37 @@ pub async fn check_access(State(st): State<AppState>, Query(q): Query<TokQ>) -> 
     Ok(Json(json!({ "email": email, "name": name })))
 }
 
-/// Autorise une inscription : premier compte, invitation d'un studio, lien d'accès validé, ou inscriptions ouvertes.
+/// Message d'une inscription par invitation pendant la bêta (#952).
+pub const INVITE_BETA: &str = "Pendant la bêta, une invitation ne suffit pas pour créer un compte : connectez-vous si vous avez déjà un compte, sinon demandez l’accès à la bêta avec l’adresse invitée. L’invitation sera acceptée à la création de votre compte.";
+
+/// Autorise une inscription : premier compte, invitation d'un studio (après la bêta seulement, #952), lien d'accès
+/// validé, ou inscriptions ouvertes.
 pub async fn signup_allowed(
     st: &AppState,
     email: &str,
     ip: &str,
     invite: Option<&str>,
     access: Option<&str>,
+) -> Result<Option<i64>, AppError> {
+    signup_allowed_beta(
+        st,
+        email,
+        ip,
+        invite,
+        access,
+        crate::billing::beta_en_cours(),
+    )
+    .await
+}
+
+/// `signup_allowed`, la bêta étant en cours ou non (`beta`, lu dans POP_BETA hors des tests).
+pub async fn signup_allowed_beta(
+    st: &AppState,
+    email: &str,
+    ip: &str,
+    invite: Option<&str>,
+    access: Option<&str>,
+    beta: bool,
 ) -> Result<Option<i64>, AppError> {
     let users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
         .fetch_one(&st.db)
@@ -419,7 +443,13 @@ pub async fn signup_allowed(
     if users == 0 && crate::security::is_loopback(ip) {
         return Ok(None);
     }
-    if let Some(t) = invite.filter(|t| !t.is_empty()) {
+    // Pendant la bêta (#952), une invitation seule ne crée pas de compte : le lien d'accès de la liste d'attente
+    // reste le seul moyen, et les invitations à l'adresse sont acceptées à l'inscription (`mark_registered`).
+    let invite = invite.filter(|t| !t.is_empty());
+    if beta && invite.is_some() && access.is_none_or(|t| t.is_empty()) {
+        return Err(bad(INVITE_BETA));
+    }
+    if let Some(t) = invite.filter(|_| !beta) {
         let ok: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM invitations WHERE token_hash = ? AND accepted_at IS NULL AND created_at > datetime('now', '-7 days')").bind(sha256_hex(t)).fetch_one(&st.db).await?;
         if ok > 0 {
             return Ok(None);
@@ -442,6 +472,10 @@ pub async fn signup_allowed(
 
 pub async fn mark_registered(st: &AppState, wid: i64, uid: i64) {
     let _ = sqlx::query("UPDATE waitlist SET status = 'registered', token_hash = NULL, registered_user = ? WHERE id = ?").bind(uid).bind(wid).execute(&st.db).await;
+    // Invitations de studio en attente pour cette adresse (#952) : acceptées à la création du compte.
+    if let Err(e) = crate::studio::accept_invites_by_email(st, uid).await {
+        tracing::warn!("invitations à l'inscription : {e:?}");
+    }
 }
 
 // ---------- Administration ----------

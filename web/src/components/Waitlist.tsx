@@ -8,10 +8,10 @@ import fr from '../i18n/fr'
 import LangPicker from './LangPicker'
 import '../landing.css'
 
-export function WaitlistForm({ onDone }: { onDone?: () => void }) {
+export function WaitlistForm({ onDone, email }: { onDone?: () => void; email?: string }) {
   const { t, lang } = useI18n()
   const w = t.wl
-  const [f, setF] = useState({ name: '', email: '', studio: '', team: fr.wl.teams[0], experience: fr.wl.exps[0], links: '', message: '', pop_hp: '', news: false })
+  const [f, setF] = useState({ name: '', email: email ?? '', studio: '', team: fr.wl.teams[0], experience: fr.wl.exps[0], links: '', message: '', pop_hp: '', news: false })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState<null | { already?: boolean; status?: string }>(null)
@@ -94,8 +94,9 @@ export function UnsubscribePage() {
   </div>
 }
 
-/** Page /inscription sans lien d'accès : formulaire de liste d'attente au style du site vitrine. */
-export function WaitlistPage({ invalid }: { invalid?: boolean }) {
+/** Page /inscription sans lien d'accès : formulaire de liste d'attente au style du site vitrine. Aussi ouverte depuis une
+ *  invitation de studio pendant la bêta (#952), avec l'adresse invitée (`email`) et son propre texte (`intro`). */
+export function WaitlistPage({ invalid, email, intro }: { invalid?: boolean; email?: string; intro?: string }) {
   const { t, lang } = useI18n()
   useEffect(() => { document.title = t.wl.title + ' · POP' }, [t])
   useEffect(() => resetHtmlLang, [])
@@ -105,8 +106,8 @@ export function WaitlistPage({ invalid }: { invalid?: boolean }) {
       <span className="leyebrow">{t.wl.eyebrow}</span>
       <h2>{t.wl.title}</h2>
       {invalid && <p className="lwerr" style={{ marginTop: 10 }}>{t.wl.invalid}</p>}
-      <p className="lwintro">{t.wl.pageIntro}</p>
-      <WaitlistForm />
+      <p className="lwintro">{intro ?? t.wl.pageIntro}</p>
+      <WaitlistForm email={email} />
     </div>
   </div>
 }

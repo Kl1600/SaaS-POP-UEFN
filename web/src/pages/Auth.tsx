@@ -63,11 +63,16 @@ function Connexions({ invite, access, rester, inscription }: { invite?: string; 
   </>
 }
 
-export function Login({ invite, initial, access }: { invite?: string; initial?: 'login' | 'register'; access?: { token: string; email: string; name: string } }) {
+/** Invitation de studio lue sur le serveur (#952) : pendant la bêta, se connecter ou demander l'accès à la bêta. */
+type Invitation = { email: string; studio: string; beta: boolean }
+
+export function Login({ invite, initial, access, invitation, onDemande }: { invite?: string; initial?: 'login' | 'register'; access?: { token: string; email: string; name: string }; invitation?: Invitation; onDemande?: () => void }) {
   const { reload } = useApp()
-  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(invite ? 'register' : initial ?? 'login')
+  // Pendant la bêta (#952), une invitation ne crée pas de compte : on se connecte, ou on demande l'accès à la bêta.
+  const betaInvite = !!invite && !!invitation?.beta
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(invite && !betaInvite ? 'register' : initial ?? 'login')
   const [sent, setSent] = useState('')
-  const [f, setF] = useState({ email: access?.email ?? '', name: access?.name ?? '', password: '' })
+  const [f, setF] = useState({ email: access?.email ?? invitation?.email ?? '', name: access?.name ?? '', password: '' })
   const [err, setErr] = useState(() => erreurConnexionExterne())
   const [terms, setTerms] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -89,7 +94,7 @@ export function Login({ invite, initial, access }: { invite?: string; initial?: 
     } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
   }
   const titre = mode === 'login' ? tr("Connexion à POP Forge") : mode === 'forgot' ? tr("Mot de passe oublié") : tr("Créer un compte")
-  const sous = location.pathname === '/autoriser' ? tr("Connectez-vous pour autoriser votre IA à accéder à POP.") : invite ? tr("Vous avez été invité dans un studio.") : access && mode === 'register' ? tr("Votre accès à la bêta est validé : créez votre compte.") : ''
+  const sous = location.pathname === '/autoriser' ? tr("Connectez-vous pour autoriser votre IA à accéder à POP.") : betaInvite && mode === 'login' ? tr("Vous êtes invité dans le studio {0}. Connectez-vous pour accepter l’invitation.", [invitation!.studio]) : invite ? tr("Vous avez été invité dans un studio.") : access && mode === 'register' ? tr("Votre accès à la bêta est validé : créez votre compte.") : ''
   return (
     <div className="auth app auth-a">
       <nav className="auth-a-nav">
@@ -109,7 +114,11 @@ export function Login({ invite, initial, access }: { invite?: string; initial?: 
         {sent && <div className="b-callout small">{sent}</div>}
         {err && <div className="err" role="alert">{err}</div>}
         <button className="auth-a-btn" disabled={busy}>{mode === 'login' ? tr("Se connecter") : mode === 'forgot' ? tr("Recevoir un lien") : tr("Créer mon compte")}</button>
-        {mode === 'login' && !invite && !access
+        {betaInvite
+          ? (mode === 'login'
+            ? <button type="button" className="auth-a-cadre" onClick={onDemande}>{tr("Pas encore de compte ? Demander l’accès à la bêta →")}</button>
+            : <button type="button" className="auth-a-cadre" onClick={() => { setMode('login'); setSent(''); setErr('') }}>{tr("Retour à la connexion")}</button>)
+          : mode === 'login' && !invite && !access
           ? <a className="auth-a-cadre" href="/inscription">{tr("Pas encore de compte ? Rejoindre la bêta →")}</a>
           : <button type="button" className="auth-a-cadre" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setSent(''); setErr('') }}>
             {mode === 'login' ? tr("Pas encore de compte ? Créer un compte") : tr("J'ai déjà un compte")}
@@ -188,11 +197,20 @@ export function Onboarding() {
 export function InviteAccept({ token }: { token: string }) {
   const { me, loading, reload } = useApp()
   const [msg, setMsg] = useState('')
+  // Sans compte connecté : studio, adresse invitée et bêta en cours (#952). `null` : invitation illisible.
+  const [info, setInfo] = useState<Invitation | null | undefined>(undefined)
+  const [demande, setDemande] = useState(false)
   useEffect(() => {
     if (me) api.post('/api/invitations/accept', { token }).then(() => reload().then(() => (location.href = '/'))).catch(e => setMsg(e.message))
   }, [me])
-  if (loading) return <div className="auth" />
-  if (!me) return <Login invite={token} />
+  useEffect(() => {
+    if (!loading && !me) api.get(`/api/invitations/info?token=${encodeURIComponent(token)}`).then(setInfo).catch(() => setInfo(null))
+  }, [loading, me, token])
+  if (loading || (!me && info === undefined)) return <div className="auth" />
+  // Pendant la bêta, pas encore de compte : la demande d'accès, avec l'adresse invitée. L'invitation sera acceptée à
+  // la création du compte par le lien d'accès (le serveur la retrouve par l'adresse).
+  if (!me && info?.beta && demande) return <WaitlistPage email={info.email} intro={tr("Pendant la bêta, on crée son compte POP par une demande d’accès. Demandez l’accès avec l’adresse invitée ({0}) : votre invitation dans le studio {1} sera acceptée à la création de votre compte.", [info.email, info.studio])} />
+  if (!me) return <Login invite={token} invitation={info ?? undefined} onDemande={() => setDemande(true)} />
   return <div className="auth app"><div className="card">{msg || tr("Invitation acceptée…")}</div></div>
 }
 
