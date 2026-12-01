@@ -3,6 +3,14 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #956 Agents : être excellents en Blender (relais : enveloppe) | 01/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : enveloppe Blender : pop_materiau/finaliser/collision, mesures en cm, avertissements, 4 vues, erreur avec ligne
+Reste : essai dans Forge (Windows) ; suite dans #958 (compétence, blender_build) et #959 (exemples)
+Bloque : rien
+```
+
+```
 EN COURS | #326 Forge · Outils : AutoVAT (animation FBX en Vertex Animation Texture), étude puis réalisation | 01/12
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : étude dans KB/UEFN.md, prototype tools/autovat_bake.py testé en local (écart 0,6 mm)

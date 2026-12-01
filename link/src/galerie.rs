@@ -162,6 +162,7 @@ mod tests {
             apercu: b"png".to_vec(),
             triangles: 12,
             objets: 1,
+            infos: serde_json::Value::Null,
             autres: vec![("sortie.fbx".into(), b"fbx".to_vec())],
         };
         let a = garder(&base, "Tour en pierre !", "Claude", &r).unwrap();

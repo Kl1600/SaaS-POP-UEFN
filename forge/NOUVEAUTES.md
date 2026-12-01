@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.77 · 01/12/2026
+- Blender : les scripts des IA disposent d'outils de finition pour UEFN (matériau, pivot au sol, UV, collision), et Forge mesure le modèle (dimensions en cm, matériaux, avertissements) et le montre sous 4 angles ; une erreur de script indique sa ligne.
+
 ## 0.3.76 · 01/12/2026
 - Outils → Blender : galerie des modèles faits dans Blender (essai, ou agent avec blender_build) : vignette, nom, date, triangles, objets, taille et créateur ; clic pour l'aperçu 3D qu'on tourne à la souris, « Importer dans UEFN » (journalisé et annulable) et « Supprimer ».
 - L'essai Blender prend un nom et garde un FBX prêt à importer.
