@@ -71,11 +71,11 @@ export function Login({ invite, initial, access }: { invite?: string; initial?: 
   return (
     <div className="auth app auth-a">
       <nav className="auth-a-nav">
-        <a href="/" className="auth-a-marque" aria-label={tr("Retour au site")}><b>POP</b><small>FORGE</small></a>
+        <a href="/" className="auth-a-marque" aria-label={tr("Retour au site")}><img src="/logo.png" alt="POP" /><small>FORGE</small></a>
         <span className="auth-a-droite"><a href="/docs">{tr("Documentation")}</a><span className="authlang"><LangPicker app /></span></span>
       </nav>
       <form className="auth-a-form" onSubmit={submit}>
-        <span className="auth-a-logo" aria-hidden="true"><b>POP</b><small>FORGE</small></span>
+        <span className="auth-a-logo" aria-hidden="true"><img src="/logo.png" alt="" /><small>FORGE</small></span>
         <h1>{titre}</h1>
         {sous && <p className="auth-a-sous">{sous}</p>}
         {mode !== 'forgot' && <Connexions invite={invite} access={access?.token} rester={rester} inscription={mode === 'register' || !!invite || !!access} />}

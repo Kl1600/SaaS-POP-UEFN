@@ -155,11 +155,11 @@ button{font:inherit}
 .auth-a::after{content:"";position:fixed;left:50%;bottom:-260px;width:900px;height:520px;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(237,117,62,.2),rgba(237,117,62,0) 75%);pointer-events:none}
 .auth-a-nav{position:relative;z-index:1;width:min(1200px,100%);box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;padding:12px 20px;border:1px solid rgba(255,255,255,.08);border-radius:18px;background:rgba(18,19,22,.85)}
 .auth-a-marque,.auth-a-logo{display:inline-flex;flex-direction:column;align-items:center;line-height:1;color:#F5F5F4;text-decoration:none}
-.auth-a-marque b{font-size:22px;font-weight:800}.auth-a-marque small{font-size:9px;letter-spacing:.2em;color:#a3a3a3}
+.auth.auth-a .auth-a-marque img{height:28px;width:auto;margin:0;filter:none}.auth-a-marque small{font-size:9px;letter-spacing:.2em;color:#a3a3a3}
 .auth-a-droite{display:flex;align-items:center;gap:18px;font-size:14.5px}.auth-a-droite>a{color:rgba(245,245,244,.7);text-decoration:none}.auth-a-droite>a:hover{color:#fff}
 .auth-a-form{position:relative;z-index:1;width:min(356px,100%);display:flex;flex-direction:column;align-items:stretch;gap:12px;margin:72px 0 40px}
 .auth-a-logo{align-self:center;justify-content:center;width:84px;height:84px;border-radius:22px;background:linear-gradient(160deg,#23242A,#121317);border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 20px 40px rgba(0,0,0,.6)}
-.auth-a-logo b{font-size:22px;font-weight:800}.auth-a-logo small{font-size:8px;letter-spacing:.22em;color:#EF8D46}
+.auth.auth-a .auth-a-logo img{height:30px;width:auto;margin:0 0 3px;filter:none}.auth-a-logo small{font-size:8px;letter-spacing:.22em;color:#EF8D46}
 .auth-a h1{margin:22px 0 8px;text-align:center;font-size:32px;font-weight:700;letter-spacing:-.6px;color:#F5F5F4}
 .auth-a-sous{margin:-4px 0 8px;text-align:center;color:rgba(245,245,244,.6);font-size:15px}
 .auth-a .field{height:48px;padding:0 16px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:#111216;color:#F5F5F4;font-size:15px}
