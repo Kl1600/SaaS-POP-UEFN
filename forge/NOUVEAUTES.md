@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.78 · 01/12/2026
+- Blender : un modèle de la galerie importé dans UEFN (par vous ou par un agent) est publié dans la bibliothèque publique, avec son aperçu, une seule fois ; la galerie montre « Publié dans la bibliothèque ».
+
 ## 0.3.77 · 01/12/2026
 - Blender : les scripts des IA disposent d'outils de finition pour UEFN (matériau, pivot au sol, UV, collision), et Forge mesure le modèle (dimensions en cm, matériaux, avertissements) et le montre sous 4 angles ; une erreur de script indique sa ligne.
 

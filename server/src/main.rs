@@ -22,6 +22,7 @@ mod assets;
 mod audit_habillage;
 mod auth;
 mod billing;
+mod blender_biblio;
 mod boards;
 mod brief;
 mod captures;
@@ -893,9 +894,11 @@ fn api() -> Router<AppState> {
         .route("/api/assets/{id}/confirm", post(assets::confirm))
         .route(
             "/api/assets/{id}/files/{n}",
-            put(assets::morceau).layer(axum::extract::DefaultBodyLimit::max(
-                assets::MORCEAU_MAX + 1024,
-            )),
+            put(assets::morceau)
+                .get(assets::fichier)
+                .layer(axum::extract::DefaultBodyLimit::max(
+                    assets::MORCEAU_MAX + 1024,
+                )),
         )
         .route("/api/assets/{id}/visibility", post(assets::visibilite))
         .route("/api/me/assets", get(assets::miens))

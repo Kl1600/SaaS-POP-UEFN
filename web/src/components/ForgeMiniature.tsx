@@ -222,10 +222,10 @@ function Composer({ occupe, base, annulerBase, envoyer }: { occupe: boolean; bas
 }
 
 /** Onglet Outils de Forge (#468) : une carte par outil. */
-export function ForgeOutils({ mapId, allerAgents, invoke }: { mapId: number; allerAgents: () => void; invoke: any }) {
+export function ForgeOutils({ mapId, allerAgents, invoke, allerBibliotheque }: { mapId: number; allerAgents: () => void; invoke: any; allerBibliotheque?: () => void }) {
   const [outil, setOutil] = useState<'' | 'miniature' | 'blender' | 'texte' | 'texte3d' | 'lowmesh'>('')
   if (outil === 'miniature') return <ForgeMiniature mapId={mapId} retour={() => setOutil('')} allerAgents={allerAgents} invoke={invoke} />
-  if (outil === 'blender') return <ForgeBlender invoke={invoke} mapId={mapId} retour={() => setOutil('')} />
+  if (outil === 'blender') return <ForgeBlender invoke={invoke} mapId={mapId} retour={() => setOutil('')} allerBibliotheque={allerBibliotheque} />
   if (outil === 'texte3d') return <Suspense fallback={null}><ForgeTexte3D invoke={invoke} mapId={mapId} retour={() => setOutil('')} allerBlender={() => setOutil('blender')} /></Suspense>
   if (outil === 'lowmesh') return <ForgeLowMesh invoke={invoke} mapId={mapId} retour={() => setOutil('')} allerBlender={() => setOutil('blender')} />
   if (outil === 'texte') return <ForgeTexte invoke={invoke} mapId={mapId} retour={() => setOutil('')} allerBlender={() => setOutil('blender')} />

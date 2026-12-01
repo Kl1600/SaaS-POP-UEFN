@@ -102,19 +102,21 @@ async fn cle_principale(st: &AppState, id: i64, defaut: String) -> Result<String
 /// avec leur `asset_id`, à importer avec `import_asset` avant de créer un modèle neuf.
 pub async fn chercher(st: &AppState, studio_id: i64, q: &str) -> Result<Vec<Value>, AppError> {
     let texte = format!("%{}%", q.trim().to_lowercase());
-    let rows: Vec<(i64, String, String, String, i64, i64)> = sqlx::query_as(
-        "SELECT a.id, a.title, a.name, a.kind, a.size, (SELECT COUNT(*) FROM asset_files f WHERE f.asset_id = a.id) FROM assets a
+    // Description (#955) : mots-clés d'un modèle Blender publié depuis Forge.
+    let rows: Vec<(i64, String, String, String, i64, i64, String)> = sqlx::query_as(
+        "SELECT a.id, a.title, a.name, a.kind, a.size, (SELECT COUNT(*) FROM asset_files f WHERE f.asset_id = a.id), a.description FROM assets a
          WHERE a.status = 'ready' AND (a.visibility = 'public' OR a.studio_id IS NULL OR (a.studio_id = ? AND a.visibility = 'studio'))
-           AND (lower(a.title) LIKE ? OR lower(a.name) LIKE ?) ORDER BY a.id DESC LIMIT 50",
+           AND (lower(a.title) LIKE ? OR lower(a.name) LIKE ? OR lower(a.description) LIKE ?) ORDER BY a.id DESC LIMIT 50",
     )
     .bind(studio_id)
+    .bind(&texte)
     .bind(&texte)
     .bind(&texte)
     .fetch_all(&st.db)
     .await?;
     Ok(rows
         .into_iter()
-        .map(|r| json!({ "type": "asset", "asset_id": r.0, "title": r.1, "name": r.2, "kind": r.3, "size": r.4, "files": r.5.max(1) }))
+        .map(|r| json!({ "type": "asset", "asset_id": r.0, "title": r.1, "name": r.2, "kind": r.3, "size": r.4, "files": r.5.max(1), "description": r.6 }))
         .collect())
 }
 
@@ -612,6 +614,28 @@ pub async fn download(
     }
     let key = cle_principale(&st, id, key).await?;
     Ok(Redirect::temporary(&s3()?.presign("GET", &key, 300, chrono::Utc::now())).into_response())
+}
+
+/// `GET /api/assets/{id}/files/{n}` (#955) : un fichier d'un asset en dossier (l'aperçu d'un modèle Blender), par
+/// un lien signé de 5 minutes.
+pub async fn fichier(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path((id, n)): Path<(i64, i64)>,
+) -> Result<Response, AppError> {
+    let (_, _, _, status, _) = fiche(&st, &u, id, Role::Viewer).await?;
+    let key: Option<String> =
+        sqlx::query_scalar("SELECT object_key FROM asset_files WHERE asset_id = ? AND n = ?")
+            .bind(id)
+            .bind(n)
+            .fetch_optional(&st.db)
+            .await?;
+    match key.filter(|_| status == "ready") {
+        Some(k) => Ok(
+            Redirect::temporary(&s3()?.presign("GET", &k, 300, chrono::Utc::now())).into_response(),
+        ),
+        None => Err(AppError::NotFound),
+    }
 }
 
 pub async fn delete(
@@ -1290,19 +1314,22 @@ pub async fn miens(
             .map(|s| s.trim().to_lowercase())
             .unwrap_or_default()
     );
-    let rows: Vec<(i64, Option<i64>, String, String, i64, String, String, String, String, Option<i64>, i64)> = sqlx::query_as(
-        "SELECT a.id, a.studio_id, a.name, a.kind, a.size, a.origin, a.title, a.created_at, a.visibility, a.author_id, (SELECT COUNT(*) FROM asset_files f WHERE f.asset_id = a.id) FROM assets a
+    // Aperçu (#955) : le fichier « apercu.png » d'un asset en dossier (modèle Blender publié depuis Forge).
+    let rows: Vec<(i64, Option<i64>, String, String, i64, String, String, String, String, Option<i64>, i64, String, Option<i64>)> = sqlx::query_as(
+        "SELECT a.id, a.studio_id, a.name, a.kind, a.size, a.origin, a.title, a.created_at, a.visibility, a.author_id, (SELECT COUNT(*) FROM asset_files f WHERE f.asset_id = a.id), a.description,
+           (SELECT f.n FROM asset_files f WHERE f.asset_id = a.id AND f.path LIKE '%/apercu.png' LIMIT 1) FROM assets a
          WHERE a.status = 'ready' AND (CASE WHEN ? THEN (a.visibility = 'public' OR a.studio_id IS NULL) ELSE a.author_id = ? END)
-           AND (lower(a.title) LIKE ? OR lower(a.name) LIKE ?) ORDER BY a.id DESC LIMIT 500",
+           AND (lower(a.title) LIKE ? OR lower(a.name) LIKE ? OR lower(a.description) LIKE ?) ORDER BY a.id DESC LIMIT 500",
     )
     .bind(publics)
     .bind(u.id)
     .bind(&texte)
     .bind(&texte)
+    .bind(&texte)
     .fetch_all(&st.db)
     .await?;
     Ok(Json(json!({
-        "assets": rows.into_iter().map(|r| json!({ "id": r.0, "pop": r.1.is_none(), "name": r.2, "kind": r.3, "size": r.4, "origin": r.5, "title": r.6, "created_at": r.7, "visibility": r.8, "mine": r.9 == Some(u.id), "files": r.10.max(1) })).collect::<Vec<_>>(),
+        "assets": rows.into_iter().map(|r| json!({ "id": r.0, "pop": r.1.is_none(), "name": r.2, "kind": r.3, "size": r.4, "origin": r.5, "title": r.6, "created_at": r.7, "visibility": r.8, "mine": r.9 == Some(u.id), "files": r.10.max(1), "description": r.11, "apercu": r.12 })).collect::<Vec<_>>(),
         "morceau": MORCEAU_MAX,
         "configure": S3::from_env().is_some(),
     })))

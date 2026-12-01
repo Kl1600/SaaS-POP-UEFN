@@ -563,6 +563,17 @@ impl Link {
                 out["id"] = json!(id);
                 out["settings"] = list;
             }
+            // Bibliothèque (#955) : POP lit en morceaux un modèle de la galerie importé dans UEFN, puis note sa publication.
+            "blender_galerie_lire" => {
+                let o = a["offset"].as_u64().unwrap_or(0) as usize;
+                let id = a["id"].as_str().unwrap_or("");
+                out =
+                    galerie::morceau(&galerie::dossier(), id, a["quoi"].as_str().unwrap_or(""), o)?;
+            }
+            "blender_galerie_publie" => {
+                let (id, asset) = (a["id"].as_str().unwrap_or(""), a["asset_id"].as_i64());
+                galerie::marquer_publie(&galerie::dossier(), id, asset.unwrap_or(0))?;
+            }
             "blender_run" => {
                 for (k, v) in blender_run(a)
                     .await?
