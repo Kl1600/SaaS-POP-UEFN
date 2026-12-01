@@ -720,3 +720,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : `keywords` par kit dans server/data/kits_apercu.json ; `modulaire::classer` (sans accents ni pluriel, synonymes anglais/français, mots-clés composés : tous leurs mots requis) rend `match {score, reason}`. `GET /api/kits?q=` (texte du brief en cours, 400 ms après la frappe) et `list_kits` (`keywords`, sinon thème + expérience + ambiance du brief) classent pareil. Galerie : « Suggérés pour votre thème » (4 au plus, avec la raison), puis les autres. Testé en local (galerie avec le vrai thème oasis : SunGold, Estate, Quarry, Village) et tests serveur.
 Piège : un mot-clé trop vague (« construction », « humain ») fait remonter n'importe quel kit : n'en mettre que de précis
 ```
+
+```
+FAIT | #944 Forge · barre latérale : « Personnaliser le menu » | 01/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : roue dentée `.forge-perso-btn` à côté du logo → `MenuPerso` (web/src/pages/Forge.tsx) : interrupteurs `role="switch"` noir et blanc (« Titres de section », chaque catégorie, chaque onglet), punaise par onglet, « Rétablir le menu d'origine ». Gardé dans ui_prefs.forge_nav : `masques`, `categoriesMasquees`, `epingles`, `sansTitres` (absents = menu d'origine, anciennes prefs valables) ; rétablir = `forge_nav: {}` (ordre et replis compris). Épinglés : section « Épinglés » tout en haut de la barre, retirés de leur catégorie. Accueil ni masquable ni épinglable ; l'écran ouvert reste affiché même masqué. Tri ⋮⋮ : seuls les onglets affichés bougent, les masqués/épinglés gardent leur place dans `order`. Testé en local (Playwright, Forge simulée).
+Piège : sans titres, une catégorie repliée s'affiche dépliée (sinon impossible de la rouvrir)
+Reste : essai dans le vrai POP Forge
+```

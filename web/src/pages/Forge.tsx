@@ -13,7 +13,7 @@ import { PasserForgePro, refusGratuit } from '../components/Billing'
 import { ForgeMapPicker } from '../components/ForgeMapPicker'
 import { siteRoutes } from '../siteRoutes'
 import { TelechargerForge } from './EspaceSite'
-import { AlertTriangle, Bell, Lock, Bot, Building2, CalendarDays, FileText, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, Home, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, Users, Wrench, X } from '../icons'
+import { AlertTriangle, Bell, Lock, Bot, Building2, CalendarDays, FileText, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, History, Home, LayoutList, Pin, Pinned, Settings, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, Users, Wrench, X } from '../icons'
 import LangPicker from '../components/LangPicker'
 import { ForgeAgents, type Mission } from '../components/ForgeAgents'
 import { ForgeEquipe } from '../components/ForgeEquipe'
@@ -90,7 +90,10 @@ const GROUPES: [string, string, Section[]][] = [
   ['construire', tr("Construire"), ['agents', 'equipe', 'plan', 'bibliotheque', 'outils']],
 ]
 const CATEGORIES = ['', 'construire', 'organiser', 'publier', 'studio']
-type NavForge = { order?: Record<string, string[]>; collapsed?: string[] }
+/** Préférences de la barre latérale, gardées sur le compte (ui_prefs.forge_nav) : ordre par catégorie (#871), catégories
+ * repliées, et depuis #944 onglets et catégories masqués, onglets épinglés et titres de section. Clés absentes = menu
+ * d'origine, donc une ancienne préférence reste valable. */
+type NavForge = { order?: Record<string, string[]>; collapsed?: string[]; masques?: string[]; categoriesMasquees?: string[]; epingles?: string[]; sansTitres?: boolean }
 // Écrans encore vides : ce qu'ils feront et les issues qui les rempliront (critère 7 de #78).
 const A_VENIR: Partial<Record<Section, [string, string]>> = {
   bibliotheque: [tr("Tout ce que le studio réutilise : modules Verse, 3D, images et sons, installés en un clic."), '#86, #92, #382'],
@@ -149,6 +152,7 @@ export default function Forge() {
   const invoke = forgeInvoke()
   // Lien « Ouvrir dans Forge » du site (#297) : Forge arrive sur /forge?map=…&tache=….
   const [lien] = useState(() => { const q = new URLSearchParams(location.search); return { map: Number(q.get('map')) || null, tache: Number(q.get('tache')) || null, page: Number(q.get('page')) || null } })
+  const [perso, setPerso] = useState(false)
   const [section, choisirSection] = useState<Section>(lien.map ? (lien.page ? 'documentation' : 'agents') : 'accueil')
   // Un écran de Forge quitte l'écran du site ouvert.
   const setSection = (s: Section) => { if (cheminSite(window.location.pathname)) navigate('/forge'); choisirSection(s) }
@@ -281,12 +285,14 @@ export default function Forge() {
   <TitleBar invoke={invoke} />
   <div className={'app forge' + (app.dark ? ' dark' : '')}>
     <aside className="side">
-      <div className="brand" style={{ flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+      <div className="brand" style={{ flexDirection: 'column', alignItems: 'center', gap: 4, position: 'relative' }}>
         <img src="/logo.png" alt="POP" style={{ height: 40 }} />
         <span style={{ fontSize: 12, letterSpacing: '.14em', textTransform: 'uppercase', color: 'rgb(163,163,163)' }}>Forge</span>
+        {/* #944 : roue dentée « Personnaliser le menu », à côté du logo. */}
+        <button type="button" className="forge-perso-btn" aria-haspopup="dialog" aria-expanded={perso} aria-label={tr("Personnaliser le menu")} title={tr("Personnaliser le menu")} onClick={() => setPerso(o => !o)}><Settings size={18} strokeWidth={1.5} /></button>
       </div>
       <ForgeMapPicker ouvrir={ouvrirPOP} />
-      <NavForge section={site ? null : section} site={site} aller={setSection} badges={{ agents: questionsIA.length }} />
+      <NavForge section={site ? null : section} site={site} aller={setSection} badges={{ agents: questionsIA.length }} perso={perso} fermerPerso={() => setPerso(false)} />
       <div style={{ flex: 1 }} />
       {/* #880 : Discord et le profil forment le pied de la barre, collé en bas : seule la liste des onglets défile. */}
       <div className="forge-side-pied">
@@ -1113,8 +1119,10 @@ function Bibliotheque({ mapId, studioId }: { mapId: number | null; studioId: num
 
 /** Barre latérale de Forge (#521), comme celle du site (#493, #506) : titres de catégorie en petites capitales,
  * repliables au clic ; au survol, des points ⋮⋮ à droite d'un onglet ; en les tenant, l'onglet suit la souris dans sa
- * catégorie et les autres s'écartent. Ordre et catégories repliées gardés sur le compte (ui_prefs.forge_nav). */
-function NavForge({ section, site, aller, badges = {} }: { section: Section | null; site: string; aller: (s: Section) => void; badges?: Partial<Record<Section, number>> }) {
+ * catégorie et les autres s'écartent. Ordre et catégories repliées gardés sur le compte (ui_prefs.forge_nav).
+ * #944 : la roue dentée ouvre « Personnaliser le menu » : masquer une catégorie ou un onglet, épingler un onglet (section
+ * « Épinglés » en tête de la barre), masquer les titres de section. L'écran ouvert reste affiché même masqué. */
+function NavForge({ section, site, aller, badges = {}, perso, fermerPerso }: { section: Section | null; site: string; aller: (s: Section) => void; badges?: Partial<Record<Section, number>>; perso: boolean; fermerPerso: () => void }) {
   const app = useApp()
   const navigate = useNavigate()
   const [p, setP] = useState<NavForge>(() => app.me?.ui_prefs?.forge_nav ?? {})
@@ -1125,8 +1133,13 @@ function NavForge({ section, site, aller, badges = {} }: { section: Section | nu
     if (app.me) app.me.ui_prefs = all
     api.put('/api/me/ui-prefs', all).catch(() => {})
   }
-  const replie = (k: string) => (p.collapsed ?? []).includes(k)
-  const plier = (k: string) => { const c = p.collapsed ?? []; garder({ ...p, collapsed: c.includes(k) ? c.filter(x => x !== k) : [...c, k] }) }
+  const bascule = (l: string[] | undefined, x: string) => { const c = l ?? []; return c.includes(x) ? c.filter(y => y !== x) : [...c, x] }
+  const titres = !p.sansTitres
+  // Sans titres, une catégorie repliée ne pourrait plus se déplier : on l'affiche dépliée.
+  const replie = (k: string) => titres && (p.collapsed ?? []).includes(k)
+  const plier = (k: string) => garder({ ...p, collapsed: bascule(p.collapsed, k) })
+  const masque = (id: string) => (p.masques ?? []).includes(id)
+  const catMasquee = (k: string) => (p.categoriesMasquees ?? []).includes(k)
   const [tire, setTire] = useState<string | null>(null)
   const tri = useRef<{ k: string; els: HTMLElement[]; from: number; to: number; y0: number; pas: number; z: number } | null>(null)
   const debut = (e: React.PointerEvent<HTMLElement>, k: string, s: string) => {
@@ -1162,10 +1175,12 @@ function NavForge({ section, site, aller, badges = {} }: { section: Section | nu
     for (const el of t.els) { el.style.transition = 'none'; el.style.transform = '' }
     requestAnimationFrame(() => { for (const el of t.els) el.style.transition = '' })
     if (t.to === t.from) return
-    const order: Record<string, string[]> = { ...(p.order ?? {}) }
     // Ordre de la catégorie tel qu'affiché : écrans de Forge par leur nom, écrans du site par adresse sans numéro de map.
-    const l = order[t.k] = [...(listes.current[t.k] ?? [])]
-    l.splice(t.to, 0, ...l.splice(t.from, 1))
+    // Les onglets masqués ou épinglés gardent leur place : seuls les onglets affichés changent d'ordre entre eux.
+    const vus = [...(listes.current[t.k] ?? [])]
+    vus.splice(t.to, 0, ...vus.splice(t.from, 1))
+    let i = 0
+    const order: Record<string, string[]> = { ...(p.order ?? {}), [t.k]: (complets.current[t.k] ?? []).map(x => vus.includes(x) ? vus[i++] : x) }
     garder({ ...p, order })
   }
   // Écrans du site ouverts dans Forge (#846) mêlés à ceux de Forge dans les mêmes catégories (#884) ; le Dashboard de
@@ -1173,6 +1188,7 @@ function NavForge({ section, site, aller, badges = {} }: { section: Section | nu
   // de la catégorie, sinon l'ancienne clé « site-<catégorie> » ; puis les onglets absents à leur place d'origine. Une
   // clé inconnue (ancien onglet, comme « verifier ») est ignorée.
   const listes = useRef<Record<string, string[]>>({})
+  const complets = useRef<Record<string, string[]>>({})
   const idSite = (chemin: string) => chemin.replace(/\/\d+/g, '')
   type Onglet = { id: string; label: string; Icon: any; on: boolean; href: string; aller: () => void; badge?: number; cadenas?: boolean }
   const site_ = navSite(app)
@@ -1191,24 +1207,98 @@ function NavForge({ section, site, aller, badges = {} }: { section: Section | nu
     const voulu = p.order?.[k] ?? p.order?.['site-' + k] ?? []
     const choisis = voulu.filter((x, i) => bruts.some(o => o.id === x) && voulu.indexOf(x) === i)
     const items = [...choisis.map(x => bruts.find(o => o.id === x)!), ...bruts.filter(o => !choisis.includes(o.id))]
-    listes.current[k] = items.map(o => o.id)
+    complets.current[k] = items.map(o => o.id)
     return [forge?.[1] || duSite?.[1] || '', items]
   }
-  return <nav className="nav" aria-label="Forge">
-    {CATEGORIES.map(k => {
-      const [titre, items] = categorie(k)
+  const cats = CATEGORIES.map(k => [k, ...categorie(k)] as [string, string, Onglet[]])
+  const tous = cats.flatMap(c => c[2])
+  // Accueil ne se masque ni ne s'épingle : c'est le point de retour de Forge.
+  const fixe = (id: string) => id === 'accueil'
+  const epingles = (p.epingles ?? []).filter((x, i, l) => l.indexOf(x) === i && !fixe(x)).map(x => tous.find(o => o.id === x)).filter((o): o is Onglet => !!o && (!masque(o.id) || o.on))
+  const visible = (k: string, o: Onglet) => o.on || fixe(o.id) || (!masque(o.id) && !(k && catMasquee(k)))
+  const lien = (o: Onglet, k: string, n: number) => <a key={o.id} href={o.href} draggable={false} className={(o.on ? 'on' : '') + (tire === o.id ? ' dragging' : '')} aria-current={o.on ? 'page' : undefined} onClick={e => { e.preventDefault(); o.aller() }}>
+    <o.Icon size={20} strokeWidth={1.5} /><span className="lbl">{o.label}</span>
+    {o.cadenas && <Lock size={12} className="nav-lock" />}
+    {!!o.badge && <span className="nav-badge" title={tr("{0} question(s) en attente", [o.badge])} aria-label={tr("{0} question(s) en attente", [o.badge])}>{o.badge}</span>}
+    {k && n > 1 ? <span className="nav-grip" title={tr('Glisser pour déplacer dans la catégorie')} aria-hidden
+      onClick={e => { e.preventDefault(); e.stopPropagation() }}
+      onPointerDown={e => debut(e, k, o.id)} onPointerMove={bouge} onPointerUp={fin} onPointerCancel={fin}><GripVertical size={14} strokeWidth={1.75} /></span> : null}
+  </a>
+  return <>
+  <nav className="nav" aria-label="Forge">
+    {epingles.length > 0 && <div className="nav">
+      {titres && <div className="navsec lbl">{tr("Épinglés")}</div>}
+      {epingles.map(o => lien(o, '', 0))}
+    </div>}
+    {cats.map(([k, titre, tout]) => {
+      const items = tout.filter(o => !epingles.includes(o) && visible(k, o))
+      if (k) listes.current[k] = items.map(o => o.id)
       if (!items.length) return null
       return <div key={k || 'tete'} className={'nav' + (tire && k && tri.current?.k === k ? ' nav-tri' : '')}>
-        {titre && <button type="button" className="navsec navsec-btn lbl" aria-expanded={!replie(k)} onClick={() => plier(k)}>{titre}<ChevronDown size={14} className={'navsec-chev' + (replie(k) ? ' off' : '')} /></button>}
-        {!(k && replie(k)) && items.map(o => <a key={o.id} href={o.href} draggable={false} className={(o.on ? 'on' : '') + (tire === o.id ? ' dragging' : '')} aria-current={o.on ? 'page' : undefined} onClick={e => { e.preventDefault(); o.aller() }}>
-          <o.Icon size={20} strokeWidth={1.5} /><span className="lbl">{o.label}</span>
-          {o.cadenas && <Lock size={12} className="nav-lock" />}
-          {!!o.badge && <span className="nav-badge" title={tr("{0} question(s) en attente", [o.badge])} aria-label={tr("{0} question(s) en attente", [o.badge])}>{o.badge}</span>}
-          {k && items.length > 1 ? <span className="nav-grip" title={tr('Glisser pour déplacer dans la catégorie')} aria-hidden
-            onClick={e => { e.preventDefault(); e.stopPropagation() }}
-            onPointerDown={e => debut(e, k, o.id)} onPointerMove={bouge} onPointerUp={fin} onPointerCancel={fin}><GripVertical size={14} strokeWidth={1.75} /></span> : null}
-        </a>)}
+        {titre && titres && <button type="button" className="navsec navsec-btn lbl" aria-expanded={!replie(k)} onClick={() => plier(k)}>{titre}<ChevronDown size={14} className={'navsec-chev' + (replie(k) ? ' off' : '')} /></button>}
+        {!(k && replie(k)) && items.map(o => lien(o, k, items.length))}
       </div>
     })}
   </nav>
+  {perso && <MenuPerso p={p} cats={cats} fixe={fixe} fermer={fermerPerso}
+    titres={() => garder({ ...p, sansTitres: titres ? true : undefined })}
+    categorie={k => garder({ ...p, categoriesMasquees: bascule(p.categoriesMasquees, k) })}
+    onglet={id => garder({ ...p, masques: bascule(p.masques, id) })}
+    epingler={id => garder({ ...p, epingles: bascule(p.epingles, id) })}
+    retablir={() => garder({})} />}
+  </>
+}
+
+/** Interrupteur noir et blanc (#944) : un vrai bouton role="switch". */
+function Interrupteur({ on, label, changer, disabled }: { on: boolean; label: string; changer: () => void; disabled?: boolean }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} title={label} disabled={disabled} className={'perso-switch' + (on ? ' on' : '')} onClick={changer}><span aria-hidden="true" /></button>
+}
+
+/** Mini-fenêtre « Personnaliser le menu » (#944), à droite de la barre latérale, sous la roue dentée. Échap ou un clic
+ * dehors la ferme. */
+function MenuPerso({ p, cats, fixe, fermer, titres, categorie, onglet, epingler, retablir }: {
+  p: NavForge; cats: [string, string, { id: string; label: string; Icon: any }[]][]; fixe: (id: string) => boolean; fermer: () => void
+  titres: () => void; categorie: (k: string) => void; onglet: (id: string) => void; epingler: (id: string) => void; retablir: () => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState<React.CSSProperties>({ visibility: 'hidden' })
+  useLayoutEffect(() => {
+    const b = document.querySelector('.forge-perso-btn'), side = b?.closest('.side')
+    if (!b || !side) return
+    const r = cssRect(b), sr = cssRect(side)
+    const top = Math.max(8, r.top - 6)
+    setPlace({ left: sr.right + 8, top, maxHeight: window.innerHeight / r.k - top - 8 })
+    // Le focus va au premier interrupteur une fois la fenêtre placée (cachée, elle ne peut pas le prendre).
+    requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('button')?.focus())
+  }, [])
+  useEffect(() => {
+    const dehors = (e: MouseEvent) => { const t = e.target as Element; if (!ref.current?.contains(t) && !t.closest?.('.forge-perso-btn')) fermer() }
+    const touche = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); fermer(); document.querySelector<HTMLElement>('.forge-perso-btn')?.focus() } }
+    document.addEventListener('mousedown', dehors); document.addEventListener('keydown', touche)
+    return () => { document.removeEventListener('mousedown', dehors); document.removeEventListener('keydown', touche) }
+  }, [fermer])
+  const masques = p.masques ?? [], cm = p.categoriesMasquees ?? [], ep = p.epingles ?? []
+  return <div ref={ref} className="forge-perso" role="dialog" aria-label={tr("Personnaliser le menu")} style={place}>
+    <div className="perso-tete">
+      <b>{tr("Personnaliser le menu")}</b>
+      <span>{tr("Épingle tes pages du quotidien, masque les autres.")}</span>
+    </div>
+    <div className="perso-liste">
+      <div className="perso-ligne"><LayoutList size={18} strokeWidth={1.5} /><span>{tr("Titres de section")}</span><Interrupteur on={!p.sansTitres} label={tr("Afficher les titres de section")} changer={titres} /></div>
+    </div>
+    <div className="perso-liste perso-defile">
+      {cats.map(([k, titre, items]) => !items.length ? null : <div key={k || 'tete'} role="group" aria-label={titre || tr("Accueil")}>
+        {titre && <div className="perso-ligne perso-cat"><span>{titre}</span><Interrupteur on={!cm.includes(k)} label={tr("Afficher la catégorie {0}", [titre])} changer={() => categorie(k)} /></div>}
+        {items.map(o => {
+          const epingle = ep.includes(o.id), off = masques.includes(o.id) || (!!k && cm.includes(k))
+          return <div key={o.id} className={'perso-ligne' + (off ? ' off' : '')}>
+            <o.Icon size={18} strokeWidth={1.5} /><span>{o.label}</span>
+            {!fixe(o.id) && <button type="button" className={'perso-pin' + (epingle ? ' on' : '')} aria-pressed={epingle} aria-label={epingle ? tr("Désépingler {0}", [o.label]) : tr("Épingler {0}", [o.label])} title={epingle ? tr("Désépingler") : tr("Épingler")} onClick={() => epingler(o.id)}>{epingle ? <Pinned size={16} strokeWidth={1.5} /> : <Pin size={16} strokeWidth={1.5} />}</button>}
+            <Interrupteur on={fixe(o.id) || !masques.includes(o.id)} disabled={fixe(o.id)} label={tr("Afficher {0}", [o.label])} changer={() => onglet(o.id)} />
+          </div>
+        })}
+      </div>)}
+    </div>
+    <button type="button" className="perso-retablir" onClick={retablir}><History size={16} strokeWidth={1.5} />{tr("Rétablir le menu d'origine")}</button>
+  </div>
 }
