@@ -3,6 +3,14 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+EN COURS | #326 Forge · Outils : AutoVAT (animation FBX en Vertex Animation Texture), étude puis réalisation | 01/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : étude dans KB/UEFN.md, prototype tools/autovat_bake.py testé en local (écart 0,6 mm)
+Reste : 5 vérifications sur le vrai UEFN (benybens), puis outil Forge, import, matériau
+Bloque : bogue Epic FORT-1113646 (VAT noir depuis 41.00) à vérifier
+```
+
+```
 FAIT | #785 UEFN : vérifier après chaque action que les fichiers sont marqués modifiés, et prévenir des changements non enregistrés | 30/11
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : PY_SALE après chaque action modifiante (échec si non marqué), message dirty toutes les 30 s, bandeau Forge et map, rappel MCP
