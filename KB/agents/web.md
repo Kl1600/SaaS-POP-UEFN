@@ -38,6 +38,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #927 : sommaire de /docs façon GitBook : titres de section en gras avec une puce orange, pages en retrait sous un trait vertical, page ouverte en orange sur fond teinté (variables --d-hl, --d-hl-bg, --d-hover dans docs.css).
 
+#932 : connexion avec Google côté serveur (server/src/google.rs, OpenID Connect avec PKCE, state et nonce dans un cookie court). Compte existant relié par l’adresse vérifiée (colonne users.google_sub, migration 0085), nouveau compte selon les règles de la liste d’attente. Bouton caché sans GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET, et dans POP Forge (Google refuse les WebView intégrées).
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.
