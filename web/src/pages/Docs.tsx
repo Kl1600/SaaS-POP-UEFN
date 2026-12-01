@@ -116,7 +116,7 @@ export default function Docs() {
       <nav className={'docs-nav' + (menu ? ' open' : '')} aria-label={L(lang, 'Sommaire', 'Contents')}>
         {(sommaire ?? []).map(s => <div key={s.titre.fr} className="docs-sec">
           <div className="docs-sec-t">{s.titre[lang]}</div>
-          {s.pages.map(p => <Link key={p.slug} to={`/docs/${lang}/${p.slug}`} className={p.slug === slug ? 'on' : ''}>{p.titre[lang]}</Link>)}
+          <div className="docs-sec-pages">{s.pages.map(p => <Link key={p.slug} to={`/docs/${lang}/${p.slug}`} className={p.slug === slug ? 'on' : ''} aria-current={p.slug === slug ? 'page' : undefined}>{p.titre[lang]}</Link>)}</div>
         </div>)}
       </nav>
       <main className="docs-main">
