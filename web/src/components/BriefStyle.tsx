@@ -1,7 +1,7 @@
 // Brief de style de la map (#816) : ce que l'IA lit avant de dessiner le plan ou de construire. L'expérience en
 // entrant, le thème, le kit Fortnite principal (et un secondaire), la palette, l'ambiance, les interdits et 2 à 6
 // images de référence fournies par l'humain.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LayoutGrid, Paintbrush, Pencil, Plus, Trash2 } from '../icons'
 import { api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
@@ -14,7 +14,13 @@ type Brief = {
   ambiance: string; forbidden: string[]; refs: Ref[]; updated_by?: string | null
 }
 
-type Apercu = { kit: string; title: string; mood: string; palette: string[]; images: string[] }
+type Apercu = {
+  kit: string; title: string; mood: string; palette: string[]; images: string[]
+  match?: { score: number; reason: string }
+}
+
+// Au plus 4 kits suggérés en tête de galerie (#913).
+const MAX_SUGGERES = 4
 
 const COULEUR = /^#[0-9a-fA-F]{6}$/
 const MAX_COULEURS = 5
@@ -52,33 +58,47 @@ function Palette({ couleurs, onChange }: { couleurs: string[]; onChange: (c: str
 
 // Galerie des kits (#894) : le bâtiment témoin de chaque kit Fortnite posé sur le vrai UEFN (vue de trois quarts, vue
 // de face au survol), son ambiance et la palette tirée de ses captures. « Kit principal » remplit aussi la palette.
-function GalerieKits({ principal, second, choisir }: {
-  principal: string; second: string; choisir: (a: Apercu, role: 'principal' | 'second') => void
+// Les kits qui vont avec le thème en cours d'écriture passent en tête (#913), avec la raison (classement du serveur,
+// le même que list_kits).
+function GalerieKits({ principal, second, texte, choisir }: {
+  principal: string; second: string; texte: string; choisir: (a: Apercu, role: 'principal' | 'second') => void
 }) {
-  const { data } = useLoad<{ kits: Apercu[] }>('/api/kits', [])
+  // Le classement suit le texte du brief, une fois la frappe arrêtée.
+  const [q, setQ] = useState(texte)
+  useEffect(() => { const t = setTimeout(() => setQ(texte), 400); return () => clearTimeout(t) }, [texte])
+  const { data } = useLoad<{ kits: Apercu[] }>(`/api/kits?q=${encodeURIComponent(q.trim())}`, [q])
   const [vue, setVue] = useState<string | null>(null)
   if (!data) return <p className="small muted">{tr("Chargement des kits…")}</p>
+  const suggeres = data.kits.filter(a => (a.match?.score ?? 0) > 0).slice(0, MAX_SUGGERES)
+  const autres = data.kits.filter(a => !suggeres.includes(a))
+  const carte = (a: Apercu) => {
+    const role = a.kit === principal ? tr("Kit principal") : a.kit === second ? tr("Kit secondaire") : null
+    return (
+      <article key={a.kit} className={'kit-carte' + (role ? ' choisi' : '') + (suggeres.includes(a) ? ' suggere' : '')}>
+        <img src={vue === a.kit ? a.images[1] : a.images[0]} alt={tr("Bâtiment témoin du kit {0}", [a.title])} loading="lazy"
+          onMouseEnter={() => setVue(a.kit)} onMouseLeave={() => setVue(null)} />
+        <div className="kit-corps">
+          <div className="kit-titre"><strong>{a.title}</strong><span className="small muted">{a.kit}</span></div>
+          <p className="small">{a.mood}</p>
+          {suggeres.includes(a) && a.match?.reason && <p className="small kit-raison">{tr("Pour votre thème : {0}", [a.match.reason])}</p>}
+          <div className="brief-palette">{a.palette.map(c => <span key={c} title={c} style={{ background: c }} />)}</div>
+          {role && <span className="small kit-role">{role}</span>}
+          <div className="row">
+            <button type="button" className="btn pri" onClick={() => choisir(a, 'principal')}>{tr("Kit principal")}</button>
+            <button type="button" className="btn" onClick={() => choisir(a, 'second')}>{tr("Secondaire")}</button>
+          </div>
+        </div>
+      </article>
+    )
+  }
   return (
-    <div className="kits-galerie">
-      {data.kits.map(a => {
-        const role = a.kit === principal ? tr("Kit principal") : a.kit === second ? tr("Kit secondaire") : null
-        return (
-          <article key={a.kit} className={'kit-carte' + (role ? ' choisi' : '')}>
-            <img src={vue === a.kit ? a.images[1] : a.images[0]} alt={tr("Bâtiment témoin du kit {0}", [a.title])} loading="lazy"
-              onMouseEnter={() => setVue(a.kit)} onMouseLeave={() => setVue(null)} />
-            <div className="kit-corps">
-              <div className="kit-titre"><strong>{a.title}</strong><span className="small muted">{a.kit}</span></div>
-              <p className="small">{a.mood}</p>
-              <div className="brief-palette">{a.palette.map(c => <span key={c} title={c} style={{ background: c }} />)}</div>
-              {role && <span className="small kit-role">{role}</span>}
-              <div className="row">
-                <button type="button" className="btn pri" onClick={() => choisir(a, 'principal')}>{tr("Kit principal")}</button>
-                <button type="button" className="btn" onClick={() => choisir(a, 'second')}>{tr("Secondaire")}</button>
-              </div>
-            </div>
-          </article>
-        )
-      })}
+    <div className="kits-bloc">
+      {suggeres.length > 0 && <>
+        <div className="small kits-titre">{tr("Suggérés pour votre thème")}</div>
+        <div className="kits-galerie">{suggeres.map(carte)}</div>
+        <div className="small kits-titre">{tr("Tous les autres kits")}</div>
+      </>}
+      <div className="kits-galerie">{autres.map(carte)}</div>
     </div>
   )
 }
@@ -147,7 +167,8 @@ export function BriefStyle({ mapId }: { mapId: number }) {
           <button type="button" className="btn" onClick={() => setGalerie(!galerie)}>
             <LayoutGrid size={16} strokeWidth={1.5} />{galerie ? tr("Fermer la galerie des kits") : tr("Choisir dans la galerie des kits")}
           </button>
-          {galerie && <GalerieKits principal={b.kit_main} second={b.kit_second} choisir={(a, role) => setEdition(role === 'principal'
+          {galerie && <GalerieKits principal={b.kit_main} second={b.kit_second}
+            texte={`${b.theme} ${b.experience} ${b.ambiance}`} choisir={(a, role) => setEdition(role === 'principal'
             ? { ...b, kit_main: a.kit, kit_second: b.kit_second === a.kit ? '' : b.kit_second, palette: a.palette.map(c => c.toUpperCase()) }
             : { ...b, kit_second: a.kit === b.kit_main ? b.kit_second : a.kit })} />}
           {champ('ambiance', tr("Ambiance"), tr("Heure, lumière : fin d’après-midi dorée"))}

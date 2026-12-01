@@ -74,7 +74,7 @@ const COMMANDES: &[&str] = &[
     "touche",
 ];
 
-fn sans_accents(s: &str) -> String {
+pub(crate) fn sans_accents(s: &str) -> String {
     s.to_lowercase()
         .chars()
         .map(|c| match c {
