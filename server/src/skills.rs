@@ -62,7 +62,7 @@ pub const POP: &[(&str, &str, &str)] = &[
     ),
     (
         "studio3d",
-        "Faire un modèle 3D avec Blender",
+        "Modéliser avec Blender pour UEFN : échelle, méthode, budgets, vérification",
         include_str!("../skills/studio3d.md"),
     ),
 ];
@@ -98,6 +98,8 @@ pub async fn lire(st: &AppState, studio_id: i64, name: &str) -> Result<Value, Ap
             json!({ "id": id, "name": name, "title": title, "content": content, "source": "studio" }),
         );
     }
+    // « blender » : la compétence Blender s'appelle studio3d (nom d'origine, #327).
+    let name = if name == "blender" { "studio3d" } else { name };
     POP.iter()
         .find(|(n, _, _)| *n == name)
         .map(|(n, t, c)| json!({ "name": n, "title": t, "content": c, "source": "pop" }))
@@ -295,5 +297,32 @@ mod tests {
         .await
         .is_err());
         assert!(list(State(st.clone()), o.clone(), Path(s1)).await.is_err());
+    }
+
+    /// #958 : la compétence Blender (aussi sous le nom « blender ») donne l'échelle UEFN, la méthode, les budgets et
+    /// la vérification par l'aperçu.
+    #[tokio::test]
+    async fn competence_blender() {
+        let st = crate::test_state().await;
+        for nom in ["studio3d", "blender"] {
+            let c = lire(&st, 1, nom).await.unwrap()["content"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            for x in [
+                "1 unité = 1 cm",
+                "192 cm",
+                "512",
+                "Blockout",
+                "UV",
+                "UCX_",
+                "LOD",
+                "search_library",
+                "Regardez la planche",
+                "script.py, ligne N",
+            ] {
+                assert!(c.contains(x), "{nom} : {x}");
+            }
+        }
     }
 }
