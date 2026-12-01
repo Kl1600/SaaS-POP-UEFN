@@ -3,6 +3,14 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #959 Agents · Blender : bibliothèque d'exemples de scripts bpy vérifiés et banc de test | 01/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : 5 exemples (get_skill blender:<nom>), tools/blender_exemples.py : dimensions, budget, glTF relu, tous OK (Blender 4.5.17)
+Reste : import d'un exemple dans le vrai UEFN (échelle, UCX_)
+Bloque : rien
+```
+
+```
 FAIT | #958 Agents · Blender : compétence de modélisation pour UEFN, blender_build rend dimensions et 4 vues | 01/12
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : compétence studio3d (aussi « blender ») : échelle Epic, méthode, budgets, UCX_, vérification ; blender_build rend cm, avertissements, image

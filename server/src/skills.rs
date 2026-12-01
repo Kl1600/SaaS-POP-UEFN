@@ -62,8 +62,21 @@ pub const POP: &[(&str, &str, &str)] = &[
     ),
     (
         "studio3d",
-        "Modéliser avec Blender pour UEFN : échelle, méthode, budgets, vérification",
+        "Modéliser avec Blender pour UEFN : échelle, méthode, budgets, exemples vérifiés",
         include_str!("../skills/studio3d.md"),
+    ),
+];
+
+/// Exemples de scripts Blender vérifiés (#959), lus avec `get_skill` et `blender:<nom>` ; vérifiés par
+/// `tools/blender_exemples.py`.
+pub const EXEMPLES_BLENDER: &[(&str, &str)] = &[
+    ("caisse", include_str!("../skills/blender/caisse.py")),
+    ("barriere", include_str!("../skills/blender/barriere.py")),
+    ("rocher", include_str!("../skills/blender/rocher.py")),
+    ("arbre", include_str!("../skills/blender/arbre.py")),
+    (
+        "mur_modulaire",
+        include_str!("../skills/blender/mur_modulaire.py"),
     ),
 ];
 
@@ -97,6 +110,14 @@ pub async fn lire(st: &AppState, studio_id: i64, name: &str) -> Result<Value, Ap
         return Ok(
             json!({ "id": id, "name": name, "title": title, "content": content, "source": "studio" }),
         );
+    }
+    if let Some(ex) = name.strip_prefix("blender:") {
+        return EXEMPLES_BLENDER
+            .iter()
+            .find(|(n, _)| *n == ex)
+            .map(|(n, c)| json!({ "name": name, "title": format!("Exemple Blender vérifié : {n}"), "content": c, "source": "pop", "usage": "Adaptez ce script (dimensions, couleurs, formes) puis envoyez-le avec blender_build." }))
+            // Même message que pour une compétence (déjà traduit) ; la liste des exemples est dans studio3d.
+            .ok_or_else(|| bad(format!("Compétence inconnue : {name}. Voir list_skills.")));
     }
     // « blender » : la compétence Blender s'appelle studio3d (nom d'origine, #327).
     let name = if name == "blender" { "studio3d" } else { name };
@@ -299,8 +320,8 @@ mod tests {
         assert!(list(State(st.clone()), o.clone(), Path(s1)).await.is_err());
     }
 
-    /// #958 : la compétence Blender (aussi sous le nom « blender ») donne l'échelle UEFN, la méthode, les budgets et
-    /// la vérification par l'aperçu.
+    /// #958, #959 : la compétence Blender (aussi sous le nom « blender ») donne l'échelle UEFN, la méthode et les exemples ;
+    /// chaque exemple qu'elle cite se lit avec get_skill et utilise les outils de POP.
     #[tokio::test]
     async fn competence_blender() {
         let st = crate::test_state().await;
@@ -323,6 +344,18 @@ mod tests {
             ] {
                 assert!(c.contains(x), "{nom} : {x}");
             }
+            for (n, _) in EXEMPLES_BLENDER {
+                assert!(c.contains(&format!("`blender:{n}`")), "{n} cité");
+            }
         }
+        for (n, script) in EXEMPLES_BLENDER {
+            let r = lire(&st, 1, &format!("blender:{n}")).await.unwrap();
+            assert_eq!(r["content"], *script);
+            assert!(
+                script.contains("# ATTENDU dimensions_cm=") && script.contains("pop_finaliser(")
+            );
+        }
+        let e = lire(&st, 1, "blender:fusee").await.unwrap_err();
+        assert!(format!("{e:?}").contains("blender:fusee"), "{e:?}");
     }
 }
