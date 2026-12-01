@@ -1922,6 +1922,10 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .brief-style .kit-corps p{margin:0}
 .brief-style .kit-titre{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .brief-style .kit-role{font-weight:600}
+.brief-style .kits-bloc{display:flex;flex-direction:column;gap:8px}
+.brief-style .kits-titre{font-weight:600;margin-top:4px}
+.brief-style .kit-carte.suggere{border-color:var(--text)}
+.brief-style .kit-raison{font-weight:500}
 .brief-style .brief-palette-edit{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
 .brief-style .brief-couleur{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:10px;padding:4px 6px}
 .brief-style .brief-couleur.faux{border-color:var(--red)}

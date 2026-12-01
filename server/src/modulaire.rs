@@ -788,8 +788,142 @@ pub async fn seed(db: &sqlx::SqlitePool) -> Result<(), sqlx::Error> {
     tx.commit().await
 }
 
-/// `list_kits` : les kits, leurs pièces par rôle avec taille et statut de validation, et les rôles des volumes.
-pub async fn lister(st: &AppState) -> Result<Value, AppError> {
+// Suggestions de kits selon le thème (#913) : chaque kit a des mots-clés (matières, époque, lieu, climat) ; le texte du
+// brief (thème, expérience, ambiance) ou les mots-clés donnés par une IA sont rapprochés de ces mots, sans accents ni
+// pluriel, avec quelques synonymes anglais et français. Algorithme local, sans IA externe.
+
+/// Mots rapprochés d'un mot-clé des kits : (mot du texte, mot-clé).
+const SYNONYMES: &[(&str, &str)] = &[
+    ("sand", "sable"),
+    ("dune", "désert"),
+    ("arid", "désert"),
+    ("aride", "désert"),
+    ("desertic", "désert"),
+    ("désertique", "désert"),
+    ("sahara", "désert"),
+    ("stone", "pierre"),
+    ("rock", "pierre"),
+    ("roche", "pierre"),
+    ("rocher", "pierre"),
+    ("wood", "bois"),
+    ("wooden", "bois"),
+    ("castle", "château"),
+    ("medieval", "médiéval"),
+    ("city", "ville"),
+    ("urban", "urbain"),
+    ("street", "rue"),
+    ("industrial", "industriel"),
+    ("factory", "usine"),
+    ("warehouse", "entrepôt"),
+    ("metal", "métal"),
+    ("steel", "acier"),
+    ("glass", "verre"),
+    ("ruin", "ruines"),
+    ("palace", "palais"),
+    ("farm", "ferme"),
+    ("beach", "plage"),
+    ("island", "île"),
+    ("harbor", "port"),
+    ("harbour", "port"),
+    ("fishing", "pêcheur"),
+    ("pêche", "pêcheur"),
+    ("dungeon", "donjon"),
+    ("fortress", "forteresse"),
+    ("quarry", "carrière"),
+    ("bank", "banque"),
+    ("heist", "braquage"),
+    ("hotel", "hôtel"),
+    ("luxury", "luxe"),
+    ("house", "maison"),
+    ("mansion", "manoir"),
+    ("sunny", "ensoleillé"),
+    ("sun", "ensoleillé"),
+    ("soleil", "ensoleillé"),
+    ("hot", "chaud"),
+    ("chaleur", "chaud"),
+    ("brick", "brique"),
+    ("fairy", "conte"),
+    ("princess", "princesse"),
+    ("fantasy", "fantaisie"),
+    ("military", "militaire"),
+    ("vault", "coffre-fort"),
+    ("lab", "laboratoire"),
+    ("spy", "espion"),
+    ("training", "entraînement"),
+    ("arena", "arène"),
+    ("ancient", "antique"),
+    ("cabin", "cabane"),
+    ("hut", "cabane"),
+    ("scaffolding", "échafaudage"),
+    ("cowboy", "western"),
+    ("fence", "clôture"),
+];
+
+/// Forme comparable d'un mot : minuscules, sans accents, sans le « s » ou le « x » du pluriel.
+fn racine(m: &str) -> String {
+    let m = crate::miniature::sans_accents(m);
+    match m.strip_suffix(['s', 'x']) {
+        Some(r) if r.chars().count() >= 3 => r.to_string(),
+        _ => m,
+    }
+}
+
+fn mots(texte: &str) -> Vec<String> {
+    crate::miniature::sans_accents(texte)
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|m| !m.is_empty())
+        .map(racine)
+        .collect()
+}
+
+/// Classe les aperçus des kits d'après `texte` : chacun reçoit `match` (score : nombre de mots-clés trouvés, reason :
+/// ces mots-clés), les mieux classés d'abord, les autres dans leur ordre d'origine. Texte vide : ordre inchangé.
+pub fn classer(apercus: Vec<Value>, texte: &str) -> Vec<Value> {
+    let mut presents: std::collections::HashSet<String> = mots(texte).into_iter().collect();
+    for (de, vers) in SYNONYMES {
+        if presents.contains(&racine(de)) {
+            presents.extend(mots(vers));
+        }
+    }
+    let mut notes: Vec<(usize, Value)> = apercus
+        .into_iter()
+        .map(|mut a| {
+            let trouves: Vec<String> = a["keywords"]
+                .as_array()
+                .map(|k| {
+                    k.iter()
+                        .filter_map(|m| m.as_str())
+                        .filter(|m| {
+                            let ms = mots(m);
+                            !ms.is_empty() && ms.iter().all(|x| presents.contains(x))
+                        })
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let score = trouves.len();
+            a["match"] = json!({ "score": score, "reason": trouves.join(", ") });
+            (score, a)
+        })
+        .collect();
+    notes.sort_by(|a, b| b.0.cmp(&a.0));
+    notes.into_iter().map(|(_, a)| a).collect()
+}
+
+/// Texte du brief de la map qui sert au classement : thème, expérience en entrant, ambiance.
+async fn texte_du_brief(st: &AppState, mid: i64) -> Result<String, AppError> {
+    let t: Option<(String, String, String)> =
+        sqlx::query_as("SELECT theme, experience, ambiance FROM style_briefs WHERE map_id = ?")
+            .bind(mid)
+            .fetch_optional(&st.db)
+            .await?;
+    Ok(t.map(|(a, b, c)| format!("{a} {b} {c}"))
+        .unwrap_or_default())
+}
+
+/// `list_kits` : les kits, leurs pièces par rôle avec taille et statut de validation, et les rôles des volumes. Les
+/// kits sont classés (#913) d'après `keywords` s'il est donné, sinon d'après le brief de style de la map.
+pub async fn lister(st: &AppState, mid: i64, args: &Value) -> Result<Value, AppError> {
     let rows: Vec<(String, String, String, String, Option<String>, Option<f64>, Option<f64>, Option<f64>)> = sqlx::query_as(
         "SELECT k.kit, k.role, k.style, k.class, a.status, a.size_x, a.size_y, a.size_z FROM fortnite_kit_pieces k LEFT JOIN fortnite_assets a ON a.class = k.class ORDER BY k.kit, k.rank",
     )
@@ -821,18 +955,56 @@ pub async fn lister(st: &AppState) -> Result<Value, AppError> {
             a
         })
     };
+    let texte = match args["keywords"]
+        .as_str()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    {
+        Some(t) => t.to_string(),
+        None => texte_du_brief(st, mid).await?,
+    };
+    let classes = classer(
+        apercus
+            .iter()
+            .filter(|a| kits.contains_key(a["kit"].as_str().unwrap_or("")))
+            .cloned()
+            .collect(),
+        &texte,
+    );
+    let mut ordre: Vec<(String, Value)> = classes
+        .iter()
+        .map(|a| {
+            (
+                a["kit"].as_str().unwrap_or("").to_string(),
+                a["match"].clone(),
+            )
+        })
+        .collect();
+    for k in kits.keys() {
+        if !ordre.iter().any(|(o, _)| o == k) {
+            ordre.push((k.clone(), json!({ "score": 0, "reason": "" })));
+        }
+    }
     Ok(json!({
-        "kits": kits.into_iter().map(|(k, p)| json!({ "kit": k, "preview": apercu(&k), "pieces": p })).collect::<Vec<_>>(),
+        "ranked_by": texte.trim(),
+        "kits": ordre.into_iter().map(|(k, m)| {
+            let p = kits.get(&k).cloned().unwrap_or_default();
+            let mut pr = apercu(&k);
+            if let Some(o) = pr.as_mut().and_then(|v| v.as_object_mut()) { o.remove("match"); }
+            json!({ "kit": k, "match": m, "preview": pr, "pieces": p })
+        }).collect::<Vec<_>>(),
         "roles": ROLES.iter().map(|(r, d)| json!({ "role": r, "description": d })).collect::<Vec<_>>(),
         "help": "Montrez à votre humain les aperçus (preview : titre, ambiance, palette, captures du bâtiment témoin) pour choisir le kit et la palette du brief. build_modular remplace des volumes de blockout par les pièces d'un kit : murs coupés en pièces de 5,12 m, sols en dalles, escaliers à leur taille (3,84 m de montée, 5,12 m de course par pièce), garde-corps au bord des sols en hauteur, immeubles en étages de 3,85 m (HLOD_City, style Brick, Deco ou Sand).",
     }))
 }
 
 /// `GET /api/kits` (#894) : les aperçus des kits pour la galerie du brief de style (titre, ambiance, palette, captures
-/// du bâtiment témoin servies par le site), seulement ceux qui ont des pièces dans cette base.
+/// du bâtiment témoin servies par le site), seulement ceux qui ont des pièces dans cette base ; classés (#913) d'après
+/// `q`, le texte du brief en cours d'écriture.
 pub async fn route_apercus(
     axum::extract::State(st): axum::extract::State<AppState>,
     _u: crate::auth::AuthUser,
+    axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
 ) -> crate::error::ApiResult<Value> {
     let presents: Vec<String> =
         sqlx::query_scalar("SELECT DISTINCT kit FROM fortnite_kit_pieces ORDER BY kit")
@@ -840,11 +1012,12 @@ pub async fn route_apercus(
             .await?;
     let apercus: Vec<Value> =
         serde_json::from_str(include_str!("../data/kits_apercu.json")).unwrap_or_default();
+    let apercus = apercus
+        .into_iter()
+        .filter(|a| presents.iter().any(|k| a["kit"] == k.as_str()))
+        .collect();
     Ok(axum::Json(json!({
-        "kits": apercus
-            .into_iter()
-            .filter(|a| presents.iter().any(|k| a["kit"] == k.as_str()))
-            .collect::<Vec<_>>()
+        "kits": classer(apercus, q.get("q").map(String::as_str).unwrap_or(""))
     })))
 }
 
@@ -1444,5 +1617,131 @@ mod tests {
             json!({ "items": items, "hide": [] }).to_string(),
         )
         .unwrap();
+    }
+
+    fn apercus() -> Vec<Value> {
+        serde_json::from_str(include_str!("../data/kits_apercu.json")).unwrap()
+    }
+
+    #[test]
+    fn un_theme_desert_suggere_des_kits_de_desert_avec_leur_raison() {
+        let k = classer(apercus(), "Une oasis dans le désert, avec quelques constructions humaines. Desertic, bright light, burning sun");
+        let premiers: Vec<&str> = k
+            .iter()
+            .take(3)
+            .map(|a| a["kit"].as_str().unwrap())
+            .collect();
+        assert_eq!(premiers[0], "SunGold", "{premiers:?}");
+        assert!(
+            premiers
+                .iter()
+                .any(|p| ["Quarry", "Estate", "Village"].contains(p)),
+            "{premiers:?}"
+        );
+        assert!(k[0]["match"]["reason"].as_str().unwrap().contains("désert"));
+        assert!(k[0]["match"]["reason"].as_str().unwrap().contains("oasis"));
+    }
+
+    #[test]
+    fn sans_theme_l_ordre_ne_change_pas() {
+        let avant: Vec<Value> = apercus().iter().map(|a| a["kit"].clone()).collect();
+        let k = classer(apercus(), "  ");
+        let apres: Vec<Value> = k.iter().map(|a| a["kit"].clone()).collect();
+        assert_eq!(avant, apres);
+        assert!(k.iter().all(|a| a["match"]["score"] == 0));
+    }
+
+    #[test]
+    fn anglais_pluriels_et_mots_composes() {
+        let k = classer(apercus(), "medieval castles");
+        assert!(["LightCastle", "Brimstone"].contains(&k[0]["kit"].as_str().unwrap()));
+        let k = classer(apercus(), "un hôtel des années 30, art déco");
+        assert_eq!(k[0]["kit"], "ArtDeco_Bank");
+        assert!(k[0]["match"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("art déco"));
+        // « art » seul ne suffit pas pour « art déco »
+        let k = classer(apercus(), "art");
+        assert!(k.iter().all(|a| a["match"]["score"] == 0));
+    }
+
+    #[test]
+    fn chaque_kit_a_des_mots_cles() {
+        for a in apercus() {
+            assert!(
+                a["keywords"]
+                    .as_array()
+                    .map(|k| k.len() >= 5)
+                    .unwrap_or(false),
+                "{}",
+                a["kit"]
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn list_kits_suit_le_brief_dans_le_meme_ordre_que_la_galerie() {
+        let st = crate::test_state().await;
+        seed(&st.db).await.unwrap();
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        let ordre = |v: &Value| -> Vec<String> {
+            v["kits"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|k| k["kit"].as_str().unwrap().to_string())
+                .collect()
+        };
+        // Sans brief ni mots-clés : ordre alphabétique, aucun score.
+        let r = lister(&st, mid, &json!({})).await.unwrap();
+        assert!(r["kits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|k| k["match"]["score"] == 0));
+        sqlx::query(
+            "INSERT INTO style_briefs (map_id, experience, theme, ambiance) VALUES (?, ?, ?, ?)",
+        )
+        .bind(mid)
+        .bind("Une oasis dans le désert, avec quelques constructions humaines")
+        .bind("Desertic")
+        .bind("burning sun")
+        .execute(&st.db)
+        .await
+        .unwrap();
+        let r = lister(&st, mid, &json!({})).await.unwrap();
+        let texte = texte_du_brief(&st, mid).await.unwrap();
+        let galerie: Vec<String> = classer(
+            apercus()
+                .into_iter()
+                .filter(|a| ordre(&r).iter().any(|k| a["kit"] == k.as_str()))
+                .collect(),
+            &texte,
+        )
+        .iter()
+        .map(|a| a["kit"].as_str().unwrap().to_string())
+        .collect();
+        assert_eq!(ordre(&r), galerie);
+        assert_eq!(r["kits"][0]["kit"], "SunGold");
+        assert!(r["kits"][0]["match"]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("désert"));
+        // Les mots-clés d'une IA passent avant le brief.
+        let r = lister(&st, mid, &json!({ "keywords": "medieval castle" }))
+            .await
+            .unwrap();
+        assert!(["LightCastle", "Brimstone", "PrincessCastle"]
+            .contains(&r["kits"][0]["kit"].as_str().unwrap()));
     }
 }

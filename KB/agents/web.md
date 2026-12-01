@@ -694,3 +694,10 @@ Fait : forge/src/direct.rs `dater` (dans `ajouter`) met `"pop_at":<ms>` en tête
 Piège : cargo test de forge exige libclang (absent sur le PC de benybens)
 Reste : essai dans le vrai POP Forge 0.3.72
 ```
+
+```
+FAIT | #913 Forge · Brief : suggérer les kits selon le thème | 01/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : `keywords` par kit dans server/data/kits_apercu.json ; `modulaire::classer` (sans accents ni pluriel, synonymes anglais/français, mots-clés composés : tous leurs mots requis) rend `match {score, reason}`. `GET /api/kits?q=` (texte du brief en cours, 400 ms après la frappe) et `list_kits` (`keywords`, sinon thème + expérience + ambiance du brief) classent pareil. Galerie : « Suggérés pour votre thème » (4 au plus, avec la raison), puis les autres. Testé en local (galerie avec le vrai thème oasis : SunGold, Estate, Quarry, Village) et tests serveur.
+Piège : un mot-clé trop vague (« construction », « humain ») fait remonter n'importe quel kit : n'en mettre que de précis
+```
