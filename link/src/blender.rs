@@ -425,13 +425,19 @@ pub struct Resultat {
     pub apercu: Vec<u8>,
     pub triangles: u64,
     pub objets: u64,
+    /// Ce que l'enveloppe a mesuré (#956) : dimensions en cm, matériaux, collisions, avertissements…
+    #[serde(skip)]
+    pub infos: serde_json::Value,
     /// Autres fichiers produits par le script (`sortie.fbx`, `sortie.png`…), par nom.
     #[serde(skip)]
     pub autres: Vec<(String, Vec<u8>)>,
 }
 
-/// Script ajouté autour de celui de l'IA ou de l'outil : journal dans le dossier de travail, export glTF si le script
-/// n'a rien exporté, nombre de triangles et aperçu PNG (Cycles sur le processeur : pas besoin de carte graphique).
+/// Script ajouté autour de celui de l'IA ou de l'outil : journal dans le dossier de travail, outils `pop_materiau`,
+/// `pop_finaliser` et `pop_collision` (#956), erreur avec sa ligne, export glTF si le script n'a rien exporté,
+/// mesures (triangles, dimensions en cm, matériaux, avertissements) et aperçu PNG (Cycles sur le processeur : pas
+/// besoin de carte graphique) ; 4 vues si le script pose `POP_APERCU_VUES = True`. Vérifié avec Blender 4.5 par
+/// le test `enveloppe_avec_blender`.
 pub const ENVELOPPE: &str = r#"
 import bpy, os, sys, json, math, traceback
 from mathutils import Vector
@@ -440,43 +446,161 @@ sys.stdout = sys.stderr = open(os.path.join(T, "journal.txt"), "w", encoding="ut
 def fin(msg):
     open(os.path.join(T, "erreur.txt"), "w", encoding="utf-8").write(msg)
     sys.exit(1)
+COLLISIONS = ("UCX_", "UBX_", "USP_", "UCP_")
+# --- Outils de POP pour les scripts (#956) : matériau simple, finition pour UEFN, collision simple. ---
+def pop_materiau(nom, couleur, rugosite=0.6, metal=0.0):
+    """Matériau PBR simple (Principled BSDF), exporté en FBX et glTF. couleur : (r, g, b) de 0 à 1 ou '#RRGGBB'."""
+    if isinstance(couleur, str):
+        h = couleur.lstrip('#')
+        couleur = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        couleur = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in couleur]
+    m = bpy.data.materials.get(nom) or bpy.data.materials.new(nom)
+    m.use_nodes = True
+    b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Base Color"].default_value = (*couleur[:3], 1)
+    b.inputs["Roughness"].default_value = rugosite
+    b.inputs["Metallic"].default_value = metal
+    m.diffuse_color = (*couleur[:3], 1)
+    return m
+def pop_finaliser(nom, objets=None, lissage=None, uv=True):
+    """Prépare pour UEFN : un seul objet `nom` (modificateurs appliqués), transformations appliquées, pivot au centre
+    de la base (au sol, z = 0), arêtes vives au-delà de `lissage` degrés (None : faces plates), UV dépliées."""
+    sc = bpy.context.scene
+    objets = objets or [o for o in sc.objects if o.type in ("MESH", "CURVE", "FONT") and not o.name.upper().startswith(COLLISIONS)]
+    if not objets:
+        raise ValueError("pop_finaliser : aucun objet à finaliser")
+    if bpy.context.object and bpy.context.object.mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objets:
+        o.hide_set(False)
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objets[0]
+    bpy.ops.object.convert(target="MESH")
+    if len(objets) > 1:
+        bpy.ops.object.join()
+    o = bpy.context.view_layer.objects.active
+    o.name = o.data.name = nom
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    vs = o.data.vertices
+    if len(vs):
+        lo = [min(v.co[i] for v in vs) for i in range(3)]
+        hi = [max(v.co[i] for v in vs) for i in range(3)]
+        d = Vector(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]))
+        for v in vs:
+            v.co -= d
+    o.location = (0, 0, 0)
+    for p in o.data.polygons:
+        p.use_smooth = lissage is not None
+    if lissage is not None:
+        e = o.modifiers.new("pop_aretes", "EDGE_SPLIT")
+        e.split_angle = math.radians(lissage)
+        bpy.ops.object.modifier_apply(modifier=e.name)
+    if uv:
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.02)
+        bpy.ops.object.mode_set(mode="OBJECT")
+    return o
+def pop_collision(objet, boites=None):
+    """Collision simple pour UEFN : boîtes UCX_<nom>_NN (convexes). boites : [(centre, taille)] en mètres ; sans
+    boites, une boîte autour de l'objet."""
+    vs = [objet.matrix_world @ v.co for v in objet.data.vertices]
+    if not boites:
+        lo = Vector([min(v[i] for v in vs) for i in range(3)])
+        hi = Vector([max(v[i] for v in vs) for i in range(3)])
+        boites = [((lo + hi) / 2, hi - lo)]
+    out = []
+    for i, (c, t) in enumerate(boites[:10]):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=c)
+        b = bpy.context.object
+        b.scale = t
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        b.name = b.data.name = "UCX_%s_%02d" % (objet.name, i + 1)
+        b.display_type = "WIRE"
+        out.append(b)
+    return out
+G = {"__name__": "__main__", "TRAVAIL": T, "pop_materiau": pop_materiau, "pop_finaliser": pop_finaliser, "pop_collision": pop_collision}
+def erreur_claire(e, src):
+    """Erreur du script avec sa ligne (#956) : « script.py, ligne N : code », l'erreur, puis la fin de la pile."""
+    n = e.lineno if isinstance(e, SyntaxError) and e.filename == "script.py" else None
+    for f in traceback.extract_tb(e.__traceback__):
+        if f.filename == "script.py":
+            n = f.lineno
+    lignes = src.splitlines()
+    tete = "script.py, ligne %d : %s\n" % (n, lignes[n - 1].strip()) if n and 0 < n <= len(lignes) else ""
+    pile = "".join(traceback.format_exception(type(e), e, e.__traceback__, limit=-3)).strip()
+    return tete + traceback.format_exception_only(type(e), e)[-1].strip() + "\n\nFin de la pile :\n" + pile
 # Scène vide : sans le cube, la caméra et la lampe de la scène par défaut.
 bpy.ops.wm.read_factory_settings(use_empty=True)
+src = ""
 try:
     src = open(os.path.join(T, "script.py"), encoding="utf-8").read()
-    exec(compile(src, "script.py", "exec"), {"__name__": "__main__", "TRAVAIL": T})
+    exec(compile(src, "script.py", "exec"), G)
 except SystemExit:
     raise
-except BaseException:
-    fin(traceback.format_exc(limit=4))
+except BaseException as e:
+    fin(erreur_claire(e, src))
+if bpy.context.object and bpy.context.object.mode != "OBJECT":
+    bpy.ops.object.mode_set(mode="OBJECT")
 sc = bpy.context.scene
-objets = [o for o in sc.objects if o.type == "MESH"]
+tous = [o for o in sc.objects if o.type == "MESH"]
+collisions = [o for o in tous if o.name.upper().startswith(COLLISIONS)]
+objets = [o for o in tous if o not in collisions]
 if not objets:
     fin("Le script n'a créé aucun objet 3D.")
 dg = bpy.context.evaluated_depsgraph_get()
+cm = lambda v: [round(x * 100, 1) for x in v]
 tri = 0
 pts = []
+details = []
+avert = []
 for o in objets:
     e = o.evaluated_get(dg)
     m = e.to_mesh()
     m.calc_loop_triangles()
-    tri += len(m.loop_triangles)
-    pts += [e.matrix_world @ v.co for v in m.vertices]
+    ws = [e.matrix_world @ v.co for v in m.vertices]
+    pts += ws
+    t = len(m.loop_triangles)
+    tri += t
+    mats = sorted({s.material.name for s in o.material_slots if s.material})
+    ngons = sum(1 for p in m.polygons if len(p.vertices) > 4)
+    dims = [max(v[i] for v in ws) - min(v[i] for v in ws) for i in range(3)] if ws else [0, 0, 0]
+    uv = len(m.uv_layers) > 0
+    details.append({"nom": o.name, "triangles": t, "dimensions_cm": cm(dims), "materiaux": mats, "uv": uv, "ngons": ngons})
     e.to_mesh_clear()
+    if o.hide_get() or o.hide_render or o.hide_viewport:
+        avert.append("%s est caché : il est quand même exporté. Supprimez-le s'il ne sert pas." % o.name)
+    if any(abs(s - 1) > 1e-4 for s in o.scale) or any(abs(r) > 1e-4 for r in o.rotation_euler):
+        avert.append("%s : rotation ou échelle non appliquée (pop_finaliser ou transform_apply)." % o.name)
+    if not mats:
+        avert.append("%s n'a aucun matériau." % o.name)
+    if not uv:
+        avert.append("%s n'a pas d'UV (pop_finaliser les déplie)." % o.name)
+    if ngons:
+        avert.append("%s : %d n-gones (faces de plus de 4 côtés), à éviter." % (o.name, ngons))
+if not pts:
+    fin("Le script n'a créé que des objets vides (sans sommet).")
+lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+if len(objets) > 1:
+    avert.append("%d objets : UEFN importera un mesh par objet. Joignez-les en un seul (pop_finaliser)." % len(objets))
+if abs(lo.z) > 0.01 or abs(lo.x + hi.x) > 0.02 or abs(lo.y + hi.y) > 0.02:
+    avert.append("Pivot : l'objet doit être posé au sol (z min = 0) et centré sur l'origine en X et Y.")
+if len(objets) == 1 and objets[0].location.length > 0.001:
+    avert.append("L'origine de l'objet n'est pas en (0, 0, 0) : elle sert de pivot dans UEFN.")
+infos = {"triangles": tri, "objets": len(objets), "dimensions_cm": cm(hi - lo), "min_cm": cm(lo), "max_cm": cm(hi),
+         "materiaux": sorted({x for d in details for x in d["materiaux"]}), "collisions": [o.name for o in collisions],
+         "details": details[:20], "avertissements": avert[:20]}
 sortie = os.path.join(T, "sortie.glb")
 if not os.path.exists(sortie):
     bpy.ops.export_scene.gltf(filepath=sortie, export_format="GLB")
-lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
-hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+for o in collisions:
+    o.hide_render = True
 c = (lo + hi) / 2
 r = max((hi - lo).length / 2, 0.01)
 cam = bpy.data.objects.new("pop_camera", bpy.data.cameras.new("pop_camera"))
 sc.collection.objects.link(cam)
-d = Vector((1.0, -1.2, 0.8)).normalized()
-cam.location = c + d * r / math.sin(math.radians(20)) * 1.15
-cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
-cam.data.angle = math.radians(40)
-cam.data.clip_end = r * 100
 sc.camera = cam
 sol = bpy.data.objects.new("pop_soleil", bpy.data.lights.new("pop_soleil", "SUN"))
 sol.data.energy = 3
@@ -487,14 +611,62 @@ if sc.world is None:
 sc.world.color = (0.35, 0.35, 0.35)
 sc.render.engine = "CYCLES"
 sc.cycles.device = "CPU"
-sc.cycles.samples = 16
-sc.render.resolution_x = sc.render.resolution_y = 512
 sc.render.resolution_percentage = 100
 sc.render.film_transparent = True
 sc.render.image_settings.file_format = "PNG"
-sc.render.filepath = os.path.join(T, "apercu.png")
-bpy.ops.render.render(write_still=True)
-json.dump({"triangles": tri, "objets": len(objets)}, open(os.path.join(T, "infos.json"), "w"))
+def vue(chemin, d, ortho, taille, c=c, r=r):
+    """Rend une vue : caméra du côté de la direction d, cadrée sur la sphère (c, r)."""
+    d = Vector(d).normalized()
+    cam.location = c + d * r * 4
+    cam.rotation_euler = (-d).to_track_quat("-Z", "Y" if abs(d.z) < 0.99 else "X").to_euler()
+    cam.data.type = "ORTHO" if ortho else "PERSP"
+    cam.data.ortho_scale = r * 2.2
+    cam.data.angle = math.radians(40)
+    cam.data.clip_end = r * 100
+    if not ortho:
+        cam.location = c + d * r / math.sin(math.radians(20)) * 1.15
+    sc.render.resolution_x = sc.render.resolution_y = taille
+    sc.render.filepath = chemin
+    bpy.ops.render.render(write_still=True)
+if G.get("POP_APERCU_VUES") is True:
+    # Planche de 4 vues (#956) : 3/4 en haut à gauche, face (depuis -Y) en haut à droite, côté (depuis +X) en bas à
+    # gauche, dessus en bas à droite ; face, côté et dessus en vue orthographique (proportions exactes).
+    import numpy as np
+    sc.cycles.samples = 8
+    n = 384
+    vues = [((1.0, -1.2, 0.8), False), ((0, -1, 0), True), ((1, 0, 0), True), ((0, 0, 1), True)]
+    planche = np.zeros((2 * n, 2 * n, 4), dtype=np.float32)
+    # Repère d'échelle dans la vue de face : un joueur de Fortnite (192 cm), gris, à droite de l'objet.
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.25, depth=1.92, location=(hi.x + 0.45, c.y, 0.96))
+    joueur = bpy.context.object
+    joueur.name = "pop_joueur_192cm"
+    joueur.data.materials.append(pop_materiau("pop_gris", (0.5, 0.5, 0.5)))
+    jl, jh = Vector((lo.x, lo.y, min(lo.z, 0))), Vector((hi.x + 0.7, hi.y, max(hi.z, 1.92)))
+    for i, (d, ortho) in enumerate(vues):
+        f = os.path.join(T, "vue%d.png" % i)
+        joueur.hide_render = i != 1
+        if i == 1:
+            vue(f, d, ortho, n, (jl + jh) / 2, max((jh - jl).length / 2, 0.01))
+        else:
+            vue(f, d, ortho, n)
+        im = bpy.data.images.load(f)
+        px = np.array(im.pixels[:], dtype=np.float32).reshape(n, n, 4)
+        bpy.data.images.remove(im)
+        ligne, col = 1 - i // 2, i % 2
+        planche[ligne * n:(ligne + 1) * n, col * n:(col + 1) * n] = px
+        os.remove(f)
+    planche[n - 1:n + 1, :, :] = (0.5, 0.5, 0.5, 1)
+    planche[:, n - 1:n + 1, :] = (0.5, 0.5, 0.5, 1)
+    im = bpy.data.images.new("pop_planche", 2 * n, 2 * n, alpha=True)
+    im.pixels = planche.ravel()
+    im.filepath_raw = os.path.join(T, "apercu.png")
+    im.file_format = "PNG"
+    im.save()
+    infos["apercu"] = "4 vues : 3/4 (haut gauche), face depuis -Y (haut droite), côté depuis +X (bas gauche), dessus (bas droite)"
+else:
+    sc.cycles.samples = 16
+    vue(os.path.join(T, "apercu.png"), (1.0, -1.2, 0.8), False, 512)
+json.dump(infos, open(os.path.join(T, "infos.json"), "w"), ensure_ascii=False)
 "#;
 
 /// Message clair pour une erreur du script (accès refusé par l'isolation, réseau…).
@@ -623,6 +795,7 @@ async fn lancer_dans(
         apercu: std::fs::read(travail.join("apercu.png")).unwrap_or_default(),
         triangles: infos["triangles"].as_u64().unwrap_or(0),
         objets: infos["objets"].as_u64().unwrap_or(0),
+        infos,
     })
 }
 
@@ -1121,6 +1294,78 @@ mod tests {
         assert!(expliquer("PermissionError: [Errno 13] Permission denied: 'C:\\\\Users\\\\x\\\\Documents\\\\a.txt'\nPermissionError").starts_with("Accès refusé"));
         assert!(expliquer("NameError: name 'x' is not defined")
             .starts_with("Le script Blender a échoué"));
+    }
+
+    /// #956 : l'enveloppe avec un vrai Blender 4.5 (module Python `bpy`, chemin dans POP_BPY_PYTHON ; sans lui, le
+    /// test ne vérifie rien) : mesures en cm, avertissements, planche de 4 vues, erreur avec sa ligne.
+    #[test]
+    fn enveloppe_avec_blender() {
+        let Some(py) = std::env::var_os("POP_BPY_PYTHON") else {
+            eprintln!("POP_BPY_PYTHON absent : enveloppe non vérifiée");
+            return;
+        };
+        let lancer = |script: &str| {
+            let t = std::env::temp_dir().join(format!("pop956-{}", rand::random::<u32>()));
+            std::fs::create_dir_all(&t).unwrap();
+            std::fs::write(t.join("script.py"), script).unwrap();
+            std::fs::write(t.join("pop_lancer.py"), ENVELOPPE).unwrap();
+            let ok = std::process::Command::new(&py)
+                .arg(t.join("pop_lancer.py"))
+                .status()
+                .unwrap()
+                .success();
+            let lire = |n: &str| std::fs::read(t.join(n)).unwrap_or_default();
+            let r = (
+                ok,
+                lire("infos.json"),
+                lire("apercu.png"),
+                lire("erreur.txt"),
+            );
+            let _ = std::fs::remove_dir_all(&t);
+            r
+        };
+        // Un cube de 2 m posé au sol, pivot au centre : 200 cm, aucun avertissement, planche de 768 px.
+        let (ok, infos, png, _) = lancer("import bpy\nbpy.ops.mesh.primitive_cube_add(size=2, location=(0, 0, 1))\nbpy.context.object.data.materials.append(pop_materiau('Gris', '#808080'))\no = pop_finaliser('Cube', lissage=30)\npop_collision(o)\nPOP_APERCU_VUES = True\n");
+        assert!(ok);
+        let i: serde_json::Value = serde_json::from_slice(&infos).unwrap();
+        assert_eq!(
+            i["dimensions_cm"],
+            serde_json::json!([200.0, 200.0, 200.0]),
+            "{i}"
+        );
+        assert_eq!(
+            (i["triangles"].as_u64(), i["objets"].as_u64()),
+            (Some(12), Some(1))
+        );
+        assert_eq!(i["collisions"], serde_json::json!(["UCX_Cube_01"]));
+        assert_eq!(i["avertissements"], serde_json::json!([]), "{i}");
+        assert!(i["apercu"].as_str().unwrap().contains("4 vues"));
+        assert_eq!(&png[16..24], &[0, 0, 3, 0, 0, 0, 3, 0], "PNG de 768 × 768");
+        // Mal posé, non joint, sans matériau : avertissements ; ancien aperçu (une vue de 512 px) sans le drapeau.
+        let (ok, infos, png, _) = lancer("import bpy\nbpy.ops.mesh.primitive_cube_add(location=(3, 0, 0))\nbpy.ops.mesh.primitive_cube_add(location=(0, 0, 0))\n");
+        assert!(ok);
+        let a = serde_json::from_slice::<serde_json::Value>(&infos).unwrap()["avertissements"]
+            .to_string();
+        assert!(
+            a.contains("Pivot") && a.contains("2 objets") && a.contains("aucun matériau"),
+            "{a}"
+        );
+        assert_eq!(&png[16..24], &[0, 0, 2, 0, 0, 0, 2, 0], "PNG de 512 × 512");
+        // Erreur : la ligne du script et son code d'abord.
+        let (ok, _, _, err) =
+            lancer("import bpy\n\nx = 1\nbpy.ops.mesh.primitive_cube_add(taille=2)\n");
+        let err = String::from_utf8(err).unwrap();
+        assert!(!ok);
+        assert!(
+            err.starts_with(
+                "script.py, ligne 4 : bpy.ops.mesh.primitive_cube_add(taille=2)\nTypeError"
+            ),
+            "{err}"
+        );
+        let (_, _, _, err) = lancer("import bpy\nif True\n    pass\n");
+        assert!(String::from_utf8(err)
+            .unwrap()
+            .starts_with("script.py, ligne 2 : if True\nSyntaxError"));
     }
 
     #[tokio::test]

@@ -1380,6 +1380,8 @@ async fn blender_run(a: &Value) -> Result<Value> {
     out["preview"] = json!(b64.encode(&r.apercu));
     out["triangles"] = json!(r.triangles);
     out["objects"] = json!(r.objets);
+    // De quoi se vérifier (#956) : dimensions en cm, matériaux, collisions, avertissements.
+    out["infos"] = r.infos;
     Ok(out)
 }
 
