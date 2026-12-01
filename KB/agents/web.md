@@ -46,6 +46,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #945 : « Continuer avec Discord » (server/src/discord_login.rs, OAuth 2 identify+email, state en cookie court ; colonne users.discord_login_id, migration 0086). google::compte_pour_fournisseur sert aux deux fournisseurs. Bouton : issue suivante.
 
+#948 : bouton Discord sur /connexion ; avec Google, la page montre la ligne d’icônes (proposition A). Messages ?discord=… FR/EN, confidentialité FR/EN.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.

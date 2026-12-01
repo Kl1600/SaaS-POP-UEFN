@@ -9,6 +9,21 @@ import { LegalLinks } from './Legal'
 import LangPicker from '../components/LangPicker'
 
 // Retour de Google refusé (#932) : la raison arrive dans /connexion?google=…
+function erreurConnexionExterne(): string {
+  const q = new URLSearchParams(location.search)
+  const [four, code] = q.get('google') ? ['Google', q.get('google')!] : q.get('discord') ? ['Discord', q.get('discord')!] : ['', '']
+  if (!four) return ''
+  return (four === 'Google' ? GOOGLE_ERREURS() : DISCORD_ERREURS())[code] ?? GOOGLE_ERREURS().erreur
+}
+const DISCORD_ERREURS = (): Record<string, string> => ({ ...GOOGLE_ERREURS(),
+  config: tr("La connexion avec Discord n’est pas encore ouverte."),
+  annule: tr("Connexion avec Discord annulée."),
+  liste: tr("Aucun compte POP pour l’adresse de ce compte Discord. Les inscriptions se font sur liste d’attente : demandez l’accès à la bêta depuis la page d’accueil."),
+  acces: tr("Lien d’accès ou invitation invalide, expiré, ou prévu pour une autre adresse que celle de votre compte Discord."),
+  verifie: tr("Discord n’a pas vérifié l’adresse e-mail de ce compte : vérifiez-la dans Discord ou utilisez votre mot de passe."),
+  autre: tr("Ce compte POP est déjà relié à un autre compte Discord."),
+  erreur: tr("La connexion avec Discord a échoué. Réessayez."),
+})
 const GOOGLE_ERREURS = (): Record<string, string> => ({
   config: tr("La connexion avec Google n’est pas encore ouverte."),
   annule: tr("Connexion avec Google annulée."),
@@ -24,13 +39,20 @@ const GOOGLE_ERREURS = (): Record<string, string> => ({
 /** Connexions externes (#932, #938) : un bouton large s'il n'y en a qu'une, une ligne d'icônes s'il y en a plusieurs
  *  (seulement celles configurées sur le serveur, et jamais dans POP Forge : Google refuse les fenêtres intégrées). */
 const LOGO_GOOGLE = <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+const LOGO_DISCORD = <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#5865F2" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.23 1.99a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z" /></svg>
 function Connexions({ invite, access, rester, inscription }: { invite?: string; access?: string; rester: boolean; inscription: boolean }) {
   const [google, setGoogle] = useState(false)
-  useEffect(() => { if (!estForge()) api.get('/api/auth/google').then((r: any) => setGoogle(!!r?.enabled)).catch(() => {}) }, [])
+  const [discord, setDiscord] = useState(false)
+  useEffect(() => {
+    if (estForge()) return
+    api.get('/api/auth/google').then((r: any) => setGoogle(!!r?.enabled)).catch(() => {})
+    api.get('/api/auth/discord').then((r: any) => setDiscord(!!r?.enabled)).catch(() => {})
+  }, [])
   const q = new URLSearchParams({ remember: rester ? '1' : '0' })
   if (invite) q.set('invite', invite)
   if (access) q.set('access', access)
-  const liste = [google && { id: 'google', nom: 'Google', logo: LOGO_GOOGLE, href: `/api/auth/google/start?${q}` }].filter(Boolean) as { id: string; nom: string; logo: JSX.Element; href: string }[]
+  const liste = [google && { id: 'google', nom: 'Google', logo: LOGO_GOOGLE, href: `/api/auth/google/start?${q}` },
+    discord && { id: 'discord', nom: 'Discord', logo: LOGO_DISCORD, href: `/api/auth/discord/start?${q}` }].filter(Boolean) as { id: string; nom: string; logo: JSX.Element; href: string }[]
   if (!liste.length) return null
   return <>
     {liste.length === 1
@@ -46,7 +68,7 @@ export function Login({ invite, initial, access }: { invite?: string; initial?: 
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(invite ? 'register' : initial ?? 'login')
   const [sent, setSent] = useState('')
   const [f, setF] = useState({ email: access?.email ?? '', name: access?.name ?? '', password: '' })
-  const [err, setErr] = useState(() => GOOGLE_ERREURS()[new URLSearchParams(location.search).get('google') ?? ''] ?? '')
+  const [err, setErr] = useState(() => erreurConnexionExterne())
   const [terms, setTerms] = useState(false)
   const [busy, setBusy] = useState(false)
   // « Rester connecté » (#536), coché par défaut.
