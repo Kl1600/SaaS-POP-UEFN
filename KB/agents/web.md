@@ -27,6 +27,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #892 (serveur) : version gratuite = une map (billing::verifier_nouvelle_map dans studio::insert_map : propriétaire sans Forge Pro et déjà une map → Guard gratuit_une_map ; COALESCE autour de SQL_PRO car trial_until NULL donne NULL), plus d'essai à l'inscription, access_state toujours « ok », paiement Forge Pro seul (STRIPE_PRICE_PRO, annuel si STRIPE_PRICE_PRO_ANNUAL). Les tests qui créent plusieurs maps mettent leurs comptes en Pro.
 
+#918 : la vitrine (16 langues), Abonnement, l’espace du site, le guide, les conditions de vente et la doc « Démarrer » montrent la nouvelle offre : Gratuit (une map, 0 €) et Forge Pro (24,99 €/mois). Plus de Starter ni d’essai de 7 jours dans les textes. Le plan « starter » de la base reste la version gratuite.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.

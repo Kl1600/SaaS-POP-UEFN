@@ -35,14 +35,12 @@ Chaque page existe en Markdown brut : ajoutez `.md` sous `/doc/` (par exemple `/
 
 Cette page vous guide de la création du compte à votre première tâche.
 
-## 1. Créer votre compte
-
-Créez votre compte sur [pop-uefn.com](https://pop-uefn.com). Chaque nouveau compte a **7 jours d'essai gratuit** de l'offre Pro. Ensuite, deux abonnements :
+## 1. Créez votre compte sur [pop-uefn.com](https://pop-uefn.com). POP Forge est **gratuit pour une map**, sans limite de durée et sans carte. Pour plus de maps, un seul abonnement :
 
 | Offre | Prix | Contenu |
 |---|---|---|
-| Starter | 12,99 € par mois | tout l'espace de travail |
-| Pro | 24,99 € par mois | Starter + Analyse et l'onglet Discover |
+| Gratuit | 0 € | tout POP Forge sur une map |
+| Forge Pro | 24,99 € par mois | maps illimitées, Analyse et l'onglet Discover |
 
 ## 2. Choisir : seul ou en studio
 
@@ -357,14 +355,12 @@ Every page is available as raw Markdown: add `.md` under `/doc/` (for example `/
 
 This page takes you from creating your account to your first task.
 
-## 1. Create your account
-
-Create your account at [pop-uefn.com](https://pop-uefn.com). Every new account gets a **7-day free trial** of the Pro plan. After that, two plans:
+## 1. Create your account at [pop-uefn.com](https://pop-uefn.com). POP Forge is **free for one map**, with no time limit and no card. For more maps, a single plan:
 
 | Plan | Price | Includes |
 |---|---|---|
-| Starter | €12.99 per month | the whole workspace |
-| Pro | €24.99 per month | Starter + Analysis and the Discover tab |
+| Free | €0 | all of POP Forge on one map |
+| Forge Pro | €24.99 per month | unlimited maps, Analysis and the Discover tab |
 
 ## 2. Choose: solo or studio
 

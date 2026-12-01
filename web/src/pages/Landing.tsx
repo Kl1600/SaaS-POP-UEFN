@@ -14,13 +14,14 @@ import { useI18n, resetHtmlLang } from '../i18n'
 import { NOUVEAUTES } from '../nouveautes'
 
 // Tarifs : à ajuster ici. Les textes viennent du dictionnaire de langue ; ici seulement les prix et les cases du tableau.
+// Offre du 30/11 (#892, #918) : la version gratuite (une map) et un seul abonnement, Forge Pro.
 const PLANS = [
-  { id: 'starter', price: '12,99 €' },
+  { id: 'gratuit', price: '0 €' },
   { id: 'pro', price: '24,99 €', best: true },
 ]
 // U = illimité, S = bientôt ; [] = titre de groupe. Même ordre que pricing.rows.
 const ROWS: (string | boolean)[][] = [
-  [], [true, true], [true, true], [true, true], ['U', 'U'], ['U', 'U'],
+  [], [true, true], [true, true], [true, true], ['1', 'U'], ['U', 'U'],
   [], [true, true], [true, true], ['U', 'U'], [true, true],
   [], [false, true], [false, true], [true, true], [true, true], [true, true],
 ]

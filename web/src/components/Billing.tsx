@@ -1,4 +1,4 @@
-// Abonnement (Starter / Pro) et écran de fin d'essai. Les paiements passent par Stripe.
+// Abonnement (#918, décision du 30/11) : version gratuite (une map) ou Forge Pro, le seul abonnement. Paiement par Stripe.
 import { deconnecter } from '../session'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -10,18 +10,14 @@ import { tr, LOCALE } from '../i18n/t'
 
 const date = (d?: string | null) => d ? new Date(d.replace(' ', 'T') + 'Z').toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 
-const FEATURES: Record<string, string[]> = {
-  starter: [tr("Tâches, planning, pages, tableau blanc"), tr("POP Forge (vos IA connaissent la map)"), tr("IA connectées (Claude, Cursor, Codex…)"), tr("Lancement, playtests, partage des gains"), tr("Seul ou en équipe, maps illimitées")],
-  pro: [tr("Tout Starter"), tr("Idées de maps et analyse du marché"), tr("Ça monte maintenant, tendances vidéo"), tr("Onglet Discover et chance de percer"), tr("Chiffres privés du Creator Portal")],
-}
+const GRATUIT = [tr("Une map, avec tous les écrans de POP Forge"), tr("Ton IA qui construit dans UEFN"), tr("Tâches, planning, pages, tableau blanc"), tr("Membres illimités")]
+const PRO = [tr("Maps illimitées"), tr("Idées de maps et analyse du marché"), tr("Suivi Discover et tendances vidéo"), tr("Tout ce qu’il y a dans Gratuit")]
 
 async function go(path: string, body: any, toast: (m: string, e?: boolean) => void) {
   try { const r = await api.post(path, body); if (r.url) location.href = r.url } catch (e: any) { toast(e.message, true) }
 }
 
-// Prix ramené au jour (inspiré de Vinteer, #516) : 12,99 € / 30 j ≈ 0,43 €, 24,99 € ≈ 0,83 €.
-const PAR_JOUR: Record<string, string> = { starter: tr("Moins de 0,50 € par jour"), pro: tr("Moins d’1 € par jour") }
-
+/** Les deux offres côte à côte : Gratuit (le compte y est sans abonnement) et Forge Pro. */
 function Plans({ b }: { b: any }) {
   const { toast } = useApp()
   const [an, setAn] = useState(false)
@@ -32,16 +28,21 @@ function Plans({ b }: { b: any }) {
       <button type="button" className={!an ? 'on' : ''} aria-pressed={!an} onClick={() => setAn(false)}>{tr("Mensuel")}</button>
       <button type="button" className={an ? 'on' : ''} aria-pressed={an} onClick={() => setAn(true)}>{tr("Annuel")}<em>{tr("2 mois offerts")}</em></button>
     </div>}
-    <div className="bplans">{(['starter', 'pro'] as const).map(p => {
-    const current = active && b.plan === p
-    return <div key={p} className={'bplan' + (p === 'pro' ? ' best' : '') + (current ? ' current' : '')}>
-      <div className="row" style={{ justifyContent: 'space-between' }}><b>{p === 'pro' ? 'Pro' : 'Starter'}</b>{current && <span className="badge b-g">{tr("Votre plan")}</span>}</div>
-      <div className="bprice">{annuel ? b.prices_year[p] : b.prices[p]}<span>{annuel ? tr("/ an") : tr("/ mois")}</span></div>
-      <div className="bjour">{annuel ? tr("Soit 2 mois offerts sur l’année") : PAR_JOUR[p]}</div>
-      <ul>{FEATURES[p].map(f => <li key={f}><Check size={14} />{f}</li>)}</ul>
-      {!current && <button className={'btn' + (p === 'pro' ? ' pri' : '')} disabled={!b.configured} onClick={() => go('/api/billing/checkout', { kind: p, annuel }, toast)}>{active ? tr("Changer pour {0}", [p === 'pro' ? 'Pro' : 'Starter']) : tr("Choisir {0}", [p === 'pro' ? 'Pro' : 'Starter'])}</button>}
+    <div className="bplans">
+      <div className={'bplan' + (!active ? ' current' : '')}>
+        <div className="row" style={{ justifyContent: 'space-between' }}><b>{tr("Gratuit")}</b>{!active && <span className="badge b-g">{tr("Votre plan")}</span>}</div>
+        <div className="bprice">0 €<span>{tr("/ mois")}</span></div>
+        <div className="bjour">{tr("Sans carte, sans limite de durée")}</div>
+        <ul>{GRATUIT.map(f => <li key={f}><Check size={14} />{f}</li>)}</ul>
+      </div>
+      <div className={'bplan best' + (active ? ' current' : '')}>
+        <div className="row" style={{ justifyContent: 'space-between' }}><b>Forge Pro</b>{active && <span className="badge b-g">{tr("Votre plan")}</span>}</div>
+        <div className="bprice">{annuel ? b.prices_year.pro : b.prices.pro}<span>{annuel ? tr("/ an") : tr("/ mois")}</span></div>
+        <div className="bjour">{annuel ? tr("Soit 2 mois offerts sur l’année") : tr("Moins d’1 € par jour")}</div>
+        <ul>{PRO.map(f => <li key={f}><Check size={14} />{f}</li>)}</ul>
+        {!active && <button className="btn pri" disabled={!b.configured} onClick={() => go('/api/billing/checkout', { kind: 'pro', annuel }, toast)}>{tr("Passer à Forge Pro")}</button>}
+      </div>
     </div>
-  })}</div>
     <div className="bsure"><span><Check size={14} />{tr("Annulable à tout moment, en un clic")}</span><span><ShieldCheck size={14} />{tr("Paiement sécurisé par Stripe")}</span></div>
   </>
 }
@@ -57,16 +58,16 @@ export function BillingSettings() {
   }, [])
   if (!b) return null
   const active = ['active', 'trialing', 'past_due'].includes(b.sub_status)
-  const status = b.source === 'manual' ? tr("Accès bêta : plan {0} offert par l’équipe POP.", [b.plan === 'pro' ? 'Pro' : 'Starter'])
-    : active ? (b.sub_status === 'past_due' ? tr("Le dernier paiement a échoué : mettez à jour votre carte pour garder votre plan.") : tr("Abonnement {0} actif, renouvelé le {1}.", [b.plan === 'pro' ? 'Pro' : 'Starter', date(b.sub_end)]))
-    : b.trial_until ? tr("Essai de Pro jusqu’au {0}. Choisissez un plan pour continuer après.", [date(b.trial_until)])
-    : tr("Aucun abonnement actif.")
+  const status = b.source === 'manual' ? (b.plan === 'pro' ? tr("Accès bêta : Forge Pro offert par l’équipe POP.") : tr("Accès bêta : version gratuite (une map)."))
+    : active ? (b.sub_status === 'past_due' ? tr("Le dernier paiement a échoué : mettez à jour votre carte pour garder votre plan.") : tr("Forge Pro actif, renouvelé le {0}.", [date(b.sub_end)]))
+    : b.trial_until && new Date(b.trial_until.replace(' ', 'T') + 'Z') > new Date() ? tr("Essai de Forge Pro jusqu’au {0}, puis version gratuite (une map).", [date(b.trial_until)])
+    : tr("Version gratuite : une map. Passez à Forge Pro pour en créer d’autres.")
   return <>
     <section className="card">
       <CardHead icon={<CreditCard size={18} />} title={tr("Abonnement")} sub={status}>
         {b.has_customer && b.configured && <button className="btn" onClick={() => go('/api/billing/portal', {}, toast)}>{tr("Gérer, factures, résilier")}</button>}
       </CardHead>
-      {!b.configured ? <p className="small muted" style={{ margin: 0 }}>{tr("Les paiements ne sont pas encore ouverts : pendant la bêta, POP est gratuit.")}</p> : b.source !== 'manual' && <Plans b={b} />}
+      {!b.configured ? <p className="small muted" style={{ margin: 0 }}>{tr("Les paiements ne sont pas encore ouverts : pendant la bêta, Forge Pro est offert aux testeurs.")}</p> : b.source !== 'manual' && <Plans b={b} />}
     </section>
   </>
 }
@@ -77,8 +78,8 @@ export function Paywall() {
   return <div className="app paywall">
     <img src="/logo.png" alt="POP" className="paywall-logo" />
     <div className="card paywall-box">
-      <h1>{tr("Votre essai de 7 jours est terminé")}</h1>
-      <p>{tr("Merci d’avoir essayé POP. Rien n’est supprimé : vos maps, vos tâches, vos pages et votre équipe vous attendent. Choisissez un plan et tout reprend là où vous vous étiez arrêté.")}</p>
+      <h1>{tr("Votre essai de Forge Pro est terminé")}</h1>
+      <p>{tr("Rien n’est supprimé : vos maps, vos tâches, vos pages et votre équipe vous attendent. Passez à Forge Pro pour garder toutes vos maps.")}</p>
       <div className="bsure" style={{ justifyContent: 'center', marginBottom: 14 }}><span><RotateCcw size={14} />{tr("Tout est gardé tel quel")}</span><span><Check size={14} />{tr("Sans engagement, annulable en un clic")}</span><span><Download size={14} />{tr("Vos données exportables à tout moment")}</span></div>
       {b && <Plans b={b} />}
       <div className="row" style={{ gap: 10, justifyContent: 'center', marginTop: 18, flexWrap: 'wrap' }}>

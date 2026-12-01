@@ -176,9 +176,9 @@ function Sales({ F, contact }: P) {
     <p>Pendant la bêta, POP est gratuit : aucun paiement n’est demandé. Les conditions ci-dessous s’appliqueront dès l’ouverture des paiements ; vous serez prévenu avant tout paiement.</p>
     <h2>1. Offres</h2>
     <ul>
-      <li><b>Starter</b> : 12,99 € par mois. Tout l’espace de travail : tâches, pages, tableau blanc, organiseur UEFN, IA connectées, lancement, partage des gains, seul ou en équipe.</li>
-      <li><b>Pro</b> : 24,99 € par mois. Tout Starter, plus Analyse (idées de maps, marché, ça monte maintenant, tendances vidéo) et l’onglet Discover. Dans un studio, les membres profitent du Marché du studio quand son créateur a le plan Pro.</li>
-      <li><b>Essai</b> : chaque nouveau compte a 7 jours d’essai gratuit de Pro, sans carte. À la fin de l’essai, il faut choisir Starter ou Pro pour continuer ; aucun paiement n’est demandé automatiquement et vos données sont conservées.</li>
+      <li><b>Gratuit</b> : 0 €, sans limite de durée et sans carte. Tout POP Forge pour une map, seul ou en équipe.</li>
+      <li><b>Forge Pro</b> : 24,99 € par mois. Maps illimitées, plus Analyse (idées de maps, marché, ça monte maintenant, tendances vidéo) et l’onglet Discover. Dans un studio, les membres profitent du Marché du studio quand son créateur a Forge Pro.</li>
+      <li>Si Forge Pro prend fin, le compte repasse en version gratuite : aucune donnée n’est supprimée, seule la création de nouvelles maps au-delà d’une est bloquée.</li>
     </ul>
     <p>Les prix sont indiqués en euros, toutes taxes comprises pour les particuliers.</p>
     <h2>2. Commande et paiement</h2>
