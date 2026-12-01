@@ -311,7 +311,8 @@ pub async fn register(
         crate::admin::mark_registered(&st, w, id).await;
     }
     if let Some(tok) = b.invite.filter(|t| !t.is_empty()) {
-        crate::studio::accept_invite_for(&st, id, &tok).await?;
+        // Déjà acceptée par `mark_registered` si elle était pour cette adresse (#952) : le compte est créé de toute façon.
+        let _ = crate::studio::accept_invite_for(&st, id, &tok).await;
     }
     crate::security::audit(&st, Some(id), "compte_créé", &email, &ip).await;
     // Lien de vérification de l'adresse (sans SMTP : compte vérifié d'office, voir verify.rs).
