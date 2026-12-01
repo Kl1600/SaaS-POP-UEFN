@@ -42,6 +42,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #935 : bouton « Continuer avec Google » sur Connexion et Inscription (Auth.tsx, BoutonGoogle), caché sans configuration serveur et dans POP Forge ; messages de refus /connexion?google=… ; politique de confidentialité FR/EN.
 
+#938 : page de connexion façon Raycast (proposition A) : classe .auth-a dans styles.css, composant Connexions dans Auth.tsx (bouton large pour un seul fournisseur, ligne d’icônes à partir de deux).
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.

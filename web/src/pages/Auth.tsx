@@ -21,22 +21,23 @@ const GOOGLE_ERREURS = (): Record<string, string> => ({
   erreur: tr("La connexion avec Google a échoué. Réessayez."),
 })
 
-/** Bouton « Continuer avec Google » (#932), seulement si le serveur est configuré et hors de POP Forge
- *  (Google refuse la connexion dans une fenêtre intégrée). */
-function BoutonGoogle({ invite, access, rester, inscription }: { invite?: string; access?: string; rester: boolean; inscription: boolean }) {
-  const [ok, setOk] = useState(false)
-  useEffect(() => { if (!estForge()) api.get('/api/auth/google').then((r: any) => setOk(!!r?.enabled)).catch(() => {}) }, [])
-  if (!ok) return null
+/** Connexions externes (#932, #938) : un bouton large s'il n'y en a qu'une, une ligne d'icônes s'il y en a plusieurs
+ *  (seulement celles configurées sur le serveur, et jamais dans POP Forge : Google refuse les fenêtres intégrées). */
+const LOGO_GOOGLE = <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+function Connexions({ invite, access, rester, inscription }: { invite?: string; access?: string; rester: boolean; inscription: boolean }) {
+  const [google, setGoogle] = useState(false)
+  useEffect(() => { if (!estForge()) api.get('/api/auth/google').then((r: any) => setGoogle(!!r?.enabled)).catch(() => {}) }, [])
   const q = new URLSearchParams({ remember: rester ? '1' : '0' })
   if (invite) q.set('invite', invite)
   if (access) q.set('access', access)
+  const liste = [google && { id: 'google', nom: 'Google', logo: LOGO_GOOGLE, href: `/api/auth/google/start?${q}` }].filter(Boolean) as { id: string; nom: string; logo: JSX.Element; href: string }[]
+  if (!liste.length) return null
   return <>
-    <a className="btn btn-google" href={`/api/auth/google/start?${q}`}>
-      <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
-      {tr("Continuer avec Google")}
-    </a>
-    {inscription && <span className="small muted" style={{ marginTop: -8 }}>{tr("En continuant avec Google, vous acceptez les conditions d’utilisation et la politique de confidentialité.")}</span>}
-    <div className="auth-ou"><span>{tr("ou")}</span></div>
+    {liste.length === 1
+      ? <a className="auth-ext large" href={liste[0].href}>{liste[0].logo}{tr("Continuer avec {0}", [liste[0].nom])}</a>
+      : <div className="auth-exts">{liste.map(c => <a key={c.id} className="auth-ext" href={c.href} title={tr("Continuer avec {0}", [c.nom])} aria-label={tr("Continuer avec {0}", [c.nom])}>{c.logo}</a>)}</div>}
+    {inscription && <span className="auth-note">{tr("En continuant, vous acceptez les conditions d’utilisation et la politique de confidentialité.")}</span>}
+    <div className="auth-ou">{tr("ou")}</div>
   </>
 }
 
@@ -65,32 +66,33 @@ export function Login({ invite, initial, access }: { invite?: string; initial?: 
       if (invite || access) location.href = '/'
     } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
   }
+  const titre = mode === 'login' ? tr("Connexion à POP Forge") : mode === 'forgot' ? tr("Mot de passe oublié") : tr("Créer un compte")
+  const sous = location.pathname === '/autoriser' ? tr("Connectez-vous pour autoriser votre IA à accéder à POP.") : invite ? tr("Vous avez été invité dans un studio.") : access && mode === 'register' ? tr("Votre accès à la bêta est validé : créez votre compte.") : ''
   return (
-    <div className="auth app">
-      <form className="card stack" onSubmit={submit} style={{ gap: 16 }}>
-        <img src="/logo.png" alt="POP" style={{ filter: 'invert(1)' }} />
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 400 }}>{mode === 'login' ? tr("Connexion") : mode === 'forgot' ? tr("Mot de passe oublié") : tr("Créer un compte")}</h1>
-        <p className="muted" style={{ margin: 0 }}>{location.pathname === '/autoriser' ? tr("Connectez-vous pour autoriser votre IA à accéder à POP.") : invite ? tr("Vous avez été invité dans un studio.") : access && mode === 'register' ? tr("Votre accès à la bêta est validé : créez votre compte.") : tr("L'espace de travail des créateurs de maps UEFN.")}</p>
-        {mode !== 'forgot' && <BoutonGoogle invite={invite} access={access?.token} rester={rester} inscription={mode === 'register' || !!invite || !!access} />}
-        {mode === 'register' && <label className="label">{tr("Nom")}<input className="field" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} required maxLength={80} autoComplete="name" /></label>}
-        <label className="label">{mode === 'login' ? tr("Identifiant") : 'E-mail'}<input className="field" type={mode === 'login' ? 'text' : 'email'} inputMode={mode === 'login' ? 'text' : 'email'} autoCapitalize="off" autoCorrect="off" spellCheck={false} value={f.email} onChange={e => setF({ ...f, email: e.target.value })} required autoComplete={mode === 'login' ? 'username' : 'email'} readOnly={!!access && mode === 'register'} />{mode === 'login' && <span className="small muted" style={{ fontWeight: 400 }}>{tr("Celui donné par l’équipe POP (ou votre e-mail).")}</span>}</label>
-        {mode !== 'forgot' && <label className="label">{tr("Mot de passe")}{mode === 'register' && <span className="small muted">{' '}{tr("(10 caractères minimum, pas un mot courant)")}</span>}<input className="field" type="password" value={f.password} onChange={e => setF({ ...f, password: e.target.value })} required minLength={mode === 'register' ? 10 : 1} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>}
+    <div className="auth app auth-a">
+      <nav className="auth-a-nav">
+        <a href="/" className="auth-a-marque" aria-label={tr("Retour au site")}><b>POP</b><small>FORGE</small></a>
+        <span className="auth-a-droite"><a href="/docs">{tr("Documentation")}</a><span className="authlang"><LangPicker app /></span></span>
+      </nav>
+      <form className="auth-a-form" onSubmit={submit}>
+        <span className="auth-a-logo" aria-hidden="true"><b>POP</b><small>FORGE</small></span>
+        <h1>{titre}</h1>
+        {sous && <p className="auth-a-sous">{sous}</p>}
+        {mode !== 'forgot' && <Connexions invite={invite} access={access?.token} rester={rester} inscription={mode === 'register' || !!invite || !!access} />}
+        {mode === 'register' && <input className="field" aria-label={tr("Nom")} placeholder={tr("Nom")} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} required maxLength={80} autoComplete="name" />}
+        <input className="field" aria-label={mode === 'login' ? tr("Identifiant ou e-mail") : 'E-mail'} placeholder={mode === 'login' ? tr("Identifiant ou e-mail") : 'E-mail'} type={mode === 'login' ? 'text' : 'email'} inputMode={mode === 'login' ? 'text' : 'email'} autoCapitalize="off" autoCorrect="off" spellCheck={false} value={f.email} onChange={e => setF({ ...f, email: e.target.value })} required autoComplete={mode === 'login' ? 'username' : 'email'} readOnly={!!access && mode === 'register'} />
+        {mode !== 'forgot' && <input className="field" type="password" aria-label={tr("Mot de passe")} placeholder={mode === 'register' ? tr("Mot de passe (10 caractères minimum)") : tr("Mot de passe")} value={f.password} onChange={e => setF({ ...f, password: e.target.value })} required minLength={mode === 'register' ? 10 : 1} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />}
         {mode === 'register' && <Terms checked={terms} onChange={setTerms} />}
-        {mode === 'login' && <label className="row small" style={{ gap: 8, alignItems: 'center', cursor: 'pointer' }}><input type="checkbox" checked={rester} onChange={e => setRester(e.target.checked)} />{tr("Rester connecté")}</label>}
+        {mode === 'login' && <div className="auth-a-ligne"><label><input type="checkbox" checked={rester} onChange={e => setRester(e.target.checked)} />{tr("Rester connecté")}</label><button type="button" className="link" onClick={() => { setMode('forgot'); setErr('') }}>{tr("Mot de passe oublié ?")}</button></div>}
         {sent && <div className="b-callout small">{sent}</div>}
         {err && <div className="err" role="alert">{err}</div>}
-        <button className="btn pri" disabled={busy}>{mode === 'login' ? tr("Se connecter") : mode === 'forgot' ? tr("Recevoir un lien") : tr("Créer mon compte")}</button>
-        {mode === 'login' && <button type="button" className="link" onClick={() => { setMode('forgot'); setErr('') }}>{tr("Mot de passe oublié ?")}</button>}
+        <button className="auth-a-btn" disabled={busy}>{mode === 'login' ? tr("Se connecter") : mode === 'forgot' ? tr("Recevoir un lien") : tr("Créer mon compte")}</button>
         {mode === 'login' && !invite && !access
-          ? <a className="link" href="/inscription">{tr("Pas encore de compte ? Rejoindre la liste d’attente")}</a>
-          : <button type="button" className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setSent('') }}>
+          ? <a className="auth-a-cadre" href="/inscription">{tr("Pas encore de compte ? Rejoindre la bêta →")}</a>
+          : <button type="button" className="auth-a-cadre" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setSent(''); setErr('') }}>
             {mode === 'login' ? tr("Pas encore de compte ? Créer un compte") : tr("J'ai déjà un compte")}
           </button>}
       </form>
-      <div className="row" style={{ marginTop: 16, gap: 14, justifyContent: 'center', alignItems: 'center' }}>
-        {!invite && <a href="/" className="small" style={{ color: 'rgba(255,255,255,.6)' }}>{tr("← Retour au site")}</a>}
-        <span className="authlang"><LangPicker app /></span>
-      </div>
       <LegalLinks className="auth-legal" />
     </div>
   )
