@@ -5008,6 +5008,8 @@ const EN: Record<string, string> = {
  "Aucune page pour l'instant : concept, règles, notes… tout s'écrit dans la documentation.": "No page yet: concept, rules, notes… everything is written in the documentation.",
  "relais en erreur : {0}": "relay error: {0}",
  "{0} projet(s) relié(s)": "{0} project(s) linked",
+ "{0} projet(s) relié(s). {1}": "{0} project(s) linked. {1}",
+ "La version gratuite comprend une map : {0} projet(s) non relié(s). Passez à Forge Pro pour les relier.": "The free version includes one map: {0} project(s) not linked. Upgrade to Forge Pro to link them.",
  "Dossier de configuration introuvable : {0}": "Configuration folder not found: {0}",
  "Impossible d'enregistrer l'adresse : {0}": "Could not save the address: {0}",
  "Indiquez l'adresse de POP.": "Enter the POP address.",

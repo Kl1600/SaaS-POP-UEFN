@@ -1737,7 +1737,10 @@ pub async fn auto_pair(emb: &Value) -> Result<()> {
         println!("  · {}", p.display())
     }
     let device = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "PC UEFN".into());
-    let links = pair_studio(&server, &code, &projects, &device).await?;
+    let (links, note) = pair_studio(&server, &code, &projects, &device).await?;
+    if let Some(n) = &note {
+        println!("{n}");
+    }
     let n = links.len();
     let first = links
         .first()
@@ -1757,13 +1760,14 @@ pub async fn auto_pair(emb: &Value) -> Result<()> {
 
 /// Relie plusieurs projets d'un coup à un studio avec un code de studio (`/api/relay/pair-studio`) : POP crée la
 /// map de chaque projet qui n'en a pas (même nom) et rend un jeton par projet. Utilisé par `auto_pair` et par Forge
-/// (« Créer les maps et relier », #404).
+/// (« Créer les maps et relier », #404). Rend aussi le message de POP sur les projets non reliés (version gratuite,
+/// #925).
 pub async fn pair_studio(
     server: &str,
     code: &str,
     projects: &[PathBuf],
     device: &str,
-) -> Result<Vec<ProjLink>> {
+) -> Result<(Vec<ProjLink>, Option<String>)> {
     let server = server.trim_end_matches('/');
     journal::secret(code);
     let body = json!({ "code": code.trim(), "device": device, "projects": projects.iter().map(|p| json!({ "name": p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), "creator_space": poste::espace_creator(p), "lore_id": poste::lore_id(p) })).collect::<Vec<_>>() });
@@ -1795,7 +1799,7 @@ pub async fn pair_studio(
         });
         journal::secret(l["token"].as_str().unwrap_or(""));
     }
-    Ok(links)
+    Ok((links, r["message"].as_str().map(String::from)))
 }
 
 /// Premier lancement par double-clic : questions simples dans la console.

@@ -108,6 +108,11 @@ pub async fn create_studio(
     let map_name = b.map_name.as_deref().map(str::trim).unwrap_or("");
     if !map_name.is_empty() {
         check_len("Nom de la map", map_name, 1, 60)?;
+        // #925 : la limite « une map » de la version gratuite se vérifie avant de créer quoi que ce soit (sinon le
+        // studio restait vide avec une erreur). Même règle que la création de map : celle du compte, vue par son
+        // espace perso (dont il est le seul propriétaire).
+        let perso = ensure_personal(&st, u.id).await?;
+        crate::billing::verifier_nouvelle_map(&st, perso).await?;
     }
     let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES (?) RETURNING id")
         .bind(b.name.trim())
@@ -999,5 +1004,44 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn gratuit_studio_avec_map_refuse_sans_studio_vide() {
+        // #925 : compte gratuit qui a déjà une map → refus clair, aucun studio créé.
+        let st = crate::test_state().await;
+        let u = compte(&st).await;
+        sqlx::query("UPDATE users SET plan = 'starter', plan_source = 'trial', trial_until = NULL WHERE id = ?")
+            .bind(u.id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        create_studio(State(st.clone()), u.clone(), studio(Some("Une")))
+            .await
+            .unwrap();
+        let studios = |st: AppState| async move {
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM studios")
+                .fetch_one(&st.db)
+                .await
+                .unwrap()
+        };
+        let avant = studios(st.clone()).await;
+        let e = create_studio(State(st.clone()), u.clone(), studio(Some("Deux")))
+            .await
+            .unwrap_err();
+        assert!(format!("{e:?}").contains("gratuit_une_map"), "{e:?}");
+        assert_eq!(studios(st.clone()).await, avant, "aucun studio vide");
+        // Sans map, le studio reste possible ; avec Forge Pro, la map aussi.
+        create_studio(State(st.clone()), u.clone(), studio(None))
+            .await
+            .unwrap();
+        sqlx::query("UPDATE users SET plan = 'pro', plan_source = 'manual' WHERE id = ?")
+            .bind(u.id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        create_studio(State(st.clone()), u.clone(), studio(Some("Deux")))
+            .await
+            .unwrap();
     }
 }

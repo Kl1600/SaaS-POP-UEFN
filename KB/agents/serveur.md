@@ -3,6 +3,13 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #925 Version gratuite : studio avec map et « Créer les maps et relier » sans résultat à moitié fait | 01/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : create_studio vérifie la limite (billing::verifier_nouvelle_map sur l'espace perso du compte) avant de créer le studio ; pair_studio saute les projets refusés par gratuit_une_map (refuses, message), refus habituel 403 si aucun n'est relié ; relais pair_studio rend (liens, message), Forge l'ajoute à « N projet(s) relié(s) » (0.3.75). Tests studio::tests::gratuit_studio_avec_map_refuse_sans_studio_vide, link::tests::gratuit_relie_une_map_et_le_dit
+Piège : pair_studio n'est pas transactionnel (insert_map utilise st.db) : seule la limite est rattrapée, une autre erreur SQL coupe encore la liaison
+Reste : essai avec le vrai Forge et un compte gratuit
+```
+```
 FAIT | #788 Journal UEFN complet : pagination, transformation et réglages avant/après | 30/11
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : journal paginé (before, limit, from, to, action, details) ; GET …/uefn/journal/{id} ; outil MCP read_journal ; libellé position/rotation/échelle ; page Journal : Charger plus, détail, export JSON
