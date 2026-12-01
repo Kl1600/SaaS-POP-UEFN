@@ -58,7 +58,8 @@ export function BillingSettings() {
   }, [])
   if (!b) return null
   const active = ['active', 'trialing', 'past_due'].includes(b.sub_status)
-  const status = b.source === 'manual' ? (b.plan === 'pro' ? tr("Accès bêta : Forge Pro offert par l’équipe POP.") : tr("Accès bêta : version gratuite (une map)."))
+  const status = b.source === 'manual' && b.plan === 'pro' ? tr("Accès bêta : Forge Pro offert par l’équipe POP.")
+    : b.beta && !active ? tr("Accès bêta : maps illimitées pendant la bêta.")
     : active ? (b.sub_status === 'past_due' ? tr("Le dernier paiement a échoué : mettez à jour votre carte pour garder votre plan.") : tr("Forge Pro actif, renouvelé le {0}.", [date(b.sub_end)]))
     : b.trial_until && new Date(b.trial_until.replace(' ', 'T') + 'Z') > new Date() ? tr("Essai de Forge Pro jusqu’au {0}, puis version gratuite (une map).", [date(b.trial_until)])
     : tr("Version gratuite : une map. Passez à Forge Pro pour en créer d’autres.")

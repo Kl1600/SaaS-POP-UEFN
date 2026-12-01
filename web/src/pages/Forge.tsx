@@ -405,7 +405,7 @@ function ProfileMenu({ invoke, onReglages, actif }: { invoke: Invoke; onReglages
       <span aria-hidden="true" className="forge-avatar">{(app.me?.user.name ?? '?').slice(0, 1).toUpperCase()}</span>
       <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.25, textAlign: 'left' }}>
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{app.me?.user.name}</span>
-        <span style={{ fontSize: 12, color: 'rgb(163,163,163)' }}>{app.me?.analyse ? 'Forge Pro' : tr("Version gratuite · 1 map")}</span>
+        <span style={{ fontSize: 12, color: 'rgb(163,163,163)' }}>{app.me?.analyse ? 'Forge Pro' : app.me?.beta ? tr("Accès bêta · maps illimitées") : tr("Version gratuite · 1 map")}</span>
       </span>
       <ChevronsUpDown size={16} color="rgb(163,163,163)" />
     </button>

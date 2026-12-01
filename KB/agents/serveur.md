@@ -397,3 +397,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour Yassine
 Fait : create_task claim: true crée la tâche en cours, agent_id = l'agent, et la réserve (agents::claim) ; refus si l'agent tient déjà une tâche ou si une dépendance n'est pas faite (rien de créé) ; agents::AUCUNE_TACHE cite create_task claim: true (save_progress, consignes MCP) ; tasks.agent_name (tenue, sinon attribuée) affiché sur le kanban ; test create_task_claim
 Piège : claim vaut faux par défaut (l'Orchestrateur crée des tâches pour les autres)
 ```
+
+```
+FAIT | #924 Offre : les comptes bêta gardent des maps illimitées pendant la bêta | 01/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : billing::SQL_BETA (plan_source 'manual' = créé ou passé en bêta par l'équipe, ou inscrit par un lien d'accès de la liste d'attente : waitlist.registered_user) ; billing::beta_en_cours() (vrai tant que POP_BETA ne vaut pas 0) ; verifier_nouvelle_map ignore les propriétaires bêta (création de map, studio avec map, « Créer les maps et relier » passent tous par studio::insert_map) ; /api/me et /api/billing exposent beta et limite_maps (null = illimité, 1 = gratuit) ; profil « Accès bêta · maps illimitées », Abonnement « Accès bêta : maps illimitées pendant la bêta. » ; test maps_illimitees_en_beta
+Piège : fin de la bêta = POP_BETA=0 sur le serveur ; un compte invité par un studio (sans liste d'attente) n'est pas bêta. CARGO_TARGET_DIR partagé entre worktrees : un autre agent peut écraser le binaire de test, touch src/main.rs et vérifier que le test voulu apparaît
+```

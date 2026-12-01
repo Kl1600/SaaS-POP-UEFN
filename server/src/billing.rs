@@ -11,13 +11,53 @@ pub const PLANS: &[&str] = &["starter", "pro"];
 /// Condition SQL « le compte a Analyse » (plan Pro ou essai en cours), sur la table users aliasée `u`.
 pub const SQL_PRO: &str = "((u.plan = 'pro' AND (u.plan_source <> 'stripe' OR u.sub_status IN ('active', 'trialing', 'past_due'))) OR u.trial_until > datetime('now'))";
 
-/// Version gratuite (#892) : une map par compte. Créer une map dans un studio dont un propriétaire n'a pas Forge Pro
+/// Bêta (#924, décision du 30/11 « les comptes bêta gardent leur accès pendant la bêta ») : la bêta dure tant que la
+/// variable d'environnement `POP_BETA` ne vaut pas `0`. Mettre `POP_BETA=0` sur le serveur termine la bêta.
+pub fn beta_en_cours() -> bool {
+    std::env::var("POP_BETA")
+        .map(|v| v.trim() != "0")
+        .unwrap_or(true)
+}
+/// Condition SQL « compte bêta », sur la table users aliasée `u` : compte créé ou passé en bêta par l'équipe
+/// (`plan_source = 'manual'`) ou inscrit avec un lien d'accès de la liste d'attente de la bêta.
+pub const SQL_BETA: &str = "(u.plan_source = 'manual' OR EXISTS (SELECT 1 FROM waitlist w WHERE w.registered_user = u.id))";
+
+/// Le compte est-il un compte bêta, la bêta étant en cours ? (maps illimitées pendant la bêta, #924)
+pub async fn user_beta(st: &AppState, uid: i64) -> Result<bool, AppError> {
+    if !beta_en_cours() {
+        return Ok(false);
+    }
+    Ok(sqlx::query_scalar::<_, i64>(crate::sql!(
+        "SELECT COUNT(*) FROM users u WHERE u.id = ? AND {SQL_BETA}"
+    ))
+    .bind(uid)
+    .fetch_one(&st.db)
+    .await?
+        > 0)
+}
+
+/// Nombre de maps permis au compte : `None` = illimité (Forge Pro, essai en cours, compte bêta pendant la bêta),
+/// `Some(1)` = version gratuite.
+pub async fn limite_maps(st: &AppState, uid: i64) -> Result<Option<i64>, AppError> {
+    if user_analyse(st, uid).await? || user_beta(st, uid).await? {
+        Ok(None)
+    } else {
+        Ok(Some(1))
+    }
+}
+
+/// Version gratuite (#892) : une map par compte. Un compte bêta n'est pas limité pendant la bêta (#924). Créer une map dans un studio dont un propriétaire n'a pas Forge Pro
 /// (ni bêta Pro, ni essai en cours) est refusé dès que ce propriétaire a déjà une map dans ses studios. Un studio sans
 /// propriétaire (données anciennes, tests) n'est pas limité.
 pub async fn verifier_nouvelle_map(st: &AppState, sid: i64) -> Result<(), AppError> {
+    let beta = if beta_en_cours() {
+        format!("AND NOT {SQL_BETA}")
+    } else {
+        String::new()
+    };
     let bloque: Option<i64> = sqlx::query_scalar(crate::sql!(
         "SELECT u.id FROM memberships m JOIN users u ON u.id = m.user_id
-          WHERE m.studio_id = ? AND m.role = 'owner' AND NOT COALESCE({SQL_PRO}, 0)
+          WHERE m.studio_id = ? AND m.role = 'owner' AND NOT COALESCE({SQL_PRO}, 0) {beta}
             AND (SELECT COUNT(*) FROM maps mp JOIN memberships o ON o.studio_id = mp.studio_id
                   WHERE o.user_id = u.id AND o.role = 'owner') >= 1
           LIMIT 1"
@@ -283,5 +323,57 @@ mod tests_gratuit {
         crate::studio::insert_map(&st, libre, "B", "", None)
             .await
             .unwrap();
+    }
+
+    // #924 : pendant la bêta, un compte bêta sans Forge Pro (créé par l'équipe, ou inscrit par la liste d'attente)
+    // crée plusieurs maps ; un compte gratuit hors bêta reste à une map.
+    async fn studio_de(st: &crate::AppState, email: &str, source: &str) -> (i64, i64) {
+        let u: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash, plan, plan_source) VALUES (?, 'B', 'x', 'starter', ?) RETURNING id")
+            .bind(email).bind(source).fetch_one(&st.db).await.unwrap();
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'owner')")
+            .bind(sid)
+            .bind(u)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        (u, sid)
+    }
+
+    #[tokio::test]
+    async fn maps_illimitees_en_beta() {
+        let st = crate::test_state().await;
+        // Compte bêta créé par l'équipe (plan starter, source manual) : 3 maps.
+        let (u, sid) = studio_de(&st, "beta@a.fr", "manual").await;
+        for n in ["Une", "Deux", "Trois"] {
+            crate::studio::insert_map(&st, sid, n, "", None)
+                .await
+                .unwrap();
+        }
+        assert!(crate::billing::user_beta(&st, u).await.unwrap());
+        assert_eq!(crate::billing::limite_maps(&st, u).await.unwrap(), None);
+        // Compte inscrit avec un lien d'accès de la liste d'attente de la bêta : 3 maps aussi.
+        let (w, wsid) = studio_de(&st, "liste@a.fr", "trial").await;
+        sqlx::query("INSERT INTO waitlist (email, name, status, registered_user) VALUES ('liste@a.fr', 'L', 'registered', ?)")
+            .bind(w).execute(&st.db).await.unwrap();
+        for n in ["Une", "Deux", "Trois"] {
+            crate::studio::insert_map(&st, wsid, n, "", None)
+                .await
+                .unwrap();
+        }
+        // Compte gratuit hors bêta : une map, puis refus.
+        let (g, gsid) = studio_de(&st, "gratuit@a.fr", "trial").await;
+        crate::studio::insert_map(&st, gsid, "Une", "", None)
+            .await
+            .unwrap();
+        let e = crate::studio::insert_map(&st, gsid, "Deux", "", None)
+            .await
+            .unwrap_err();
+        assert!(format!("{e:?}").contains("gratuit_une_map"));
+        assert!(!crate::billing::user_beta(&st, g).await.unwrap());
+        assert_eq!(crate::billing::limite_maps(&st, g).await.unwrap(), Some(1));
     }
 }
