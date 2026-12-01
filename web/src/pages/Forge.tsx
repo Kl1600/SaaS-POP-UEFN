@@ -9,6 +9,7 @@ import NOUVEAUTES from '../../../forge/NOUVEAUTES.md?raw'
 import { Routes, useLocation, useNavigate } from 'react-router-dom'
 import { navSite } from '../components/Layout'
 import { CreateHost, openCreate } from '../components/MapSwitcher'
+import { PasserForgePro, refusGratuit } from '../components/Billing'
 import { ForgeMapPicker } from '../components/ForgeMapPicker'
 import { siteRoutes } from '../siteRoutes'
 import { TelechargerForge } from './EspaceSite'
@@ -404,7 +405,7 @@ function ProfileMenu({ invoke, onReglages, actif }: { invoke: Invoke; onReglages
       <span aria-hidden="true" className="forge-avatar">{(app.me?.user.name ?? '?').slice(0, 1).toUpperCase()}</span>
       <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.25, textAlign: 'left' }}>
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{app.me?.user.name}</span>
-        <span style={{ fontSize: 12, color: 'rgb(163,163,163)' }}>{app.me?.plan === 'pro' ? tr("Abonnement Pro") : tr("Compte POP")}</span>
+        <span style={{ fontSize: 12, color: 'rgb(163,163,163)' }}>{app.me?.analyse ? 'Forge Pro' : tr("Version gratuite · 1 map")}</span>
       </span>
       <ChevronsUpDown size={16} color="rgb(163,163,163)" />
     </button>
@@ -715,7 +716,8 @@ function Accueil({ invoke, etat, liaison, relire, aller, prendre, retour }: { in
         })}
       </div>}
       {projets.length === 0 && <p className="small muted" style={{ margin: 0 }}>{tr("Aucun projet UEFN trouvé sur ce PC. Ouvrez votre projet dans UEFN, puis « Actualiser », ou reliez une map avec « Parcourir… ».")}</p>}
-      {msg && <p className="small" style={{ margin: 0, color: msg.ok ? 'var(--text)' : 'var(--red)' }}>{msg.texte}</p>}
+      {msg && (!msg.ok && refusGratuit({ message: msg.texte }) ? <PasserForgePro message={msg.texte} />
+        : <p className="small" style={{ margin: 0, color: msg.ok ? 'var(--text)' : 'var(--red)' }}>{msg.texte}</p>)}
     </section>
 
     {app.map && <EnCeMoment mapId={app.map.id} />}
@@ -817,6 +819,7 @@ function Ouverture({ invoke, liaison, choisir, gerer }: {
   const [studio, setStudio] = useState<number | null>(null)
   const [cree, setCree] = useState<{ id: number; nom: string } | null>(null)
   const [erreur, setErreur] = useState('')
+  const [gratuit, setGratuit] = useState(false)
   const liens = liaison && memeServeur(liaison.serveur, location.origin) ? liaison.liens ?? [] : []
   const relie = (n: string) => liens.some(l => l.map.toLowerCase() === n.toLowerCase())
   // La dernière map travaillée en premier, puis les maps reliées, puis les autres.
@@ -825,13 +828,13 @@ function Ouverture({ invoke, liaison, choisir, gerer }: {
     .sort((a, b) => Number(b.id === app.map?.id) - Number(a.id === app.map?.id) || Number(relie(b.nom)) - Number(relie(a.nom)) || a.nom.localeCompare(b.nom))
   const prenom = (app.me?.user.name ?? '').split(' ')[0]
   const creer = async (e: React.FormEvent) => {
-    e.preventDefault(); setErreur('')
+    e.preventDefault(); setErreur(''); setGratuit(false)
     const sid = studio ?? admins[0]?.id
     if (!sid || !nom.trim()) return
     try {
       const r = await api.post<{ map_id: number }>(`/api/studios/${sid}/maps`, { name: nom.trim() })
       await app.reload(); setCree({ id: r.map_id, nom: nom.trim() })
-    } catch (er: any) { setErreur(er.message) }
+    } catch (er: any) { setErreur(er.message); setGratuit(refusGratuit(er)) }
   }
   const carte = (titre: string, texte: string, Icon: any, faire: () => void, premier?: boolean) =>
     <button className={'forge-cta-carte' + (premier ? '' : ' secondaire')} onClick={faire}>
@@ -872,7 +875,7 @@ function Ouverture({ invoke, liaison, choisir, gerer }: {
           <input className="field" autoFocus value={nom} onChange={e => setNom(e.target.value)} maxLength={60} placeholder="GrassCutter" /></label>
         {admins.length > 1 && <label className="stack" style={{ gap: 4 }}><span className="small muted">{tr("Studio")}</span>
           <select className="field" value={studio ?? admins[0].id} onChange={e => setStudio(Number(e.target.value))}>{admins.map(s => <option key={s.id} value={s.id}>{studioName(s)}</option>)}</select></label>}
-        {erreur && <p className="small" style={{ color: 'var(--red)', margin: 0 }}>{erreur}</p>}
+        {erreur && (gratuit ? <PasserForgePro message={erreur} /> : <p className="small" style={{ color: 'var(--red)', margin: 0 }}>{erreur}</p>)}
         <button className="btn pri" style={{ alignSelf: 'flex-start' }} disabled={!nom.trim()}>{tr("Créer la map")}</button>
       </form>}
       <button className="linkbtn" style={{ alignSelf: 'flex-start' }} onClick={() => { setEtape('choix'); setCree(null) }}>← {tr("Retour")}</button>

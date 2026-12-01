@@ -2,6 +2,11 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-12-01 · #916 · Offre gratuite : écrans de POP Forge (le site est fait par #918)
+- Fait : profil de Forge « Version gratuite · 1 map » (d'après `me.analyse`) ; `refusGratuit` + `PasserForgePro` (Billing.tsx) : à la 2e map, message du serveur et bouton « Mon abonnement » (ouvre /abonnement dans le navigateur) dans l'écran d'ouverture, la fenêtre Nouvelle map (MapSwitcher) et « Créer les maps et relier » (reconnu au message, le relais perd le code) ; `pricing.p` des 16 langues sans essai ; docs forge fr/en ; Nouveautés.
+- Reste : « Créer les maps et relier » avec plusieurs projets en gratuit pas testé (relais réel) ; Paywall de Billing.tsx inutile (le serveur ne renvoie plus « expired »).
+- Vérifié : Playwright sur serveur local (Forge simulé, Stripe factice) ; tsc, vite, i18n, docs --check.
+
 ### 2026-12-01 · #881 · Forge : reste bloqué sur « UEFN démarre… » quand UEFN ne s'est pas lancé
 - Fait : relais `link/src/poste.rs` (Suivi, lancement() : libre/demarre/ouvert/se_ferme/echoue), refus 15 s après la fermeture ; Forge observe le processus toutes les 2 s (`forge/src/main.rs`, setup) et expose `etat_lancement` ; `useLancementUefn` dans `web/src/pages/Forge.tsx`. Forge 0.3.74 (#910 : notes manquantes).
 - Reste : voir dans Forge, après déploiement, « UEFN se ferme… », « UEFN est ouvert… » et le message de lancement raté.
