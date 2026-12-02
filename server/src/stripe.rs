@@ -191,11 +191,11 @@ pub async fn checkout(
                 ),
                 (
                     "success_url".into(),
-                    format!("{site}/parametres?paiement=ok"),
+                    format!("{site}/abonnement?paiement=ok"),
                 ),
                 (
                     "cancel_url".into(),
-                    format!("{site}/parametres?paiement=annule"),
+                    format!("{site}/abonnement?paiement=annule"),
                 ),
             ]);
         }
@@ -218,7 +218,7 @@ pub async fn portal(State(st): State<AppState>, u: AuthUser) -> ApiResult<Value>
             ("customer".into(), cus),
             (
                 "return_url".into(),
-                format!("{}/parametres", crate::mail::public_url()),
+                format!("{}/abonnement", crate::mail::public_url()),
             ),
         ],
     )
