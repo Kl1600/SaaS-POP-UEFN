@@ -3,7 +3,7 @@
 use crate::{
     access::{log_activity, map_ctx, notify, studio_role, Role},
     auth::AuthUser,
-    error::{bad, check_len, ApiResult, AppError},
+    error::{bad, ApiResult, AppError},
     AppState,
 };
 use axum::{
@@ -34,7 +34,7 @@ pub async fn rename_studio(
     if studio_role(&st, &u, sid).await? < Role::Admin {
         return Err(AppError::Forbidden);
     }
-    check_len("Nom du studio", &b.name, 1, 80)?;
+    crate::error::check_nom("Nom du studio", &b.name, 1, 80)?;
     sqlx::query("UPDATE studios SET name = ? WHERE id = ?")
         .bind(b.name.trim())
         .bind(sid)

@@ -4071,6 +4071,7 @@ const EN: Record<string, string> = {
  "Relecture : aucun problème détecté par les règles de POP.": "Review: no problems found by POP’s rules.",
  "Action non autorisée pour votre rôle.": "Action not allowed for your role.",
  "Trop de tentatives, réessayez dans une minute.": "Too many attempts, try again in a minute.",
+ "« {0} » ne peut pas contenir ces caractères : < > { } [ ] ` $ \\ | ^ ~": "“{0}” cannot contain these characters: < > { } [ ] ` $ \\ | ^ ~",
  "« {0} » doit faire entre {1} et {2} caractères.": "“{0}” must be between {1} and {2} characters.",
  "L’adresse du webhook Discord doit commencer par https://discord.com/api/webhooks/": "The Discord webhook address must start with https://discord.com/api/webhooks/",
  "Discord a refusé le message ({0})": "Discord refused the message ({0})",

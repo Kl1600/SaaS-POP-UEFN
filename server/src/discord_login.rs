@@ -141,7 +141,7 @@ fn identite(u: &Value) -> Result<Identite, &'static str> {
         .filter(|n| !n.trim().is_empty())
         .or(u["username"].as_str())
         .unwrap_or("");
-    let mut name: String = nom.trim().chars().take(80).collect();
+    let mut name: String = crate::error::nettoyer_nom(nom).chars().take(80).collect();
     if name.is_empty() {
         name = email
             .split('@')

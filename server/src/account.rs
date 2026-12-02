@@ -2,7 +2,7 @@
 use crate::{
     access::{map_ctx, studio_role, Role},
     auth::{hash_password, random_token, sha256_hex, AuthUser},
-    error::{bad, check_len, ApiResult, AppError},
+    error::{bad, ApiResult, AppError},
     mail, AppState,
 };
 use axum::{
@@ -78,7 +78,7 @@ pub async fn update_profile(
     u: AuthUser,
     Json(b): Json<ProfileIn>,
 ) -> ApiResult<Value> {
-    check_len("Nom", &b.name, 1, 80)?;
+    crate::error::check_nom("Nom", &b.name, 1, 80)?;
     sqlx::query("UPDATE users SET name = ? WHERE id = ?")
         .bind(b.name.trim())
         .bind(u.id)

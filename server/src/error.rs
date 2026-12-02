@@ -92,6 +92,36 @@ pub fn check_len(field: &str, v: &str, min: usize, max: usize) -> Result<(), App
     Ok(())
 }
 
+/// Caractères refusés dans un nom affiché (utilisateur, studio, map, #977) : ceux du code (balises, gabarits,
+/// variables, échappements) et les caractères de contrôle. Un nom ne sert qu'à être lu : rien ne doit pouvoir y
+/// glisser un script, ni une consigne déguisée pour une page ou pour une IA qui le lit.
+pub fn caractere_interdit_nom(c: char) -> bool {
+    matches!(
+        c,
+        '<' | '>' | '{' | '}' | '[' | ']' | '`' | '$' | '\\' | '|' | '^' | '~'
+    ) || c.is_control()
+}
+
+/// Longueur et caractères d'un nom affiché (#977).
+pub fn check_nom(field: &str, v: &str, min: usize, max: usize) -> Result<(), AppError> {
+    check_len(field, v, min, max)?;
+    if v.chars().any(caractere_interdit_nom) {
+        return Err(bad(format!(
+            "« {field} » ne peut pas contenir ces caractères : < > {{ }} [ ] ` $ \\ | ^ ~"
+        )));
+    }
+    Ok(())
+}
+
+/// Nom venu d'un service extérieur (Google, Discord, #977) : on retire les caractères refusés au lieu de refuser.
+pub fn nettoyer_nom(v: &str) -> String {
+    v.chars()
+        .filter(|c| !caractere_interdit_nom(*c))
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
 impl std::fmt::Display for AppError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // Le message lisible (affiché dans le suivi d'envoi Verse, #5) ; le détail technique reste dans `{:?}`.

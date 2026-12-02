@@ -104,7 +104,7 @@ pub async fn create_studio(
     u: AuthUser,
     Json(b): Json<NewStudio>,
 ) -> ApiResult<Value> {
-    check_len("Nom du studio", &b.name, 1, 60)?;
+    crate::error::check_nom("Nom du studio", &b.name, 1, 60)?;
     let map_name = b.map_name.as_deref().map(str::trim).unwrap_or("");
     if !map_name.is_empty() {
         check_len("Nom de la map", map_name, 1, 60)?;
@@ -153,6 +153,7 @@ pub async fn insert_map(
     genre: &str,
     release: Option<&str>,
 ) -> Result<i64, AppError> {
+    crate::error::check_nom("Nom de la map", name, 1, 60)?;
     crate::billing::verifier_nouvelle_map(st, sid).await?;
     if let Some(d) = release {
         if !d.is_empty()
@@ -235,7 +236,7 @@ pub async fn update_map(
     let ctx = map_ctx(&st, &u, mid).await?;
     ctx.require(Role::Admin)?;
     if let Some(n) = &b.name {
-        check_len("Nom", n, 1, 60)?;
+        crate::error::check_nom("Nom", n, 1, 60)?;
         sqlx::query("UPDATE maps SET name = ? WHERE id = ?")
             .bind(n.trim())
             .bind(mid)
