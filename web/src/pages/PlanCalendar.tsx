@@ -110,13 +110,32 @@ export default function PlanCalendar() {
     onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(o => o === d ? null : o) },
     onDrop: (e: React.DragEvent) => { e.preventDefault(); setOver(null); const id = Number(e.dataTransfer.getData('text/pop-task')); if (id) plan(id, d) },
   } : {}
+  // Retirer une tâche du calendrier (#978) : son jour prévu est effacé, elle revient dans « À planifier ».
+  const unplan = async (taskId: number) => {
+    try { await api.patch(`/api/tasks/${taskId}`, { planned_day: null }); setOpen(null); reload(); toast(tr("Tâche retirée du calendrier")) }
+    catch (er: any) { toast(er.message, true) }
+  }
+  // La liste « À planifier » reçoit aussi les tâches glissées hors du calendrier.
+  const unplanDrop = canEdit ? {
+    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes('text/pop-task')) { e.preventDefault(); if (over !== 'todo') setOver('todo') } },
+    onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(o => o === 'todo' ? null : o) },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault(); setOver(null)
+      const id = Number(e.dataTransfer.getData('text/pop-task'))
+      if (id && (tl?.tasks ?? []).some((t: any) => t.id === id && t.planned_day)) unplan(id)
+    },
+  } : {}
   const dragTask = (id: number) => canEdit ? {
     draggable: true,
     onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData('text/pop-task', String(id)); e.dataTransfer.effectAllowed = 'move' },
   } : {}
 
-  const Pill = ({ e }: { e: Ev }) => <button className={'cev t-' + e.tag + (e.status === 'done' ? ' done' : '')} title={`${TAG_INFO[e.tag]} · ${e.title}`}
-    onClick={ev => { ev.stopPropagation(); setOpen(e) }} {...(e.tag === 'task' && e.id ? dragTask(e.id) : {})}><i />{e.time && <b className="cev-t">{e.time}</b>}{e.title}</button>
+  // Rendu par une fonction et non par un composant défini ici (#978) : un composant recréé à chaque rendu
+  // remontait la pastille quand le survol d'un jour changeait l'état, ce qui annulait le glisser en cours.
+  const pill = (e: Ev) => <button key={e.key} className={'cev t-' + e.tag + (e.status === 'done' ? ' done' : '')} title={`${TAG_INFO[e.tag]} · ${e.title}`}
+    onClick={ev => { ev.stopPropagation(); setOpen(e) }}
+    onKeyDown={ev => { if (canEdit && e.tag === 'task' && e.id && (ev.key === 'Delete' || ev.key === 'Backspace')) { ev.preventDefault(); ev.stopPropagation(); unplan(e.id) } }}
+    {...(e.tag === 'task' && e.id ? dragTask(e.id) : {})}><i />{e.time && <b className="cev-t">{e.time}</b>}{e.title}</button>
 
   const Mini = ({ m, onPick, big }: { m: string; onPick: (d: string) => void; big?: boolean }) => <div className={'mcal' + (big ? ' big' : '')}>
     {MINI.map((w, i) => <span key={i} className="mcal-wd">{w}</span>)}
@@ -144,12 +163,12 @@ export default function PlanCalendar() {
         {ORDER.map(t => <label key={t} className={'pcal-cal t-' + t}><input type="checkbox" checked={!hidden.has(t)} onChange={() => toggle(t)} /><i aria-hidden="true" /><span>{TAG_INFO[t]}</span><em>{counts[t]}</em></label>)}
         <label className="pcal-cal t-task sub"><input type="checkbox" checked={!hideDone} onChange={e => { setHideDone(!e.target.checked); store(DKEY, !e.target.checked) }} /><i aria-hidden="true" /><span>{tr("Tâches finies")}</span></label>
       </div>
-      {canEdit && <>
+      {canEdit && <div className={'pcal-unplan' + (over === 'todo' ? ' drop' : '')} {...unplanDrop}>
         <div className="pcal-sec">{tr("À planifier · {0}", [unplanned.length])}</div>
         {unplanned.length === 0 ? <p className="small muted" style={{ margin: 0 }}>{tr("Toutes les tâches ont un jour.")}</p>
           : <div className="pcal-todo">{unplanned.slice(0, 30).map((t: any) => <div key={t.id} className="cev t-task" {...dragTask(t.id)} title={tr("Glissez sur un jour pour la planifier")}><i />#{t.number} {t.title}</div>)}</div>}
-        <p className="small muted" style={{ margin: 0 }}>{tr("Glissez une tâche sur un jour pour la planifier.")}</p>
-      </>}
+        <p className="small muted" style={{ margin: 0 }}>{tr("Glissez une tâche sur un jour pour la planifier, ou ici pour la retirer du calendrier.")}</p>
+      </div>}
     </aside>
 
     <div className="pcal-main">
@@ -187,7 +206,7 @@ export default function PlanCalendar() {
             {view === 'week'
               ? <div className="cal-wh"><span>{WEEKDAYS[i]}</span><span className="cal-num">{Number(d.slice(8))}</span></div>
               : <span className="cal-num">{d.slice(8) === '01' ? frDate(d, { day: 'numeric', month: 'short' }) : Number(d.slice(8))}</span>}
-            <div className="cal-evs">{evs.slice(0, max).map(e => <Pill key={e.key} e={e} />)}{evs.length > max && <button className="cev more" onClick={ev => { ev.stopPropagation(); go(d); setView('week') }}>{tr("+{0} autres", [evs.length - max])}</button>}</div>
+            <div className="cal-evs">{evs.slice(0, max).map(pill)}{evs.length > max && <button className="cev more" onClick={ev => { ev.stopPropagation(); go(d); setView('week') }}>{tr("+{0} autres", [evs.length - max])}</button>}</div>
           </div>
         })}
       </div>}
@@ -206,6 +225,7 @@ export default function PlanCalendar() {
         {open.tag === 'task' && canEdit && <label className="stack" style={{ gap: 4 }}><span className="small muted">{tr("Jour prévu")}</span>
           <input className="field" type="date" defaultValue={open.date} onChange={e => { if (e.target.value) { plan(open.id!, e.target.value); setOpen(null) } }} /></label>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
+          {open.tag === 'task' && canEdit && <button className="btn" onClick={() => unplan(open.id!)}><X size={16} />{tr("Retirer du calendrier")}</button>}
           {open.tag === 'task' && <button className="btn pri" onClick={() => { setTaskId(open.id!); setOpen(null) }}>{tr("Ouvrir la tâche")}</button>}
           {open.tag === 'objective' && canEdit && <button className="btn" onClick={() => { setDraft({ kind: 'objective', id: open.id, title: open.title, date: open.date, time: open.time ?? '', detail: open.detail ?? '', who: '' }); setOpen(null) }}>{tr("Modifier")}</button>}
           {open.tag === 'objective' && canEdit && <button className="btn" style={{ color: 'var(--tr)' }} onClick={async () => { if (!confirm(tr("Supprimer l’objectif « {0} » ?", [open.title]))) return; try { await api.del(`/api/milestones/${open.id}`); setOpen(null); reload() } catch (er: any) { toast(er.message, true) } }}><Trash2 size={16} />{tr("Supprimer")}</button>}

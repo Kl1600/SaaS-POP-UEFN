@@ -736,3 +736,11 @@ Fait : roue dentée `.forge-perso-btn` à côté du logo → `MenuPerso` (web/sr
 Piège : sans titres, une catégorie repliée s'affiche dépliée (sinon impossible de la rouvrir)
 Reste : essai dans le vrai POP Forge
 ```
+
+```
+FAIT | #978 Planifier · calendrier : déplacer et retirer une tâche | 02/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : web/src/pages/PlanCalendar.tsx. Les pastilles du calendrier sont rendues par une fonction `pill(e)` et non plus par un composant `Pill` défini dans le rendu (recréé à chaque rendu : le survol d'un jour, `setOver`, remontait la pastille glissée). Retrait : bouton « Retirer du calendrier » dans la fenêtre de la tâche (Entrée sur la pastille), touche Suppr/Retour arrière sur la pastille, ou glisser sur la zone « À planifier » (`.pcal-unplan`) → `PATCH /api/tasks/{id}` `{planned_day: null}` (le serveur l'acceptait déjà, test `desassigner_et_vider_le_jour`). Testé en local (Playwright, Forge simulée, glisser souris et événements synthétiques).
+Piège : ne jamais définir un composant React dans le corps d'un autre quand ses éléments sont glissables : il est remonté à chaque rendu
+Reste : essai dans le vrai POP Forge (WebView2)
+```
