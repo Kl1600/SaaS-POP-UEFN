@@ -1,1 +1,1 @@
-{"version": "0.3.79", "date": "2026-12-02", "notes": "· Blender passe à la version 5.2 LTS : Outils → Blender propose la mise à jour sur le même disque si Blender 4.5 est installé (l'ancienne version n'est pas effacée)."}
+{"version": "0.3.80", "date": "2026-12-02", "notes": "· Blender : les textures cuites ou peintes d'un modèle (T_*.png) restent avec lui dans la galerie, sont importées dans UEFN dans le même dossier que le mesh et publiées avec lui dans la bibliothèque."}
