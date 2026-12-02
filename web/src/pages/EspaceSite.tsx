@@ -8,6 +8,7 @@ import { api } from '../api'
 import { deconnecter } from '../session'
 import { OuvrirForge } from '../components/OuvrirForge'
 import { tr, LOCALE } from '../i18n/t'
+import { ongletsAdmin } from '../adminOnglets'
 import { Download, CreditCard, User, FileText, ShieldCheck, LogOut } from '../icons'
 import '../espace.css'
 
@@ -23,6 +24,7 @@ const finEssai = (d: string) => new Date(d.replace(' ', 'T') + 'Z').toLocaleDate
  *  profil avec l'offre et Déconnexion en bas. */
 function Barre() {
   const { me } = useApp()
+  const loc = useLocation()
   const lien = ({ isActive }: { isActive: boolean }) => isActive ? 'on' : ''
   const offre = me?.trial_until ? tr("Forge Pro · essai jusqu’au {0}", [finEssai(me.trial_until)]) : me?.plan === 'pro' ? "Forge Pro" : tr("Version gratuite")
   return <aside className="side esp-side">
@@ -38,6 +40,12 @@ function Barre() {
       {(me?.admin || me?.moderator) && <>
         <span className="navsec lbl">{tr("Équipe POP")}</span>
         <NavLink to="/admin" className={lien}><ShieldCheck size={20} strokeWidth={1.5} /><span className="lbl">{tr("Administration")}</span></NavLink>
+        {loc.pathname.startsWith('/admin') && <div className="esp-sous" role="list" aria-label={tr("Sections de l’administration")}>
+          {ongletsAdmin(!me?.admin, me?.admin_pending).map(([k, l]) => {
+            const actif = (new URLSearchParams(loc.search).get('onglet') ?? (!me?.admin || me?.admin_pending ? 'waitlist' : 'overview')) === k
+            return <Link key={k} role="listitem" to={`/admin?onglet=${k}`} className={actif ? 'on' : ''} aria-current={actif ? 'page' : undefined}>{l}</Link>
+          })}
+        </div>}
       </>}
     </nav>
     <div style={{ flex: 1 }} />
