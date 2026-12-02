@@ -12,7 +12,7 @@ const Apercu3D = lazy(() => import('./ForgeBlenderApercu3D'))
 
 type Invoke = <T = any>(cmd: string, args?: Record<string, unknown>) => Promise<T>
 type Disque = { lettre: string; dossier: string; libre: number | null; actuel: boolean }
-type Etat = { installe: boolean; version: string; taille: number; recu: number | null; decompression: boolean; disponible: boolean; dossier?: string; disques?: Disque[]; besoin?: number }
+type Etat = { installe: boolean; version: string; ancienne?: string | null; taille: number; recu: number | null; decompression: boolean; disponible: boolean; dossier?: string; disques?: Disque[]; besoin?: number }
 
 const mo = (o: number) => Math.round(o / 1_000_000)
 const go = (o: number) => (o / 1e9).toFixed(1).replace('.', ',')
@@ -43,10 +43,12 @@ export function ForgeBlender({ invoke, mapId, retour, allerBibliotheque }: { inv
   useEffect(() => { if (invoke) lire().then(e => { if (e?.recu != null) suivre() }); return () => { if (suivi.current) clearInterval(suivi.current) } }, [])
   const installer = async () => {
     setErreur(''); suivre()
-    try { await invoke!('blender_installer', choisi?.lettre ? { disque: choisi.lettre } : {}); app.toast(tr("Blender est installé.")) } catch (er: any) { setErreur(String(er)) }
+    // Mise à jour (#964) : même disque que l'installation existante, sans choix.
+    try { await invoke!('blender_installer', !maj && choisi?.lettre ? { disque: choisi.lettre } : {}); app.toast(maj ? tr("Blender est à jour.") : tr("Blender est installé.")) } catch (er: any) { setErreur(String(er)) }
     lire()
   }
-  const disques = etat?.disques ?? []
+  const maj = !!etat?.ancienne
+  const disques = maj ? [] : etat?.disques ?? []
   const choisi = disques.find(d => d.lettre === disque) ?? disques.find(d => d.actuel) ?? disques[0]
   const tropPetit = !!(choisi && choisi.libre != null && etat?.besoin && choisi.libre < etat.besoin)
   const tester = async () => {
@@ -63,7 +65,8 @@ export function ForgeBlender({ invoke, mapId, retour, allerBibliotheque }: { inv
       : !etat ? (erreur ? <p className="small" role="alert">{erreur}</p> : <p className="muted">{tr("Chargement…")}</p>)
       : !etat.disponible ? <p className="muted">{tr("Blender n’est proposé que sous Windows.")}</p>
       : !etat.installe ? <section className="card stack" style={{ gap: 10 }}>
-        <p style={{ margin: 0 }}>{tr("Les outils 3D de Forge (texte 3D, Low Mesh, 3D Studio) utilisent Blender, logiciel libre de la Blender Foundation (licence GPL). Il n’est pas inclus dans Forge : il s’installe une seule fois, si vous le voulez.")}</p>
+        {maj ? <p style={{ margin: 0 }}>{tr("Blender {0} est installé, mais Forge utilise maintenant Blender {1} LTS. Mettez-le à jour : il s’installe sur le même disque ({2}). L’ancienne version n’est pas effacée : vous pouvez supprimer son dossier ensuite si vous ne vous en servez plus.", [etat.ancienne!, etat.version, etat.dossier ?? ''])}</p>
+          : <p style={{ margin: 0 }}>{tr("Les outils 3D de Forge (texte 3D, Low Mesh, 3D Studio) utilisent Blender, logiciel libre de la Blender Foundation (licence GPL). Il n’est pas inclus dans Forge : il s’installe une seule fois, si vous le voulez.")}</p>}
         <p className="small muted" style={{ margin: 0 }}>{tr("Blender {0} LTS · téléchargé depuis download.blender.org, vérifié par son empreinte officielle, installé sur le disque choisi. Les scripts tournent isolés : sans Internet, sans accès à vos fichiers, 2 minutes au plus.", [etat.version])}</p>
         {etat.recu == null && disques.length > 0 && <div className="stack" style={{ gap: 4 }}>
           <label className="small" htmlFor="blender-disque">{tr("Disque d’installation")}</label>
@@ -79,7 +82,7 @@ export function ForgeBlender({ invoke, mapId, retour, allerBibliotheque }: { inv
           <progress max={etat.taille || 1} value={etat.decompression ? etat.taille : etat.recu} style={{ width: '100%' }} />
           <p className="small" style={{ margin: '4px 0 0' }}>{etat.decompression ? tr("Décompression et préparation de l’isolation…") : tr("Téléchargement : {0} / {1} Mo", [mo(etat.recu), mo(etat.taille)])}</p>
         </div> : <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <button className="btn pri" disabled={tropPetit} onClick={installer}><Download size={16} strokeWidth={1.6} />{etat.taille ? tr("Installer Blender ({0} Mo)", [mo(etat.taille)]) : tr("Installer Blender")}</button>
+          <button className="btn pri" disabled={tropPetit} onClick={installer}><Download size={16} strokeWidth={1.6} />{maj ? (etat.taille ? tr("Mettre à jour Blender ({0} Mo)", [mo(etat.taille)]) : tr("Mettre à jour Blender")) : etat.taille ? tr("Installer Blender ({0} Mo)", [mo(etat.taille)]) : tr("Installer Blender")}</button>
         </div>}
       </section>
       : <section className="card stack" style={{ gap: 10 }}>

@@ -13,9 +13,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
-/// Version LTS fixée (support jusqu'en juillet 2027) ; une nouvelle version demande une mise à jour de Forge.
-pub const VERSION: &str = "4.5.11";
-const SERIE: &str = "4.5";
+/// Version LTS fixée (5.2 LTS, support jusqu'en juillet 2028, #964) ; une nouvelle version demande une mise à jour
+/// de Forge. Une installation plus ancienne (4.5) reste en place et Forge propose la mise à jour sur le même disque.
+pub const VERSION: &str = "5.2.5";
+const SERIE: &str = "5.2";
 /// Temps maximum d'un script, par défaut.
 pub const DELAI: Duration = Duration::from_secs(120);
 /// Mémoire maximale de Blender (tous ses processus).
@@ -149,14 +150,44 @@ pub fn disques() -> Vec<Disque> {
 
 /// `blender.exe` s'il est installé (dossier complet : la décompression a fini).
 pub fn executable() -> Option<PathBuf> {
-    let r = racine_version_dans(&installation());
-    if !r.join(".complet").exists() {
+    executable_dans(&racine_version_dans(&installation()), VERSION)
+}
+
+/// `blender.exe` d'une version décompressée dans `racine` : dossier `blender-<version>-windows-x64` du zip, sinon le
+/// premier sous-dossier qui en contient un (nom du dossier changé par Blender).
+fn executable_dans(racine: &Path, version: &str) -> Option<PathBuf> {
+    if !racine.join(".complet").exists() {
         return None;
     }
-    let exe = r
-        .join(format!("blender-{VERSION}-windows-x64"))
+    let exe = racine
+        .join(format!("blender-{version}-windows-x64"))
         .join("blender.exe");
-    exe.exists().then_some(exe)
+    if exe.exists() {
+        return Some(exe);
+    }
+    std::fs::read_dir(racine)
+        .ok()?
+        .flatten()
+        .map(|e| e.path().join("blender.exe"))
+        .find(|e| e.exists())
+}
+
+/// Version plus ancienne déjà installée dans `base` (dossier `4.5.11` complet…), la plus récente d'abord : Forge
+/// propose alors la mise à jour vers `VERSION` sur le même disque (#964). Elle n'est jamais effacée par Forge.
+fn ancienne_dans(base: &Path) -> Option<String> {
+    let num = |v: &str| -> Vec<u32> { v.split('.').map(|x| x.parse().unwrap_or(0)).collect() };
+    std::fs::read_dir(base)
+        .ok()?
+        .flatten()
+        .filter_map(|e| e.file_name().to_str().map(str::to_string))
+        .filter(|v| {
+            v != VERSION
+                && v.chars().all(|c| c.is_ascii_digit() || c == '.')
+                && v.contains('.')
+                && num(v) < num(VERSION)
+                && executable_dans(&base.join(v), v).is_some()
+        })
+        .max_by_key(|v| num(v))
 }
 
 /// Téléchargement en cours (un seul à la fois) et octets reçus.
@@ -168,6 +199,8 @@ pub static TOTAL: AtomicU64 = AtomicU64::new(0);
 pub struct Etat {
     pub installe: bool,
     pub version: &'static str,
+    /// Version plus ancienne installée (« 4.5.11 ») quand `VERSION` ne l'est pas : mise à jour proposée (#964).
+    pub ancienne: Option<String>,
     /// Taille du téléchargement en octets, annoncée avant tout téléchargement (0 si inconnue).
     pub taille: u64,
     /// Téléchargement en cours : octets reçus, puis `decompression`.
@@ -213,6 +246,11 @@ pub async fn etat() -> Etat {
     Etat {
         installe,
         version: VERSION,
+        ancienne: if installe {
+            None
+        } else {
+            ancienne_dans(&installation())
+        },
         taille,
         dossier: installation().display().to_string(),
         disques: if installe { vec![] } else { disques() },
@@ -436,7 +474,7 @@ pub struct Resultat {
 /// Script ajouté autour de celui de l'IA ou de l'outil : journal dans le dossier de travail, outils `pop_materiau`,
 /// `pop_finaliser` et `pop_collision` (#956), erreur avec sa ligne, export glTF si le script n'a rien exporté,
 /// mesures (triangles, dimensions en cm, matériaux, avertissements) et aperçu PNG (Cycles sur le processeur : pas
-/// besoin de carte graphique) ; 4 vues si le script pose `POP_APERCU_VUES = True`. Vérifié avec Blender 4.5 par
+/// besoin de carte graphique) ; 4 vues si le script pose `POP_APERCU_VUES = True`. Vérifié avec Blender 5.2 (et 4.5) par
 /// le test `enveloppe_avec_blender`.
 pub const ENVELOPPE: &str = r#"
 import bpy, os, sys, json, math, traceback
@@ -455,7 +493,8 @@ def pop_materiau(nom, couleur, rugosite=0.6, metal=0.0):
         couleur = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
         couleur = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in couleur]
     m = bpy.data.materials.get(nom) or bpy.data.materials.new(nom)
-    m.use_nodes = True
+    if bpy.app.version < (5, 0):
+        m.use_nodes = True  # Blender 5 : toujours en nœuds (use_nodes déprécié, retiré en 6.0)
     b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     b.inputs["Base Color"].default_value = (*couleur[:3], 1)
     b.inputs["Roughness"].default_value = rugosite
@@ -608,6 +647,10 @@ sol.rotation_euler = (math.radians(50), 0, math.radians(30))
 sc.collection.objects.link(sol)
 if sc.world is None:
     sc.world = bpy.data.worlds.new("pop_monde")
+    # Blender 5 : un nouveau monde a ses nœuds (fond à 0,05) et ignore world.color ; même gris qu'en 4.5.
+    for n in (sc.world.node_tree.nodes if sc.world.node_tree else []):
+        if n.type == "BACKGROUND":
+            n.inputs["Color"].default_value = (0.35, 0.35, 0.35, 1)
 sc.world.color = (0.35, 0.35, 0.35)
 sc.render.engine = "CYCLES"
 sc.cycles.device = "CPU"
@@ -697,8 +740,11 @@ pub async fn lancer(
     entrees: Vec<(String, Vec<u8>)>,
     delai: Duration,
 ) -> Result<Resultat> {
-    let exe = executable().ok_or_else(|| {
-        anyhow!("Blender n'est pas installé : Forge → Outils → Blender, « Installer ».")
+    let exe = executable().ok_or_else(|| match ancienne_dans(&installation()) {
+        Some(a) => anyhow!(
+            "Blender {a} est trop ancien : Forge → Outils → Blender, « Mettre à jour » (Blender {VERSION} LTS)."
+        ),
+        None => anyhow!("Blender n'est pas installé : Forge → Outils → Blender, « Installer »."),
     })?;
     let travail =
         dossier()
@@ -1252,6 +1298,31 @@ mod place {
         assert_eq!(bloc_environnement(&[]), vec![0, 0]);
     }
 
+    /// #964 : une installation 4.5 complète est vue comme ancienne (mise à jour proposée) ; une version incomplète,
+    /// plus récente ou la version actuelle ne le sont pas.
+    #[test]
+    fn ancienne_version_reperee() {
+        let b = std::env::temp_dir().join(format!("pop964-{}", rand::random::<u32>()));
+        let poser = |v: &str, complet: bool, dossier: &str| {
+            let r = b.join(v).join(dossier);
+            std::fs::create_dir_all(&r).unwrap();
+            std::fs::write(r.join("blender.exe"), "").unwrap();
+            if complet {
+                std::fs::write(b.join(v).join(".complet"), v).unwrap();
+            }
+        };
+        assert_eq!(ancienne_dans(&b), None);
+        poser("4.2.3", false, "blender-4.2.3-windows-x64");
+        assert_eq!(ancienne_dans(&b), None, "décompression pas finie");
+        poser("4.5.11", true, "blender-4.5.11-windows-x64");
+        poser("4.2.9", true, "autre-nom");
+        poser("6.0.0", true, "blender-6.0.0-windows-x64");
+        poser(VERSION, true, &format!("blender-{VERSION}-windows-x64"));
+        assert_eq!(ancienne_dans(&b).as_deref(), Some("4.5.11"));
+        assert!(executable_dans(&b.join("4.2.9"), "4.2.9").is_some());
+        std::fs::remove_dir_all(&b).unwrap();
+    }
+
     #[test]
     fn disque_trop_petit_refuse() {
         let d = Path::new("D:\\POP Forge\\blender");
@@ -1271,14 +1342,21 @@ mod tests {
 
     #[test]
     fn empreinte_du_fichier_publie() {
-        let f = "aa  blender-4.5.11-linux-x64.tar.xz\n\
-                 0123456789abcdef0123456789abcdef0123456789ABCDEF0123456789abcdef  blender-4.5.11-windows-x64.zip\n";
+        let f = "aa  blender-5.2.5-linux-x64.tar.xz\n\
+                 0123456789abcdef0123456789abcdef0123456789ABCDEF0123456789abcdef  blender-5.2.5-windows-x64.zip\n";
         assert_eq!(
             empreinte_publiee(f, &zip_nom()).as_deref(),
             Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
         );
         assert_eq!(empreinte_publiee(f, "autre.zip"), None);
-        assert!(url_zip().starts_with("https://download.blender.org/release/Blender4.5/"));
+        assert_eq!(
+            url_zip(),
+            "https://download.blender.org/release/Blender5.2/blender-5.2.5-windows-x64.zip"
+        );
+        assert_eq!(
+            url_empreintes(),
+            "https://download.blender.org/release/Blender5.2/blender-5.2.5.sha256"
+        );
     }
 
     #[test]
@@ -1296,7 +1374,7 @@ mod tests {
             .starts_with("Le script Blender a échoué"));
     }
 
-    /// #956 : l'enveloppe avec un vrai Blender 4.5 (module Python `bpy`, chemin dans POP_BPY_PYTHON ; sans lui, le
+    /// #956, #964 : l'enveloppe avec un vrai Blender 5.2 (module Python `bpy`, chemin dans POP_BPY_PYTHON ; sans lui, le
     /// test ne vérifie rien) : mesures en cm, avertissements, planche de 4 vues, erreur avec sa ligne.
     #[test]
     fn enveloppe_avec_blender() {

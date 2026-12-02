@@ -1,1 +1,1 @@
-{"version": "0.3.78", "date": "2026-12-01", "notes": "· Blender : un modèle de la galerie importé dans UEFN (par vous ou par un agent) est publié dans la bibliothèque publique, avec son aperçu, une seule fois ; la galerie montre « Publié dans la bibliothèque »."}
+{"version": "0.3.79", "date": "2026-12-02", "notes": "· Blender passe à la version 5.2 LTS : Outils → Blender propose la mise à jour sur le même disque si Blender 4.5 est installé (l'ancienne version n'est pas effacée)."}

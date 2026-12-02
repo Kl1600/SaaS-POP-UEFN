@@ -1,6 +1,6 @@
 # Modéliser avec Blender pour UEFN
 
-L'humain vous demande un objet 3D. Vous écrivez un **script Python pour Blender 4.5** (bpy) et l'envoyez avec
+L'humain vous demande un objet 3D. Vous écrivez un **script Python pour Blender 5.2 LTS** (bpy) et l'envoyez avec
 `blender_build` (name : nom court, script : le code). Forge l'exécute sur le PC de l'humain (Blender installé par
 Forge → Outils → Blender), garde le FBX (`local_path`) et vous rend de quoi vérifier : dimensions, triangles,
 matériaux, avertissements et une **planche de 4 vues**. **N'importez dans UEFN que si l'humain le veut** :
@@ -65,6 +65,9 @@ méfier au-delà de 20 000 sommets sans LOD. Un mur simple : 700 sommets au plus
 - **LOD** : le FBX de POP ne contient qu'un LOD0. Restez dans le budget ; les LOD se règlent ensuite dans l'éditeur
   de mesh d'UEFN (Epic : chaque LOD la moitié des polygones du précédent ; pas encore vérifié par POP).
 - **Isolation** : ni Internet ni fichiers de l'humain ; seulement le dossier `TRAVAIL`. Arrêt après **120 s**.
+- **API de Blender 5** : matériaux et mondes ont toujours leurs nœuds (`use_nodes` est déprécié, retiré en 6.0 :
+  ne le posez pas, `pop_materiau` s'en charge) ; `mesh.use_auto_smooth` n'existe plus (`lissage` de `pop_finaliser`) ;
+  le moteur temps réel s'appelle `BLENDER_EEVEE` (l'aperçu de POP rend en Cycles).
 
 ## 5. Les outils de POP dans le script (déjà définis, sans import)
 
@@ -75,7 +78,7 @@ méfier au-delà de 20 000 sommets sans LOD. Un mur simple : 700 sommets au plus
 
 ## 6. Exemples vérifiés à adapter
 
-Lisez-les avec `get_skill` et le nom `blender:<exemple>`. Chacun a tourné dans Blender 4.5 avec l'enveloppe de
+Lisez-les avec `get_skill` et le nom `blender:<exemple>`. Chacun a tourné dans Blender 5.2 avec l'enveloppe de
 Forge (dimensions, triangles, glTF relu : `tools/blender_exemples.py`).
 
 - `blender:caisse` : caisse de 100 cm, cadre de poutres biseautées, 2 matériaux.

@@ -264,3 +264,10 @@ Fait : link/src/galerie.rs : chaque modèle (essai de Forge, blender_build) gard
 Piège : un glTF sans matériau est « métal » par défaut : noir dans three.js sans reflets, l'aperçu le rend mat
 Reste : rien ; publication dans la bibliothèque (#955)
 ```
+
+```
+FAIT | #964 Forge : passer Blender à la version 5.2 LTS (installation, isolation, export, exemples) | 02/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : blender.rs en 5.2.5 (zip et .sha256 officiels), 4.5 installé → « Mettre à jour » sur le même disque, ancienne gardée ; enveloppe 5.x (use_nodes, fond du monde) ; banc 5/5 identique ; Forge 0.3.79
+Reste : essai sur le vrai Windows (AppContainer + 5.2)
+```

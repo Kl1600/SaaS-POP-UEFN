@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.79 · 02/12/2026
+- Blender passe à la version 5.2 LTS : Outils → Blender propose la mise à jour sur le même disque si Blender 4.5 est installé (l'ancienne version n'est pas effacée).
+
 ## 0.3.78 · 01/12/2026
 - Blender : un modèle de la galerie importé dans UEFN (par vous ou par un agent) est publié dans la bibliothèque publique, avec son aperçu, une seule fois ; la galerie montre « Publié dans la bibliothèque ».
 

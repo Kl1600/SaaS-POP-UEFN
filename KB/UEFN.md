@@ -192,8 +192,21 @@ concernée ; corrigez une ligne fausse en le disant.
   et toit 512 × 512 × 384 ; sommets LOD0 max d'un mur 700 / 1 400 / 2 000, d'une porte 400 / 900 / 1 500.
 - Import par `AssetImportTask` automatique (options par défaut) : on suppose un StaticMesh par objet du FBX et les
   `UCX_` reconnus comme collision. À vérifier (benybens, copie de projet) avec un exemple de `server/skills/blender/`.
-- Exemples bpy vérifiés hors Forge (Blender 4.5.17 en module) par `tools/blender_exemples.py` : dimensions, triangles,
-  glTF relu ; l'enveloppe par le test `enveloppe_avec_blender` du relais (`POP_BPY_PYTHON`).
+- Exemples bpy vérifiés hors Forge (Blender 5.2.5 LTS en module, et 4.5.17 avant #964) par `tools/blender_exemples.py` :
+  dimensions, triangles, glTF relu ; l'enveloppe par le test `enveloppe_avec_blender` du relais (`POP_BPY_PYTHON`).
+
+### Blender 5.2 LTS dans Forge (#964, 02/12/2026, testé en local avec bpy 5.2.5, **pas sur le vrai Windows**)
+- Version fixée `5.2.5` (5.2 LTS, juillet 2026, support 2 ans) : zip `download.blender.org/release/Blender5.2/
+  blender-5.2.5-windows-x64.zip`, empreinte lue au téléchargement dans `blender-5.2.5.sha256` publié à côté (pas
+  d'empreinte écrite dans le code). Installée dans `<disque choisi>\5.2.5\` ; un dossier `4.5.x` complet au même
+  endroit → Forge propose « Mettre à jour » sur le même disque (`emplacement.txt` gardé) et n'efface pas l'ancienne.
+- bpy 5.2 en module : Python **3.13** exactement (`pip install bpy==5.2.5` dans un venv 3.13).
+- Changements d'API qui touchent POP : un nouveau matériau et un nouveau **monde** ont leurs nœuds d'office
+  (`use_nodes` déprécié, retiré en 6.0) ; le monde neuf ignore `world.color` (fond à 0,05) : l'enveloppe règle le
+  nœud Background, sinon l'aperçu sort plus sombre. EEVEE s'appelle `BLENDER_EEVEE` (`BLENDER_EEVEE_NEXT` en 4.2-4.5).
+  Sans changement : export glTF et FBX (mêmes options), `to_mesh`/`loop_triangles`, `bpy.ops` utilisés, EXR 16 bits
+  d'AutoVAT (mêmes résultats qu'en 4.5).
+- Les 5 exemples : mêmes dimensions et triangles qu'en 4.5 (104, 84, 540, 72, 320).
 
 ## Décor : meshes, réglages de l'île, mesh en Verse (testé le 23/11/2026, projet TestPopHub, UEFN 43.12, #148)
 
