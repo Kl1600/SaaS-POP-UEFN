@@ -761,7 +761,8 @@ async fn recalc_inner(st: &AppState, mid: i64) -> Result<Value, AppError> {
             }
         }
     }
-    // Propagation : une tâche commence au plus tôt le jour ouvré qui suit ses dépendances non finies.
+    // Propagation : une tâche commence au plus tôt le jour de ses dépendances non finies (#990 : le même jour est
+    // permis, pour poser plusieurs tâches liées sur une journée).
     for _ in 0..50 {
         let mut changed = false;
         for (tid, did) in &deps {
@@ -769,7 +770,7 @@ async fn recalc_inner(st: &AppState, mid: i64) -> Result<Value, AppError> {
                 continue;
             }
             if let (Some(dd), Some(td)) = (day.get(did).copied(), day.get(tid).copied()) {
-                let min = next_workday(dd + Duration::days(1));
+                let min = dd;
                 if td < min {
                     day.insert(*tid, min);
                     if let Some(t) = tasks.iter().find(|t| t.id == *tid) {
@@ -1091,5 +1092,68 @@ mod tests_objectifs {
                 .unwrap();
         assert_eq!(h.as_deref(), Some("16:30"));
         assert_eq!(d, "Avec le studio");
+    }
+
+    /// #990 : une tâche peut être planifiée le même jour que sa dépendance ; avant elle, elle est repoussée à ce jour.
+    #[tokio::test]
+    async fn meme_jour_que_sa_dependance() {
+        let st = crate::test_state().await;
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        let jour = fmt(next_workday(today() + Duration::days(10)));
+        let veille = fmt(parse_date(&jour).unwrap() - Duration::days(1));
+        let mut ids = vec![];
+        for n in 1..=2 {
+            let id: i64 = sqlx::query_scalar(
+                "INSERT INTO tasks (map_id, number, title, planned_day) VALUES (?, ?, 'T', ?) RETURNING id",
+            )
+            .bind(mid)
+            .bind(n)
+            .bind(&jour)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+            ids.push(id);
+        }
+        sqlx::query("INSERT INTO task_deps (task_id, depends_on) VALUES (?, ?)")
+            .bind(ids[1])
+            .bind(ids[0])
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let jour_de = |id: i64| {
+            let st = st.clone();
+            async move {
+                sqlx::query_scalar::<_, String>("SELECT planned_day FROM tasks WHERE id = ?")
+                    .bind(id)
+                    .fetch_one(&st.db)
+                    .await
+                    .unwrap()
+            }
+        };
+        let v = recalc_inner(&st, mid).await.unwrap();
+        assert_eq!(jour_de(ids[1]).await, jour, "le même jour reste permis");
+        assert_eq!(v["shifted"].as_array().map(|a| a.len()), Some(0));
+        sqlx::query("UPDATE tasks SET planned_day = ? WHERE id = ?")
+            .bind(&veille)
+            .bind(ids[1])
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let v = recalc_inner(&st, mid).await.unwrap();
+        assert_eq!(
+            jour_de(ids[1]).await,
+            jour,
+            "avant sa dépendance : repoussée à son jour"
+        );
+        assert_eq!(v["shifted"], serde_json::json!([2]));
     }
 }
