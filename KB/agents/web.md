@@ -54,6 +54,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #986 : codes promo Forge Pro (server/src/promos.rs, Administration → Codes promo) : coupon + code créés chez Stripe (API fixée à 2024-06-20), toujours avec restrictions[first_time_transaction]=true, donc une fois par compte ; max d'utilisations et date de fin tenus par Stripe ; doublon vérifié avant de créer le coupon. Retour du paiement et du portail sur /abonnement.
 
+#988 : les sections de l'administration sont des sous-onglets sous « Administration » dans la barre latérale du site (adminOnglets.ts partagé, adresse /admin?onglet=…) ; plus de rangée d'onglets en haut de la page.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.

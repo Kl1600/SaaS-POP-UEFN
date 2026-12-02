@@ -51,3 +51,8 @@
   .esp-dl-txt h1{font-size:24px}
   .esp-icone{width:64px;height:64px;border-radius:16px}
 }
+/* Sous-onglets de l'administration (#988), sous « Administration » dans la barre latérale. */
+.esp-side .esp-sous{display:flex;flex-direction:column;gap:1px;margin:2px 0 6px 21px;padding-left:12px;border-left:1px solid rgba(255,255,255,.1)}
+.esp-side .esp-sous a{display:block;padding:6px 10px;border-radius:8px;font-size:13.5px;color:rgba(255,255,255,.55);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.esp-side .esp-sous a:hover{color:#fff;background:rgba(255,255,255,.05)}
+.esp-side .esp-sous a.on{color:#fff;background:rgba(255,255,255,.08)}

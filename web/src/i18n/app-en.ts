@@ -425,6 +425,7 @@ const EN: Record<string, string> = {
  "Général": "General",
  "Vue d'ensemble": "Overview",
  "Dashboard": "Dashboard",
+  "Sections de l’administration": "Administration sections",
   "Codes promo": "Promo codes",
   "toujours": "forever",
   "{0} mois": "{0} months",

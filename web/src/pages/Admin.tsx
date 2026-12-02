@@ -6,6 +6,8 @@ import { ago, api, frDate } from '../api'
 import { useApp, useLoad } from '../state'
 import { CardHead, Empty, Modal, PageHead } from '../components/ui'
 import { tr, tx, LOCALE } from '../i18n/t'
+import { ongletsAdmin, type Onglet } from '../adminOnglets'
+import { useSearchParams } from 'react-router-dom'
 
 const n = (v?: number) => (v ?? 0).toLocaleString(LOCALE)
 const STATUS: Record<string, [string, string]> = { pending: [tr("En attente"), 'b-o'], approved: [tr("Accepté, sans compte"), 'b-b'], refused: [tr("Refusée"), 'b-r'], registered: [tr("Compte créé"), 'b-g'] }
@@ -412,7 +414,11 @@ export default function Admin() {
   // Modérateur (#65) : seulement la liste d'attente et les utilisateurs.
   const staff = !!(me?.admin || me?.moderator)
   const mod = staff && !me?.admin
-  const [tab, setTab] = useState<'overview' | 'waitlist' | 'create' | 'users' | 'ia' | 'audit' | 'journal' | 'announce' | 'promos' | 'miniatures'>(mod || me?.admin_pending ? 'waitlist' : 'overview')
+  // Section ouverte (#988) : dans l'adresse (/admin?onglet=…), choisie depuis la barre latérale.
+  const [sp] = useSearchParams()
+  const permis = ongletsAdmin(mod).map(([k]) => k)
+  const demande = sp.get('onglet') as Onglet | null
+  const tab: Onglet = demande && permis.includes(demande) ? demande : (mod || me?.admin_pending ? 'waitlist' : 'overview')
   const [gate, setGate] = useState<{ code: string; msg: string } | null | 'ok'>(null)
   const check = () => api.get(mod ? '/api/admin/waitlist?status=pending' : '/api/admin/overview').then(() => setGate('ok')).catch((e: any) => setGate({ code: e.code ?? 'forbidden', msg: e.message }))
   useEffect(() => { if (staff) check() }, [staff])
@@ -422,9 +428,6 @@ export default function Admin() {
       {gate === 'ok' && <button className="btn" onClick={async () => { await api.post('/api/admin/lock'); setGate(null); check() }}><Lock size={15} />{tr("Verrouiller")}</button>}
     </PageHead>
     {gate === null ? null : gate !== 'ok' ? <Gate code={gate.code} msg={gate.msg} onOk={() => { setGate(null); check() }} /> : <>
-      <div className="tabs" role="tablist" style={{ alignSelf: 'flex-start' }}>
-        {([['overview', tr("Vue générale")], ['waitlist', tr("Liste d’attente{0}", [me.admin_pending ? ` (${me.admin_pending})` : ''])], ['create', tr("Créer un compte")], ['users', tr("Utilisateurs")], ['ia', tr("Apprentissage de l’IA")], ['audit', tr("Sécurité")], ['journal', tr("Journal")], ['announce', tr("Annonce")], ['promos', tr("Codes promo")], ['miniatures', tr("Bibliothèque miniature")]] as const).filter(([k]) => !mod || k === 'waitlist' || k === 'users').map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
-      </div>
       {tab === 'overview' && <Overview />}
       {tab === 'waitlist' && <>{me.admin && <NewsConsents />}<Waitlist /></>}
       {tab === 'create' && <CreateAccount />}
