@@ -344,7 +344,7 @@ fn tools() -> Value {
         tool("add_milestone", "Ajoute un jalon au planning : title, date AAAA-MM-JJ ; facultatifs : time HH:MM, detail, kind (jalon par défaut).", json!({ "title": { "type": "string" }, "date": { "type": "string" }, "time": { "type": "string" }, "detail": { "type": "string" }, "kind": { "type": "string" } }), &["title", "date"]),
         tool("list_agents", "Agents IA de la map : identifiant, nom, rôle, tâche en cours, actif ou non, lequel est l'Orchestrateur, et assignable (agent de votre humain : le seul à qui l'Orchestrateur peut attribuer une tâche).", json!({}), &[]),
         tool("plan_tasks", "Réservé à l'Orchestrateur. Découpe une demande en tâches d'environ une heure, créées d'un coup. Chaque tâche : title, description, tag (code, carte, conception, test), lot, uefn, key (nom court pour s'y référer plus bas), depends_on (numéros de tâches existantes ou key d'une tâche plus haut dans le plan), agent (identifiant ou nom d'un agent de votre humain sur la map, assignable dans list_agents : la tâche lui est attribuée ; l'IA d'un autre membre est refusée). Tout est vérifié avant de créer quoi que ce soit.", json!({ "tasks": { "type": "array", "items": { "type": "object", "properties": { "key": { "type": "string" }, "title": { "type": "string" }, "description": { "type": "string" }, "tag": { "type": "string" }, "lot": { "type": "string" }, "uefn": { "type": "boolean" }, "depends_on": { "type": "array", "items": { "type": ["integer", "string"] } }, "agent": { "type": ["integer", "string"] } }, "required": ["title"] } } }), &["tasks"]),
-        tool("set_task_deps", "Change l'ordre des tâches en temps réel : ajoute (add) ou retire (remove) des dépendances d'une tâche existante (numéros de tâches de la map). À faire dès qu'un retour (bug, test raté, réalignement) doit passer avant d'autres tâches : elles l'attendent, et l'agent qui en tient une est prévenu. Refusé en cas de boucle.", json!({ "number": { "type": "integer" }, "add": { "type": "array", "items": { "type": "integer" } }, "remove": { "type": "array", "items": { "type": "integer" } } }), &["number"]),
+        tool("set_task_deps", "Change l'ordre des tâches en temps réel : ajoute (add) ou retire (remove) des dépendances d'une tâche existante (numéros de tâches de la map). À faire dès qu'un retour (bug, test raté, réalignement) doit passer avant d'autres tâches : elles l'attendent, et l'agent qui en tient une est prévenu. Refusé en cas de boucle, et pour une tâche d'un autre membre ou tenue par son agent : seulement les tâches de votre humain ou les vôtres.", json!({ "number": { "type": "integer" }, "add": { "type": "array", "items": { "type": "integer" } }, "remove": { "type": "array", "items": { "type": "integer" } } }), &["number"]),
         tool("assign_task", "Réservé à l'Orchestrateur. Attribue une tâche à un agent de votre humain sur la map (identifiant ou nom, assignable dans list_agents) : lui seul pourra la réserver. L'IA d'un autre membre est refusée : seul son humain lui attribue des tâches. agent vide ou null : la tâche redevient libre. Refusé si un autre agent travaille déjà dessus.", json!({ "number": { "type": "integer" }, "agent": { "type": ["integer", "string", "null"] } }), &["number"]),
         tool("release_task", "Libère la tâche que vous avez réservée (claim_task), quand vous arrêtez sans la finir.", json!({}), &[]),
         tool("end_session", "À appeler quand votre humain a validé que le travail est fini et que vous vous arrêtez : POP et POP Forge vous retirent du studio tout de suite (vous y revenez dès votre prochain appel). Libère aussi votre tâche réservée si elle n'est pas faite ; refusé tant que votre tâche UEFN réservée n'est pas faite : archivez-la d'abord avec lore_checkin « #n … », ou rendez-la avec release_task.", json!({}), &[]),
@@ -1474,6 +1474,10 @@ async fn call_outil(
             let number = a["number"]
                 .as_i64()
                 .ok_or_else(|| crate::error::bad("Numéro de tâche manquant."))?;
+            // #974 : jamais les dépendances d'une tâche d'un autre membre ou tenue par son agent.
+            if let Some(ag) = agent {
+                crate::ordre::verifier_agent(st, &ctx, ag, number).await?;
+            }
             crate::ordre::changer(st, &ctx, user.id, agent, number, &nums("add"), &nums("remove")).await
         }
         "set_task_status" => {
@@ -1489,7 +1493,11 @@ async fn call_outil(
                     .filter(|n| *n != number)
                     .collect();
                 if !cites.is_empty() {
-                    lien = match crate::ordre::changer(st, &ctx, user.id, agent, number, &cites, &[]).await {
+                    let permis = match agent {
+                        Some(ag) => crate::ordre::verifier_agent(st, &ctx, ag, number).await,
+                        None => Ok(()),
+                    };
+                    lien = match async { permis?; crate::ordre::changer(st, &ctx, user.id, agent, number, &cites, &[]).await }.await {
                         Ok(v) => format!(" {}", v["message"].as_str().unwrap_or("")),
                         Err(e) => format!(" Dépendance non ajoutée : {e}"),
                     };
@@ -4331,6 +4339,108 @@ mod tests_compte {
         };
         assert_eq!(assignable(bid), Some(json!(false)), "{txt}");
         assert_eq!(assignable(a2), Some(json!(true)), "{txt}");
+    }
+
+    /// #974 : deux membres d'un studio. L'agent de B ne change pas les dépendances d'une tâche tenue par l'agent de A
+    /// (set_task_deps, ni par un blocage « à cause de #N ») ; l'agent de A le peut, et l'agent de B change celles de
+    /// ses propres tâches.
+    #[tokio::test]
+    async fn agent_ne_reordonne_que_les_taches_de_son_humain() {
+        let m = monde().await;
+        let (aa, aid) = agent(&m, m.equipe, "IA de A", "claude_code", None, "-5 minutes").await;
+        let b = q(&m.st, "INSERT INTO users (email, name, password_hash, plan) VALUES ('b4@a.fr', 'Bea', 'x', 'pro') RETURNING id").await;
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')")
+            .bind(m.sid_equipe)
+            .bind(b)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let bb = "pop_test_bea974";
+        sqlx::query("INSERT INTO api_tokens (user_id, map_id, name, token_hash, kind, scope) VALUES (?, ?, 'IA de Bea', ?, 'codex', 'write')")
+            .bind(b).bind(m.equipe).bind(sha256_hex(bb)).execute(&m.st.db).await.unwrap();
+        let creer = |jeton: String, titre: &'static str| {
+            let st = m.st.clone();
+            let mid = m.equipe;
+            async move {
+                let (err, txt) =
+                    mcp_call(&st, &jeton, "create_task", json!({ "title": titre })).await;
+                assert!(!err, "{txt}");
+                q(
+                    &st,
+                    &format!("SELECT MAX(number) FROM tasks WHERE map_id = {mid}"),
+                )
+                .await
+            }
+        };
+        let x = creer(aa.clone(), "Tâche de A").await;
+        let y = creer(aa.clone(), "Autre tâche de A").await;
+        let z = creer(bb.into(), "Tâche de Bea").await;
+        // La tâche x est tenue par l'agent de A.
+        sqlx::query("UPDATE tasks SET agent_id = ? WHERE map_id = ? AND number = ?")
+            .bind(aid)
+            .bind(m.equipe)
+            .bind(x)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let deps = |n: i64| {
+            let st = m.st.clone();
+            let mid = m.equipe;
+            async move {
+                sqlx::query_scalar::<_, i64>("SELECT d.number FROM task_deps x JOIN tasks t ON t.id = x.task_id JOIN tasks d ON d.id = x.depends_on WHERE t.map_id = ? AND t.number = ? ORDER BY d.number")
+                    .bind(mid).bind(n).fetch_all(&st.db).await.unwrap()
+            }
+        };
+        let refus = format!("La tâche #{x} est celle d'un autre membre : un agent ne change que les dépendances des tâches de son humain ou des siennes.");
+        // Critère 3 : l'agent de B ne change pas les dépendances de x, ni en ajout ni en retrait.
+        let (err, txt) = mcp_call(
+            &m.st,
+            bb,
+            "set_task_deps",
+            json!({ "number": x, "add": [z] }),
+        )
+        .await;
+        assert!(err && txt.contains(&refus), "{txt}");
+        assert_eq!(deps(x).await, Vec::<i64>::new());
+        // L'agent de A le peut.
+        let (err, txt) = mcp_call(
+            &m.st,
+            &aa,
+            "set_task_deps",
+            json!({ "number": x, "add": [y] }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+        assert_eq!(deps(x).await, vec![y]);
+        let (err, txt) = mcp_call(
+            &m.st,
+            bb,
+            "set_task_deps",
+            json!({ "number": x, "remove": [y] }),
+        )
+        .await;
+        assert!(err && txt.contains(&refus), "{txt}");
+        assert_eq!(deps(x).await, vec![y]);
+        // Même la tâche libre y, créée par A, n'est pas réorganisée par l'agent de B.
+        let (err, txt) = mcp_call(
+            &m.st,
+            bb,
+            "set_task_deps",
+            json!({ "number": y, "add": [z] }),
+        )
+        .await;
+        assert!(err && txt.contains("est celle d'un autre membre"), "{txt}");
+        assert_eq!(deps(y).await, Vec::<i64>::new());
+        // L'agent de B change les dépendances de sa propre tâche (même vers une tâche de A).
+        let (err, txt) = mcp_call(
+            &m.st,
+            bb,
+            "set_task_deps",
+            json!({ "number": z, "add": [y] }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+        assert_eq!(deps(z).await, vec![y]);
     }
 
     /// #112, critères 1 et 2 : l'Orchestrateur (premier Claude lancé) crée 3 tâches liées et les attribue à deux

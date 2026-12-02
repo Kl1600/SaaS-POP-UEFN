@@ -103,6 +103,39 @@ pub fn est_retour(titre: &str, origin: Option<&str>) -> bool {
             .any(|p| t.starts_with(p))
 }
 
+/// #974 : un agent ne réorganise que le travail de son humain. Il change les dépendances d'une tâche attribuée à lui,
+/// à un autre agent de son humain ou à son humain, ou d'une tâche libre créée par son humain (sans créateur connu :
+/// prenable comme pour #967). Jamais celles d'une tâche tenue par l'agent d'un autre membre ou attribuée à un autre
+/// membre, même s'il l'a créée.
+pub async fn verifier_agent(
+    st: &AppState,
+    ctx: &MapCtx,
+    agent: i64,
+    number: i64,
+) -> Result<(), AppError> {
+    let r: Option<bool> = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM api_tokens a WHERE a.id = ?1 AND
+            (t.agent_id IS NULL OR EXISTS (SELECT 1 FROM api_tokens o WHERE o.id = t.agent_id AND o.user_id = a.user_id))
+            AND (t.assignee_id IS NULL OR t.assignee_id = a.user_id)
+            AND (t.agent_id IS NOT NULL OR t.assignee_id IS NOT NULL OR COALESCE(
+                  (SELECT e.user_id FROM task_events e WHERE e.task_id = t.id AND e.what = 'Tâche créée' ORDER BY e.id LIMIT 1),
+                  a.user_id) = a.user_id))
+         FROM tasks t WHERE t.map_id = ?2 AND t.number = ?3",
+    )
+    .bind(agent)
+    .bind(ctx.map_id)
+    .bind(number)
+    .fetch_optional(&st.db)
+    .await?;
+    match r {
+        None => Err(bad(format!("Tâche #{number} introuvable dans cette map."))),
+        Some(false) => Err(bad(format!(
+            "La tâche #{number} est celle d'un autre membre : un agent ne change que les dépendances des tâches de son humain ou des siennes."
+        ))),
+        Some(true) => Ok(()),
+    }
+}
+
 /// Ajoute et retire des dépendances d'une tâche existante (#731), le note dans son historique, puis prévient
 /// l'agent dont la tâche se retrouve en attente. `agent` : l'agent qui fait le changement (pas prévenu lui-même).
 pub async fn changer(

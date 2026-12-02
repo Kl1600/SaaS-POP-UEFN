@@ -475,3 +475,11 @@ Fait : 13 compétences blender:<sujet> (server/skills/blender/*.md, skills::COMP
 Piège : POP ne garde que FBX/glTF/aperçu : textures cuites perdues (cuisson/texturage le disent) ; transform_apply() applique aussi position et rotation par défaut
 Reste : garder les textures T_*.png avec le FBX (issue à part, par l'humain)
 ```
+
+```
+FAIT | #974 Sécurité : une suggestion acceptée et set_task_deps ne visent jamais l'IA d'un autre membre | 02/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : suggestions::ia_de_la_map(mid, uid) ne choisit que parmi les IA de l'humain qui accepte (la plus récemment active des siennes), aussi pour le champ ai de GET /suggestions ; sans IA à lui, la tâche reste non attribuée et la réponse porte une note ; ordre::verifier_agent : un agent ne change les dépendances (set_task_deps, et blocage « à cause de #N » de set_task_status) que d'une tâche tenue par lui ou un agent de son humain, attribuée à son humain, ou libre créée par son humain (créateur inconnu : permis, comme #967) ; refus « La tâche #N est celle d'un autre membre : … » (anglais dans app-en.ts) ; description MCP à jour ; tests suggestions::tests::premiers_pas (deux comptes) et mcp::tests_compte::agent_ne_reordonne_que_les_taches_de_son_humain
+Piège : aucun ; miniature.rs choisit déjà l'IA de la personne (ia_connectee filtre user_id), vérifié en lisant le code
+Reste : rien
+```
