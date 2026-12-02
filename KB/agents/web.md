@@ -48,6 +48,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #948 : bouton Discord sur /connexion ; avec Google, la page montre la ligne d’icônes (proposition A). Messages ?discord=… FR/EN, confidentialité FR/EN.
 
+#977 : error::check_nom refuse < > { } [ ] ` $ \ | ^ ~ et les caractères de contrôle dans les noms d'utilisateur, de studio et de map (création, renommage, MCP) ; error::nettoyer_nom retire ces caractères des noms reçus de Google et Discord.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.

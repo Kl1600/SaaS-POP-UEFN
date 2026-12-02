@@ -651,7 +651,7 @@ mod tests {
         let mut c = base();
         c["name"] = json!("<script>Léa{{x}}</script>");
         let i = verifier_id_token(&jwt(c), "cid", "n1", 1000).unwrap();
-        assert_eq!(i.name, "scriptLéaxx/script");
+        assert_eq!(i.name, "scriptLéax/script");
         assert!(crate::error::check_nom("Nom", "Léa Martin-Duval", 1, 80).is_ok());
         assert!(crate::error::check_nom("Nom", "O'Neil_99 (FR)", 1, 80).is_ok());
         for v in [
