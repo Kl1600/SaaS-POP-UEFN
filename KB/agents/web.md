@@ -50,6 +50,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #977 : error::check_nom refuse < > { } [ ] ` $ \ | ^ ~ et les caractères de contrôle dans les noms d'utilisateur, de studio et de map (création, renommage, MCP) ; error::nettoyer_nom retire ces caractères des noms reçus de Google et Discord.
 
+#981 : /admin passe par RouteAdmin (main.tsx) : sans droits d'admin ou de modération, retour à l'accueil, sans charger la page admin.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.

@@ -25,6 +25,12 @@ const Authorize = lazy(() => import('./pages/Authorize'))
 const Organizer = lazy(() => import('./pages/Organizer'))
 const Forge = lazy(() => import('./pages/Forge'))
 const ForgeTerminal = lazy(() => import('./pages/ForgeTerminal'))
+/** /admin (#981) : sans droits d'administration ou de modération, retour à l'accueil, sans charger la page admin. */
+function RouteAdmin() {
+  const { me } = useApp()
+  if (!me?.admin && !me?.moderator) return <Navigate to="/" replace />
+  return L(Admin)
+}
 const L = (C: any) => <Suspense fallback={<main className="content"><p className="muted" style={{ padding: 28 }}>{tr("Chargement…")}</p></main>}><C /></Suspense>
 
 function Gate() {
@@ -68,7 +74,7 @@ function Gate() {
       <Route element={<CadreSite />}>
         <Route path="parametres" element={<Settings />} />
         <Route path="abonnement" element={<Abonnement />} />
-        <Route path="admin" element={L(Admin)} />
+        <Route path="admin" element={<RouteAdmin />} />
       </Route>
       {/* Aide et support (#848) : la documentation publique la remplace dans le navigateur. */}
       <Route path="aide" element={<Navigate to="/docs" replace />} />
