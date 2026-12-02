@@ -459,3 +459,11 @@ Fait : agents::PRENABLE_PAR_AGENT (condition SQL, ?1 = agent) : l'agent prend se
 Piège : assign_task de l'Orchestrateur peut encore attribuer la tâche d'un membre à l'agent d'un autre membre (agent_de_la_map ne regarde que le studio) : l'agent la prend alors (agent_id = lui)
 Reste : rien dans le périmètre ; Orchestrateur à trancher par l'humain
 ```
+
+```
+FAIT | #970 Sécurité : l'Orchestrateur n'attribue de tâche qu'aux agents du même humain | 02/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : orchestre::agent_de_la_map compare le user_id de l'agent cible à celui du jeton de l'Orchestrateur ; assign_task et plan_tasks (vérifié avant toute création) refusent l'agent d'un autre membre : « L'Orchestrateur n'attribue qu'aux agents de son humain : « <nom> » appartient à un autre membre. » (anglais dans app-en.ts) ; list_agents garde tous les agents (lecture) avec un champ assignable (agent de l'humain de l'appelant) ; descriptions MCP, consignes initialize et rôle Orchestrateur à jour ; test mcp::tests_compte::orchestrateur_n_attribue_qu_aux_agents_de_son_humain
+Piège : suggestions.rs (POST /api/maps/{mid}/suggestions/{cle}) attribue la tâche créée à l'IA la plus récente de la map (ia_de_la_map), quel que soit son humain : hors périmètre, signalé
+Reste : rien
+```

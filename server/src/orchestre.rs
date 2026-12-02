@@ -51,15 +51,19 @@ pub fn refus(tool: &str) -> String {
 }
 
 /// Agent de la map désigné par son identifiant ou son nom exact ; son humain doit être encore membre du studio.
+/// #970 : l'Orchestrateur `orch` n'attribue qu'aux agents de son propre humain (jamais à l'IA d'un autre membre).
 async fn agent_de_la_map(
     st: &AppState,
     ctx: &MapCtx,
+    orch: i64,
     v: &Value,
 ) -> Result<(i64, String), AppError> {
-    let r: Option<(i64, String)> = sqlx::query_as(
-        "SELECT a.id, a.name FROM api_tokens a JOIN memberships ms ON ms.user_id = a.user_id AND ms.studio_id = ?
+    let r: Option<(i64, String, bool)> = sqlx::query_as(
+        "SELECT a.id, a.name, a.user_id = (SELECT o.user_id FROM api_tokens o WHERE o.id = ?)
+         FROM api_tokens a JOIN memberships ms ON ms.user_id = a.user_id AND ms.studio_id = ?
          WHERE a.map_id = ? AND (a.id = ? OR a.name = ?) ORDER BY a.id = ? DESC LIMIT 1",
     )
+    .bind(orch)
     .bind(ctx.studio_id)
     .bind(ctx.map_id)
     .bind(v.as_i64().unwrap_or(-1))
@@ -67,11 +71,15 @@ async fn agent_de_la_map(
     .bind(v.as_i64().unwrap_or(-1))
     .fetch_optional(&st.db)
     .await?;
-    r.ok_or_else(|| {
-        bad(format!(
+    match r {
+        None => Err(bad(format!(
             "Agent {v} introuvable sur cette map. Les agents de la map sont dans list_agents."
-        ))
-    })
+        ))),
+        Some((_, nom, false)) => Err(bad(format!(
+            "L'Orchestrateur n'attribue qu'aux agents de son humain : « {nom} » appartient à un autre membre."
+        ))),
+        Some((id, nom, true)) => Ok((id, nom)),
+    }
 }
 
 /// Attribue (ou rend libre, `cible` = None) la tâche `tid` ; journalisé dans l'historique de la tâche.
@@ -133,7 +141,7 @@ pub async fn assign(st: &AppState, ctx: &MapCtx, orch: i64, a: &Value) -> Result
     let cible = match &a["agent"] {
         Value::Null => None,
         Value::String(s) if s.trim().is_empty() => None,
-        v => Some(agent_de_la_map(st, ctx, v).await?),
+        v => Some(agent_de_la_map(st, ctx, orch, v).await?),
     };
     // #731 : on ne donne pas à un agent une tâche qu'il ne peut pas finir.
     if cible.is_some() {
@@ -196,7 +204,7 @@ pub async fn plan(st: &AppState, ctx: &MapCtx, orch: i64, a: &Value) -> Result<V
         agents.push(match &t["agent"] {
             Value::Null => None,
             Value::String(s) if s.trim().is_empty() => None,
-            v => Some(agent_de_la_map(st, ctx, v).await?),
+            v => Some(agent_de_la_map(st, ctx, orch, v).await?),
         });
         let cle = t["key"].as_str().unwrap_or("").trim().to_string();
         if !cle.is_empty() && cles.contains(&cle) {
@@ -251,14 +259,17 @@ pub async fn plan(st: &AppState, ctx: &MapCtx, orch: i64, a: &Value) -> Result<V
     }))
 }
 
-/// Agents de la map pour l'Orchestrateur : identifiant, nom, rôle, tâche en cours, actif ou non.
-pub async fn liste(st: &AppState, mid: i64) -> Result<Value, AppError> {
+/// Agents de la map pour l'Orchestrateur : identifiant, nom, rôle, tâche en cours, actif ou non ; `assignable` :
+/// agent du même humain que l'appelant (`uid`), le seul à qui l'Orchestrateur peut attribuer une tâche (#970).
+pub async fn liste(st: &AppState, mid: i64, uid: i64) -> Result<Value, AppError> {
     let orch = de_la_map(st, mid).await?;
-    let rows: Vec<(i64, String, String, Option<String>, Option<i64>, bool)> = sqlx::query_as(
-        "SELECT a.id, a.name, a.kind, a.role, t.number, COALESCE(a.last_used, a.created_at) >= datetime('now', ?)
+    let rows: Vec<(i64, String, String, Option<String>, Option<i64>, bool, bool)> = sqlx::query_as(
+        "SELECT a.id, a.name, a.kind, a.role, t.number, COALESCE(a.last_used, a.created_at) >= datetime('now', ?),
+                a.user_id = ?
          FROM api_tokens a LEFT JOIN tasks t ON t.id = a.task_id WHERE a.map_id = ? ORDER BY a.id",
     )
     .bind(crate::agents::SILENCE)
+    .bind(uid)
     .bind(mid)
     .fetch_all(&st.db)
     .await?;
@@ -268,6 +279,7 @@ pub async fn liste(st: &AppState, mid: i64) -> Result<Value, AppError> {
             "id": r.0, "name": r.1, "kind": r.2,
             "role": r.3.as_deref().and_then(crate::roles::get).map(|x| x.nom),
             "orchestrator": Some(r.0) == orch, "current_task": r.4, "active": r.5,
+            "assignable": r.6,
         }))
         .collect::<Vec<_>>()))
 }
