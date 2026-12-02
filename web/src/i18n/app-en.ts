@@ -2269,6 +2269,7 @@ const EN: Record<string, string> = {
  "Ctrl/Cmd+clic : ajouter · Maj+clic : plage · Ctrl+Z : annuler": "Ctrl/Cmd+click: add · Shift+click: range · Ctrl+Z: undo",
  "Détails": "Details",
  "Vue du dessus": "Top view",
+ "Seul le propriétaire de cet agent répond.": "Only this agent’s owner can answer.",
  "Publié dans la bibliothèque": "Published in the library",
  "Pas publié dans la bibliothèque : {0}": "Not published in the library: {0}",
  "Voir la bibliothèque": "See the library",

@@ -1,6 +1,8 @@
 //! Parcours de questions-boutons (#135) : le créateur répond par des clics, une question à la fois. Les questions
 //! viennent de POP (cadrage de la map, posées une fois par map) ou de son IA (outil MCP `ask_user`, réponse lue
 //! avec `get_answer`). Répondre demande le droit d'édition de la map ; un lecteur voit les questions sans répondre.
+//! Une question d'un agent n'est répondue que par le propriétaire de cet agent, et l'agent ne lit que les réponses à ses
+//! propres questions (et à celles de POP) : personne ne pilote l'IA d'un autre (#966).
 use crate::{
     access::{map_ctx, notify, MapCtx},
     auth::AuthUser,
@@ -108,9 +110,24 @@ pub async fn route_liste(
     Path(mid): Path<i64>,
 ) -> ApiResult<Value> {
     let ctx = map_ctx(&st, &u, mid).await?;
-    Ok(Json(
-        json!({ "questions": liste(&st, mid).await?, "can_answer": ctx.can_edit().is_ok() }),
-    ))
+    let edite = ctx.can_edit().is_ok();
+    // Propriétaire de chaque agent qui a posé une question (#966) : lui seul y répond.
+    let proprios: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT q.id, a.user_id FROM map_questions q JOIN api_tokens a ON a.id = q.agent_id WHERE q.map_id = ?",
+    )
+    .bind(mid)
+    .fetch_all(&st.db)
+    .await?;
+    let mut questions = liste(&st, mid).await?;
+    for q in &mut questions {
+        let id = q["id"].as_i64();
+        let a_moi = q["agent_id"].is_null()
+            || proprios
+                .iter()
+                .any(|(qid, uid)| Some(*qid) == id && *uid == u.id);
+        q["can_answer"] = json!(edite && a_moi);
+    }
+    Ok(Json(json!({ "questions": questions, "can_answer": edite })))
 }
 
 #[derive(Deserialize)]
@@ -123,13 +140,18 @@ pub async fn repondre(st: &AppState, ctx: &MapCtx, qid: i64, rep: &str) -> Resul
     ctx.can_edit()?;
     let rep = rep.trim();
     check_len("Réponse", rep, 1, 200)?;
-    let (cle, choix, autre): (Option<String>, String, bool) =
-        sqlx::query_as("SELECT cle, choix, autre FROM map_questions WHERE id = ? AND map_id = ?")
+    let (cle, choix, autre, agent, proprio): (Option<String>, String, bool, Option<i64>, Option<i64>) =
+        sqlx::query_as("SELECT q.cle, q.choix, q.autre, q.agent_id, a.user_id FROM map_questions q LEFT JOIN api_tokens a ON a.id = q.agent_id WHERE q.id = ? AND q.map_id = ?")
             .bind(qid)
             .bind(ctx.map_id)
             .fetch_optional(&st.db)
             .await?
             .ok_or(AppError::NotFound)?;
+    // Question d'un agent (#966) : seul son propriétaire répond. 403 et non 404 : les autres membres voient la question
+    // dans la liste, la cacher ne protège rien ; le refus dit vrai et se comporte comme pour un lecteur.
+    if agent.is_some() && proprio != Some(ctx.user.id) {
+        return Err(AppError::Forbidden);
+    }
     let choix: Vec<String> = serde_json::from_str(&choix).unwrap_or_default();
     if !autre && !choix.iter().any(|c| c == rep) {
         return Err(bad("Choisissez une des réponses proposées."));
@@ -221,17 +243,24 @@ pub async fn ask_user(st: &AppState, mid: i64, agent: i64, a: &Value) -> Result<
     }))
 }
 
-/// Outil MCP `get_answer` : la réponse à une question de cette map (null tant que personne n'a répondu).
-pub async fn get_answer(st: &AppState, mid: i64, a: &Value) -> Result<Value, AppError> {
+/// Outil MCP `get_answer` : la réponse à une question de cette map (null tant que personne n'a répondu). L'agent ne lit que
+/// ses propres questions et celles de POP (#966) ; celle d'un autre agent est « introuvable », comme une autre map.
+pub async fn get_answer(
+    st: &AppState,
+    mid: i64,
+    agent: Option<i64>,
+    a: &Value,
+) -> Result<Value, AppError> {
     let qid = a["question_id"]
         .as_i64()
         .ok_or_else(|| bad("question_id attendu (rendu par ask_user)."))?;
     let r: Option<(String, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT q.question, q.reponse, u.name, q.repondu_le FROM map_questions q LEFT JOIN users u ON u.id = q.repondu_par
-         WHERE q.id = ? AND q.map_id = ?",
+         WHERE q.id = ? AND q.map_id = ? AND (q.agent_id IS NULL OR q.agent_id = ?)",
     )
     .bind(qid)
     .bind(mid)
+    .bind(agent)
     .fetch_optional(&st.db)
     .await?;
     let (question, reponse, par, le) =
@@ -355,7 +384,7 @@ mod tests {
         assert_eq!(texte, "Question de Claude : Le score s'affiche où ?");
         assert_eq!(lien, format!("/map/{mid}?question={qid}"));
         assert_eq!(
-            get_answer(&st, mid, &json!({ "question_id": qid }))
+            get_answer(&st, mid, Some(ag), &json!({ "question_id": qid }))
                 .await
                 .unwrap()["answer"],
             Value::Null
@@ -365,14 +394,124 @@ mod tests {
             "hors des choix"
         );
         repondre(&st, &ctx, qid, "En haut").await.unwrap();
-        let a = get_answer(&st, mid, &json!({ "question_id": qid }))
+        let a = get_answer(&st, mid, Some(ag), &json!({ "question_id": qid }))
             .await
             .unwrap();
         assert_eq!(a["answer"], "En haut");
         assert_eq!(a["answered_by"], "e@a.fr");
         // Une question d'une autre map n'est pas lisible.
-        assert!(get_answer(&st, mid + 1, &json!({ "question_id": qid }))
+        assert!(
+            get_answer(&st, mid + 1, Some(ag), &json!({ "question_id": qid }))
+                .await
+                .is_err()
+        );
+    }
+
+    /// #966 : deux comptes du même studio, A propriétaire de l'agent, B éditeur de la map avec son propre agent.
+    #[tokio::test]
+    async fn seul_le_proprietaire_repond() {
+        let (st, mid, ag_a, a, _) = monde().await;
+        let b_id: i64 = sqlx::query_scalar(
+            "INSERT INTO users (email, name, password_hash) VALUES ('b@a.fr', 'b@a.fr', 'x') RETURNING id",
+        )
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) SELECT studio_id, ?, 'member' FROM maps WHERE id = ?")
+            .bind(b_id)
+            .bind(mid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let b = AuthUser {
+            id: b_id,
+            email: "b@a.fr".into(),
+            name: "b@a.fr".into(),
+            sid: String::new(),
+        };
+        let ag_b: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, map_id, name, token_hash, kind) VALUES (?, ?, 'Codex', 'h2', 'codex') RETURNING id").bind(b_id).bind(mid).fetch_one(&st.db).await.unwrap();
+        let (actx, bctx) = (
+            map_ctx(&st, &a, mid).await.unwrap(),
+            map_ctx(&st, &b, mid).await.unwrap(),
+        );
+        assert!(bctx.can_edit().is_ok(), "B édite la map");
+        let qid = ask_user(
+            &st,
+            mid,
+            ag_a,
+            &json!({ "question": "Quelle couleur ?", "choices": ["Rouge", "Bleu"] }),
+        )
+        .await
+        .unwrap()["question_id"]
+            .as_i64()
+            .unwrap();
+        // B voit la question sans pouvoir répondre ; A peut.
+        let vue = |u: AuthUser| {
+            let st = st.clone();
+            async move {
+                let Json(v) = route_liste(State(st), u, Path(mid)).await.unwrap();
+                v["questions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|q| {
+                        (
+                            q["id"].as_i64().unwrap(),
+                            q["can_answer"].as_bool().unwrap(),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            }
+        };
+        let vb = vue(b.clone()).await;
+        assert!(
+            vb.contains(&(qid, false)),
+            "B voit la question, sans boutons"
+        );
+        assert!(vue(a.clone()).await.contains(&(qid, true)));
+        assert!(matches!(
+            repondre(&st, &bctx, qid, "Rouge").await,
+            Err(AppError::Forbidden)
+        ));
+        assert_eq!(
+            get_answer(&st, mid, Some(ag_a), &json!({ "question_id": qid }))
+                .await
+                .unwrap()["answer"],
+            Value::Null,
+            "le refus n'a rien enregistré"
+        );
+        repondre(&st, &actx, qid, "Bleu").await.unwrap();
+        // L'agent de B ne lit pas la réponse ; celui de A, oui.
+        assert!(
+            get_answer(&st, mid, Some(ag_b), &json!({ "question_id": qid }))
+                .await
+                .is_err()
+        );
+        assert!(get_answer(&st, mid, None, &json!({ "question_id": qid }))
             .await
             .is_err());
+        assert_eq!(
+            get_answer(&st, mid, Some(ag_a), &json!({ "question_id": qid }))
+                .await
+                .unwrap()["answer"],
+            "Bleu"
+        );
+        // Les questions de cadrage de POP (sans agent) : B y répond, et chaque agent lit la réponse.
+        let cadrage = liste(&st, mid)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|q| q["key"] == "genre")
+            .unwrap()["id"]
+            .as_i64()
+            .unwrap();
+        assert!(vb.contains(&(cadrage, true)));
+        repondre(&st, &bctx, cadrage, "Tycoon").await.unwrap();
+        assert_eq!(
+            get_answer(&st, mid, Some(ag_b), &json!({ "question_id": cadrage }))
+                .await
+                .unwrap()["answer"],
+            "Tycoon"
+        );
     }
 }

@@ -1263,7 +1263,7 @@ async fn call_outil(
         "assign_task" => crate::orchestre::assign(st, &ctx, agent_requis()?, &a).await,
         "save_progress" => crate::agents::save_progress(st, agent_requis()?, &a).await,
         "ask_user" => crate::questions::ask_user(st, mid, agent_requis()?, &a).await,
-        "get_answer" => crate::questions::get_answer(st, mid, &a).await,
+        "get_answer" => crate::questions::get_answer(st, mid, agent, &a).await,
         "list_device_configs" => Ok(json!(crate::device_configs::liste(st, ctx.studio_id, a["query"].as_str().unwrap_or("")).await?)),
         "save_device_config" => {
             let b: crate::device_configs::Enregistrer = serde_json::from_value(json!({ "actor_id": a["actor_id"], "name": a["name"], "description": a["description"].as_str().unwrap_or(""), "asset": a["asset"].as_str().unwrap_or("") }))

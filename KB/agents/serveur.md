@@ -3,6 +3,15 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #966 Sécurité : seul le propriétaire d'un agent répond à ses questions | 02/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : questions::repondre refuse (403) la question d'un agent à qui n'en est pas le propriétaire (api_tokens.user_id) ; get_answer(agent) ne lit que les questions de l'agent appelant et celles de POP (agent_id NULL), sinon « introuvable » ; GET /questions rend can_answer par question, CarteQuestion masque les boutons (« Seul le propriétaire de cet agent répond. »)
+Piège : la réponse par la discussion (messages::route_ecrire) était déjà réservée au propriétaire (mon_agent) ; un appel MCP sans agent ne lit que les questions de POP
+Reste : essai dans le vrai Forge avec deux comptes
+Bloque : rien
+```
+
+```
 FAIT | #959 Agents · Blender : bibliothèque d'exemples de scripts bpy vérifiés et banc de test | 01/12
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : 5 exemples (get_skill blender:<nom>), tools/blender_exemples.py : dimensions, budget, glTF relu, tous OK (Blender 4.5.17)

@@ -9,7 +9,9 @@ import { CheckCircle2, MessageCircle } from '../icons'
 // Agents, en bas de la discussion de l'agent, #891) et sur le Dashboard du site ; les questions de cadrage de POP restent
 // masquées (#372).
 
-export type QuestionIA = { id: number; agent: string | null; agent_id: number | null; question: string; choices: string[]; other: boolean; answer?: string | null }
+export type QuestionIA = { id: number; agent: string | null; agent_id: number | null; question: string; choices: string[]; other: boolean; answer?: string | null
+  /** #966 : seul le propriétaire de l'agent répond à sa question (celles de POP : tout éditeur). */
+  can_answer?: boolean }
 
 /** Montrer une question (#891) : la page Agents ouvre la discussion de l'agent et y fait défiler jusqu'à la question. */
 export const EVT_VOIR_QUESTION = 'pop:voir-question'
@@ -47,6 +49,9 @@ export function CarteQuestion({ mapId, q, peut, suggestion, apres, avecAgent, fi
   fil?: boolean
 }) {
   const app = useApp()
+  // Question de l'agent d'un autre membre (#966) : visible, sans boutons.
+  const autrui = q.can_answer === false && peut
+  peut = peut && q.can_answer !== false
   const [autre, setAutre] = useState('')
   const [occupe, setOccupe] = useState(false)
   const repondre = async (r: string) => {
@@ -71,7 +76,7 @@ export function CarteQuestion({ mapId, q, peut, suggestion, apres, avecAgent, fi
         <button className="btn" disabled={occupe || !autre.trim()}>{tr("Répondre")}</button>
       </form>}
       {q.other && suggestion && suggestion.length <= 200 && <button className="linkbtn small" disabled={occupe} onClick={() => repondre(suggestion)}>{tr("Utiliser « {0} » comme réponse", [suggestion])}</button>}
-    </> : <div className="small muted">{tr("Seuls les membres qui peuvent modifier la map répondent.")}</div>}
+    </> : <div className="small muted">{autrui ? tr("Seul le propriétaire de cet agent répond.") : tr("Seuls les membres qui peuvent modifier la map répondent.")}</div>}
   </div>
 }
 
