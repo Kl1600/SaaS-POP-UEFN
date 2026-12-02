@@ -206,7 +206,8 @@ Sans Litestream : arrêter `pop`, copier un fichier de `/data/backups/` à la pl
 - `docker compose ps` : les services tournent (`Up`) ;
 - `docker compose logs --tail 100 pop` : erreurs de POP ;
 - `free -h` et `df -h` : mémoire et disque (20 Go sur le CPX02) ;
-- `docker stats --no-stream` : mémoire par conteneur.
+- `docker stats --no-stream` : mémoire par conteneur ;
+- le journal de chaque déploiement finit par l'espace libre sur le disque (#982).
 
 ## Pièges connus
 
@@ -215,4 +216,7 @@ Sans Litestream : arrêter `pop`, copier un fichier de `/data/backups/` à la pl
 - **Ne jamais compiler sur le serveur** (`docker build`) : la compilation Rust dépasse 1 Go de RAM.
 - **Cloudflare devant POP** (proxy orange) : passer `POP_TRUST_PROXY` à `cloudflare` dans `docker-compose.yml`,
   sinon toutes les limites par adresse IP visent Cloudflare.
+- **Disque plein** (`No space left on device`, 02/12/2026 : 9,2 Go d'anciennes images) : `deployer.sh` garde
+  maintenant l'image en ligne et les 2 précédentes et supprime les autres (#982). À la main :
+  `docker image prune -a -f` (supprime toutes les images non utilisées par un conteneur).
 - **Ancien volume à root** : voir le README principal (`chown -R 10001:10001 /data`).

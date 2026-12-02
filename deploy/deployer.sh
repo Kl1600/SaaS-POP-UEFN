@@ -14,6 +14,23 @@
 #      (la nouvelle version a pu migrer la base, qu'une version plus ancienne ne sait pas lire).
 set -euo pipefail
 
+# Ménage des anciennes images du dépôt (#982) : on garde l'image en ligne et les 2 précédentes (pour revenir en
+# arrière), on supprime les autres, puis le cache de construction. Jamais l'image en ligne ni celle demandée.
+menage_images() {
+  local garder="$1" n=0 ref
+  while read -r ref; do
+    [ -z "$ref" ] && continue
+    if [ "$ref" = "$garder" ] || [ "$ref" = "$image" ]; then continue; fi
+    n=$((n + 1))
+    [ "$n" -le 2 ] && continue
+    docker image rm "$ref" >/dev/null 2>&1 || true
+  done < <(docker image ls "$DEPOT_IMAGE" --format '{{.CreatedAt}}\t{{.Repository}}:{{.Tag}}' | sort -r | cut -f2 | grep -v ':<none>$' | grep -v ':latest$')
+  docker image prune -f >/dev/null 2>&1 || true
+  docker builder prune -f >/dev/null 2>&1 || true
+}
+libre_mo() { df -Pm / | awk 'NR==2 {print $4}'; }
+
+
 DEPOT_IMAGE=ghcr.io/kl1600/saas-pop-uefn
 DOSSIER=/opt/pop
 
@@ -32,6 +49,12 @@ exec 9>"$DOSSIER/.deployer.lock"
 flock -n 9 || { echo "Un déploiement est déjà en cours sur le serveur."; exit 1; }
 
 image="$DEPOT_IMAGE:$version"
+avant_menage="$(grep -E '^POP_IMAGE=' .env | tail -n1 | cut -d= -f2- || true)"
+if [ "$(libre_mo)" -lt 2048 ]; then
+  echo "== Disque presque plein ($(libre_mo) Mo libres) : ménage des anciennes images avant de commencer"
+  menage_images "$avant_menage"
+  echo "   $(libre_mo) Mo libres"
+fi
 avant="$(grep -E '^POP_IMAGE=' .env | tail -n1 | cut -d= -f2- || true)"
 echo "== Version demandée : $image (avant : ${avant:-$DEPOT_IMAGE:latest})"
 
@@ -103,6 +126,8 @@ if [ "$ok" != 1 ]; then
   exit 1
 fi
 
-docker image prune -f >/dev/null
+echo "== Ménage des anciennes images (on garde la version en ligne et les 2 précédentes)"
+menage_images "$image"
+echo "   $(libre_mo) Mo libres sur le disque"
 echo "== En ligne : $image${revision:+ (commit ${revision:0:7})}"
 docker compose ps
