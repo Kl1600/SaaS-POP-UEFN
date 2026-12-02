@@ -1,5 +1,5 @@
 //! Bibliothèque (#955) : un modèle de la galerie Blender de Forge (#954), importé dans UEFN (galerie ou import_asset
-//! d'un agent), est publié dans la bibliothèque d'assets publique : FBX, glTF et aperçu ; titre = nom du modèle ;
+//! d'un agent), est publié dans la bibliothèque d'assets publique : FBX, ses textures T_*.png à côté (#972), glTF et aperçu ; titre = nom du modèle ;
 //! mots-clés et « Créé avec Blender dans POP Forge » dans la description (trouvés par search_library) ; pas d'auteur
 //! affiché. POP lit les fichiers sur le PC du créateur par son relais, en morceaux, puis les dépose dans le stockage.
 //! Pas de doublon : un modèle déjà publié (même empreinte du glTF) garde son asset.
@@ -33,7 +33,17 @@ pub fn galerie_id(chemin: &str) -> Option<String> {
         .then(|| id.to_string())
 }
 
-/// Un fichier du modèle (`modele.glb`, `apercu.png`, `fbx`), lu en morceaux sur le relais du créateur ; et ses infos.
+/// Texture d'un modèle (#972) : `T_<nom>.png`, nom simple (comme le relais l'écrit).
+fn est_texture(n: &str) -> bool {
+    n.len() <= 80
+        && n.starts_with("T_")
+        && n.ends_with(".png")
+        && n[..n.len() - 4]
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Un fichier du modèle (`modele.glb`, `apercu.png`, `fbx`, une texture), lu en morceaux sur le relais du créateur ; et ses infos.
 async fn lire(
     st: &AppState,
     ctx: &MapCtx,
@@ -116,11 +126,23 @@ pub async fn publier(st: &AppState, ctx: &MapCtx, id: &str, s3: &S3) -> Result<V
         .filter(|n| !n.is_empty());
     let nom = nom.unwrap_or("Modèle Blender").to_string();
     let base = propre(&nom);
-    let fichiers = [
+    let mut fichiers = vec![
         (format!("{base}/{base}.fbx"), fbx),
         (format!("{base}/{base}.glb"), glb),
         (format!("{base}/apercu.png"), png),
     ];
+    // Textures (#972) : à côté du FBX, sous leur nom (le FBX les cite ainsi) ; l'import les met avec le mesh.
+    let mut textures: Vec<&str> = infos["textures"]
+        .as_array()
+        .map(|t| t.iter().filter_map(|x| x.as_str()).collect())
+        .unwrap_or_default();
+    textures.retain(|t| est_texture(t));
+    textures.sort();
+    textures.dedup();
+    for t in textures.into_iter().take(32) {
+        let (_, data) = lire(st, ctx, id, t).await?;
+        fichiers.push((format!("{base}/{t}"), data));
+    }
     let total: i64 = fichiers.iter().map(|f| f.1.len() as i64).sum();
     let prefixe = format!("studios/{}/{}/", ctx.studio_id, &random_token()[..20]);
     // L'empreinte, unique, réserve la publication : deux imports en même temps ne font qu'un asset.
@@ -253,13 +275,15 @@ mod tests {
             let f: &[u8] = match a["quoi"].as_str().unwrap() {
                 "modele.glb" => b"glTF-tour",
                 "fbx" => b"FBX-tour!",
-                _ => b"PNG",
+                "T_Pierre.png" => b"TEX",
+                "apercu.png" => b"PNG",
+                q => panic!("fichier inattendu : {q}"),
             };
             // Morceaux de 4 octets pour suivre la lecture en plusieurs fois.
             let o = a["offset"].as_u64().unwrap() as usize;
             let bout = &f[o.min(f.len())..(o + 4).min(f.len())];
             Ok(
-                json!({ "infos": { "nom": "Tour de garde", "createur": "Claude" }, "total": f.len(),
+                json!({ "infos": { "nom": "Tour de garde", "createur": "Claude", "textures": ["T_Pierre.png", "../x.png", "T_Pierre.png"] }, "total": f.len(),
                 "data": base64::engine::general_purpose::STANDARD.encode(bout) }),
             )
         });
@@ -275,7 +299,24 @@ mod tests {
         f.sort();
         assert_eq!(
             f,
-            ["Tour_de_garde.fbx:9", "Tour_de_garde.glb:9", "apercu.png:3"]
+            [
+                "T_Pierre.png:3",
+                "Tour_de_garde.fbx:9",
+                "Tour_de_garde.glb:9",
+                "apercu.png:3"
+            ]
+        );
+        // Asset en dossier (#779, #972) : la texture à côté du FBX, importée avec lui.
+        let l = crate::assets::lien_import(&st, &u, aid).await.unwrap();
+        let chemins: Vec<&str> = l.files.iter().filter_map(|f| f["path"].as_str()).collect();
+        assert_eq!(
+            chemins,
+            [
+                "Tour_de_garde/Tour_de_garde.fbx",
+                "Tour_de_garde/Tour_de_garde.glb",
+                "Tour_de_garde/apercu.png",
+                "Tour_de_garde/T_Pierre.png"
+            ]
         );
         let q = "SELECT visibility || '|' || title || '|' || rights || '|' || status || '|' || author_id FROM assets";
         let fiche: String = sqlx::query_scalar(q).fetch_one(&st.db).await.unwrap();
@@ -286,7 +327,7 @@ mod tests {
             (r["asset_id"].as_i64(), r["created"].as_bool()),
             (Some(aid), Some(false))
         );
-        assert_eq!(recus.lock().unwrap().len(), 3);
+        assert_eq!(recus.lock().unwrap().len(), 4);
         let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM assets")
             .fetch_one(&st.db)
             .await

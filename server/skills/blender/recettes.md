@@ -2,7 +2,7 @@
 
 > Adapté de EL4CTEO/blender-skills (MIT), compétence `blender-workflow-recipes` ; licence :
 > `LICENSE-blender-skills.md` (© 2026 EL4CTEO). Recettes gardées : prop de jeu, nettoyage, décor. Retirées : cuisson
-> high → low (POP n'emporte pas encore les textures), personnage, Roblox, web, rendu produit, météo.
+> high → low (voir `blender:cuisson`), personnage, Roblox, web, rendu produit, météo.
 
 Chaque recette se fait en plusieurs `blender_build` : à chaque **étape de contrôle**, arrêtez-vous et corrigez avant
 de continuer. Partez toujours de `search_library` puis d'un exemple vérifié (compétence `blender` §0 et §6).

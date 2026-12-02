@@ -452,6 +452,16 @@ async fn installer_vraiment(d: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Texture d'un modèle (#972) : `T_<nom>.png`, nom simple (lettres et chiffres ASCII, `_`).
+pub fn est_texture(nom: &str) -> bool {
+    nom.len() <= 80
+        && nom.starts_with("T_")
+        && nom.ends_with(".png")
+        && nom[..nom.len() - 4]
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 /// Résultat d'un script Blender.
 #[derive(Serialize, Debug)]
 pub struct Resultat {
@@ -466,7 +476,7 @@ pub struct Resultat {
     /// Ce que l'enveloppe a mesuré (#956) : dimensions en cm, matériaux, collisions, avertissements…
     #[serde(skip)]
     pub infos: serde_json::Value,
-    /// Autres fichiers produits par le script (`sortie.fbx`, `sortie.png`…), par nom.
+    /// Autres fichiers produits par le script (`sortie.fbx`, `sortie.png`…) et textures `T_*.png` (#972), par nom.
     #[serde(skip)]
     pub autres: Vec<(String, Vec<u8>)>,
 }
@@ -559,7 +569,52 @@ def pop_collision(objet, boites=None):
         b.display_type = "WIRE"
         out.append(b)
     return out
-G = {"__name__": "__main__", "TRAVAIL": T, "pop_materiau": pop_materiau, "pop_finaliser": pop_finaliser, "pop_collision": pop_collision}
+TEXTURES = {"liste": None, "avert": []}
+def pop_textures():
+    """Textures des matériaux exportés (#972) : chaque image d'un nœud Image Texture (cuite, peinte ou chargée) est
+    enregistrée en T_<nom>.png dans TRAVAIL, à côté du FBX (4096 px au plus ; puissance de deux conseillée), et le
+    matériau y renvoie : le FBX exporté ensuite cite T_<nom>.png, le glTF l'embarque. Appelé par l'export FBX de POP."""
+    if TEXTURES["liste"] is not None:
+        return TEXTURES["liste"]
+    liste, avert, vues, noms = [], TEXTURES["avert"], set(), set()
+    objs = [o for o in bpy.context.scene.objects if o.type == "MESH" and not o.name.upper().startswith(COLLISIONS)]
+    mats = {s.material for o in objs for s in o.material_slots if s.material and s.material.node_tree}
+    for m in sorted(mats, key=lambda m: m.name):
+        for n in m.node_tree.nodes:
+            im = n.image if n.type == "TEX_IMAGE" else None
+            if im is None or im.name in vues:
+                continue
+            vues.add(im.name)
+            base = os.path.splitext(im.name)[0] if im.name.lower().endswith((".png", ".jpg", ".jpeg", ".tga", ".exr", ".tif", ".tiff", ".bmp")) else im.name
+            base = "".join(c if c.isascii() and c.isalnum() else "_" for c in base).strip("_")
+            base = base[2:] if base.upper().startswith("T_") else base
+            nom, i = "T_" + (base[:50] or "Texture"), 1
+            while nom.lower() in noms:
+                i += 1
+                nom = "T_%s_%d" % (base[:46] or "Texture", i)
+            w, h = im.size
+            if not w or not h:
+                avert.append("Texture %s (matériau %s) vide ou introuvable : elle n'est pas exportée." % (im.name, m.name))
+                continue
+            if max(w, h) > 4096:
+                f = 4096 / max(w, h)
+                im.scale(max(1, round(w * f)), max(1, round(h * f)))
+                avert.append("Texture %s réduite de %d × %d à %d × %d (4096 px au plus dans UEFN)." % (nom, w, h, im.size[0], im.size[1]))
+                w, h = im.size
+            if w & (w - 1) or h & (h - 1):
+                avert.append("Texture %s : %d × %d n'est pas une puissance de deux (512, 1024, 2048…) : UEFN la garde sans mipmaps." % (nom, w, h))
+            chemin = os.path.join(T, nom + ".png")
+            im.filepath_raw = chemin
+            im.file_format = "PNG"
+            im.save()
+            if im.packed_file:
+                im.unpack(method="REMOVE")
+            im.filepath = chemin
+            noms.add(nom.lower())
+            liste.append({"fichier": nom + ".png", "taille": [w, h], "materiau": m.name})
+    TEXTURES["liste"] = liste
+    return liste
+G = {"__name__": "__main__", "TRAVAIL": T, "pop_materiau": pop_materiau, "pop_finaliser": pop_finaliser, "pop_collision": pop_collision, "pop_textures": pop_textures}
 def erreur_claire(e, src):
     """Erreur du script avec sa ligne (#956) : « script.py, ligne N : code », l'erreur, puis la fin de la pile."""
     n = e.lineno if isinstance(e, SyntaxError) and e.filename == "script.py" else None
@@ -631,6 +686,9 @@ if len(objets) == 1 and objets[0].location.length > 0.001:
 infos = {"triangles": tri, "objets": len(objets), "dimensions_cm": cm(hi - lo), "min_cm": cm(lo), "max_cm": cm(hi),
          "materiaux": sorted({x for d in details for x in d["materiaux"]}), "collisions": [o.name for o in collisions],
          "details": details[:20], "avertissements": avert[:20]}
+# Textures (#972) : déjà enregistrées par l'export FBX de POP, sinon maintenant (glTF et création).
+infos["textures"] = pop_textures()
+infos["avertissements"] = (avert + TEXTURES["avert"])[:20]
 sortie = os.path.join(T, "sortie.glb")
 if not os.path.exists(sortie):
     bpy.ops.export_scene.gltf(filepath=sortie, export_format="GLB")
@@ -825,24 +883,29 @@ async fn lancer_dans(
         );
     }
     let infos: serde_json::Value = serde_json::from_str(&lire("infos.json")).unwrap_or_default();
-    let mut autres = vec![];
-    for e in std::fs::read_dir(travail)?.flatten() {
-        let nom = e.file_name().to_string_lossy().into_owned();
-        if nom.starts_with("sortie.")
-            && nom != "sortie.glb"
-            && e.metadata().map(|m| m.len() <= SORTIE_MAX).unwrap_or(false)
-        {
-            autres.push((nom, std::fs::read(e.path())?));
-        }
-    }
     Ok(Resultat {
-        autres,
+        autres: fichiers_produits(travail)?,
         glb: std::fs::read(&glb)?,
         apercu: std::fs::read(travail.join("apercu.png")).unwrap_or_default(),
         triangles: infos["triangles"].as_u64().unwrap_or(0),
         objets: infos["objets"].as_u64().unwrap_or(0),
         infos,
     })
+}
+
+/// Fichiers produits par le script, à part le glTF : `sortie.*` et textures `T_*.png` (#972).
+fn fichiers_produits(travail: &Path) -> Result<Vec<(String, Vec<u8>)>> {
+    let mut autres = vec![];
+    for e in std::fs::read_dir(travail)?.flatten() {
+        let nom = e.file_name().to_string_lossy().into_owned();
+        // Textures des matériaux (#972) : T_<nom>.png, à côté du FBX.
+        if (nom.starts_with("sortie.") && nom != "sortie.glb" || est_texture(&nom))
+            && e.metadata().map(|m| m.len() <= SORTIE_MAX).unwrap_or(false)
+        {
+            autres.push((nom, std::fs::read(e.path())?));
+        }
+    }
+    Ok(autres)
 }
 
 #[derive(Debug, PartialEq)]
@@ -1444,6 +1507,94 @@ mod tests {
         assert!(String::from_utf8(err)
             .unwrap()
             .starts_with("script.py, ligne 2 : if True\nSyntaxError"));
+    }
+
+    /// #972 : une texture cuite (Cycles) et une texture peinte trop grande, avec l'export FBX de POP : la création de
+    /// la galerie contient le FBX et les T_*.png, que le FBX cite et que le glTF embarque.
+    #[test]
+    fn textures_avec_blender() {
+        let Some(py) = std::env::var_os("POP_BPY_PYTHON") else {
+            eprintln!("POP_BPY_PYTHON absent : textures non vérifiées");
+            return;
+        };
+        let t = std::env::temp_dir().join(format!("pop972-{}", rand::random::<u32>()));
+        std::fs::create_dir_all(&t).unwrap();
+        let script = "import bpy\nsc = bpy.context.scene\nbpy.ops.mesh.primitive_cube_add(size=2, location=(0, 0, 1))\no = pop_finaliser('Caisse')\nm = pop_materiau('Bois', '#806040')\no.data.materials.append(m)\nnt = m.node_tree\nb = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')\nt = nt.nodes.new('ShaderNodeTexImage')\nt.image = bpy.data.images.new('Bois cuit', 64, 64)\nnt.nodes.active = t\nsc.render.engine = 'CYCLES'\nsc.cycles.samples = 1\nsc.render.bake.use_pass_direct = sc.render.bake.use_pass_indirect = False\nbpy.context.view_layer.objects.active = o\no.select_set(True)\nbpy.ops.object.bake(type='DIFFUSE')\nnt.links.new(t.outputs['Color'], b.inputs['Base Color'])\nt2 = nt.nodes.new('ShaderNodeTexImage')\nt2.image = bpy.data.images.new('rugo.png', 5000, 8)\nt2.image.pack()\nnt.links.new(t2.outputs['Color'], b.inputs['Roughness'])\n";
+        std::fs::write(
+            t.join("script.py"),
+            format!("{script}{}", crate::galerie::EXPORT_FBX),
+        )
+        .unwrap();
+        std::fs::write(t.join("pop_lancer.py"), ENVELOPPE).unwrap();
+        let ok = std::process::Command::new(&py)
+            .arg(t.join("pop_lancer.py"))
+            .status()
+            .unwrap()
+            .success();
+        let lire = |n: &str| std::fs::read(t.join(n)).unwrap_or_default();
+        assert!(ok, "{}", String::from_utf8_lossy(&lire("erreur.txt")));
+        let infos: serde_json::Value = serde_json::from_slice(&lire("infos.json")).unwrap();
+        assert_eq!(
+            infos["textures"],
+            serde_json::json!([{ "fichier": "T_Bois_cuit.png", "taille": [64, 64], "materiau": "Bois" },
+                { "fichier": "T_rugo.png", "taille": [4096, 7], "materiau": "Bois" }]),
+            "{infos}"
+        );
+        let a = infos["avertissements"].to_string();
+        assert!(
+            a.contains("réduite") && a.contains("puissance de deux"),
+            "{a}"
+        );
+        // La texture cuite a la couleur du bois (#806040), pas du noir.
+        let px = std::process::Command::new(&py)
+            .arg("-c")
+            .arg("import bpy, sys; p = bpy.data.images.load(sys.argv[-1]).pixels; print('PX=%d,%d,%d' % tuple(round(p[i] * 255) for i in range(3)))")
+            .arg(t.join("T_Bois_cuit.png"))
+            .output()
+            .unwrap();
+        let px = String::from_utf8_lossy(&px.stdout).into_owned();
+        let v: Vec<i32> = px
+            .split("PX=")
+            .nth(1)
+            .unwrap_or("")
+            .trim()
+            .split(',')
+            .filter_map(|x| x.parse().ok())
+            .collect();
+        assert!(
+            v.len() == 3 && v.iter().zip([128, 96, 64]).all(|(a, b)| (a - b).abs() <= 4),
+            "{px}"
+        );
+        let fbx = lire("sortie.fbx");
+        let cite = |n: &[u8]| fbx.windows(n.len()).any(|w| w == n);
+        assert!(cite(b"T_Bois_cuit.png") && cite(b"T_rugo.png"));
+        let glb = lire("sortie.glb");
+        assert!(glb.windows(11).any(|w| w == b"T_Bois_cuit"));
+        // La création de la galerie garde le FBX et ses textures.
+        let r = Resultat {
+            glb,
+            apercu: lire("apercu.png"),
+            triangles: 12,
+            objets: 1,
+            infos,
+            autres: fichiers_produits(&t).unwrap(),
+        };
+        let base = t.join("galerie");
+        let i = crate::galerie::garder(&base, "Caisse", "Claude", &r).unwrap();
+        for f in [
+            "T_Bois_cuit.png",
+            "T_rugo.png",
+            &i.fbx,
+            "modele.glb",
+            "apercu.png",
+        ] {
+            assert!(base.join(&i.id).join(f).is_file(), "{f}");
+        }
+        assert_eq!(
+            crate::galerie::textures_du_fbx(Path::new(&i.chemin)).len(),
+            2
+        );
+        let _ = std::fs::remove_dir_all(&t);
     }
 
     #[tokio::test]

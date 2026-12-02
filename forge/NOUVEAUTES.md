@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.80 · 02/12/2026
+- Blender : les textures cuites ou peintes d'un modèle (T_*.png) restent avec lui dans la galerie, sont importées dans UEFN dans le même dossier que le mesh et publiées avec lui dans la bibliothèque.
+
 ## 0.3.79 · 02/12/2026
 - Blender passe à la version 5.2 LTS : Outils → Blender propose la mise à jour sur le même disque si Blender 4.5 est installé (l'ancienne version n'est pas effacée).
 

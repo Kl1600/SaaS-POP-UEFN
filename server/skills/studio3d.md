@@ -33,7 +33,8 @@ blanche.
 3. **Détail** : biseaux légers (Bevel 1 segment), Array, Mirror, Solidify ; **pas de booléen** si des boîtes juxtaposées
    suffisent (un booléen laisse des n-gones et des faces abîmées).
 4. **UV** : `pop_finaliser` déplie (Smart UV Project, îlots espacés). Sans UV, UEFN ne pourra pas texturer l'objet.
-5. **Matériaux** : `pop_materiau(nom, "#RRGGBB", rugosite, metal)`, un Principled BSDF par couleur, sans texture image ;
+5. **Matériaux** : `pop_materiau(nom, "#RRGGBB", rugosite, metal)`, un Principled BSDF par couleur ; une texture
+   image (cuite ou calculée) branchée dans le matériau part avec le modèle en `T_*.png` (`blender:cuisson`) ;
    le moins de matériaux possible (Epic : idéalement un seul par mesh, surtout pour Switch et mobile).
 6. **Finition et export** : `pop_finaliser(nom)` puis `pop_collision(objet)` ; POP exporte le FBX lui-même.
 

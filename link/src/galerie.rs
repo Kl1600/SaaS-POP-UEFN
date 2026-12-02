@@ -1,13 +1,13 @@
 //! Galerie des modèles Blender (#954) : chaque modèle fait dans Blender (essai de Forge ou `blender_build` d'un agent)
 //! reste sur le PC, dans « POP Forge\creations\blender\<id> » : `modele.glb` (aperçu 3D), `apercu.png` (vignette),
-//! le FBX à importer dans UEFN et `infos.json` (nom, créateur, date, chiffres). Forge relit ce dossier au démarrage.
+//! le FBX à importer dans UEFN, ses textures `T_*.png` (#972, à côté du FBX, qui y renvoie) et `infos.json` (nom, créateur, date, chiffres). Forge relit ce dossier au démarrage.
 use crate::blender::Resultat;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// Ajouté à la fin du script de l'essai : export FBX pour l'import dans UEFN (même export que `blender_build`, #327).
-pub const EXPORT_FBX: &str = "\n\n# --- POP (#954) : export pour UEFN ---\nimport bpy as _pop_bpy, os as _pop_os\n_pop_bpy.ops.export_scene.fbx(filepath=_pop_os.path.join(TRAVAIL, \"sortie.fbx\"), object_types={\"MESH\", \"EMPTY\"}, mesh_smooth_type=\"FACE\")\n";
+pub const EXPORT_FBX: &str = "\n\n# --- POP (#954) : export pour UEFN ---\nimport bpy as _pop_bpy, os as _pop_os\nif \"pop_textures\" in globals(): pop_textures()\n_pop_bpy.ops.export_scene.fbx(filepath=_pop_os.path.join(TRAVAIL, \"sortie.fbx\"), object_types={\"MESH\", \"EMPTY\"}, mesh_smooth_type=\"FACE\")\n";
 
 /// Une entrée de la galerie (contenu de `infos.json`).
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -25,6 +25,9 @@ pub struct Infos {
     /// Nom du FBX à importer dans UEFN (vide si le script n'en a pas produit).
     #[serde(default)]
     pub fbx: String,
+    /// Textures du modèle (#972) : `T_<nom>.png`, à côté du FBX.
+    #[serde(default)]
+    pub textures: Vec<String>,
     /// Asset de la bibliothèque publique où le modèle a été publié à son import dans UEFN (#955).
     #[serde(default)]
     pub publie: Option<i64>,
@@ -84,6 +87,15 @@ pub fn garder(base: &Path, nom: &str, createur: &str, r: &Resultat) -> Result<In
         fbx = format!("{fichier}_{date}.fbx");
         std::fs::write(d.join(&fbx), data)?;
     }
+    let mut textures = vec![];
+    for (n, data) in r
+        .autres
+        .iter()
+        .filter(|(n, _)| crate::blender::est_texture(n))
+    {
+        std::fs::write(d.join(n), data)?;
+        textures.push(n.clone());
+    }
     let nom: String = nom.trim().chars().take(60).collect();
     let mut i = Infos {
         id,
@@ -98,6 +110,7 @@ pub fn garder(base: &Path, nom: &str, createur: &str, r: &Resultat) -> Result<In
         objets: r.objets,
         taille: r.glb.len() as u64,
         fbx,
+        textures,
         publie: None,
         chemin: String::new(),
     };
@@ -125,6 +138,8 @@ pub fn liste(base: &Path) -> Vec<Infos> {
                     } else {
                         i.fbx.clear();
                     }
+                    i.textures
+                        .retain(|t| crate::blender::est_texture(t) && d.join(t).is_file());
                     Some(i)
                 })
                 .collect()
@@ -157,7 +172,7 @@ pub fn supprimer(base: &Path, id: &str) -> Result<()> {
 /// Taille d'un morceau envoyé à POP pour la bibliothèque (#955).
 const MORCEAU: usize = 4 << 20;
 
-/// Bibliothèque (#955) : un morceau d'un fichier du modèle (`modele.glb`, `apercu.png` ou `fbx`) à partir de
+/// Bibliothèque (#955) : un morceau d'un fichier du modèle (`modele.glb`, `apercu.png`, `fbx` ou une texture) à partir de
 /// `offset`, en base64, avec ses infos et la taille totale du fichier.
 pub fn morceau(base: &Path, id: &str, quoi: &str, offset: usize) -> Result<serde_json::Value> {
     use base64::Engine;
@@ -168,11 +183,35 @@ pub fn morceau(base: &Path, id: &str, quoi: &str, offset: usize) -> Result<serde
     let data = match quoi {
         "fbx" if !i.chemin.is_empty() => std::fs::read(&i.chemin)?,
         "fbx" => bail!("Ce modèle n'a pas de FBX."),
+        t if i.textures.iter().any(|x| x == t) => std::fs::read(base.join(id).join(t))?,
         _ => lire(base, id, quoi)?,
     };
     let bout = &data[offset.min(data.len())..(offset + MORCEAU).min(data.len())];
     Ok(serde_json::json!({ "infos": i, "total": data.len(),
         "data": base64::engine::general_purpose::STANDARD.encode(bout) }))
+}
+
+/// Textures d'un FBX de la galerie (#972) : chemins des `T_*.png` gardés à côté de lui (vide pour un autre fichier).
+pub fn textures_du_fbx(fbx: &Path) -> Vec<PathBuf> {
+    let Some(d) = fbx.parent() else {
+        return vec![];
+    };
+    let Some(i) = std::fs::read(d.join("infos.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Infos>(&b).ok())
+    else {
+        return vec![];
+    };
+    let nom = fbx.file_name().map(|n| n.to_string_lossy().into_owned());
+    if i.fbx.is_empty() || nom.as_deref() != Some(i.fbx.as_str()) {
+        return vec![];
+    }
+    i.textures
+        .iter()
+        .filter(|t| crate::blender::est_texture(t))
+        .map(|t| d.join(t))
+        .filter(|p| p.is_file())
+        .collect()
 }
 
 /// Note dans la galerie l'asset de la bibliothèque où le modèle est publié (#955).
@@ -198,11 +237,27 @@ mod tests {
             triangles: 12,
             objets: 1,
             infos: serde_json::Value::Null,
-            autres: vec![("sortie.fbx".into(), b"fbx".to_vec())],
+            autres: vec![
+                ("sortie.fbx".into(), b"fbx".to_vec()),
+                ("T_Pierre.png".into(), b"tex".to_vec()),
+                ("sortie.json".into(), b"{}".to_vec()),
+            ],
         };
         let a = garder(&base, "Tour en pierre !", "Claude", &r).unwrap();
         assert!(a.id.starts_with("Tour_en_pierre_") && a.fbx.ends_with(".fbx"));
         assert!(Path::new(&a.chemin).is_file());
+        // Textures (#972) : gardées à côté du FBX, retrouvées pour l'import, lues pour la bibliothèque.
+        assert_eq!(a.textures, ["T_Pierre.png"]);
+        let t = textures_du_fbx(Path::new(&a.chemin));
+        assert_eq!(t, [base.join(&a.id).join("T_Pierre.png")]);
+        assert_eq!(std::fs::read(&t[0]).unwrap(), b"tex");
+        assert!(textures_du_fbx(&base.join(&a.id).join("autre.fbx")).is_empty());
+        assert_eq!(
+            morceau(&base, &a.id, "T_Pierre.png", 0).unwrap()["data"],
+            "dGV4"
+        );
+        assert!(morceau(&base, &a.id, "infos.json", 0).is_err());
+        assert!(morceau(&base, &a.id, "T_Autre.png", 0).is_err());
         r.autres.clear();
         let b = garder(&base, "", "Essai", &r).unwrap();
         assert!(b.nom == "Modèle" && b.fbx.is_empty() && b.chemin.is_empty());
@@ -217,6 +272,7 @@ mod tests {
             (x.triangles, x.objets, x.taille, &x.chemin),
             (12, 1, 9, &a.chemin)
         );
+        assert_eq!(x.textures, ["T_Pierre.png"]);
         assert_eq!(lire(&base, &a.id, "modele.glb").unwrap(), b"glTF-test");
         assert_eq!(lire(&base, &a.id, "apercu.png").unwrap(), b"png");
         // Rien hors de la galerie.

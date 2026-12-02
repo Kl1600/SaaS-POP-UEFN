@@ -3,11 +3,15 @@
 > Adapté de EL4CTEO/blender-skills (MIT), compétence `blender-texturing` ; licence : `LICENSE-blender-skills.md`
 > (© 2026 EL4CTEO). Valeurs de base : `blender:materiaux` ; cuisson : `blender:cuisson`.
 
-## Ce qui est possible dans POP aujourd'hui
+## Ce qui est possible dans POP
 
-Les nœuds procéduraux de Blender (bruit, courbure, masques) **ne s'exportent pas**, et POP n'emporte pas encore
-d'image avec le FBX. Dans `blender_build`, « l'histoire de la surface » se raconte donc **par la géométrie et les
-matériaux unis** :
+Les nœuds procéduraux de Blender (bruit, courbure, masques) **ne s'exportent pas** : pour qu'ils arrivent dans UEFN,
+il faut les **cuire** dans une image (`blender:cuisson`). Toute image branchée dans un matériau (nœud Image Texture)
+part avec le modèle (#972) : `T_<nom>.png` à côté du FBX, importée dans le même dossier que le mesh. Le lien
+matériau → texture dans UEFN reste à vérifier : suivez la `consigne` rendue par l'import.
+
+Sans texture, « l'histoire de la surface » se raconte aussi **par la géométrie et les matériaux unis** (plus léger,
+souvent suffisant pour Fortnite) :
 
 - **Zones de matériau** : un matériau par zone, choisi face par face (`polygon.material_index`). Exemple : la
   mousse sur les faces tournées vers le ciel dans `blender:amas_rochers` (`f.normal.z > 0.8`). Deux ou trois
@@ -17,10 +21,7 @@ matériaux unis** :
 - **Décalques en géométrie** : un plan posé **2 à 5 mm au-dessus** de la surface (jamais à 0 : scintillement
   garanti), orienté selon la normale, avec son matériau. Chaque décalque coûte des triangles ; regroupez-les.
 - **Couleurs par sommet** : possibles (`mesh.color_attributes`), mais leur lecture par un matériau d'UEFN n'est pas
-  vérifiée ; ne vous en servez pas comme seule source de couleur.
-
-Les vraies textures (usure, saleté, poussière peintes ou cuites) se font aujourd'hui dans UEFN, sur les matériaux
-qu'il a créés à l'import.
+  vérifiée ; cuisez-les dans une image si elles portent la couleur.
 
 ## Comment les pros empilent les couches (à garder en tête)
 
@@ -54,10 +55,10 @@ a[sel, 1] = v0 + (a[sel, 1] - a[sel, 1].min()) / np.ptp(a[sel, 1]) * (v1 - v0)
 uv.foreach_set("vector", a.ravel())
 ```
 
-Utile dès aujourd'hui : un kit dont les UV suivent un trim sheet pourra recevoir la texture dans UEFN.
+Un kit dont les UV suivent un trim sheet partage une seule texture `T_*.png` (branchée dans le matériau commun).
 
 ## Peinture de texture
 
 Demande l'interface de Blender (pinceaux, vue 3D) : **impossible dans POP**. Pour une image calculée (masque, ID),
-écrivez les pixels avec numpy (`img.pixels.foreach_set(...)`) puis `img.save()` dans `TRAVAIL` ; elle n'est pas
-encore emportée vers UEFN.
+écrivez les pixels avec numpy (`img.pixels.foreach_set(...)`) et branchez l'image dans le matériau : POP l'emporte
+en `T_<nom>.png` avec le modèle.

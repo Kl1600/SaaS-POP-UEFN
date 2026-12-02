@@ -3,6 +3,14 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #972 Blender : garder et importer dans UEFN les textures cuites ou peintes avec le modèle | 02/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : T_*.png gardées (enveloppe, galerie, bibliothèque), importées avec le mesh + consigne ; test bpy 5.2 (cuisson)
+Reste : vérifier sur le vrai UEFN le lien matériau → texture (benybens, KB/UEFN.md)
+Bloque : rien
+```
+
+```
 FAIT | #956 Agents : être excellents en Blender (relais : enveloppe) | 01/12
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : enveloppe Blender : pop_materiau/finaliser/collision, mesures en cm, avertissements, 4 vues, erreur avec ligne
