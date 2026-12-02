@@ -412,7 +412,7 @@ export default function Admin() {
   // Modérateur (#65) : seulement la liste d'attente et les utilisateurs.
   const staff = !!(me?.admin || me?.moderator)
   const mod = staff && !me?.admin
-  const [tab, setTab] = useState<'overview' | 'waitlist' | 'create' | 'users' | 'ia' | 'audit' | 'journal' | 'announce' | 'miniatures'>(mod || me?.admin_pending ? 'waitlist' : 'overview')
+  const [tab, setTab] = useState<'overview' | 'waitlist' | 'create' | 'users' | 'ia' | 'audit' | 'journal' | 'announce' | 'promos' | 'miniatures'>(mod || me?.admin_pending ? 'waitlist' : 'overview')
   const [gate, setGate] = useState<{ code: string; msg: string } | null | 'ok'>(null)
   const check = () => api.get(mod ? '/api/admin/waitlist?status=pending' : '/api/admin/overview').then(() => setGate('ok')).catch((e: any) => setGate({ code: e.code ?? 'forbidden', msg: e.message }))
   useEffect(() => { if (staff) check() }, [staff])
@@ -423,7 +423,7 @@ export default function Admin() {
     </PageHead>
     {gate === null ? null : gate !== 'ok' ? <Gate code={gate.code} msg={gate.msg} onOk={() => { setGate(null); check() }} /> : <>
       <div className="tabs" role="tablist" style={{ alignSelf: 'flex-start' }}>
-        {([['overview', tr("Vue générale")], ['waitlist', tr("Liste d’attente{0}", [me.admin_pending ? ` (${me.admin_pending})` : ''])], ['create', tr("Créer un compte")], ['users', tr("Utilisateurs")], ['ia', tr("Apprentissage de l’IA")], ['audit', tr("Sécurité")], ['journal', tr("Journal")], ['announce', tr("Annonce")], ['miniatures', tr("Bibliothèque miniature")]] as const).filter(([k]) => !mod || k === 'waitlist' || k === 'users').map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+        {([['overview', tr("Vue générale")], ['waitlist', tr("Liste d’attente{0}", [me.admin_pending ? ` (${me.admin_pending})` : ''])], ['create', tr("Créer un compte")], ['users', tr("Utilisateurs")], ['ia', tr("Apprentissage de l’IA")], ['audit', tr("Sécurité")], ['journal', tr("Journal")], ['announce', tr("Annonce")], ['promos', tr("Codes promo")], ['miniatures', tr("Bibliothèque miniature")]] as const).filter(([k]) => !mod || k === 'waitlist' || k === 'users').map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === 'overview' && <Overview />}
       {tab === 'waitlist' && <>{me.admin && <NewsConsents />}<Waitlist /></>}
@@ -433,6 +433,7 @@ export default function Admin() {
       {tab === 'audit' && <Audit />}
       {tab === 'journal' && <Journal />}
       {tab === 'announce' && <AnnounceAdmin />}
+      {tab === 'promos' && <CodesPromo />}
       {tab === 'miniatures' && <BibliothequeMiniature />}
     </>}
   </main>
@@ -621,6 +622,57 @@ function BibliothequeMiniature() {
 }
 
 /** Annonce en bandeau pour tous les comptes connectés (#67). Une seule à la fois : publier remplace l'ancienne. */
+/** Codes promo Forge Pro (#986) : créés chez Stripe, une seule fois par compte (première commande seulement). */
+function CodesPromo() {
+  const { toast } = useApp()
+  const { data, reload } = useLoad<any>('/api/admin/promos')
+  const vide = { code: '', type: 'pourcent', valeur: '', duree: 'once', mois: '3', max: '', jours: '' }
+  const [f, setF] = useState(vide)
+  const [busy, setBusy] = useState(false)
+  if (!data) return null
+  const reduction = (c: any) => c.pourcent != null ? `${c.pourcent} %` : c.centimes != null ? `${(c.centimes / 100).toLocaleString(LOCALE)} €` : '—'
+  const duree = (c: any) => c.duree === 'forever' ? tr("toujours") : c.duree === 'repeating' ? tr("{0} mois", [c.mois]) : tr("premier paiement")
+  const creer = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true)
+    const v = Number(f.valeur.replace(',', '.'))
+    try {
+      await api.post('/api/admin/promos', {
+        code: f.code, duree: f.duree, mois: f.duree === 'repeating' ? Number(f.mois) : undefined,
+        pourcent: f.type === 'pourcent' ? v : undefined, euros: f.type === 'euros' ? v : undefined,
+        max_utilisations: f.max ? Number(f.max) : undefined, jours: f.jours ? Number(f.jours) : undefined,
+      })
+      toast(tr("Code créé")); setF(vide); reload()
+    } catch (er: any) { toast(er.message, true) } finally { setBusy(false) }
+  }
+  return <section className="card">
+    <CardHead title={tr("Codes promo")} sub={tr("Réductions sur Forge Pro, appliquées par Stripe au paiement. Chaque code ne sert qu’une fois par compte : il est réservé aux comptes qui n’ont encore jamais payé.")} />
+    {!data.configured ? <p className="small muted">{tr("Les paiements ne sont pas encore ouverts : les codes promo se créent une fois Stripe configuré.")}</p> : <>
+      <form className="stack" onSubmit={creer} style={{ marginBottom: 20 }}>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <input className="field" style={{ width: 160 }} aria-label={tr("Code")} placeholder={tr("Code (ex. NOEL26)")} value={f.code} onChange={e => setF({ ...f, code: e.target.value.toUpperCase() })} required maxLength={30} />
+          <input className="field" style={{ width: 110 }} aria-label={tr("Réduction")} placeholder={tr("Réduction")} inputMode="decimal" value={f.valeur} onChange={e => setF({ ...f, valeur: e.target.value })} required />
+          <select className="field" style={{ width: 'auto' }} aria-label={tr("Type de réduction")} value={f.type} onChange={e => setF({ ...f, type: e.target.value })}><option value="pourcent">%</option><option value="euros">€</option></select>
+          <select className="field" style={{ width: 'auto' }} aria-label={tr("Durée")} value={f.duree} onChange={e => setF({ ...f, duree: e.target.value })}>
+            <option value="once">{tr("Premier paiement")}</option><option value="repeating">{tr("Plusieurs mois")}</option><option value="forever">{tr("Toujours")}</option>
+          </select>
+          {f.duree === 'repeating' && <input className="field" style={{ width: 90 }} aria-label={tr("Nombre de mois")} type="number" min={1} max={24} value={f.mois} onChange={e => setF({ ...f, mois: e.target.value })} />}
+          <input className="field" style={{ width: 200 }} aria-label={tr("Utilisations maximum")} placeholder={tr("Utilisations max (option)")} type="number" min={1} value={f.max} onChange={e => setF({ ...f, max: e.target.value })} />
+          <input className="field" style={{ width: 200 }} aria-label={tr("Valable pendant (jours)")} placeholder={tr("Valable (jours, option)")} type="number" min={1} max={730} value={f.jours} onChange={e => setF({ ...f, jours: e.target.value })} />
+          <button className="btn pri" disabled={busy}>{tr("Créer le code")}</button>
+        </div>
+      </form>
+      {!data.codes.length ? <Empty text={tr("Aucun code pour l’instant.")} /> : <table className="tbl"><thead><tr>
+        <th>{tr("Code")}</th><th>{tr("Réduction")}</th><th>{tr("Durée")}</th><th>{tr("Utilisations")}</th><th>{tr("Fin")}</th><th />
+      </tr></thead><tbody>{data.codes.map((c: any) => <tr key={c.id} style={c.active ? undefined : { opacity: .5 }}>
+        <td><b>{c.code}</b></td><td>{reduction(c)}</td><td>{duree(c)}</td>
+        <td>{c.utilisations}{c.max ? ` / ${c.max}` : ''}</td>
+        <td>{c.fin ? new Date(c.fin * 1000).toLocaleDateString(LOCALE) : '—'}</td>
+        <td>{c.active ? <button className="btn sm" onClick={async () => { if (!confirm(tr("Désactiver le code {0} ? Il ne pourra plus être utilisé.", [c.code]))) return; try { await api.post(`/api/admin/promos/${c.id}/desactiver`); toast(tr("Code désactivé")); reload() } catch (er: any) { toast(er.message, true) } }}>{tr("Désactiver")}</button> : <span className="small muted">{tr("Désactivé")}</span>}</td>
+      </tr>)}</tbody></table>}
+    </>}
+  </section>
+}
+
 function AnnounceAdmin() {
   const { toast } = useApp()
   const { data, reload } = useLoad<any>('/api/admin/announcement')

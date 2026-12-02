@@ -70,6 +70,7 @@ mod plan2d;
 mod plan_blockout;
 mod plan_image;
 mod privstats;
+mod promos;
 mod questions;
 mod ranger;
 mod resume;
@@ -550,6 +551,11 @@ fn api() -> Router<AppState> {
             post(studio3d::refuser),
         )
         .route("/api/admin/overview", get(admin::overview))
+        .route("/api/admin/promos", get(promos::liste).post(promos::creer))
+        .route(
+            "/api/admin/promos/{id}/desactiver",
+            post(promos::desactiver),
+        )
         .route("/api/admin/stockage/test", post(admin::tester_stockage))
         .route(
             "/api/admin/announcement",
