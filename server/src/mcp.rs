@@ -671,7 +671,7 @@ async fn create_map(
     if nom.is_empty() {
         return Err(bad("Donnez un nom à la map (name)."));
     }
-    crate::error::check_len("Nom de la map", &nom, 1, 60)?;
+    crate::error::check_nom("Nom de la map", &nom, 1, 60)?;
     let genre = a["genre"].as_str().unwrap_or("").trim().to_string();
     crate::error::check_len("Genre", &genre, 0, 60)?;
     let sortie = a["release_target"].as_str().map(str::trim);

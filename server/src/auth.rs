@@ -1,5 +1,5 @@
 use crate::{
-    error::{bad, check_len, ApiResult, AppError},
+    error::{bad, ApiResult, AppError},
     AppState,
 };
 use argon2::{
@@ -281,7 +281,7 @@ pub async fn register(
     if !email.contains('@') || email.len() > 200 {
         return Err(bad("Adresse e-mail invalide."));
     }
-    check_len("Nom", &b.name, 1, 80)?;
+    crate::error::check_nom("Nom", &b.name, 1, 80)?;
     crate::security::password_policy(&b.password, &email)?;
     // Inscriptions sur liste d'attente : il faut une invitation de studio ou un lien d'accès validé.
     let wid = crate::admin::signup_allowed(&st, &email, &ip, b.invite.as_deref(), b.access.as_deref()).await.map_err(|e| match e {

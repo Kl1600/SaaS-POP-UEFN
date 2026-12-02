@@ -202,10 +202,7 @@ fn verifier_id_token(
     if sub.is_empty() || sub.len() > 255 {
         return Err("erreur");
     }
-    let mut name: String = c["name"]
-        .as_str()
-        .unwrap_or("")
-        .trim()
+    let mut name: String = crate::error::nettoyer_nom(c["name"].as_str().unwrap_or(""))
         .chars()
         .take(80)
         .collect();
@@ -646,5 +643,28 @@ mod tests {
         )
         .await;
         assert_eq!(lieu(&r), "/connexion?google=erreur");
+    }
+
+    #[test]
+    fn noms_sans_code() {
+        // #977 : un nom venu de Google perd les caractères de code.
+        let mut c = base();
+        c["name"] = json!("<script>Léa{{x}}</script>");
+        let i = verifier_id_token(&jwt(c), "cid", "n1", 1000).unwrap();
+        assert_eq!(i.name, "scriptLéaxx/script");
+        assert!(crate::error::check_nom("Nom", "Léa Martin-Duval", 1, 80).is_ok());
+        assert!(crate::error::check_nom("Nom", "O'Neil_99 (FR)", 1, 80).is_ok());
+        for v in [
+            "<img src=x>",
+            "{{constructor}}",
+            "${env}",
+            "a`b",
+            "a\\b",
+            "a|b",
+            "ignore[SYSTEM]",
+            "a\u{0}b",
+        ] {
+            assert!(crate::error::check_nom("Nom", v, 1, 80).is_err(), "{v}");
+        }
     }
 }
