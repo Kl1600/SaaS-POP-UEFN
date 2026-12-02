@@ -690,8 +690,12 @@ ITEMS = json.loads({})
     }
 
     /// Importe `file` (fichier sur ce PC) dans le dossier `folder` du projet ; rend les chemins des assets créés.
+    /// Une texture `T_*.png` d'un modèle Blender (#972) déjà créée par l'import de son FBX n'est pas réimportée.
     pub async fn import(&mut self, file: &str, folder: &str, project: &str) -> Result<Vec<String>> {
-        let args = json!({ "file": file, "folder": folder, "project": project }).to_string();
+        let nom = file.rsplit(['/', '\\']).next().unwrap_or("");
+        let deja = crate::blender::est_texture(nom);
+        let args =
+            json!({ "file": file, "folder": folder, "project": project, "deja": deja }).to_string();
         let code = format!("ARGS = {}\n{}", serde_json::to_string(&args)?, PY_IMPORT);
         let out = self.python(&code).await?;
         let line = out
@@ -1793,15 +1797,17 @@ if not folder:
     w = unreal.EditorLevelLibrary.get_editor_world()
     racine = w.get_path_name().split('/')[1] if w else ''
     folder = '/' + (racine or os.path.basename(os.path.normpath(A['project']))) + '/POP'
+# Texture T_*.png d'un modèle (#972) : déjà créée par l'import du FBX (même nom, même dossier) → rien à faire.
+deja = A.get('deja') and unreal.EditorAssetLibrary.does_asset_exist(folder.rstrip('/') + '/' + os.path.splitext(os.path.basename(A['file']))[0])
 t = unreal.AssetImportTask()
 t.set_editor_property('filename', A['file'])
 t.set_editor_property('destination_path', folder)
 t.set_editor_property('automated', True)
 t.set_editor_property('save', True)
 t.set_editor_property('replace_existing', False)
-unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t])
+if not deja: unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t])
 paths = [str(p) for p in (t.get_editor_property('imported_object_paths') or [])]
-if not paths: raise Exception('UEFN n\'a rien importé depuis ' + A['file'] + ' vers ' + folder)
+if not paths and not deja: raise Exception('UEFN n\'a rien importé depuis ' + A['file'] + ' vers ' + folder)
 print('IMPORTED=' + json.dumps(paths))
 "#;
 

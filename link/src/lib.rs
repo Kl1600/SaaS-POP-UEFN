@@ -612,6 +612,16 @@ impl Link {
                 if let Some(e) = erreur {
                     return Err(e);
                 }
+                // Modèle Blender avec ses textures T_*.png (#972) : consigne si le matériau n'est pas relié.
+                let textures: Vec<String> = fichiers
+                    .iter()
+                    .filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned()))
+                    .filter(|n| blender::est_texture(n))
+                    .collect();
+                if !textures.is_empty() && fichiers.iter().any(|f| est_mesh(f)) {
+                    out["textures"] = json!(textures);
+                    out["consigne"] = json!(CONSIGNE_TEXTURES);
+                }
                 out["imported"] = json!(importes);
             }
             "asset_import" => {
@@ -628,7 +638,33 @@ impl Link {
                 if temp {
                     std::fs::remove_file(&file).ok();
                 }
-                out["imported"] = json!(r?);
+                let mut importes = r?;
+                // Modèle de la galerie Blender (#972) : ses textures T_*.png, gardées à côté du FBX, dans le même
+                // dossier ; UEFN les a peut-être déjà créées en lisant le FBX (elles ne sont alors pas réimportées).
+                let textures = if temp {
+                    vec![]
+                } else {
+                    galerie::textures_du_fbx(&file)
+                };
+                for t in &textures {
+                    importes.extend(
+                        self.mcp
+                            .import(
+                                &t.to_string_lossy(),
+                                a["folder"].as_str().unwrap_or(""),
+                                &self.cfg.project,
+                            )
+                            .await?,
+                    );
+                }
+                if !textures.is_empty() {
+                    out["textures"] = json!(textures
+                        .iter()
+                        .filter_map(|t| t.file_name().map(|n| n.to_string_lossy().into_owned()))
+                        .collect::<Vec<_>>());
+                    out["consigne"] = json!(CONSIGNE_TEXTURES);
+                }
+                out["imported"] = json!(importes);
             }
             "asset_delete" => {
                 self.need_uefn()?;
@@ -887,6 +923,9 @@ pub fn set_app(name: &'static str) {
 pub fn app_name() -> &'static str {
     APP.get().copied().unwrap_or("pop-link")
 }
+
+/// Après l'import d'un modèle avec ses textures (#972) : le lien matériau → texture par UEFN n'est pas encore vérifié.
+pub const CONSIGNE_TEXTURES: &str = "Textures importées à côté du mesh, dans le même dossier. Si le mesh reste uni dans UEFN : ouvrez son matériau, glissez-y la texture T_… et branchez-la sur Base Color (couleur), Roughness (rugosité) ou Normal (normale : réglez d'abord la compression de la texture sur « Normalmap »), puis enregistrez.";
 
 /// Types de fichiers qu'on importe dans UEFN (#90).
 pub const IMPORT_EXT: &[&str] = &[
@@ -1385,6 +1424,8 @@ async fn blender_run(a: &Value) -> Result<Value> {
         out["local_path"] = json!(i.chemin);
         out["filename"] = json!(i.fbx);
         out["gallery_id"] = json!(i.id);
+        // Textures (#972) : gardées à côté du FBX, importées avec lui.
+        out["textures"] = json!(i.textures);
     } else {
         out["glb"] = json!(b64.encode(&r.glb));
     }

@@ -106,7 +106,7 @@ export function ForgeBlender({ invoke, mapId, retour, allerBibliotheque }: { inv
 }
 
 /** Un modèle de la galerie (link/src/galerie.rs). */
-type Modele = { id: string; nom: string; createur: string; date: number; triangles: number; objets: number; taille: number; fbx: string; chemin: string; publie?: number | null }
+type Modele = { id: string; nom: string; createur: string; date: number; triangles: number; objets: number; taille: number; fbx: string; chemin: string; textures?: string[]; publie?: number | null }
 const vignettes = new Map<string, string>()
 const ko = (o: number) => tr("{0} Ko", [Math.ceil(o / 1024).toLocaleString('fr-FR')])
 const quand = (s: number) => new Date(s * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
@@ -156,12 +156,15 @@ function Fiche({ invoke, mapId, m, fermer, retire, publie, biblio }: { invoke: I
   const [glb, setGlb] = useState<ArrayBuffer | null>(null)
   const [erreur, setErreur] = useState('')
   const [occupe, setOccupe] = useState(false)
+  const [consigne, setConsigne] = useState('')
   useEffect(() => { invoke<string>('blender_fichier', { id: m.id, quoi: 'modele.glb' }).then(b => setGlb(octets(b))).catch(e => setErreur(String(e))) }, [m.id])
   const importer = async () => {
     setErreur(''); setOccupe(true)
     try {
       const r = await api.post(`/api/maps/${mapId}/uefn/action`, { action: 'asset_import', args: { local_path: m.chemin, filename: m.fbx, folder: '' } })
       app.toast(tr("{0} : import envoyé à UEFN (annulable dans le journal)", [m.fbx]))
+      // Textures (#972) : importées à côté du mesh ; le lien avec le matériau n'est pas encore vérifié dans UEFN.
+      if (r?.textures?.length) setConsigne(tr("{0} texture(s) importée(s) dans le même dossier que le mesh. Si le mesh reste uni dans UEFN : ouvrez son matériau, glissez-y la texture T_… et branchez-la sur Base Color, Roughness ou Normal (pour une normale, compression « Normalmap »), puis enregistrez.", [r.textures.length]))
       // Bibliothèque (#955) : le modèle importé y est publié (une seule fois).
       if (r?.library?.asset_id) publie(r.library.asset_id)
       else if (r?.library?.error) setErreur(tr("Pas publié dans la bibliothèque : {0}", [r.library.error]))
@@ -181,9 +184,11 @@ function Fiche({ invoke, mapId, m, fermer, retire, publie, biblio }: { invoke: I
         <span><Box size={14} strokeWidth={1.6} /> {tr("{0} triangles · {1} objet(s)", [m.triangles.toLocaleString('fr-FR'), m.objets])}</span>
         <span className="muted">{tr("Créé le {0} par {1}", [quand(m.date), m.createur])}</span>
         <span className="muted">{tr("Fichier glTF : {0} Ko", [Math.ceil(m.taille / 1024)])}{m.fbx ? ` · ${m.fbx}` : ''}</span>
+        {!!m.textures?.length && <span className="muted">{tr("Textures : {0}", [m.textures.join(', ')])}</span>}
         {m.publie ? <span>{tr("Publié dans la bibliothèque")} {biblio && <button className="linkbtn small" onClick={() => { fermer(); biblio() }}>{tr("Voir la bibliothèque")}</button>}</span>
           : <span className="muted">{tr("À l’import dans UEFN, il est publié dans la bibliothèque publique (créé avec Blender dans POP Forge).")}</span>}
       </div>
+      {consigne && <p className="small" style={{ margin: 0 }}>{consigne}</p>}
       {erreur && <p className="small" role="alert" style={{ color: 'var(--danger, #c0392b)', margin: 0, whiteSpace: 'pre-wrap' }}>{erreur}</p>}
       <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
         <button className="btn" onClick={supprimer}><Trash2 size={15} strokeWidth={1.6} />{tr("Supprimer")}</button>

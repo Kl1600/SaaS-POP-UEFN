@@ -2269,6 +2269,8 @@ const EN: Record<string, string> = {
  "Ctrl/Cmd+clic : ajouter · Maj+clic : plage · Ctrl+Z : annuler": "Ctrl/Cmd+click: add · Shift+click: range · Ctrl+Z: undo",
  "Détails": "Details",
  "Vue du dessus": "Top view",
+ "{0} texture(s) importée(s) dans le même dossier que le mesh. Si le mesh reste uni dans UEFN : ouvrez son matériau, glissez-y la texture T_… et branchez-la sur Base Color, Roughness ou Normal (pour une normale, compression « Normalmap »), puis enregistrez.": "{0} texture(s) imported into the same folder as the mesh. If the mesh stays plain in UEFN: open its material, drag the T_… texture into it and connect it to Base Color, Roughness or Normal (for a normal map, set compression to “Normalmap”), then save.",
+ "Textures : {0}": "Textures: {0}",
  "La tâche #{0} est celle d'un autre membre : un agent ne change que les dépendances des tâches de son humain ou des siennes.": "Task #{0} belongs to another member: an agent only changes the dependencies of its human's tasks or of its own.",
  "L'Orchestrateur n'attribue qu'aux agents de son humain : « {0} » appartient à un autre membre.": "The Orchestrator only assigns to its own human's agents: \"{0}\" belongs to another member.",
  "La tâche #{0} est celle d'un autre membre : un agent ne la prend que si son humain la lui attribue (POP Forge → Agents). Prenez une de vos tâches (next_task).": "Task #{0} belongs to another member: an agent only takes it if its human assigns it to the agent (POP Forge → Agents). Take one of your own tasks (next_task).",

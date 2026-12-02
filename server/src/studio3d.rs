@@ -25,7 +25,7 @@ const TRIANGLES_LOURD: i64 = 50_000;
 
 /// Ajouté à la fin du script de l'IA : export FBX (le format d'import vérifié dans UEFN, #90) et aperçu en 4 vues
 /// (#956, lu par l'enveloppe de Forge ; un Forge plus ancien l'ignore).
-const EXPORT_FBX: &str = "\n\n# --- POP (#327) : export pour UEFN ---\nimport bpy as _pop_bpy, os as _pop_os\n_pop_bpy.ops.export_scene.fbx(filepath=_pop_os.path.join(TRAVAIL, \"sortie.fbx\"), object_types={\"MESH\", \"EMPTY\"}, mesh_smooth_type=\"FACE\")\nPOP_APERCU_VUES = True\n";
+const EXPORT_FBX: &str = "\n\n# --- POP (#327) : export pour UEFN ---\nimport bpy as _pop_bpy, os as _pop_os\nif \"pop_textures\" in globals(): pop_textures()\n_pop_bpy.ops.export_scene.fbx(filepath=_pop_os.path.join(TRAVAIL, \"sortie.fbx\"), object_types={\"MESH\", \"EMPTY\"}, mesh_smooth_type=\"FACE\")\nPOP_APERCU_VUES = True\n";
 
 fn nom_propre(n: &str) -> String {
     n.trim()
@@ -130,6 +130,7 @@ pub async fn construire(
             "details",
             "avertissements",
             "apercu",
+            "textures",
         ] {
             if !infos[k].is_null() {
                 out[k] = infos[k].clone();

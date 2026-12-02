@@ -63,9 +63,10 @@ claire et réglez la transparence dans le matériau d'UEFN.
 `Coat Weight`, `Sheen Weight`, `Emission Color` / `Emission Strength`, `Subsurface Weight`. Les anciens noms
 (`Specular`, `Transmission`, `Emission`) n'existent plus.
 
-## Textures (pour plus tard)
+## Textures
 
-POP n'emporte pas encore d'image avec le FBX (`blender:cuisson`). Règles à garder quand ce sera possible : couleur
+Une image branchée dans le matériau (nœud Image Texture) part avec le modèle en `T_<nom>.png`, à côté du FBX, et
+s'importe dans le même dossier que le mesh (#972, `blender:cuisson`). Règles : couleur
 de base et émission en sRGB, tout le reste (rugosité, métal, normales, occlusion, ORM) en **Non-Color** ; ORM pour
 Unreal = R occlusion, V rugosité, B métal ; normales au format **DirectX** pour Unreal (vert inversé par rapport à
 Blender) ; puissances de 2, 2K au plus ; PNG, jamais de JPEG pour une carte de normales.

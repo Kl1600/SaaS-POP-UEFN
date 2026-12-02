@@ -10,7 +10,7 @@
 |---|---|---|
 | **Mid-poly** (biseaux + normales pondérées, sans cuisson) | props vus de près, itération rapide | **la méthode par défaut** : elle sort directement un mesh de jeu |
 | Low poly à faces plates | style Fortnite simple, décor lointain | `pop_finaliser(..., lissage=None)`, voir `blender:caisse` |
-| High → low avec cuisson de normales | asset « héros » à texture unique | pas encore possible jusqu'à UEFN : POP n'exporte pas les textures (`blender:cuisson`) |
+| High → low avec cuisson de normales | asset « héros » à texture unique | possible, cuisson courte (120 s) : les textures partent avec le FBX (`blender:cuisson`) |
 | Subdivision (boucles de soutien) | rendu film | inutile pour UEFN (trop de triangles) |
 
 ## Méthode

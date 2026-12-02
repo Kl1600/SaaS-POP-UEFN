@@ -208,6 +208,17 @@ concernée ; corrigez une ligne fausse en le disant.
   d'AutoVAT (mêmes résultats qu'en 4.5).
 - Les 5 exemples : mêmes dimensions et triangles qu'en 4.5 (104, 84, 540, 72, 320).
 
+### Textures cuites ou peintes avec le modèle (#972, 02/12/2026, testé en local avec bpy 5.2.5, **pas sur le vrai UEFN**)
+- L'enveloppe (`pop_textures`, appelée par l'export FBX de POP avant `export_scene.fbx`) enregistre chaque image d'un
+  nœud Image Texture des matériaux exportés en `T_<nom>.png` dans TRAVAIL (4096 px au plus, avertit hors puissance de
+  deux) et la fait pointer dessus : le FBX cite `T_<nom>.png` en chemin relatif (`RelativeFilename`), le GLB l'embarque.
+  Image empaquetée : enregistrée puis dépaquetée. Une image cuite non branchée dans le matériau n'est pas gardée.
+- Galerie : `T_*.png` à côté du FBX (`infos.json` → `textures`) ; bibliothèque : à côté du FBX dans l'asset dossier.
+- Import : le FBX d'abord (UEFN crée peut-être les textures et les relie en lisant le FBX, options par défaut), puis
+  chaque `T_*.png` dans le même dossier, sauté si un asset du même nom y est déjà. **À vérifier (benybens, copie de
+  projet)** : le matériau créé par l'import du FBX affiche-t-il la texture ? une texture en double (`T_x_1`) ?
+  Sinon l'import rend une `consigne` (brancher la texture dans le matériau à la main).
+
 ## Décor : meshes, réglages de l'île, mesh en Verse (testé le 23/11/2026, projet TestPopHub, UEFN 43.12, #148)
 
 **Toolsets repérés** (62 au total) :
