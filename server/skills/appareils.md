@@ -1,6 +1,6 @@
 # Placer et régler des appareils
 
-1. **Réservez votre tâche** avec `claim_task` avant de modifier le niveau.
+1. **Réservez votre tâche** avec `claim_task` avant de modifier le niveau. Vous ne prenez seul que les tâches de votre humain ou celles qui vous sont attribuées : la tâche d'un autre membre, seulement si votre humain vous l'attribue.
 2. **Chercher** : `list_actors` (filtre texte : nom, type, dossier, tags, options), `get_actor` pour le détail.
 3. **Poser** : `place_device` avec `asset` (chemin de l'appareil dans le Content Browser) ou `like` (copie d'un appareil du niveau avec ses réglages). Donnez `name` et `folder`. Positions en coordonnées du moteur : X avant, Y droite, Z haut (pas les coordonnées affichées dans l'éditeur).
 4. **Régler** : `update_actors` avec `options` (appareils classiques : une des valeurs autorisées) ou `props` (réglages `@editable` d'un appareil Verse ; une référence s'écrit `{ "refPath": "…" }`).

@@ -451,3 +451,11 @@ Fait : server/src/blender_biblio.rs : après un asset_import réussi dont local_
 Piège : une erreur de publication (stockage absent…) n'annule pas l'import : elle revient dans `library.error` ; un import mis en attente (UEFN fermé) n'est pas publié quand il part plus tard
 Reste : rien
 ```
+
+```
+FAIT | #967 Sécurité : un agent ne prend tout seul que les tâches de son humain | 02/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : agents::PRENABLE_PAR_AGENT (condition SQL, ?1 = agent) : l'agent prend seul une tâche attribuée à lui (agent_id, attribuée par son humain #94) ou à son humain (assignee_id), ou une tâche libre créée par son humain (créateur = user_id du premier task_events « Tâche créée », pas de colonne created_by) ; tâche libre sans créateur connu → agent d'un membre non lecteur. claim_task refuse le reste (« celle d'un autre membre ») ; next_task filtre suggestions et a_reprendre, et dit « Aucune tâche à prendre : … » quand rien n'est prenable ; list_tasks inchangé ; descriptions MCP, consignes initialize et skill appareils ; test mcp::tests_compte::agent_ne_prend_seul_que_les_taches_de_son_humain
+Piège : assign_task de l'Orchestrateur peut encore attribuer la tâche d'un membre à l'agent d'un autre membre (agent_de_la_map ne regarde que le studio) : l'agent la prend alors (agent_id = lui)
+Reste : rien dans le périmètre ; Orchestrateur à trancher par l'humain
+```

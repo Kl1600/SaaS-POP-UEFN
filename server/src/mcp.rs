@@ -294,11 +294,11 @@ fn tools() -> Value {
         tool("lore_checkin", "Archive dans Lore avec un message (« #n ce qui a été fait », ou « #3 #5 … » si le check-in couvre plusieurs tâches). Chaque tâche UEFN en cours citée au début passe alors à done.", json!({ "message": { "type": "string" } }), &["message"]),
         tool("list_tasks", "Liste les tâches de la map (numéro, titre, statut, étiquette, personne, jour prévu, dépendances en attente ; agent : l'agent qui la tient en ce moment, assigned_agent : celui à qui elle est attribuée). Filtres facultatifs : status (todo, doing, blocked, done), mine (vos tâches seulement), query (texte).", json!({ "status": { "type": "string" }, "mine": { "type": "boolean" }, "query": { "type": "string" } }), &[]),
         tool("get_task", "Détail d'une tâche par son numéro : description, dépendances, sous-tâches, commentaires.", json!({ "number": { "type": "integer" } }), &["number"]),
-        tool("next_task", "Ce que Léo conseille de faire maintenant : retards, tâches du jour et tâches qui en débloquent d'autres.", json!({}), &[]),
+        tool("next_task", "Ce que Léo conseille de faire maintenant : retards, tâches du jour et tâches qui en débloquent d'autres. Ne propose que les tâches que vous pouvez prendre seul : celles de votre humain (créées par lui ou attribuées à lui) et celles qui vous sont attribuées. La tâche d'un autre membre ne se prend que si votre humain vous l'attribue.", json!({}), &[]),
         tool("create_task", "Crée une tâche d'environ une heure. tag : code, carte, conception ou test. depends_on : numéros des tâches sans lesquelles celle-ci ne peut être ni faite ni testée ; pas l'ordre dans lequel le joueur découvre les choses ; si seule une partie a besoin d'une autre tâche, découpez. lot : fonctionnalité de la tâche (ex. « Herbe », « Boutique ») : les tâches d'une même fonctionnalité sont groupées dans la vue Dépendances. assign_to_me : l'assigner à votre humain. claim : la créer et la réserver pour vous en un appel (en cours, à votre nom) quand votre humain vous donne un travail qui n'a pas de tâche ; refusé si vous en tenez déjà une. uefn : tâche qui touche le projet UEFN (elle ne se ferme qu'avec un check-in Lore « #n … »).", json!({ "title": { "type": "string" }, "description": { "type": "string" }, "tag": { "type": "string" }, "planned_day": { "type": "string", "description": "AAAA-MM-JJ" }, "depends_on": { "type": "array", "items": { "type": "integer" }, "description": "Tâches sans lesquelles celle-ci ne peut être ni faite ni testée (pas l'ordre du jeu)" }, "lot": { "type": "string" }, "assign_to_me": { "type": "boolean" }, "claim": { "type": "boolean", "description": "Créer et réserver pour vous (vous ne devez tenir aucune autre tâche)" }, "uefn": { "type": "boolean" } }), &["title"]),
         tool("set_task_lot", "Range une tâche dans une fonctionnalité (lot), par exemple « Herbe » ou « Boutique ». lot vide : « Sans fonctionnalité ».", json!({ "number": { "type": "integer" }, "lot": { "type": "string" } }), &["number", "lot"]),
         tool("set_task_status", "Change le statut d'une tâche : todo (à faire), doing (en cours), blocked (bloquée), done (faite). Passer en cours exige que ses dépendances soient faites. note : commentaire facultatif (ce qui a été fait, ce qui bloque). Une tâche UEFN ne passe à done qu'avec un check-in Lore réellement archivé sur la map : checkin = son message exact (« #n … »), ou celui du check-in d'une autre tâche où son travail est parti (noté dans l'historique). Inutile si vous avez archivé par lore_checkin « #n … » depuis que vous l'avez réservée : un check-in « #3 #5 … » ferme d'ailleurs seul chaque tâche UEFN en cours qu'il cite.", json!({ "number": { "type": "integer" }, "status": { "type": "string", "enum": ["todo", "doing", "blocked", "done"] }, "note": { "type": "string" }, "checkin": { "type": "string" } }), &["number", "status"]),
-        tool("claim_task", "Réserve une tâche POP pour vous (agent IA) : une seule tâche à la fois, et une tâche n'a qu'un agent. À faire avant de travailler dessus ; refusé si un autre agent l'a déjà. Vos fichiers Verse de cette tâche ne peuvent pas être modifiés par un autre agent.", json!({ "number": { "type": "integer" } }), &["number"]),
+        tool("claim_task", "Réserve une tâche POP pour vous (agent IA) : une seule tâche à la fois, et une tâche n'a qu'un agent. À faire avant de travailler dessus ; refusé si un autre agent l'a déjà, ou si c'est la tâche d'un autre membre que votre humain ne vous a pas attribuée. Vos fichiers Verse de cette tâche ne peuvent pas être modifiés par un autre agent.", json!({ "number": { "type": "integer" } }), &["number"]),
         tool("save_progress", "Note où vous en êtes sur votre tâche réservée, pour qu'un autre agent puisse la reprendre : done (ce qui est fait), todo (ce qui reste), files (fichiers touchés). À faire avant de vous arrêter et à chaque étape importante. La note est rendue par claim_task et next_task.", json!({ "done": { "type": "string" }, "todo": { "type": "string" }, "files": { "type": "array", "items": { "type": "string" } } }), &[]),
         tool("list_boards", "Tableaux blancs de la map (identifiant, titre).", json!({}), &[]),
         tool("get_board", "Objets d'un tableau blanc : post-it (sticky), cadres (frame), textes, formes, connecteurs, images… avec id, kind, x, y, w, h, text.", json!({ "board": { "type": "integer" } }), &["board"]),
@@ -549,7 +549,7 @@ pub async fn mcp(
                 "protocolVersion": req["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "pop", "version": "0.1.0" },
-                "instructions": consignes(role.as_deref(), orch, "Commencez par list_maps puis use_map pour choisir la map de travail (gardée par POP). Outils POP : gérer les tâches de la map (list_tasks, next_task, create_task, set_task_status, comment_task) et piloter UEFN via le relais du créateur. Avant de travailler, lisez les compétences utiles (list_skills, get_skill : la méthode de POP et les règles du studio), prenez une tâche avec next_task et passez-la en cours ; si votre humain vous donne un travail qui n'a pas de tâche, créez-la et réservez-la avec create_task claim: true ; notez votre progression avec save_progress à chaque étape et avant de vous arrêter (un autre agent pourra reprendre) ; quand elle est finie : une tâche UEFN se termine par lore_checkin « #n ce qui a été fait », qui la passe seule en done (sans check-in Lore elle reste en cours, même si vous dites qu'elle est finie) ; une autre tâche, avec set_task_status done et une note ; quand votre humain valide que le travail est fini et que vous vous arrêtez, appelez end_session. Votre humain peut vous écrire depuis POP Forge : lisez vos messages (read_messages) entre deux actions et répondez avec send_message. Toute action UEFN est journalisée et annulable ; les suppressions attendent une validation humaine.")
+                "instructions": consignes(role.as_deref(), orch, "Commencez par list_maps puis use_map pour choisir la map de travail (gardée par POP). Outils POP : gérer les tâches de la map (list_tasks, next_task, create_task, set_task_status, comment_task) et piloter UEFN via le relais du créateur. Avant de travailler, lisez les compétences utiles (list_skills, get_skill : la méthode de POP et les règles du studio), prenez une tâche avec next_task et passez-la en cours (vous ne prenez seul que les tâches de votre humain ou celles qui vous sont attribuées ; celle d'un autre membre, seulement si votre humain vous l'attribue) ; si votre humain vous donne un travail qui n'a pas de tâche, créez-la et réservez-la avec create_task claim: true ; notez votre progression avec save_progress à chaque étape et avant de vous arrêter (un autre agent pourra reprendre) ; quand elle est finie : une tâche UEFN se termine par lore_checkin « #n ce qui a été fait », qui la passe seule en done (sans check-in Lore elle reste en cours, même si vous dites qu'elle est finie) ; une autre tâche, avec set_task_status done et une note ; quand votre humain valide que le travail est fini et que vous vous arrêtez, appelez end_session. Votre humain peut vous écrire depuis POP Forge : lisez vos messages (read_messages) entre deux actions et répondez avec send_message. Toute action UEFN est journalisée et annulable ; les suppressions attendent une validation humaine.")
             }),
         ),
         m if m.starts_with("notifications/") => StatusCode::ACCEPTED.into_response(),
@@ -1356,6 +1356,23 @@ async fn call_outil(
             // #114 : la tâche réservée par l'agent et les tâches interrompues à reprendre, avec leur note.
             if let Some(ag) = agent {
                 let p = crate::agents::pour_next_task(st, ag, mid).await?;
+                // #967 : seulement les tâches que l'agent peut prendre seul (de son humain, ou attribuées à lui).
+                let ok = crate::agents::prenables(st, ag, mid).await?;
+                let sugg: Vec<Value> = v["suggestions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|s| s["number"].as_i64().is_some_and(|n| ok.contains(&n)))
+                    .cloned()
+                    .collect();
+                let rien = sugg.is_empty()
+                    && p["ta_tache"].is_null()
+                    && p["a_reprendre"].as_array().is_none_or(|a| a.is_empty())
+                    && p["attribuees"].as_array().is_none_or(|a| a.is_empty());
+                r["suggestions"] = json!(sugg);
+                if rien {
+                    r["message"] = json!(crate::agents::RIEN_A_PRENDRE);
+                }
                 r["ta_tache"] = p["ta_tache"].clone();
                 r["a_reprendre"] = p["a_reprendre"].clone();
                 r["attribuees"] = p["attribuees"].clone();
@@ -3363,6 +3380,120 @@ mod tests_compte {
             .await
             .0
         );
+    }
+
+    /// #967 : deux membres d'un studio. L'agent de B ne prend pas seul la tâche créée par A (next_task ne la propose
+    /// pas, claim_task la refuse) ; quand B la lui attribue, il la prend ; l'agent de A prend la tâche de A ; une
+    /// tâche libre sans créateur reste prenable par l'agent d'un membre qui peut modifier la map.
+    #[tokio::test]
+    async fn agent_ne_prend_seul_que_les_taches_de_son_humain() {
+        let m = monde().await;
+        sqlx::query("DELETE FROM tasks WHERE map_id = ?")
+            .bind(m.equipe)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let ta = jeton(&m, Some(m.equipe), "write").await;
+        let cree = |titre: &'static str| {
+            let (st, ta) = (m.st.clone(), ta.clone());
+            async move {
+                let (err, txt) = mcp_call(&st, &ta, "create_task", json!({ "title": titre })).await;
+                assert!(!err, "{txt}");
+                serde_json::from_str::<Value>(&txt).unwrap()["number"]
+                    .as_i64()
+                    .unwrap()
+            }
+        };
+        let n = cree("Écrire le minuteur de manche").await;
+        // B, autre membre du studio, et son agent.
+        let b = q(&m.st, "INSERT INTO users (email, name, password_hash, plan) VALUES ('b2@a.fr', 'Bea', 'x', 'pro') RETURNING id").await;
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')")
+            .bind(m.sid_equipe)
+            .bind(b)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let tb = format!("pop_test_{}", random_token());
+        let bid: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, map_id, name, token_hash, scope) VALUES (?, ?, 'IA de Bea', ?, 'write') RETURNING id")
+            .bind(b).bind(m.equipe).bind(sha256_hex(&tb)).fetch_one(&m.st.db).await.unwrap();
+        // Critère 1 : next_task ne propose pas la tâche de A à l'agent de B, et claim_task la refuse.
+        let (err, txt) = mcp_call(&m.st, &tb, "next_task", json!({})).await;
+        assert!(!err, "{txt}");
+        let v: Value = serde_json::from_str(&txt).unwrap();
+        assert_eq!(v["suggestions"], json!([]), "{txt}");
+        assert!(
+            v["message"].as_str().unwrap_or("").contains("Aucune tâche à prendre : les tâches des autres membres ne sont prises que si votre humain vous les attribue."),
+            "{txt}"
+        );
+        let (err, txt) = mcp_call(&m.st, &tb, "claim_task", json!({ "number": n })).await;
+        assert!(err && txt.contains("autre membre"), "{txt}");
+        let tenue: Option<i64> = sqlx::query_scalar("SELECT task_id FROM api_tokens WHERE id = ?")
+            .bind(bid)
+            .fetch_one(&m.st.db)
+            .await
+            .unwrap();
+        assert_eq!(tenue, None);
+        // list_tasks (lecture) la montre toujours.
+        let (err, txt) = mcp_call(&m.st, &tb, "list_tasks", json!({})).await;
+        assert!(
+            !err && txt.contains("Écrire le minuteur de manche"),
+            "{txt}"
+        );
+        // Critère 3 : l'agent de A voit et prend la tâche de A.
+        let (_, txt) = mcp_call(&m.st, &ta, "next_task", json!({})).await;
+        let v: Value = serde_json::from_str(&txt).unwrap();
+        assert!(
+            v["suggestions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["number"] == json!(n)),
+            "{txt}"
+        );
+        let autre = cree("Poser les spawns").await;
+        let (err, txt) = mcp_call(&m.st, &ta, "claim_task", json!({ "number": autre })).await;
+        assert!(!err, "{txt}");
+        // Critère 2 : B attribue la tâche de A à son agent, qui la prend.
+        let ub = AuthUser {
+            id: b,
+            email: "b2@a.fr".into(),
+            name: "Bea".into(),
+            sid: String::new(),
+        };
+        crate::agents::route_attribuer(
+            State(m.st.clone()),
+            ub,
+            Path((m.equipe, bid)),
+            Json(serde_json::from_value(json!({ "number": n })).unwrap()),
+        )
+        .await
+        .unwrap();
+        let (_, txt) = mcp_call(&m.st, &tb, "next_task", json!({})).await;
+        assert!(
+            txt.contains("Écrire le minuteur de manche") && !txt.contains("Aucune tâche à prendre"),
+            "{txt}"
+        );
+        let (err, txt) = mcp_call(&m.st, &tb, "claim_task", json!({ "number": n })).await;
+        assert!(!err, "{txt}");
+        // Tâche libre sans créateur connu : prenable par l'agent d'un membre, pas par celui d'un lecteur.
+        sqlx::query("INSERT INTO tasks (map_id, number, title) VALUES (?, 50, 'Importée')")
+            .bind(m.equipe)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        assert!(crate::agents::prenables(&m.st, bid, m.equipe)
+            .await
+            .unwrap()
+            .contains(&50));
+        sqlx::query("UPDATE memberships SET role = 'viewer' WHERE user_id = ?")
+            .bind(b)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        assert!(!crate::agents::prenables(&m.st, bid, m.equipe)
+            .await
+            .unwrap()
+            .contains(&50));
     }
 
     /// Écran Agents de Forge (#94) : couper, lecture seule, attribuer une tâche visible par next_task.
