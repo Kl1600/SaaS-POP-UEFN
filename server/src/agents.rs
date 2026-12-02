@@ -438,12 +438,15 @@ pub async fn pour_next_task(st: &AppState, agent: i64, mid: i64) -> Result<Value
         }
         None => Value::Null,
     };
-    let libres: Vec<(i64, i64, String)> = sqlx::query_as(
-        "SELECT t.id, t.number, t.title FROM tasks t WHERE t.map_id = ? AND t.status <> 'done'
+    // Sûr : seule la constante PRENABLE_PAR_AGENT est insérée, les valeurs passent par bind.
+    let libres: Vec<(i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT t.id, t.number, t.title FROM tasks t WHERE t.map_id = ?2 AND t.status <> 'done'
            AND EXISTS (SELECT 1 FROM task_progress p WHERE p.task_id = t.id)
            AND NOT EXISTS (SELECT 1 FROM api_tokens a WHERE a.task_id = t.id)
+           AND {PRENABLE_PAR_AGENT}
          ORDER BY t.number LIMIT 10",
-    )
+    )))
+    .bind(agent)
     .bind(mid)
     .fetch_all(&st.db)
     .await?;
@@ -484,6 +487,40 @@ pub async fn pour_next_task(st: &AppState, agent: i64, mid: i64) -> Result<Value
     Ok(json!({ "ta_tache": mienne, "a_reprendre": a_reprendre, "attribuees": attribuees }))
 }
 
+/// #967 : condition SQL « l'agent `?1` peut prendre seul la tâche `t` ». Le texte d'une tâche d'un membre ne fait
+/// pas travailler l'IA d'un autre membre sans son accord : un agent prend seul une tâche attribuée à lui (par son
+/// humain, #94) ou à son humain, ou une tâche libre (ni humain ni agent attribué) créée par son humain. Une tâche
+/// libre sans créateur connu (compte supprimé, tâche insérée hors de POP) n'expose personne : elle reste prenable par
+/// l'agent d'un membre qui peut modifier la map (pas un lecteur).
+pub const PRENABLE_PAR_AGENT: &str = "EXISTS (SELECT 1 FROM api_tokens a WHERE a.id = ?1 AND (
+    t.agent_id = a.id
+    OR t.assignee_id = a.user_id
+    OR (t.agent_id IS NULL AND t.assignee_id IS NULL AND COALESCE(
+          (SELECT e.user_id FROM task_events e WHERE e.task_id = t.id AND e.what = 'Tâche créée' ORDER BY e.id LIMIT 1),
+          CASE WHEN EXISTS (SELECT 1 FROM maps m JOIN memberships ms ON ms.studio_id = m.studio_id
+                            WHERE m.id = t.map_id AND ms.user_id = a.user_id AND ms.role <> 'viewer')
+               THEN a.user_id END) = a.user_id)))";
+
+/// #967 : message quand aucune tâche n'est prenable par l'agent.
+pub const RIEN_A_PRENDRE: &str = "Aucune tâche à prendre : les tâches des autres membres ne sont prises que si votre humain vous les attribue.";
+
+/// #967 : numéros des tâches ouvertes de la map que l'agent peut prendre seul.
+pub async fn prenables(
+    st: &AppState,
+    agent: i64,
+    mid: i64,
+) -> Result<std::collections::HashSet<i64>, AppError> {
+    let q = format!(
+        "SELECT t.number FROM tasks t WHERE t.map_id = ?2 AND t.status <> 'done' AND {PRENABLE_PAR_AGENT}"
+    );
+    let v: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(q))
+        .bind(agent)
+        .bind(mid)
+        .fetch_all(&st.db)
+        .await?;
+    Ok(v.into_iter().collect())
+}
+
 /// `claim_task` : l'agent réserve la tâche n° `number` de la map (et libère sa tâche précédente).
 pub async fn claim(st: &AppState, agent: i64, mid: i64, number: i64) -> Result<Value, AppError> {
     liberer_silencieux(st).await?;
@@ -513,6 +550,19 @@ pub async fn claim(st: &AppState, agent: i64, mid: i64, number: i64) -> Result<V
     if let Some((_, nom)) = attribuee {
         return Err(AppError::Conflict(format!(
             "La tâche #{number} est attribuée à l'agent « {nom} » par l'Orchestrateur. Prenez une de vos tâches (next_task)."
+        )));
+    }
+    // #967 : la tâche d'un autre membre ne se prend que si son humain l'attribue à l'agent.
+    let a_lui: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT t.id FROM tasks t WHERE t.id = ?2 AND {PRENABLE_PAR_AGENT}"
+    )))
+    .bind(agent)
+    .bind(tid)
+    .fetch_optional(&st.db)
+    .await?;
+    if a_lui.is_none() {
+        return Err(AppError::Conflict(format!(
+            "La tâche #{number} est celle d'un autre membre : un agent ne la prend que si son humain la lui attribue (POP Forge → Agents). Prenez une de vos tâches (next_task)."
         )));
     }
     let autre: Option<(i64, String, String)> = sqlx::query_as(
