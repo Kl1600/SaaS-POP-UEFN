@@ -3,8 +3,8 @@ Forge (link/src/blender.rs) suivie de l'export FBX de 3D Studio (server/src/stud
 avertissement, aux dimensions et sous le budget de triangles annoncés dans son en-tête (« # ATTENDU ... ») ; le glTF
 produit est relu dans un Blender neuf et doit avoir les mêmes dimensions.
 
-Il faut un Python où `import bpy` marche (Blender 4.5 en module) :
-    python tools/blender_exemples.py --python /tmp/bpy45/bin/python [--apercus dossier] [exemple ...]
+Il faut un Python où `import bpy` marche (Blender 5.2 LTS en module, #964) :
+    python tools/blender_exemples.py --python /tmp/bpy52/bin/python [--apercus dossier] [exemple ...]
 Sans ce Python, rien n'est vérifié (code 2).
 """
 import argparse, json, os, re, shutil, subprocess, sys, tempfile

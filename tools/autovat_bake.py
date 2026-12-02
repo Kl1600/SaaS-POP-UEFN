@@ -1,6 +1,6 @@
 """Prototype d'étude AutoVAT (#326) : cuit l'animation d'un FBX en Vertex Animation Texture.
 
-Lancement (Blender 4.5, celui de Forge) :
+Lancement (Blender 5.2 LTS, celui de Forge ; vérifié aussi avec 4.5) :
     blender -b --factory-startup -P tools/autovat_bake.py -- animation.fbx dossier_sortie [images_max]
 
 Produit dans dossier_sortie :
