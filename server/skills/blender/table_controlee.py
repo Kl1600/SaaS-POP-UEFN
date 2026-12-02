@@ -45,10 +45,10 @@ def pop_densite_texels(o, resolution=1024):
     return math.sqrt(a2 / a3) * resolution if a3 and a2 else 0.0
 
 
-def pop_controle(o, eps=0.001, contact=0.002):
+def pop_controle(o, eps=0.001, contact=0.002, dos_a_dos=True):
     """Contrôle d'un objet fini : lève une erreur avec la liste des défauts (le message revient à l'IA).
-    Faces superposées (scintillent dans UEFN), pièces qui ne touchent rien, pièces fermées retournées, arêtes à plus
-    de 2 faces, faces dégénérées, sommets en double, n-gones."""
+    Faces superposées (scintillent dans UEFN), faces dos à dos (triangles cachés ; dos_a_dos=False pour l'ignorer),
+    pièces qui ne touchent rien, pièces fermées retournées, arêtes à plus de 2 faces, faces dégénérées, n-gones."""
     bm = bmesh.new()
     bm.from_object(o, bpy.context.evaluated_depsgraph_get())
     bm.transform(o.matrix_world)
@@ -91,15 +91,17 @@ def pop_controle(o, eps=0.001, contact=0.002):
     tris = [[v.index for v in f.verts] for f in bm.faces]
     arbre = BVHTree.FromPolygons(pts, tris, epsilon=0.0)
     normales = [f.normal.copy() for f in bm.faces]
-    superposees = set()
+    superposees, dos = set(), set()
     for i, t in enumerate(tris):
         c = sum((pts[k] for k in t), Vector()) / 3
         for _, _, j, _ in arbre.find_nearest_range(c, eps):
-            if j is None or j == i or set(t) & set(tris[j]) or normales[i].dot(normales[j]) < 0.999:
+            if j is None or j == i or set(t) & set(tris[j]) or abs(normales[i].dot(normales[j])) < 0.999:
                 continue
-            superposees.add((min(i, j), max(i, j)))
+            (superposees if normales[i].dot(normales[j]) > 0 else dos).add((min(i, j), max(i, j)))
     if superposees:
         pb.append("%d paires de faces superposées (décalez de 2 à 5 mm ou supprimez la face cachée)" % len(superposees))
+    if dos and dos_a_dos:
+        pb.append("%d paires de faces dos à dos (faces cachées : enfoncez une pièce dans l'autre)" % len(dos))
     # Pièces qui flottent : aucune autre pièce à moins de `contact`.
     groupes = {}
     for i, g in enumerate(ilot):

@@ -6,6 +6,9 @@ Forge → Outils → Blender), garde le FBX (`local_path`) et vous rend de quoi 
 matériaux, avertissements et une **planche de 4 vues**. **N'importez dans UEFN que si l'humain le veut** :
 `import_asset` avec `local_path` et `folder` (journalisé, annulable).
 
+Selon la demande, lisez aussi la **compétence détaillée** qui y correspond (`blender:hardsurface`,
+`blender:decor`, `blender:stylise`… : tableau du §8).
+
 ## 0. La bibliothèque d'abord
 
 Avant de modéliser, cherchez avec `search_library` (query : le nom de l'objet, ex. « caisse », « arbre »). S'il existe
@@ -86,6 +89,15 @@ Forge (dimensions, triangles, glTF relu : `tools/blender_exemples.py`).
 - `blender:rocher` : rocher low poly de 120 × 100 × 80 cm, forme aléatoire reproductible, mise à la taille exacte.
 - `blender:arbre` : sapin stylisé de 450 cm, collision sur le tronc seulement.
 - `blender:mur_modulaire` : mur de 512 × 24 × 384 cm (grille de Fortnite) avec porte, 3 collisions.
+- `blender:caisse_munitions` : caisse en métal de 80 cm en mid-poly (biseaux, normales pondérées, poignées par
+  booléen), fonction `pile_midpoly`.
+- `blender:table_controlee` : table de 160 cm, UV à la main et contrôle qualité qui arrête le script sur un défaut,
+  fonctions `pop_uv_coutures`, `pop_densite_texels`, `pop_controle`.
+- `blender:amas_rochers` : amas de rochers de 300 cm (tirage de Poisson, nettoyage, allègement au budget),
+  fonctions `pop_poisson`, `pop_nettoyer`, `pop_alleger`.
+- `blender:sol_modulaire` : dalle de sol de 512 × 512 × 24 cm et vérification d'une pièce de kit, fonction
+  `pop_verifier_kit`.
+- `blender:champignon_toon` : champignon cartoon avec contour en coque inversée, fonction `pop_contour`.
 
 ## 7. Vérifier avant de proposer
 
@@ -99,3 +111,27 @@ gauche, dessus en bas à droite** ; face, côté et dessus sont orthographiques 
 3. Erreur Python : le message commence par `script.py, ligne N : <code>` puis l'erreur ; corrigez et renvoyez.
 4. Recommencez jusqu'à une planche propre et zéro avertissement, **puis seulement** décrivez le modèle à l'humain
    (taille en cm, triangles, matériaux) et demandez-lui s'il veut l'importer.
+
+## 8. Compétences détaillées : laquelle lire
+
+Lisez **en plus** de celle-ci la compétence qui correspond à la demande (`get_skill` avec son nom). Elles sont
+adaptées de EL4CTEO/blender-skills (MIT, © 2026 EL4CTEO ; licence : `server/skills/blender/LICENSE-blender-skills.md`)
+pour POP Forge et UEFN.
+
+| La demande parle de… | Lisez |
+|---|---|
+| code bpy qui échoue, API de Blender 5.x, opérateurs sans fenêtre, signaler une erreur | `blender:bases` |
+| unités, tailles réelles, noms, pivot, objets en trop | `blender:scene` |
+| objet dur : caisse, arme, machine, meuble, véhicule ; biseaux, booléens, normales | `blender:hardsurface` |
+| mesh trop dense, Decimate, UV, coutures, densité de texels | `blender:retopo-uv` |
+| couleurs justes, métal, bois, béton, valeurs PBR | `blender:materiaux` |
+| usure, saleté, rouille, décalques, trim sheet | `blender:texturage` |
+| cuisson, carte de normales, high poly → low poly | `blender:cuisson` |
+| trop de triangles, `too_heavy`, LOD, matériaux en trop, collisions | `blender:optimisation` |
+| vérifier un modèle, faces noires, pièces qui flottent, normales retournées | `blender:controle` |
+| FBX, import dans UEFN, collisions UCX_, noms | `blender:export` |
+| mur, sol, kit modulaire, grille, rochers, buissons, décor | `blender:decor` |
+| cartoon, toon, contour noir, couleurs plates | `blender:stylise` |
+| un asset de A à Z (prop, nettoyage, kit, amas) | `blender:recettes` |
+
+Hors périmètre de POP : animation, squelette, cheveux, vêtements, vidéo, météo (assets statiques seulement).

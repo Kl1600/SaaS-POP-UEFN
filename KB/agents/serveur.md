@@ -467,3 +467,11 @@ Fait : orchestre::agent_de_la_map compare le user_id de l'agent cible à celui d
 Piège : suggestions.rs (POST /api/maps/{mid}/suggestions/{cle}) attribue la tâche créée à l'IA la plus récente de la map (ia_de_la_map), quel que soit son humain : hors périmètre, signalé
 Reste : rien
 ```
+
+```
+EN COURS | #965 Agents · Blender : intégrer les compétences EL4CTEO/blender-skills (MIT) utiles pour UEFN | 02/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : 13 compétences blender:<sujet> (server/skills/blender/*.md, skills::COMPETENCES_BLENDER, listées par list_skills), orientation au §8 de studio3d, 5 exemples repris (caisse_munitions, table_controlee, amas_rochers, sol_modulaire, champignon_toon), licence LICENSE-blender-skills.md, banc : compétences + --version-min ; test competences_blender_reprises
+Piège : POP ne garde que FBX/glTF/aperçu : textures cuites perdues (cuisson/texturage le disent) ; transform_apply() applique aussi position et rotation par défaut
+Reste : banc relancé sur l'enveloppe de #964 (bpy 5.2.5 : 10/10 sur main actuel), start/review/done
+```

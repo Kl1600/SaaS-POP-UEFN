@@ -78,6 +78,98 @@ pub const EXEMPLES_BLENDER: &[(&str, &str)] = &[
         "mur_modulaire",
         include_str!("../skills/blender/mur_modulaire.py"),
     ),
+    // #965 : exemples repris de EL4CTEO/blender-skills (MIT), chacun le dit dans son en-tête.
+    (
+        "caisse_munitions",
+        include_str!("../skills/blender/caisse_munitions.py"),
+    ),
+    (
+        "table_controlee",
+        include_str!("../skills/blender/table_controlee.py"),
+    ),
+    (
+        "amas_rochers",
+        include_str!("../skills/blender/amas_rochers.py"),
+    ),
+    (
+        "sol_modulaire",
+        include_str!("../skills/blender/sol_modulaire.py"),
+    ),
+    (
+        "champignon_toon",
+        include_str!("../skills/blender/champignon_toon.py"),
+    ),
+];
+
+/// Compétences Blender détaillées (#965), adaptées de EL4CTEO/blender-skills (MIT, licence dans
+/// `server/skills/blender/LICENSE-blender-skills.md`) : lues avec `get_skill` et `blender:<sujet>` ; la compétence
+/// d'entrée (studio3d, §8) dit laquelle lire.
+pub const COMPETENCES_BLENDER: &[(&str, &str, &str)] = &[
+    (
+        "bases",
+        "Blender dans POP Forge : bases du code bpy, API 5.x",
+        include_str!("../skills/blender/bases.md"),
+    ),
+    (
+        "scene",
+        "Blender : unités, noms, pivot, propreté de la scène",
+        include_str!("../skills/blender/scene.md"),
+    ),
+    (
+        "hardsurface",
+        "Blender : modélisation hard-surface (biseaux, booléens, normales)",
+        include_str!("../skills/blender/hardsurface.md"),
+    ),
+    (
+        "retopo-uv",
+        "Blender : retopologie, Decimate, UV et densité de texels",
+        include_str!("../skills/blender/retopo-uv.md"),
+    ),
+    (
+        "materiaux",
+        "Blender : matériaux PBR justes, valeurs mesurées",
+        include_str!("../skills/blender/materiaux.md"),
+    ),
+    (
+        "texturage",
+        "Blender : usure, saleté, décalques, trim sheets",
+        include_str!("../skills/blender/texturage.md"),
+    ),
+    (
+        "cuisson",
+        "Blender : cuisson de textures (état dans POP)",
+        include_str!("../skills/blender/cuisson.md"),
+    ),
+    (
+        "optimisation",
+        "Blender : optimiser pour UEFN (triangles, matériaux, nettoyage, LOD)",
+        include_str!("../skills/blender/optimisation.md"),
+    ),
+    (
+        "controle",
+        "Blender : contrôle qualité d'un asset",
+        include_str!("../skills/blender/controle.md"),
+    ),
+    (
+        "export",
+        "Blender : exporter vers UEFN (FBX, collisions, noms)",
+        include_str!("../skills/blender/export.md"),
+    ),
+    (
+        "decor",
+        "Blender : décor, kits modulaires et amas",
+        include_str!("../skills/blender/decor.md"),
+    ),
+    (
+        "stylise",
+        "Blender : style cartoon (couleurs plates, contour)",
+        include_str!("../skills/blender/stylise.md"),
+    ),
+    (
+        "recettes",
+        "Blender : recettes de bout en bout pour UEFN",
+        include_str!("../skills/blender/recettes.md"),
+    ),
 ];
 
 /// Liste des compétences (POP puis studio), sans le contenu.
@@ -85,6 +177,9 @@ pub async fn liste(st: &AppState, studio_id: i64) -> Result<Vec<Value>, AppError
     let mut out: Vec<Value> = POP
         .iter()
         .map(|(n, t, _)| json!({ "name": n, "title": t, "source": "pop" }))
+        .chain(COMPETENCES_BLENDER.iter().map(
+            |(n, t, _)| json!({ "name": format!("blender:{n}"), "title": t, "source": "pop" }),
+        ))
         .collect();
     let rows: Vec<(i64, String, String, String)> = sqlx::query_as(
         "SELECT id, name, title, updated_at FROM skills WHERE studio_id = ? ORDER BY name",
@@ -112,6 +207,11 @@ pub async fn lire(st: &AppState, studio_id: i64, name: &str) -> Result<Value, Ap
         );
     }
     if let Some(ex) = name.strip_prefix("blender:") {
+        if let Some((n, t, c)) = COMPETENCES_BLENDER.iter().find(|(n, _, _)| *n == ex) {
+            return Ok(
+                json!({ "name": format!("blender:{n}"), "title": t, "content": c, "source": "pop" }),
+            );
+        }
         return EXEMPLES_BLENDER
             .iter()
             .find(|(n, _)| *n == ex)
@@ -242,7 +342,10 @@ mod tests {
         let o = membre(&st, "o@b.fr", s2, "owner").await;
         // Les compétences de POP sont là pour tous, avec leur contenu.
         let Json(l) = list(State(st.clone()), v.clone(), Path(s1)).await.unwrap();
-        assert_eq!(l.as_array().unwrap().len(), POP.len());
+        assert_eq!(
+            l.as_array().unwrap().len(),
+            POP.len() + COMPETENCES_BLENDER.len()
+        );
         let Json(verse) = get(State(st.clone()), v.clone(), Path((s1, "verse".into())))
             .await
             .unwrap();
@@ -308,7 +411,10 @@ mod tests {
                 .is_err()
         );
         let Json(l) = list(State(st.clone()), v.clone(), Path(s1)).await.unwrap();
-        assert_eq!(l.as_array().unwrap().len(), POP.len() + 1);
+        assert_eq!(
+            l.as_array().unwrap().len(),
+            POP.len() + COMPETENCES_BLENDER.len() + 1
+        );
         // Un autre studio ne la voit pas.
         assert!(get(
             State(st.clone()),
@@ -357,5 +463,71 @@ mod tests {
         }
         let e = lire(&st, 1, "blender:fusee").await.unwrap_err();
         assert!(format!("{e:?}").contains("blender:fusee"), "{e:?}");
+    }
+
+    /// #965 : les compétences reprises de EL4CTEO/blender-skills sont listées et lues sous `blender:<sujet>`, avec la
+    /// mention MIT ; la compétence d'entrée oriente vers chacune ; les exemples repris le disent aussi.
+    #[tokio::test]
+    async fn competences_blender_reprises() {
+        let st = crate::test_state().await;
+        let liste = liste(&st, 1).await.unwrap();
+        let entree = lire(&st, 1, "blender").await.unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let orientation = &entree[entree.find("## 8.").expect("§8 d'orientation")..];
+        for (n, titre, contenu) in COMPETENCES_BLENDER {
+            let nom = format!("blender:{n}");
+            assert!(
+                liste
+                    .iter()
+                    .any(|s| s["name"] == nom && s["title"] == *titre),
+                "{nom} listée"
+            );
+            let r = lire(&st, 1, &nom).await.unwrap();
+            assert_eq!(r["name"], nom);
+            assert_eq!(r["content"], *contenu);
+            assert!(
+                contenu.contains("Adapté de EL4CTEO/blender-skills (MIT)")
+                    && contenu.contains("LICENSE-blender-skills.md"),
+                "{nom} : mention MIT"
+            );
+            assert!(orientation.contains(&format!("`{nom}`")), "{nom} orientée");
+            // Ce qu'une compétence cite comme exemple vérifié existe.
+            for (i, _) in contenu.match_indices("`blender:") {
+                let cite = &contenu[i + 1..i + 1 + contenu[i + 1..].find('`').unwrap()];
+                assert!(lire(&st, 1, cite).await.is_ok(), "{nom} cite {cite}");
+            }
+        }
+        // Orientation : une demande → la bonne compétence (une ligne du tableau du §8).
+        for (demande, nom) in [
+            ("cartoon", "blender:stylise"),
+            ("kit modulaire", "blender:decor"),
+            ("trop de triangles", "blender:optimisation"),
+            ("faces noires", "blender:controle"),
+            ("objet dur", "blender:hardsurface"),
+            ("FBX", "blender:export"),
+        ] {
+            let ligne = orientation
+                .lines()
+                .find(|l| l.contains(demande))
+                .unwrap_or_else(|| panic!("aucune ligne pour {demande}"));
+            assert!(ligne.contains(&format!("`{nom}`")), "{demande} → {ligne}");
+        }
+        let licence = include_str!("../skills/blender/LICENSE-blender-skills.md");
+        assert!(licence.contains("Copyright (c) 2026 EL4CTEO") && licence.contains("MIT License"));
+        for n in [
+            "caisse_munitions",
+            "table_controlee",
+            "amas_rochers",
+            "sol_modulaire",
+            "champignon_toon",
+        ] {
+            let c = lire(&st, 1, &format!("blender:{n}")).await.unwrap()["content"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            assert!(c.contains("Adapté de EL4CTEO/blender-skills (MIT)"), "{n}");
+        }
     }
 }
