@@ -2269,6 +2269,7 @@ const EN: Record<string, string> = {
  "Ctrl/Cmd+clic : ajouter · Maj+clic : plage · Ctrl+Z : annuler": "Ctrl/Cmd+click: add · Shift+click: range · Ctrl+Z: undo",
  "Détails": "Details",
  "Vue du dessus": "Top view",
+ "La tâche #{0} est celle d'un autre membre : un agent ne change que les dépendances des tâches de son humain ou des siennes.": "Task #{0} belongs to another member: an agent only changes the dependencies of its human's tasks or of its own.",
  "L'Orchestrateur n'attribue qu'aux agents de son humain : « {0} » appartient à un autre membre.": "The Orchestrator only assigns to its own human's agents: \"{0}\" belongs to another member.",
  "La tâche #{0} est celle d'un autre membre : un agent ne la prend que si son humain la lui attribue (POP Forge → Agents). Prenez une de vos tâches (next_task).": "Task #{0} belongs to another member: an agent only takes it if its human assigns it to the agent (POP Forge → Agents). Take one of your own tasks (next_task).",
  "Seul le propriétaire de cet agent répond.": "Only this agent’s owner can answer.",

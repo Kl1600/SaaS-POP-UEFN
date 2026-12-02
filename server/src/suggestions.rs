@@ -80,12 +80,18 @@ async fn existant(
         .await?)
 }
 
-/// L'IA qui travaille sur la map (la plus récemment active).
-async fn ia_de_la_map(st: &AppState, mid: i64) -> Result<Option<(i64, String)>, AppError> {
+/// L'IA de l'humain `uid` qui travaille sur la map (la plus récemment active des siennes). #974 : jamais l'IA d'un
+/// autre membre, même si c'est la seule active.
+async fn ia_de_la_map(
+    st: &AppState,
+    mid: i64,
+    uid: i64,
+) -> Result<Option<(i64, String)>, AppError> {
     Ok(sqlx::query_as(
-        "SELECT id, name FROM api_tokens WHERE map_id = ? ORDER BY last_used IS NULL, last_used DESC, id DESC LIMIT 1",
+        "SELECT id, name FROM api_tokens WHERE map_id = ? AND user_id = ? ORDER BY last_used IS NULL, last_used DESC, id DESC LIMIT 1",
     )
     .bind(mid)
+    .bind(uid)
     .fetch_optional(&st.db)
     .await?)
 }
@@ -97,7 +103,7 @@ pub async fn liste(
     Path(mid): Path<i64>,
 ) -> ApiResult<Value> {
     let ctx = map_ctx(&st, &u, mid).await?;
-    let ia = ia_de_la_map(&st, mid).await?;
+    let ia = ia_de_la_map(&st, mid, u.id).await?;
     let mut items = vec![];
     for (cle, libelle, sorte, modele, _, _) in LISTE {
         let id = existant(&st, mid, sorte, titre_du_modele(sorte, modele)).await?;
@@ -167,7 +173,7 @@ pub async fn demarrer(st: &AppState, ctx: &MapCtx, cle: &str) -> Result<Value, A
         "Document à remplir : « {titre} » ({} n° {id}, {lien}). Lisez-le avec {outil_lire} {{ \"{arg}\": {id} }}, puis remplissez {quoi} avec {outil_ecrire}. Partez des réponses de cadrage de la map ; quand une décision revient au créateur, posez-lui la question avec ask_user plutôt que d'inventer.",
         if sorte == "page" { "page" } else { "tableau blanc" }
     );
-    let ia = ia_de_la_map(st, ctx.map_id).await?;
+    let ia = ia_de_la_map(st, ctx.map_id, ctx.user.id).await?;
     let (tid, numero) = insert_task(
         st,
         ctx,
@@ -194,7 +200,14 @@ pub async fn demarrer(st: &AppState, ctx: &MapCtx, cle: &str) -> Result<Value, A
             .await?;
     }
     crate::access::notify(st, ctx.map_id, json!({ "t": "refresh", "what": "tasks" }));
-    Ok(json!({ "kind": sorte, "id": id, "created": true, "task": numero, "ai": ia.map(|a| a.1) }))
+    let note = if ia.is_none() {
+        Some(format!("Aucune de vos IA n'est connectée à cette map : la tâche #{numero} reste non attribuée. Lancez votre IA dans POP Forge, elle la trouvera avec next_task."))
+    } else {
+        None
+    };
+    Ok(
+        json!({ "kind": sorte, "id": id, "created": true, "task": numero, "ai": ia.map(|a| a.1), "note": note }),
+    )
 }
 
 /// `POST /api/maps/{mid}/suggestions/{cle}` : crée le document et la tâche de l'IA, ou rouvre le document existant.
@@ -308,6 +321,81 @@ mod tests {
                 && a["description"].as_str().unwrap().contains("/pages/"),
             "{nt}"
         );
+        // #974 : B accepte une suggestion alors que seule l'IA de A est active : la tâche n'est pas pour l'IA de A.
+        let b: i64 = sqlx::query_scalar(
+            "INSERT INTO users (email, name, password_hash) VALUES ('b@a.fr', 'Bea', 'x') RETURNING id",
+        )
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')")
+            .bind(sid)
+            .bind(b)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let ub = AuthUser {
+            id: b,
+            email: "b@a.fr".into(),
+            name: "Bea".into(),
+            sid: String::new(),
+        };
+        let Json(l) = liste(State(st.clone()), ub.clone(), Path(mid))
+            .await
+            .unwrap();
+        assert_eq!(l["ai"], Value::Null);
+        // Documents mis à la corbeille pour relancer les suggestions.
+        sqlx::query("UPDATE pages SET deleted_at = datetime('now') WHERE map_id = ?")
+            .bind(mid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE boards SET deleted_at = datetime('now') WHERE map_id = ?")
+            .bind(mid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let agent_de = |n: i64| {
+            let st = st.clone();
+            async move {
+                sqlx::query_scalar::<_, Option<i64>>(
+                    "SELECT agent_id FROM tasks WHERE map_id = ? AND number = ?",
+                )
+                .bind(mid)
+                .bind(n)
+                .fetch_one(&st.db)
+                .await
+                .unwrap()
+            }
+        };
+        let bctx = map_ctx(&st, &ub, mid).await.unwrap();
+        let r = demarrer(&st, &bctx, "design").await.unwrap();
+        let n = r["task"].as_i64().unwrap();
+        assert_eq!(agent_de(n).await, None, "{r}");
+        assert_eq!(r["ai"], Value::Null);
+        assert!(
+            r["note"].as_str().unwrap().contains("reste non attribuée"),
+            "{r}"
+        );
+        // L'IA de A ne la prend pas seule non plus (#967) ; une IA de B, plus tard, si.
+        assert!(!crate::agents::prenables(&st, ag, mid)
+            .await
+            .unwrap()
+            .contains(&n));
+        // A accepte : la tâche va à l'IA de A (la plus récemment active des siennes).
+        let r = demarrer(&st, &ctx, "layout").await.unwrap();
+        let n = r["task"].as_i64().unwrap();
+        assert_eq!(agent_de(n).await, Some(ag), "{r}");
+        assert_eq!(
+            (r["ai"].clone(), r["note"].clone()),
+            (json!("Claude"), Value::Null)
+        );
+        // B a maintenant sa propre IA, moins active que celle de A : c'est la sienne qui reçoit.
+        let agb: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, map_id, name, token_hash, kind, last_used) VALUES (?, ?, 'IA de Bea', 'hb', 'codex', datetime('now', '-1 day')) RETURNING id").bind(b).bind(mid).fetch_one(&st.db).await.unwrap();
+        let r = demarrer(&st, &bctx, "brainstorm").await.unwrap();
+        let n = r["task"].as_i64().unwrap();
+        assert_eq!(agent_de(n).await, Some(agb), "{r}");
+        assert_eq!(r["ai"], "IA de Bea");
         // Lecteur : voit, ne lance pas.
         let vctx = map_ctx(&st, &us[1], mid).await.unwrap();
         assert!(matches!(
