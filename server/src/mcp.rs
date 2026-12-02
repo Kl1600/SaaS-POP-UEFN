@@ -342,10 +342,10 @@ fn tools() -> Value {
         }), &[]),
         tool("list_milestones", "Jalons et objectifs du planning de la map (date, heure, type, détail).", json!({}), &[]),
         tool("add_milestone", "Ajoute un jalon au planning : title, date AAAA-MM-JJ ; facultatifs : time HH:MM, detail, kind (jalon par défaut).", json!({ "title": { "type": "string" }, "date": { "type": "string" }, "time": { "type": "string" }, "detail": { "type": "string" }, "kind": { "type": "string" } }), &["title", "date"]),
-        tool("list_agents", "Agents IA de la map : identifiant, nom, rôle, tâche en cours, actif ou non, et lequel est l'Orchestrateur.", json!({}), &[]),
-        tool("plan_tasks", "Réservé à l'Orchestrateur. Découpe une demande en tâches d'environ une heure, créées d'un coup. Chaque tâche : title, description, tag (code, carte, conception, test), lot, uefn, key (nom court pour s'y référer plus bas), depends_on (numéros de tâches existantes ou key d'une tâche plus haut dans le plan), agent (identifiant ou nom d'un agent de la map, voir list_agents : la tâche lui est attribuée). Tout est vérifié avant de créer quoi que ce soit.", json!({ "tasks": { "type": "array", "items": { "type": "object", "properties": { "key": { "type": "string" }, "title": { "type": "string" }, "description": { "type": "string" }, "tag": { "type": "string" }, "lot": { "type": "string" }, "uefn": { "type": "boolean" }, "depends_on": { "type": "array", "items": { "type": ["integer", "string"] } }, "agent": { "type": ["integer", "string"] } }, "required": ["title"] } } }), &["tasks"]),
+        tool("list_agents", "Agents IA de la map : identifiant, nom, rôle, tâche en cours, actif ou non, lequel est l'Orchestrateur, et assignable (agent de votre humain : le seul à qui l'Orchestrateur peut attribuer une tâche).", json!({}), &[]),
+        tool("plan_tasks", "Réservé à l'Orchestrateur. Découpe une demande en tâches d'environ une heure, créées d'un coup. Chaque tâche : title, description, tag (code, carte, conception, test), lot, uefn, key (nom court pour s'y référer plus bas), depends_on (numéros de tâches existantes ou key d'une tâche plus haut dans le plan), agent (identifiant ou nom d'un agent de votre humain sur la map, assignable dans list_agents : la tâche lui est attribuée ; l'IA d'un autre membre est refusée). Tout est vérifié avant de créer quoi que ce soit.", json!({ "tasks": { "type": "array", "items": { "type": "object", "properties": { "key": { "type": "string" }, "title": { "type": "string" }, "description": { "type": "string" }, "tag": { "type": "string" }, "lot": { "type": "string" }, "uefn": { "type": "boolean" }, "depends_on": { "type": "array", "items": { "type": ["integer", "string"] } }, "agent": { "type": ["integer", "string"] } }, "required": ["title"] } } }), &["tasks"]),
         tool("set_task_deps", "Change l'ordre des tâches en temps réel : ajoute (add) ou retire (remove) des dépendances d'une tâche existante (numéros de tâches de la map). À faire dès qu'un retour (bug, test raté, réalignement) doit passer avant d'autres tâches : elles l'attendent, et l'agent qui en tient une est prévenu. Refusé en cas de boucle.", json!({ "number": { "type": "integer" }, "add": { "type": "array", "items": { "type": "integer" } }, "remove": { "type": "array", "items": { "type": "integer" } } }), &["number"]),
-        tool("assign_task", "Réservé à l'Orchestrateur. Attribue une tâche à un agent de la map (identifiant ou nom, voir list_agents) : lui seul pourra la réserver. agent vide ou null : la tâche redevient libre. Refusé si un autre agent travaille déjà dessus.", json!({ "number": { "type": "integer" }, "agent": { "type": ["integer", "string", "null"] } }), &["number"]),
+        tool("assign_task", "Réservé à l'Orchestrateur. Attribue une tâche à un agent de votre humain sur la map (identifiant ou nom, assignable dans list_agents) : lui seul pourra la réserver. L'IA d'un autre membre est refusée : seul son humain lui attribue des tâches. agent vide ou null : la tâche redevient libre. Refusé si un autre agent travaille déjà dessus.", json!({ "number": { "type": "integer" }, "agent": { "type": ["integer", "string", "null"] } }), &["number"]),
         tool("release_task", "Libère la tâche que vous avez réservée (claim_task), quand vous arrêtez sans la finir.", json!({}), &[]),
         tool("end_session", "À appeler quand votre humain a validé que le travail est fini et que vous vous arrêtez : POP et POP Forge vous retirent du studio tout de suite (vous y revenez dès votre prochain appel). Libère aussi votre tâche réservée si elle n'est pas faite ; refusé tant que votre tâche UEFN réservée n'est pas faite : archivez-la d'abord avec lore_checkin « #n … », ou rendez-la avec release_task.", json!({}), &[]),
         tool("comment_task", "Ajoute un commentaire à une tâche.", json!({ "number": { "type": "integer" }, "text": { "type": "string" } }), &["number", "text"]),
@@ -651,7 +651,7 @@ fn consignes(role: Option<&str>, orch: bool, base: &str) -> String {
             "Votre rôle dans l'équipe : {}. {}\n\n{base}",
             r.nom, r.consignes
         ),
-        None if orch => format!("Vous êtes aussi l'Orchestrateur de cette map (premier agent Claude lancé) : quand l'humain fait une demande qui demande plusieurs tâches, découpez-la en tâches d'environ une heure avec plan_tasks, puis attribuez-les aux agents selon leur rôle (list_agents, assign_task). À chaque nouveau retour (bug, test raté, réalignement), remettez l'ordre à jour : set_task_deps fait attendre ce retour aux tâches qu'il touche (finition, décor, miniature, publication). Un humain peut confier ce rôle à un autre agent.\n\n{base}"),
+        None if orch => format!("Vous êtes aussi l'Orchestrateur de cette map (premier agent Claude lancé) : quand l'humain fait une demande qui demande plusieurs tâches, découpez-la en tâches d'environ une heure avec plan_tasks, puis attribuez-les aux agents selon leur rôle (list_agents, assign_task), seulement aux agents de votre humain (assignable dans list_agents). À chaque nouveau retour (bug, test raté, réalignement), remettez l'ordre à jour : set_task_deps fait attendre ce retour aux tâches qu'il touche (finition, décor, miniature, publication). Un humain peut confier ce rôle à un autre agent.\n\n{base}"),
         None => base.to_string(),
     }
 }
@@ -1240,7 +1240,7 @@ async fn call_outil(
             crate::agents::claim(st, agent_requis()?, mid, n).await
         }
         "release_task" => crate::agents::release(st, agent_requis()?).await,
-        "list_agents" => crate::orchestre::liste(st, mid).await,
+        "list_agents" => crate::orchestre::liste(st, mid, user.id).await,
         "list_boards" | "get_board" | "create_board" | "upsert_board_objects"
         | "delete_board_objects" => tableau(st, &ctx, name, &a).await,
         "list_pages" | "read_page" | "write_page" => documentation(st, &ctx, name, &a).await,
@@ -4227,6 +4227,110 @@ mod tests_compte {
                 .to_vec(),
         )
         .unwrap()
+    }
+
+    /// #970 : deux membres d'un studio. L'Orchestrateur de A n'attribue pas de tâche à l'agent de B (assign_task et
+    /// plan_tasks : refus clair, rien n'est créé ni attribué) ; il attribue à un autre agent de A ; list_agents marque
+    /// l'agent de B non assignable.
+    #[tokio::test]
+    async fn orchestrateur_n_attribue_qu_aux_agents_de_son_humain() {
+        let m = monde().await;
+        let (orch, _) = agent(
+            &m,
+            m.equipe,
+            "Claude chef",
+            "claude_code",
+            None,
+            "-30 minutes",
+        )
+        .await;
+        let (_, a2) = agent(&m, m.equipe, "Codex de A", "codex", None, "-5 minutes").await;
+        let b = q(&m.st, "INSERT INTO users (email, name, password_hash, plan) VALUES ('b3@a.fr', 'Bea', 'x', 'pro') RETURNING id").await;
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')")
+            .bind(m.sid_equipe)
+            .bind(b)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let bid: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, map_id, name, token_hash, kind, scope) VALUES (?, ?, 'IA de Bea', ?, 'codex', 'write') RETURNING id")
+            .bind(b).bind(m.equipe).bind(sha256_hex("pop_test_bea970")).fetch_one(&m.st.db).await.unwrap();
+        let refus = "L'Orchestrateur n'attribue qu'aux agents de son humain : « IA de Bea » appartient à un autre membre.";
+        let attribuee = |n: i64| {
+            let st = m.st.clone();
+            let mid = m.equipe;
+            async move {
+                sqlx::query_scalar::<_, Option<i64>>(
+                    "SELECT agent_id FROM tasks WHERE map_id = ? AND number = ?",
+                )
+                .bind(mid)
+                .bind(n)
+                .fetch_one(&st.db)
+                .await
+                .unwrap()
+            }
+        };
+        // Critère 1 : assign_task vers l'agent de B, par nom ou par identifiant : refusé, rien n'est attribué.
+        for cible in [json!("IA de Bea"), json!(bid)] {
+            let (err, txt) = mcp_call(
+                &m.st,
+                &orch,
+                "assign_task",
+                json!({ "number": 1, "agent": cible }),
+            )
+            .await;
+            assert!(err && txt.contains(refus), "{txt}");
+            assert_eq!(attribuee(1).await, None);
+        }
+        // plan_tasks avec une tâche pour l'agent de B : refusé, aucune tâche créée.
+        let (err, txt) = mcp_call(
+            &m.st,
+            &orch,
+            "plan_tasks",
+            json!({ "tasks": [
+            { "title": "Pour A", "agent": a2 },
+            { "title": "Pour B", "agent": "IA de Bea" },
+        ] }),
+        )
+        .await;
+        assert!(err && txt.contains(refus), "{txt}");
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tasks WHERE map_id = ?")
+            .bind(m.equipe)
+            .fetch_one(&m.st.db)
+            .await
+            .unwrap();
+        assert_eq!(n, 1);
+        // Critère 2 : l'autre agent de A reçoit la tâche, par assign_task comme par plan_tasks.
+        let (err, txt) = mcp_call(
+            &m.st,
+            &orch,
+            "assign_task",
+            json!({ "number": 1, "agent": "Codex de A" }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+        assert_eq!(attribuee(1).await, Some(a2));
+        let (err, txt) = mcp_call(
+            &m.st,
+            &orch,
+            "plan_tasks",
+            json!({ "tasks": [{ "title": "Pour A", "agent": a2 }] }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+        assert_eq!(attribuee(2).await, Some(a2));
+        // list_agents montre l'agent de B (lecture), marqué non assignable.
+        let (err, txt) = mcp_call(&m.st, &orch, "list_agents", json!({})).await;
+        assert!(!err, "{txt}");
+        let v: Value = serde_json::from_str(&txt).unwrap();
+        let assignable = |id: i64| {
+            v.as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["id"] == json!(id))
+                .map(|x| x["assignable"].clone())
+        };
+        assert_eq!(assignable(bid), Some(json!(false)), "{txt}");
+        assert_eq!(assignable(a2), Some(json!(true)), "{txt}");
     }
 
     /// #112, critères 1 et 2 : l'Orchestrateur (premier Claude lancé) crée 3 tâches liées et les attribue à deux
