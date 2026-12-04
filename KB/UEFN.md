@@ -493,3 +493,15 @@ unitaires à 0,0003 près.
 ~0,5 j ; matériau VAT créé par Python et posé ~1 j. Si le point 4 échoue (bogue Epic), rien à réaliser tant
 qu'Epic ne l'a pas corrigé ; si le point 5 échoue, Forge livrerait un matériau à copier à la main (critère 2 non
 tenu).
+
+## Réservations Lore d'un acteur (#787, **vérifié avec le vrai UEFN le 29/11/2026**, projet GrassCutter)
+
+- Lore réserve le **fichier** de l'acteur externe, pas l'acteur : `a.get_package().get_name()` donne
+  `/<guid>/__ExternalActors__/GrassCutter/0/AE/F8JD…`, et l'état Lore a `filename` =
+  `…/Content/__ExternalActors__/GrassCutter/0/AE/F8JD….uasset`. On les rapproche par la partie à partir de
+  `__ExternalActors__/`, sans extension. L'identifiant de l'acteur (`…:PersistentLevel.Device_…`) ne correspond jamais.
+- `unreal.SourceControl.is_enabled()` est vrai, `current_provider()` rend `Lore`.
+- États : `is_checked_out` (par soi), `is_checked_out_other`, `checked_out_other` (qui), `is_source_controlled`, `filename`.
+- `query_file_state(paquet, True)` une à une : environ 0,5 s par acteur. `query_file_states([paquets], True)` :
+  200 acteurs en 0,53 s. Le relais (`PY_VERROUS`) fait donc une seule requête groupée avant chaque modification
+  ou suppression, et rapproche les états des acteurs par le fichier.
