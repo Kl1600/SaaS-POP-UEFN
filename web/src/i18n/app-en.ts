@@ -5680,5 +5680,18 @@ const EN: Record<string, string> = {
  "queries : de 1 à 10 mots de 3 lettres ou plus (ex. [\"bench\", \"lamp\"]).": "queries: 1 to 10 words of 3 letters or more (e.g. [\"bench\", \"lamp\"]).",
  "« {0} » est refusé par Epic à l'envoi en session (catalogue de POP) : il bloquerait tout l'envoi. Cherchez un autre prop avec search_assets.": "“{0}” is refused by Epic when pushing to the session (POP catalog): it would block the whole push. Find another prop with search_assets.",
  "Agent IA « {0} »": "AI agent “{0}”",
+ "Kits de props et décoration : choisissez-en un ou deux ({0} / {1})": "Prop and decoration kits: pick one or two ({0} / {1})",
+ "Scène témoin du kit {0}": "Sample scene of the {0} kit",
+ "Kit de props choisi": "Chosen prop kit",
+ "Deux kits de props au plus : retirez-en un d’abord.": "Two prop kits at most: remove one first.",
+ "Choisir ce kit": "Choose this kit",
+ "Fermer les kits de props": "Close the prop kits",
+ "Choisir les kits de props et décoration": "Choose prop and decoration kits",
+ "Kits de props": "Prop kits",
+ "Aucune pièce à disperser : donnez props (classes du catalogue) ou kit, ou choisissez un kit de props dans le brief de style (galerie « Kits de props et décoration »).": "Nothing to scatter: give props (catalog classes) or kit, or choose a prop kit in the style brief (“Prop and decoration kits” gallery).",
+ "Kit de props inconnu : « {0} » (voir list_kits, prop_kits).": "Unknown prop kit: “{0}” (see list_kits, prop_kits).",
+ "Kit de props inconnu : « {0} ». Kits : {1}.": "Unknown prop kit: “{0}”. Kits: {1}.",
+ "Kits de props : 2 au plus.": "Prop kits: 2 at most.",
+ "Le kit {0} n'a aucune pièce des catégories {1} : voir list_kits.": "The {0} kit has no piece in categories {1}: see list_kits.",
 }
 export default EN

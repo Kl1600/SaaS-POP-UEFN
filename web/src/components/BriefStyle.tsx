@@ -1,6 +1,6 @@
 // Brief de style de la map (#816) : ce que l'IA lit avant de dessiner le plan ou de construire. L'expérience en
-// entrant, le thème, le kit Fortnite principal (et un secondaire), la palette, l'ambiance, les interdits et 2 à 6
-// images de référence fournies par l'humain.
+// entrant, le thème, le kit Fortnite principal (et un secondaire), un ou deux kits de props et décoration (#914), la
+// palette, l'ambiance, les interdits et 2 à 6 images de référence fournies par l'humain.
 import { useEffect, useRef, useState } from 'react'
 import { LayoutGrid, Paintbrush, Pencil, Plus, Trash2 } from '../icons'
 import { api } from '../api'
@@ -11,7 +11,7 @@ import { tr } from '../i18n/t'
 type Ref = { id: number; name: string; url: string | null }
 type Brief = {
   written: boolean; experience: string; theme: string; kit_main: string; kit_second: string; palette: string[]
-  ambiance: string; forbidden: string[]; refs: Ref[]; updated_by?: string | null
+  ambiance: string; forbidden: string[]; refs: Ref[]; updated_by?: string | null; props_kits: string[]
 }
 
 type Apercu = {
@@ -21,6 +21,8 @@ type Apercu = {
 
 // Au plus 4 kits suggérés en tête de galerie (#913).
 const MAX_SUGGERES = 4
+// Kits de props et décoration retenus dans un brief, au plus (#914).
+const MAX_PROPS = 2
 
 const COULEUR = /^#[0-9a-fA-F]{6}$/
 const MAX_COULEURS = 5
@@ -103,6 +105,44 @@ function GalerieKits({ principal, second, texte, choisir }: {
   )
 }
 
+// Galerie des kits de props et décoration (#914) : la scène témoin de chaque kit posée sur le vrai UEFN (trois
+// quarts, de face au survol), son ambiance et sa palette ; on en retient un ou deux, que scatter_props et
+// l'habillage utilisent. Même classement que la galerie des kits de bâtiments.
+function GalerieProps({ choisis, texte, basculer }: { choisis: string[]; texte: string; basculer: (kit: string) => void }) {
+  const [q, setQ] = useState(texte)
+  useEffect(() => { const t = setTimeout(() => setQ(texte), 400); return () => clearTimeout(t) }, [texte])
+  const { data } = useLoad<{ props: Apercu[] }>(`/api/kits?q=${encodeURIComponent(q.trim())}`, [q])
+  const [vue, setVue] = useState<string | null>(null)
+  if (!data) return <p className="small muted">{tr("Chargement des kits…")}</p>
+  const plein = choisis.length >= MAX_PROPS
+  return (
+    <div className="kits-bloc">
+      <div className="small kits-titre">{tr("Kits de props et décoration : choisissez-en un ou deux ({0} / {1})", [choisis.length, MAX_PROPS])}</div>
+      <div className="kits-galerie">{data.props.map(a => {
+        const pris = choisis.includes(a.kit)
+        return (
+          <article key={a.kit} className={'kit-carte' + (pris ? ' choisi' : '') + ((a.match?.score ?? 0) > 0 ? ' suggere' : '')}>
+            <img src={vue === a.kit ? a.images[1] : a.images[0]} alt={tr("Scène témoin du kit {0}", [a.title])} loading="lazy"
+              onMouseEnter={() => setVue(a.kit)} onMouseLeave={() => setVue(null)} />
+            <div className="kit-corps">
+              <div className="kit-titre"><strong>{a.title}</strong><span className="small muted">{a.kit}</span></div>
+              <p className="small">{a.mood}</p>
+              {(a.match?.score ?? 0) > 0 && a.match?.reason && <p className="small kit-raison">{tr("Pour votre thème : {0}", [a.match.reason])}</p>}
+              <div className="brief-palette">{a.palette.map(c => <span key={c} title={c} style={{ background: c }} />)}</div>
+              {pris && <span className="small kit-role">{tr("Kit de props choisi")}</span>}
+              <div className="row">
+                <button type="button" className={'btn' + (pris ? '' : ' pri')} disabled={!pris && plein}
+                  title={!pris && plein ? tr("Deux kits de props au plus : retirez-en un d’abord.") : undefined}
+                  onClick={() => basculer(a.kit)}>{pris ? tr("Retirer") : tr("Choisir ce kit")}</button>
+              </div>
+            </div>
+          </article>
+        )
+      })}</div>
+    </div>
+  )
+}
+
 export function BriefStyle({ mapId }: { mapId: number }) {
   const { toast } = useApp()
   const { data, reload } = useLoad<Brief>(`/api/maps/${mapId}/brief`, [mapId])
@@ -110,6 +150,7 @@ export function BriefStyle({ mapId }: { mapId: number }) {
   const [edition, setEdition] = useState<Brief | null>(null)
   const [envoi, setEnvoi] = useState(false)
   const [galerie, setGalerie] = useState(false)
+  const [galerieProps, setGalerieProps] = useState(false)
   const fichier = useRef<HTMLInputElement>(null)
   if (!data) return null
 
@@ -123,6 +164,7 @@ export function BriefStyle({ mapId }: { mapId: number }) {
         ambiance: edition.ambiance,
         palette: edition.palette.map(c => c.trim().toUpperCase()).filter(Boolean),
         forbidden: edition.forbidden.map(c => c.trim()).filter(Boolean),
+        props_kits: edition.props_kits ?? [],
       })
       setEdition(null); reload()
     } catch (e: any) { toast(e.message, true) }
@@ -171,6 +213,12 @@ export function BriefStyle({ mapId }: { mapId: number }) {
             texte={`${b.theme} ${b.experience} ${b.ambiance}`} choisir={(a, role) => setEdition(role === 'principal'
             ? { ...b, kit_main: a.kit, kit_second: b.kit_second === a.kit ? '' : b.kit_second, palette: a.palette.map(c => c.toUpperCase()) }
             : { ...b, kit_second: a.kit === b.kit_main ? b.kit_second : a.kit })} />}
+          <button type="button" className="btn" onClick={() => setGalerieProps(!galerieProps)}>
+            <LayoutGrid size={16} strokeWidth={1.5} />{galerieProps ? tr("Fermer les kits de props") : tr("Choisir les kits de props et décoration")}
+            {(b.props_kits ?? []).length > 0 && <span className="small muted">{` · ${(b.props_kits ?? []).join(', ')}`}</span>}
+          </button>
+          {galerieProps && <GalerieProps choisis={b.props_kits ?? []} texte={`${b.theme} ${b.experience} ${b.ambiance}`}
+            basculer={kit => { const c = b.props_kits ?? []; setEdition({ ...b, props_kits: c.includes(kit) ? c.filter(k => k !== kit) : [...c, kit].slice(0, MAX_PROPS) }) }} />}
           {champ('ambiance', tr("Ambiance"), tr("Heure, lumière : fin d’après-midi dorée"))}
           <Palette couleurs={b.palette} onChange={palette => setEdition({ ...b, palette })} />
           <label className="label">{tr("Interdits (un par ligne)")}
@@ -192,6 +240,7 @@ export function BriefStyle({ mapId }: { mapId: number }) {
           <dl>
             {data.theme && <><dt>{tr("Thème")}</dt><dd>{data.theme}</dd></>}
             {data.kit_main && <><dt>{tr("Kit")}</dt><dd>{data.kit_main}{data.kit_second ? ` · ${data.kit_second}` : ''}</dd></>}
+            {(data.props_kits ?? []).length > 0 && <><dt>{tr("Kits de props")}</dt><dd>{data.props_kits.join(' · ')}</dd></>}
             {data.ambiance && <><dt>{tr("Ambiance")}</dt><dd>{data.ambiance}</dd></>}
             {data.palette.length > 0 && <><dt>{tr("Palette")}</dt><dd className="brief-palette">{data.palette.map(c => <span key={c} title={c} style={{ background: c }} />)}</dd></>}
             {data.forbidden.length > 0 && <><dt>{tr("Interdits")}</dt><dd>{data.forbidden.join(' · ')}</dd></>}
