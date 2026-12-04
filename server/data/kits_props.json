@@ -1,0 +1,756 @@
+[
+ {
+  "kit": "Props_Desert",
+  "title": "Désert aride",
+  "mood": "Cactus, arbre de Josué, roches orange et arche : canyon, western, survie au soleil.",
+  "keywords": [
+   "désert",
+   "aride",
+   "cactus",
+   "canyon",
+   "western",
+   "sable",
+   "roche",
+   "sec",
+   "survie",
+   "far west"
+  ],
+  "palette": [
+   "#fc8d5a",
+   "#b3564d",
+   "#f3d7b8",
+   "#c48874"
+  ],
+  "images": [
+   "/kits/Props_Desert-34.jpg",
+   "/kits/Props_Desert-face.jpg"
+  ],
+  "pieces": [
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Desert/Foliage/Apollo_Desert_Cactus_01.Apollo_Desert_Cactus_01_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Desert/Foliage/Apollo_Desert_Cactus_02.Apollo_Desert_Cactus_02_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Desert/Foliage/Apollo_Desert_Cactus_03.Apollo_Desert_Cactus_03_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Desert/Foliage/Apollo_Desert_BarrelCactus_01.Apollo_Desert_BarrelCactus_01_C",
+    "category": "vegetation_basse"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Desert/Foliage/Apollo_Desert_PricklyPear_01.Apollo_Desert_PricklyPear_01_C",
+    "category": "vegetation_basse"
+   },
+   {
+    "class": "/Game/Athena/Artemis/Environments/BuildingActors/Desert/Prop_Artemis_Desert_JoshuaTree_01.Prop_Artemis_Desert_JoshuaTree_01_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Creative/BuildingActors/Props/CP_Prop_Plant_Desert_Tumbleweed_01.CP_Prop_Plant_Desert_Tumbleweed_01_C",
+    "category": "vegetation_basse"
+   },
+   {
+    "class": "/Game/Creative/BuildingActors/Props/CP_Plant_Desert_Shrub_03.CP_Plant_Desert_Shrub_03_C",
+    "category": "vegetation_basse"
+   },
+   {
+    "class": "/Game/Creative/BuildingActors/Props/Artemis/CP_Prop_Artemis_Desert_LargeRock_01.CP_Prop_Artemis_Desert_LargeRock_01_C",
+    "category": "rocher"
+   },
+   {
+    "class": "/Game/Creative/BuildingActors/Props/Artemis/CP_Prop_Artemis_Desert_MediumRock_04.CP_Prop_Artemis_Desert_MediumRock_04_C",
+    "category": "rocher"
+   },
+   {
+    "class": "/Game/Creative/BuildingActors/Props/Artemis/CP_Prop_Artemis_Desert_SmallRock_01.CP_Prop_Artemis_Desert_SmallRock_01_C",
+    "category": "rocher"
+   },
+   {
+    "class": "/Game/Building/ActorBlueprints/Prop/Prop_Desert_CowSkull.Prop_Desert_CowSkull_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Creative/BuildingActors/Props/Oak/BP_Oak_Prop_Arid_RockArch_01.BP_Oak_Prop_Arid_RockArch_01_C",
+    "category": "repere"
+   },
+   {
+    "class": "/Game/Environments/Apollo/Sets/DesertPoint/Trees/Pretzel_Arid_Desert_DeadTree_01.Pretzel_Arid_Desert_DeadTree_01_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Creative/Environments/Props/Cliffs/CP_AridDunes_Small_Outer.CP_AridDunes_Small_Outer_C",
+    "category": "rocher"
+   }
+  ]
+ },
+ {
+  "kit": "Props_Oasis",
+  "title": "Oasis et palmeraie",
+  "mood": "Palmiers, acacia et cactus en fleurs : point d'eau au milieu du sable, souk, Orient.",
+  "keywords": [
+   "oasis",
+   "palmier",
+   "palmeraie",
+   "désert",
+   "orient",
+   "souk",
+   "acacia",
+   "tropical",
+   "sable",
+   "fleurs"
+  ],
+  "palette": [
+   "#374c3c",
+   "#5f7946",
+   "#9d8755",
+   "#b2bfbd"
+  ],
+  "images": [
+   "/kits/Props_Oasis-34.jpg",
+   "/kits/Props_Oasis-face.jpg"
+  ],
+  "pieces": [
+   {
+    "class": "/Game/Environments/Helios/Foliage/Trees/DesertPalm_A/Blueprint/BP_Helios_DesertPalm_A.BP_Helios_DesertPalm_A_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Environments/Helios/Foliage/Trees/DesertPalm_B/Blueprint/BP_Helios_DesertPalm_B.BP_Helios_DesertPalm_B_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Desert/Foliage/Apollo_Desert_Palm_01.Apollo_Desert_Palm_01_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Desert/Foliage/Apollo_Desert_Palm_02.Apollo_Desert_Palm_02_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Environments/Helios/Foliage/Plants/PygmyPalm_A/Blueprints/BP_Helios_PygmyPalm_A.BP_Helios_PygmyPalm_A_C",
+    "category": "vegetation_basse"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Foliage/JunglePlants/BananaPalmPlants/Blueprints/BP_JunglePlants_BananaPalmPlant_A.BP_JunglePlants_BananaPalmPlant_A_C",
+    "category": "vegetation_basse"
+   },
+   {
+    "class": "/Game/Environments/Helios/Foliage/Plants/HedgehogCactus_A/Blueprints/BP_Helios_HedgehogCactusFlower_A.BP_Helios_HedgehogCactusFlower_A_C",
+    "category": "vegetation_basse"
+   },
+   {
+    "class": "/Game/Environments/Helios/Foliage/Plants/PipeCactusFlower_A/Blueprints/BP_Helios_PipeCactusFlower_A.BP_Helios_PipeCactusFlower_A_C",
+    "category": "vegetation_basse"
+   },
+   {
+    "class": "/Game/Environments/Helios/Foliage/Trees/Acacia_Tree/Blueprints/BP_Hera_Acacia_Tree_A_B_Desert_CS.BP_Hera_Acacia_Tree_A_B_Desert_CS_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Creative/BuildingActors/Props/CP_ARI_AridFlower01.CP_ARI_AridFlower01_C",
+    "category": "vegetation_basse"
+   }
+  ]
+ },
+ {
+  "kit": "Props_Plage",
+  "title": "Plage tropicale",
+  "mood": "Palmiers, parasol, hamac, torches tiki et corail : plage, île, vacances.",
+  "keywords": [
+   "plage",
+   "tropical",
+   "île",
+   "mer",
+   "palmier",
+   "vacances",
+   "sable",
+   "corail",
+   "surf",
+   "été"
+  ],
+  "palette": [
+   "#444947",
+   "#6e924a",
+   "#cdcbca",
+   "#eb9ac3"
+  ],
+  "images": [
+   "/kits/Props_Plage-34.jpg",
+   "/kits/Props_Plage-face.jpg"
+  ],
+  "pieces": [
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Desert/Foliage/Apollo_Tropical_Palm_01.Apollo_Tropical_Palm_01_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Desert/Foliage/Apollo_Tropical_Palm_02.Apollo_Tropical_Palm_02_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Foliage/Trees/PalmTree/Blueprint/BP_Asteria_PalmTree_01.BP_Asteria_PalmTree_01_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Outdoor/Outdoor_BeachUmbrella_A/Blueprints/BP_Outdoor_BeachUmbrella_A_A.BP_Outdoor_BeachUmbrella_A_A_C",
+    "category": "mobilier_urbain"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Outdoor/Outdoor_Hammocks_A/Blueprints/BP_Outdoor_Hammocks_A.BP_Outdoor_Hammocks_A_C",
+    "category": "siege"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Outdoor/Outdoor_TikiTorch_A/Blueprints/BP_Outdoor_TikiTorch_A.BP_Outdoor_TikiTorch_A_C",
+    "category": "eclairage_exterieur"
+   },
+   {
+    "class": "/Game/Athena/Artemis/Environments/BuildingActors/Outdoor/Props/Artemis_Outdoor_Surfboard_A_.Artemis_Outdoor_Surfboard_A__C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Coastal/Props/Apollo_Coastal_Driftwood_01.Apollo_Coastal_Driftwood_01_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Creative/BuildingActors/Props/CP_Coastal_Coral_Shrub_01.CP_Coastal_Coral_Shrub_01_C",
+    "category": "vegetation_basse"
+   },
+   {
+    "class": "/Game/Creative/BuildingActors/Props/CP_Apollo_Coastal_Coral_Rock_01.CP_Apollo_Coastal_Coral_Rock_01_C",
+    "category": "rocher"
+   },
+   {
+    "class": "/Game/Athena/BuildingActors/Props/Building/ActorBlueprints/Containers/Athena_Prop_Plant_PalmBush2.Athena_Prop_Plant_PalmBush2_C",
+    "category": "vegetation_basse"
+   }
+  ]
+ },
+ {
+  "kit": "Props_Foret",
+  "title": "Forêt tempérée",
+  "mood": "Pins, bouleaux, saule, rochers moussus, troncs et champignons : forêt, camp, nature.",
+  "keywords": [
+   "forêt",
+   "arbre",
+   "pin",
+   "nature",
+   "bois",
+   "camp",
+   "mousse",
+   "champignon",
+   "montagne",
+   "chasse"
+  ],
+  "palette": [
+   "#425542",
+   "#6f8253",
+   "#c1a56a",
+   "#bdc3b9"
+  ],
+  "images": [
+   "/kits/Props_Foret-34.jpg",
+   "/kits/Props_Foret-face.jpg"
+  ],
+  "pieces": [
+   {
+    "class": "/Game/Creative/Environments/ApolloTrees/CP_Apollo_PineTree_Large2_NoSnow.CP_Apollo_PineTree_Large2_NoSnow_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Creative/Environments/ApolloTrees/CP_Apollo_PineTree_Small_NoSnow.CP_Apollo_PineTree_Small_NoSnow_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Creative/Environments/ApolloTrees/CP_Apollo_Tree_Birch_Large_NoSnow.CP_Apollo_Tree_Birch_Large_NoSnow_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Creative/Environments/ApolloTrees/CP_Apollo_BigBush.CP_Apollo_BigBush_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Creative/BuildingActors/Props/CP_Tree_Log_2.CP_Tree_Log_2_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Creative/BuildingActors/Props/CP_Tree_Log_4.CP_Tree_Log_4_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Creative/BuildingActors/Props/CP_Prop_Plant_Mushrooms_Yellow_Generic_2.CP_Prop_Plant_Mushrooms_Yellow_Generic_2_C",
+    "category": "vegetation_basse"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Foliage/JunglePlants/FernPlants/Blueprints/BP_JunglePlants_FernPlant_A.BP_JunglePlants_FernPlant_A_C",
+    "category": "vegetation_basse"
+   },
+   {
+    "class": "/Game/Creative/Environments/ApolloTrees/CP_Tree_Apollo_Willow_NoSnow.CP_Tree_Apollo_Willow_NoSnow_C",
+    "category": "vegetation_haute"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Rocks/Common/Blueprints/Moss/Rock_Common_Medium_A_Disp_Moss.Rock_Common_Medium_A_Disp_Moss_C",
+    "category": "rocher"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Rocks/Common/Blueprints/Moss/Rock_Common_Small_A_Disp_Moss.Rock_Common_Small_A_Disp_Moss_C",
+    "category": "rocher"
+   }
+  ]
+ },
+ {
+  "kit": "Props_Ferme",
+  "title": "Ferme et champs",
+  "mood": "Tracteur, remorque, botte de foin, épouvantail et potager : ferme, campagne, village.",
+  "keywords": [
+   "ferme",
+   "campagne",
+   "champ",
+   "tracteur",
+   "foin",
+   "potager",
+   "village",
+   "agricole",
+   "rural",
+   "récolte"
+  ],
+  "palette": [
+   "#394641",
+   "#6d816c",
+   "#a24245",
+   "#d6a179"
+  ],
+  "images": [
+   "/kits/Props_Ferme-34.jpg",
+   "/kits/Props_Ferme-face.jpg"
+  ],
+  "pieces": [
+   {
+    "class": "/Game/Environments/Helios/Props/Farm/Farm_HayBale_A/Blueprints/Farm_HayBale_B.Farm_HayBale_B_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Farm/Farm_GasCan_A/Blueprints/BP_Farm_GasCan_A.BP_Farm_GasCan_A_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Farm/Farm_Tractor_A/Blueprints/BP_Farm_Tractor_A.BP_Farm_Tractor_A_C",
+    "category": "vehicule"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Farm/Farm_Trailer_A/Blueprints/BP_Farm_Trailer_A.BP_Farm_Trailer_A_C",
+    "category": "vehicule"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Farm/Farm_WheelBarrow_A/Blueprints/BP_Farm_WheelBarrow_A.BP_Farm_WheelBarrow_A_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Farm/Props/Apollo_Farm_Scarecrow_01.Apollo_Farm_Scarecrow_01_C",
+    "category": "exposition"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Farm/Props/Apollo_Farm_Cabbage_01.Apollo_Farm_Cabbage_01_C",
+    "category": "vegetation_basse"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Farm/Props/Apollo_Farm_WheelBarrow_01.Apollo_Farm_WheelBarrow_01_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Farm/Props/Apollo_Farm_Produce_Box_01.Apollo_Farm_Produce_Box_01_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Farm/Props/Apollo_Farm_Weathervane_01.Apollo_Farm_Weathervane_01_C",
+    "category": "exposition"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Farm/Props/Apollo_Farm_Pumpkin_Vine_01.Apollo_Farm_Pumpkin_Vine_01_C",
+    "category": "vegetation_basse"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/Farm/Props/Apollo_Farm_Shovel_Spade_01.Apollo_Farm_Shovel_Spade_01_C",
+    "category": "sol"
+   }
+  ]
+ },
+ {
+  "kit": "Props_Marche",
+  "title": "Marché de village",
+  "mood": "Étals, paniers de fruits, sacs de farine, tonneaux et tapis : marché, place, commerce.",
+  "keywords": [
+   "marché",
+   "étal",
+   "village",
+   "commerce",
+   "place",
+   "fruits",
+   "tonneau",
+   "panier",
+   "souk",
+   "médiéval"
+  ],
+  "palette": [
+   "#2f293a",
+   "#a56e5f",
+   "#7b5452",
+   "#5e3f40"
+  ],
+  "images": [
+   "/kits/Props_Marche-34.jpg",
+   "/kits/Props_Marche-face.jpg"
+  ],
+  "pieces": [
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/DarkVillage/Props/Apollo_DarkVillage_MarketStall_01.Apollo_DarkVillage_MarketStall_01_C",
+    "category": "surface"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/DarkVillage/Props/Apollo_DarkVillage_MarketStall_02.Apollo_DarkVillage_MarketStall_02_C",
+    "category": "surface"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Village/Village_Baskets_A/Blueprints/BP_Village_Baskets_A.BP_Village_Baskets_A_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Village/Village_Baskets_A/Blueprints/BP_Village_Baskets_B.BP_Village_Baskets_B_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Container/Container_FruitBaskets_A/Blueprints/BP_Container_FruitBasketsPile_A.BP_Container_FruitBasketsPile_A_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Container/Container_FruitBaskets_A/Blueprints/BP_Container_FruitBaskets_A.BP_Container_FruitBaskets_A_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Container/Container_FlourBags_A/Blueprints/BP_Container_FlourBagStack_A.BP_Container_FlourBagStack_A_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Commerce/Commerce_Rugs_A/Blueprints/BP_Commerce_Rug_A_A.BP_Commerce_Rug_A_A_C",
+    "category": "tapis"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/CrateBarrel/Kit_CrateBarrel_Crate_Rustic_A/Blueprints/Asteria_CrateBarrel_Crate_Rustic_A.Asteria_CrateBarrel_Crate_Rustic_A_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/CrateBarrel/Kit_CrateBarrel_Barrel_Wood_Shelf_A/Blueprints/BP_CrateBarrel_Barrel_Wood_Shelf_A.BP_CrateBarrel_Barrel_Wood_Shelf_A_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/CrateBarrel/Kit_CrateBarrel_Barrel_Cart_A/Blueprints/BP_CrateBarrel_Barrel_Cart_B.BP_CrateBarrel_Barrel_Cart_B_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Container/Container_Barrel_Oil_A/Blueprints/BP_Containers_Barrel_A_A.BP_Containers_Barrel_A_A_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Container/Container_CargoNets_A/Blueprints/BP_Container_CargoNet_A.BP_Container_CargoNet_A_C",
+    "category": "rangement"
+   }
+  ]
+ },
+ {
+  "kit": "Props_Chateau",
+  "title": "Château fort",
+  "mood": "Statues de chevalier, trône, fontaine, bannières et torches : château, royaume, donjon.",
+  "keywords": [
+   "château",
+   "médiéval",
+   "chevalier",
+   "royaume",
+   "trône",
+   "donjon",
+   "fantasy",
+   "bannière",
+   "torche",
+   "forteresse"
+  ],
+  "palette": [
+   "#655863",
+   "#3d3a4a",
+   "#c5cdda",
+   "#937b7d"
+  ],
+  "images": [
+   "/kits/Props_Chateau-34.jpg",
+   "/kits/Props_Chateau-face.jpg"
+  ],
+  "pieces": [
+   {
+    "class": "/Game/Environments/Helios/Props/Brimstone/Brimstone_KnightStatue_A/Blueprints/BP_Brimstone_KnightStatue_A.BP_Brimstone_KnightStatue_A_C",
+    "category": "exposition"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Brimstone/Brimstone_Fountain_A/Blueprints/BP_Brimstone_Fountain_A.BP_Brimstone_Fountain_A_C",
+    "category": "repere"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Brimstone/Brimstone_Throne_A/Blueprints/BP_Brimstone_Throne_A.BP_Brimstone_Throne_A_C",
+    "category": "repere"
+   },
+   {
+    "class": "/Game/Athena/Asteria/Environments/BuildingActors/LightCastle/Props/Asteria_LightCastle_Statue_A.Asteria_LightCastle_Statue_A_C",
+    "category": "exposition"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/LightCastle/LightCastle_Banner_A/Blueprints/Asteria_Banner_A.Asteria_Banner_A_C",
+    "category": "mural"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Village/Village_Torches_A/Blueprints/BP_Village_Torches_A.BP_Village_Torches_A_C",
+    "category": "eclairage_exterieur"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/DarkVillage/Props/Apollo_DarkVillage_Barrel_01.Apollo_DarkVillage_Barrel_01_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Athena/Apollo/Environments/BuildingActors/DarkVillage/Props/Apollo_DarkVillage_ClothBanner_01.Apollo_DarkVillage_ClothBanner_01_C",
+    "category": "mural"
+   }
+  ]
+ },
+ {
+  "kit": "Props_Industriel",
+  "title": "Zone industrielle",
+  "mood": "Palettes, caisses, cuves et bonbonnes : entrepôt, usine, docks.",
+  "keywords": [
+   "industriel",
+   "usine",
+   "entrepôt",
+   "docks",
+   "cuve",
+   "palette",
+   "caisse",
+   "métal",
+   "zone",
+   "chantier"
+  ],
+  "palette": [
+   "#49424e",
+   "#c1b3af",
+   "#d8cec9",
+   "#a08e8f"
+  ],
+  "images": [
+   "/kits/Props_Industriel-34.jpg",
+   "/kits/Props_Industriel-face.jpg"
+  ],
+  "pieces": [
+   {
+    "class": "/Game/Environments/Asteria/Props/Industrial/Industrial_CratePallet_A/Blueprints/BP_Industrial_CratePallet_A.BP_Industrial_CratePallet_A_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Industrial/Industrial_CratePallet_A/Blueprints/BP_Industrial_Crate_A.BP_Industrial_Crate_A_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Industrial/Industrial_CoveredPallets_A/Blueprints/BP_Industrial_CoveredPallets_A.BP_Industrial_CoveredPallets_A_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Industrial/Industrial_Oxygen_Tanks_A/Blueprints/BP_Industrial_Oxygen_Tank_A.BP_Industrial_Oxygen_Tank_A_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Industrial/Industrial_Oxygen_Tanks_A/Blueprints/BP_Industrial_Oxygen_TankCart_A.BP_Industrial_Oxygen_TankCart_A_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Industrial/Industrial_PalletJack_A/Blueprints/BP_Industrial_PalletJack_A.BP_Industrial_PalletJack_A_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Industrial/Industrial_StorageTank_A/Blueprints/BP_Industrial_StorageTank_A.BP_Industrial_StorageTank_A_C",
+    "category": "repere"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Industrial/Industrial_TankStack_A/Blueprints/BP_Industrial_TankStack_A.BP_Industrial_TankStack_A_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Container/Container_HardCases_A/Blueprints/BP_Container_HardCase_A.BP_Container_HardCase_A_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Container/Container_PlasticBarrel_A/Blueprints/BP_Container_PlasticBarrel_A.BP_Container_PlasticBarrel_A_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Container/Container_RoadCrate_A/Blueprints/BP_Container_RoadCrate_A.BP_Container_RoadCrate_A_C",
+    "category": "rangement"
+   },
+   {
+    "class": "/Game/Environments/Asteria/Props/Industrial/Industrial_CarbonatorTank_A/BluePrints/Asteria_Industrial_CarbonatorTank_A.Asteria_Industrial_CarbonatorTank_A_C",
+    "category": "repere"
+   }
+  ]
+ },
+ {
+  "kit": "Props_Rue",
+  "title": "Rue de ville",
+  "mood": "Réverbères, feux, abribus, banc, bornes et bouche d'incendie : ville, quartier, centre.",
+  "keywords": [
+   "ville",
+   "rue",
+   "urbain",
+   "quartier",
+   "réverbère",
+   "trottoir",
+   "moderne",
+   "centre",
+   "abribus",
+   "circulation"
+  ],
+  "palette": [
+   "#463a4c",
+   "#adaba1",
+   "#b3ccdd",
+   "#5f5c65"
+  ],
+  "images": [
+   "/kits/Props_Rue-34.jpg",
+   "/kits/Props_Rue-face.jpg"
+  ],
+  "pieces": [
+   {
+    "class": "/Game/Environments/Helios/Props/Outdoor/Outdoor_Benches_A/Blueprints/BP_Outdoor_Bench_A.BP_Outdoor_Bench_A_C",
+    "category": "siege"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Street/Street_Lamps_A/Blueprints/BP_Street_Lamp_A.BP_Street_Lamp_A_C",
+    "category": "eclairage_exterieur"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Street/Street_Lamps_A/Blueprints/BP_Street_LampPark.BP_Street_LampPark_C",
+    "category": "eclairage_exterieur"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Street/Street_FireHydrant_A/Blueprints/BP_Street_FireHydrant_A.BP_Street_FireHydrant_A_C",
+    "category": "mobilier_urbain"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Street/Street_Bollard_A/Blueprints/BP_Street_Bollard_A_A.BP_Street_Bollard_A_A_C",
+    "category": "mobilier_urbain"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Street/Street_BusStop_A/Blueprints/BP_Street_BusStop_A.BP_Street_BusStop_A_C",
+    "category": "mobilier_urbain"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Street/Street_TrafficLights_A/Blueprints/BP_Street_TrafficLight_A.BP_Street_TrafficLight_A_C",
+    "category": "mobilier_urbain"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Street/Street_ParkingMeter_A/Blueprints/BP_Street_ParkingMeter_A.BP_Street_ParkingMeter_A_C",
+    "category": "mobilier_urbain"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Street/Street_PayPhone_A/Blueprints/BP_Street_PayPhone_A.BP_Street_PayPhone_A_C",
+    "category": "mobilier_urbain"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Outdoor/Outdoor_Planters_A/Blueprints/BP_Outdoor_Planter_A_B.BP_Outdoor_Planter_A_B_C",
+    "category": "plante"
+   },
+   {
+    "class": "/Game/Creative/Sets/ArtDeco_Bank/Props/CP_ArtDeco_Trash_Bin_01.CP_ArtDeco_Trash_Bin_01_C",
+    "category": "mobilier_urbain"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Street/Street_InfoBoard_A/Blueprints/BP_Street_InfoBoard_A.BP_Street_InfoBoard_A_C",
+    "category": "mobilier_urbain"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Street/Street_Clocks_A/Blueprints/BP_Street_Clock_C.BP_Street_Clock_C_C",
+    "category": "mural"
+   }
+  ]
+ },
+ {
+  "kit": "Props_Antique",
+  "title": "Antiquité dorée",
+  "mood": "Statues, braseros, poteries et bancs de pierre : temple, arène, Rome et Grèce antiques.",
+  "keywords": [
+   "antique",
+   "temple",
+   "grèce",
+   "rome",
+   "arène",
+   "statue",
+   "or",
+   "colonne",
+   "mythologie",
+   "pierre"
+  ],
+  "palette": [
+   "#4f4b5e",
+   "#cbc2c5",
+   "#848485",
+   "#e5d8d3"
+  ],
+  "images": [
+   "/kits/Props_Antique-34.jpg",
+   "/kits/Props_Antique-face.jpg"
+  ],
+  "pieces": [
+   {
+    "class": "/Game/Environments/Helios/Props/Sungold/SunGold_GardenStatue_A/Blueprints/BP_Sungold_GardenStatue_A.BP_Sungold_GardenStatue_A_C",
+    "category": "exposition"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Sungold/Sungold_CenturionStatue_A/Blueprints/BP_Sungold_CenturionStatue_A.BP_Sungold_CenturionStatue_A_C",
+    "category": "exposition"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Sungold/Sungold_AtlasStatue_A/Blueprints/BP_Sungold_AtlasStatue_A.BP_Sungold_AtlasStatue_A_C",
+    "category": "exposition"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Sungold/Sungold_Brazier_A/Blueprints/BP_Sungold_BrazierAStand_A.BP_Sungold_BrazierAStand_A_C",
+    "category": "lumiere"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Sungold/Sungold_LargePottery_A/Blueprints/BP_Sungold_LargePottery_A.BP_Sungold_LargePottery_A_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Sungold/Sungold_MediumPottery_A/Blueprints/BP_Sungold_MediumPottery_A.BP_Sungold_MediumPottery_A_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Sungold/Sungold_Baskets_A/Blueprints/BP_Sungold_Basket_A.BP_Sungold_Basket_A_C",
+    "category": "sol"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Sungold/Sungold_Benches_A/Blueprints/BP_Sungold_Bench_A_A.BP_Sungold_Bench_A_A_C",
+    "category": "siege"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Sungold/Sungold_Pedestal_A/Blueprints/BP_Sungold_Pedestal_A.BP_Sungold_Pedestal_A_C",
+    "category": "exposition"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Sungold/Sungold_Planters_A/Blueprints/BP_SunGold_Planters_A_A.BP_SunGold_Planters_A_A_C",
+    "category": "plante"
+   },
+   {
+    "class": "/Game/Environments/Helios/Props/Sungold/Sungold_Crate_A/Blueprints/BP_Sungold_Crate_A.BP_Sungold_Crate_A_C",
+    "category": "rangement"
+   }
+  ]
+ }
+]

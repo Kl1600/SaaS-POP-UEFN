@@ -433,6 +433,21 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
 - Les pièces de 5,12 m se repèrent par leur taille (mur 512 × <120 × 300–560 cm, sol 512 × 512 × <90 cm) ; le nom seul
   trompe (« Crn » = angle, « Half », « Thin »).
 
+## Kits de props et décoration (#914, **vérifié avec le vrai UEFN le 04/12/2026**, TestPopHub, UEFN 43.12)
+
+- 10 kits (désert, oasis, plage, forêt, ferme, marché, château, industriel, rue, antique), 116 pièces : toutes
+  validées par un envoi en session propre (`push_ok`, aucun refus) après remplacement des pièces refusées.
+- **Refusés par Epic à l'envoi en session** : presque tout l'ensemble Helios « Farm » (`Farm_HayBale_A`, ChickenCoop,
+  CornWalls, PitchFork, Rake, Windmill, Pulley ; restent acceptés HayBale_B, GasCan, Tractor, Trailer, WheelBarrow) ;
+  Brimstone Torch_A et StandingBanner_A ; `BP_Outdoor_BeachChair_A`, `Apollo_BigBush_Desert`,
+  `BP_Helios_DesertPlant`, `BP_Helios_BorPlant_SaplingOak` ; côté Apollo_Farm : HayBaler, HayTrough et Pumpkin_01.
+  Les autres Apollo_Farm (épouvantail, chou, brouette, cageot, girouette, citrouilles en vigne, bêche) passent.
+- Juste après « Lancer la session », l'envoi est refusé (« not currently available ») tant que le journal n'a pas
+  écrit `Complete Activity: LoadingNewContent` (environ 1 min après le lancement).
+- Scène témoin : pièces posées en rangées à Y = -600 m (les plus hautes au fond), caméra de trois quarts à
+  1,9 × le rayon de la boîte (lacet 55°, tangage -32°) et de face à 1,3 × (tangage -22°) : en plus près, la grande
+  arche (20 m) sort du cadre. `BP_Oak_Prop_Arid_RockArch_01` est classée `repere` pour ne pas être dispersée.
+
 ## Fermeture d'UEFN et relance juste après (#881, **vérifié avec le vrai UEFN le 30/11/2026**, TestPopHub, UEFN 43.12)
 
 - Une fois la fermeture demandée, le processus `UnrealEditorFortnite-Win64-Shipping.exe` met 10 à 16 s à disparaître
