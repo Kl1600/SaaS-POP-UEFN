@@ -1,5 +1,5 @@
 //! Brief de style de la map (#816) : l'expérience en entrant, le thème, un set ou kit Fortnite principal (et au plus
-//! un secondaire), la palette, l'ambiance, les interdits et 2 à 6 images de référence fournies par l'humain. L'IA le
+//! un secondaire), au plus deux kits de props et décoration (#914), la palette, l'ambiance, les interdits et 2 à 6 images de référence fournies par l'humain. L'IA le
 //! lit avant de dessiner ou de construire (`get_style_brief`), et l'écrit avec l'humain (`set_style_brief`).
 use crate::{
     access::{map_ctx, notify, MapCtx},
@@ -26,12 +26,13 @@ type Ligne = (
     String,
     Option<String>,
     Option<String>,
+    String,
 );
 
 /// Le brief de la map (vide s'il n'est pas encore écrit), avec ses images de référence (liens de lecture signés).
 pub async fn lire(st: &AppState, mid: i64) -> Result<Value, AppError> {
     let b: Option<Ligne> = sqlx::query_as(
-        "SELECT b.experience, b.theme, b.kit_main, b.kit_second, b.palette, b.ambiance, b.forbidden, u.name, b.updated_at FROM style_briefs b LEFT JOIN users u ON u.id = b.updated_by WHERE b.map_id = ?",
+        "SELECT b.experience, b.theme, b.kit_main, b.kit_second, b.palette, b.ambiance, b.forbidden, u.name, b.updated_at, b.props_kits FROM style_briefs b LEFT JOIN users u ON u.id = b.updated_by WHERE b.map_id = ?",
     )
     .bind(mid)
     .fetch_optional(&st.db)
@@ -56,12 +57,13 @@ pub async fn lire(st: &AppState, mid: i64) -> Result<Value, AppError> {
         Some(b) => json!({
             "written": true,
             "experience": b.0, "theme": b.1, "kit_main": b.2, "kit_second": b.3, "palette": lj(&b.4),
-            "ambiance": b.5, "forbidden": lj(&b.6), "updated_by": b.7, "updated_at": b.8, "refs": refs,
+            "ambiance": b.5, "forbidden": lj(&b.6), "updated_by": b.7, "updated_at": b.8, "props_kits": lj(&b.9),
+            "refs": refs,
         }),
         None => json!({
             "written": false,
             "experience": "", "theme": "", "kit_main": "", "kit_second": "", "palette": [], "ambiance": "",
-            "forbidden": [], "refs": refs,
+            "forbidden": [], "props_kits": [], "refs": refs,
             "help": "Pas encore de brief : écrivez-le avec votre humain (set_style_brief) avant de dessiner le plan.",
         }),
     })
@@ -121,6 +123,11 @@ pub async fn ecrire(st: &AppState, ctx: &MapCtx, b: &Value) -> Result<Value, App
             Some(json!(f).to_string())
         }
     };
+    // Kits de props et décoration (#914) : au plus 2, parmi ceux de la galerie.
+    let props_kits = match b.get("props_kits").filter(|v| !v.is_null()) {
+        None => None,
+        Some(v) => Some(json!(crate::kits_props::valider_choix(v)?).to_string()),
+    };
     sqlx::query("INSERT OR IGNORE INTO style_briefs (map_id) VALUES (?)")
         .bind(ctx.map_id)
         .execute(&st.db)
@@ -128,7 +135,7 @@ pub async fn ecrire(st: &AppState, ctx: &MapCtx, b: &Value) -> Result<Value, App
     sqlx::query(
         "UPDATE style_briefs SET experience = COALESCE(?, experience), theme = COALESCE(?, theme), kit_main = COALESCE(?, kit_main),
            kit_second = COALESCE(?, kit_second), palette = COALESCE(?, palette), ambiance = COALESCE(?, ambiance),
-           forbidden = COALESCE(?, forbidden), updated_by = ?, updated_at = datetime('now') WHERE map_id = ?",
+           forbidden = COALESCE(?, forbidden), props_kits = COALESCE(?, props_kits), updated_by = ?, updated_at = datetime('now') WHERE map_id = ?",
     )
     .bind(experience)
     .bind(theme)
@@ -137,6 +144,7 @@ pub async fn ecrire(st: &AppState, ctx: &MapCtx, b: &Value) -> Result<Value, App
     .bind(palette)
     .bind(ambiance)
     .bind(interdits)
+    .bind(props_kits)
     .bind(ctx.user.id)
     .bind(ctx.map_id)
     .execute(&st.db)

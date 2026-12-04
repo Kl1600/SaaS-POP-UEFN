@@ -911,7 +911,7 @@ pub fn classer(apercus: Vec<Value>, texte: &str) -> Vec<Value> {
 }
 
 /// Texte du brief de la map qui sert au classement : thème, expérience en entrant, ambiance.
-async fn texte_du_brief(st: &AppState, mid: i64) -> Result<String, AppError> {
+pub(crate) async fn texte_du_brief(st: &AppState, mid: i64) -> Result<String, AppError> {
     let t: Option<(String, String, String)> =
         sqlx::query_as("SELECT theme, experience, ambiance FROM style_briefs WHERE map_id = ?")
             .bind(mid)
@@ -994,7 +994,9 @@ pub async fn lister(st: &AppState, mid: i64, args: &Value) -> Result<Value, AppE
             json!({ "kit": k, "match": m, "preview": pr, "pieces": p })
         }).collect::<Vec<_>>(),
         "roles": ROLES.iter().map(|(r, d)| json!({ "role": r, "description": d })).collect::<Vec<_>>(),
-        "help": "Montrez à votre humain les aperçus (preview : titre, ambiance, palette, captures du bâtiment témoin) pour choisir le kit et la palette du brief. build_modular remplace des volumes de blockout par les pièces d'un kit : murs coupés en pièces de 5,12 m, sols en dalles, escaliers à leur taille (3,84 m de montée, 5,12 m de course par pièce), garde-corps au bord des sols en hauteur, immeubles en étages de 3,85 m (HLOD_City, style Brick, Deco ou Sand).",
+        // Kits de props et décoration (#914), classés de la même façon, ceux du brief d'abord (chosen).
+        "prop_kits": crate::kits_props::lister(st, mid, &texte).await?,
+        "help": "Montrez à votre humain les aperçus (preview : titre, ambiance, palette, captures du bâtiment témoin) pour choisir le kit et la palette du brief. prop_kits : kits de props et décoration (végétation, rochers, mobilier, éclairage) ; ceux choisis dans le brief (chosen) servent à scatter_props (kit) et à l'habillage. build_modular remplace des volumes de blockout par les pièces d'un kit : murs coupés en pièces de 5,12 m, sols en dalles, escaliers à leur taille (3,84 m de montée, 5,12 m de course par pièce), garde-corps au bord des sols en hauteur, immeubles en étages de 3,85 m (HLOD_City, style Brick, Deco ou Sand).",
     }))
 }
 
@@ -1016,8 +1018,11 @@ pub async fn route_apercus(
         .into_iter()
         .filter(|a| presents.iter().any(|k| a["kit"] == k.as_str()))
         .collect();
+    let texte = q.get("q").map(String::as_str).unwrap_or("");
     Ok(axum::Json(json!({
-        "kits": classer(apercus, q.get("q").map(String::as_str).unwrap_or(""))
+        "kits": classer(apercus, texte),
+        // Kits de props et décoration (#914) : deuxième galerie du brief.
+        "props": classer(crate::kits_props::apercus(""), texte),
     })))
 }
 

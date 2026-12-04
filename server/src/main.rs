@@ -44,6 +44,7 @@ mod guide;
 mod habillage;
 mod ideas;
 mod integrations;
+mod kits_props;
 mod lancement;
 mod launch;
 mod legal;
