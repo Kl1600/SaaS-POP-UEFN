@@ -748,3 +748,10 @@ Fait : web/src/pages/PlanCalendar.tsx. Les pastilles du calendrier sont rendues 
 Piège : ne jamais définir un composant React dans le corps d'un autre quand ses éléments sont glissables : il est remonté à chaque rendu
 Reste : essai dans le vrai POP Forge (WebView2)
 ```
+
+```
+FAIT | #994 Forge : archiver dans Lore depuis le bandeau | 04/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : web/src/components/NonEnregistre.tsx, bouton « Archiver dans Lore » du bandeau (#785) : fenêtre message + tâche UEFN (#n), avertit que tout le projet est archivé ; save_level puis lore_checkin s'il reste des changements (UEFN absent : les deux en attente, dans l'ordre).
+Reste : check-in testé avec le vrai UEFN sur une copie (critères 2 et 3 non vérifiés, fusion acceptée par benybens)
+```
