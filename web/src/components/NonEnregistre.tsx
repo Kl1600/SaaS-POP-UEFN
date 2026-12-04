@@ -48,10 +48,8 @@ function ArchiverLore({ nonEnregistres, onClose }: { nonEnregistres: number; onC
     setBusy(true)
     const post = (action: string, args: any) => api.post(`/api/maps/${map.id}/uefn/action`, { action, args, task: task || null })
     try {
-      if (nonEnregistres > 0) {
-        const r = await post('save_level', {})
-        if (r.queued) { toast(tr("UEFN indisponible : changement mis en attente")); onClose(); return }
-      }
+      // UEFN indisponible : l'enregistrement puis l'archivage attendent ensemble et partent dans cet ordre.
+      if (nonEnregistres > 0) await post('save_level', {})
       const r = await post('lore_checkin', { message: `${task ? `#${task} ` : ''}${msg.trim()}` })
       toast(r.queued ? (r.message ?? tr("UEFN indisponible : changement mis en attente")) : tr("Archivé dans Lore"))
       onClose()
