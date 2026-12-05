@@ -335,3 +335,48 @@ pub async fn churn(
         json!({ "testers": rows.len(), "per_minute": per, "reasons": rs.into_iter().map(|(r, n)| json!({"reason": r, "count": n})).collect::<Vec<_>>() }),
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// UEFN v44.00 (#1001) : caméras Scene Graph, modificateurs de caméra et santé/dégâts sont publiables. Aucune
+    /// vérification de « Lancer et suivre » ne doit les signaler comme expérimentales ou non publiables.
+    #[tokio::test]
+    async fn verifications_sans_fonction_experimentale() {
+        let st = crate::test_state().await;
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        crate::studio::seed_map_defaults(&st, mid).await.unwrap();
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM publish_checks WHERE map_id = ?")
+            .bind(mid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(n as usize, DEFAULT_CHECKS.len());
+        for (k, titre, regle) in DEFAULT_CHECKS {
+            let t = format!("{k} {titre} {regle}").to_lowercase();
+            for mot in [
+                "expériment",
+                "experimental",
+                "caméra",
+                "camera",
+                "santé",
+                "dégâts",
+                "health",
+                "damage",
+                "scene graph",
+            ] {
+                assert!(!t.contains(mot), "vérification {k} : « {mot} »");
+            }
+        }
+    }
+}

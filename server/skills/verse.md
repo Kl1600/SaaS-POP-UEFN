@@ -20,3 +20,6 @@
 5. **Tester** : `start_session` (une fois), puis après chaque modification `push_to_session` (Verse seul : rapide), et `session_output` pour lire les `Print` et les erreurs. Corrigez et recommencez.
 6. Un appareil Verse ne se pose pas par Python : glissez-le depuis le Content Browser (`<projet> Content → CreativeDevices`), ou demandez-le à l'humain.
 7. Les réglages `@editable` se lisent et se règlent avec `get_actor` et `update_actors` (`props`). Une valeur qui change de type est refusée (UEFN arrondirait sans prévenir).
+8. **Fonctions expérimentales et publication** (UEFN v44.00, 05/12/2026) : une île qui utilise une API Verse encore expérimentale ne peut pas être publiée.
+   - **Publiables depuis v44.00** (plus expérimentales) : les caméras Scene Graph, les modificateurs de caméra et le système santé et dégâts (health and damage pipeline). Utilisez-les sans prévenir que l'île ne sera pas publiable.
+   - **Encore expérimentales, non publiables** : les nouvelles API de navigation, de loot pools (tables de butin) et de cartes (maps). Ne vous en servez que si votre humain accepte une île non publiable (prototype) ; dites-le-lui avant d'écrire le code.

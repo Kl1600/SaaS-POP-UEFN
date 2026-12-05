@@ -459,6 +459,23 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
 - Lancé 15 s ou plus après la disparition du processus, il démarre normalement (3 essais sur 3, 30/11 23:31–23:35).
 - Une demande de fermeture (message de fermeture de fenêtre) envoyée pendant qu'UEFN charge un projet est ignorée.
 
+## UEFN v44.00 : fonctions sorties de l'expérimental (#1001, annonce Epic lue le 05/12/2026, **pas encore vérifié sur le vrai UEFN**)
+
+Source : annonce d'Epic « Fortnite Ecosystem v44.00 - coming December 5 », forum Epic Developer Community, publiée
+le 02/12/2026 (https://forums.unrealengine.com/t/fortnite-ecosystem-v44-00-coming-december-5/2876324). Les notes de
+version complètes (page « 44.00 Fortnite Ecosystem Updates and Release Notes » de dev.epicgames.com) n'étaient
+**pas encore publiées** le 05/12/2026 : la page « What's new in UEFN » s'arrêtait à 43.10. À relire quand elles
+sortent.
+
+- **Publiables depuis v44.00** (plus expérimentales) : l'API des caméras Scene Graph, les modificateurs de caméra et
+  le système santé et dégâts (*health and damage pipeline*). Jusqu'à 43.x, les notes 43.00 disaient qu'une île qui
+  utilisait santé/dégâts ne pourrait être publiée qu'à la sortie de l'expérimental.
+- **Nouvelles API expérimentales** (donc île non publiable si elle s'en sert) : navigation, loot pools, cartes (*maps*).
+- Dans POP : aucune vérification de « Lancer et suivre » ne traitait ces fonctions comme expérimentales (vérifié dans
+  le code, test `launch::tests`) ; la compétence `verse` (get_skill) dit ce qui est publiable et ce qui ne l'est pas.
+- À vérifier avec le vrai UEFN 44.00 : un appareil Verse qui utilise `camera_director_component` ou santé/dégâts
+  compile sans avertissement « expérimental » et passe la validation de publication.
+
 ## Animation FBX en Vertex Animation Texture (AutoVAT, #326, étude du 01/12/2026, **pas encore vérifié sur le vrai UEFN**)
 
 **Principe.** Une VAT rejoue une animation sans squelette : un mesh statique au repos, une texture de position (une
