@@ -11,6 +11,7 @@ import LaunchDiscover from './LaunchDiscover'
 import { Scenarios } from '../components/Scenarios'
 import { ForgeVerifications } from '../components/ForgeVerifications'
 import { ForgeAudit } from '../components/ForgeAudit'
+import { TenueJoueurs } from '../components/Tenue'
 import { ForgeScenarios, captureJeu } from '../components/ForgeScenarios'
 import { invokeForge } from '../session'
 
@@ -35,6 +36,7 @@ export default function Launch() {
       {tab === 'discover' && <><LaunchDiscover />{map && <div style={{ marginTop: 18 }}><ForgeMiniature mapId={map.id} versions /></div>}</>}
       {tab === 'checks' && <div className="stack" style={{ gap: 18 }}>
         {invoke && map && <><ForgeVerifications mapId={map.id} sansListe ouvrir={url => { window.location.href = url }} /><ForgeAudit mapId={map.id} /></>}
+        {map && <TenueJoueurs mapId={map.id} />}
         <Checks />
       </div>}
       {tab === 'swap' && <>{invoke && map && <div style={{ marginBottom: 18 }}><ForgeScenarios mapId={map.id} capturer={() => captureJeu(invoke)} /></div>}<Scenarios /><Swap /></>}

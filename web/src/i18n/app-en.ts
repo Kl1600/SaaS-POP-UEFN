@@ -5693,5 +5693,15 @@ const EN: Record<string, string> = {
  "Kit de props inconnu : « {0} ». Kits : {1}.": "Unknown prop kit: “{0}”. Kits: {1}.",
  "Kits de props : 2 au plus.": "Prop kits: 2 at most.",
  "Le kit {0} n'a aucune pièce des catégories {1} : voir list_kits.": "The {0} kit has no piece in categories {1}: see list_kits.",
+ "Tenue personnalisée : plus de revenus d'engagement.": "Custom outfit: no more engagement payouts.",
+ "Depuis UEFN v44.00 (05/12/2026), une île qui remplace la tenue équipée des joueurs n'a plus droit aux revenus d'engagement d'Epic.": "Since UEFN v44.00 (12/05/2026), an island that replaces the players' equipped outfit is no longer eligible for Epic's engagement payouts.",
+ "Île publiée avant le 02/12/2026 : son délai de grâce est perdu si elle augmente l'usage des tenues personnalisées.": "Island published before 12/02/2026: its grace period is lost if it increases its use of custom outfits.",
+ "Interdit : recopier une tenue Fortnite, vendre ces tenues dans l'île.": "Not allowed: copying a Fortnite outfit, selling these outfits in the island.",
+ "Tenue des joueurs": "Player outfit",
+ "Votre île remplace-t-elle la tenue des joueurs par un personnage personnalisé ?": "Does your island replace the players' outfit with a custom character?",
+ "Les joueurs gardent leur tenue : rien ne change pour les revenus d'engagement.": "Players keep their outfit: nothing changes for engagement payouts.",
+ "Pas encore répondu.": "Not answered yet.",
+ "Cette map est marquée « tenue personnalisée » : les gains d'engagement estimés ou importés peuvent ne plus être versés.": "This map is marked “custom outfit”: estimated or imported engagement earnings may no longer be paid.",
+ "Modifier la réponse": "Change the answer",
 }
 export default EN

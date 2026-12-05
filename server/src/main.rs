@@ -685,6 +685,10 @@ fn api() -> Router<AppState> {
         .route("/api/maps/{mid}/checks", get(launch::checks))
         .route("/api/maps/{mid}/checks/{key}", put(launch::set_check))
         .route(
+            "/api/maps/{mid}/tenue",
+            get(launch::tenue).put(launch::set_tenue),
+        )
+        .route(
             "/api/maps/{mid}/launch-steps",
             get(launch::steps).post(launch::add_step),
         )

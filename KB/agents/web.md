@@ -755,3 +755,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : web/src/components/NonEnregistre.tsx, bouton « Archiver dans Lore » du bandeau (#785) : fenêtre message + tâche UEFN (#n), avertit que tout le projet est archivé ; save_level puis lore_checkin s'il reste des changements (UEFN absent : les deux en attente, dans l'ordre).
 Reste : check-in testé avec le vrai UEFN sur une copie (critères 2 et 3 non vérifiés, fusion acceptée par benybens)
 ```
+
+```
+FAIT | #992 Lancer et suivre · Vérification : alerte « tenue personnalisée = plus de revenus d'engagement » | 05/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : web/src/components/Tenue.tsx : point « Tenue des joueurs » (Oui/Non, alerte si oui) dans Vérification, même alerte dans Rémunérer ; réponse par map (`GET/PUT /api/maps/{id}/tenue`, publish_checks clé `tenue`). Règle dans KB/UEFN.md.
+Reste : détection automatique (API Verse v44.00, issue à part)
+```

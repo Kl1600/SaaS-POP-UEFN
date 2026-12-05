@@ -5,6 +5,7 @@ import { useApp, useLoad } from '../state'
 import { useNav } from '../routes'
 import { Avatar, CardHead, PageHead } from '../components/ui'
 import { useMembers } from './Tasks'
+import { AvertissementTenue } from '../components/Tenue'
 import { tr, LOCALE } from '../i18n/t'
 
 const KIND: Record<string, string> = { percent: tr("% des gains"), fixed: tr("Montant fixe"), per_task: tr("À la tâche finie") }
@@ -29,6 +30,7 @@ export default function Money() {
       </PageHead>
       <div className="warn" role="note"><AlertTriangle size={18} /><span><b>{tr("Calcul uniquement.")}</b>{' '}{tr("POP calcule les parts mais n'effectue aucun virement : les paiements se font en dehors de l'application.")}</span></div>
 
+      {map && <AvertissementTenue mapId={map.id} />}
       {map && <Estimation mapId={map.id} month={st.month} />}
 
       {isAdmin && <section className="tiles">

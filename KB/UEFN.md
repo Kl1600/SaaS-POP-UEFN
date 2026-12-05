@@ -525,3 +525,18 @@ unitaires à 0,0003 près.
 ~0,5 j ; matériau VAT créé par Python et posé ~1 j. Si le point 4 échoue (bogue Epic), rien à réaliser tant
 qu'Epic ne l'a pas corrigé ; si le point 5 échoue, Forge livrerait un matériau à copier à la main (critère 2 non
 tenu).
+
+## Tenues personnalisées des joueurs : plus de revenus d'engagement (#992, annonce Epic du 02/12/2026, **pas encore vu dans le vrai UEFN**)
+
+**Règle** (source : annonce Epic du 02/12/2026, fortnite.com/news/custom-player-character-outfits-are-coming-to-uefn) :
+- À partir du 05/12/2026 (UEFN v44.00), une île peut remplacer la tenue du joueur par un personnage personnalisé
+  (Unreal Canvas, ou skeletal mesh skinné sur le squelette Fortnite et réglé en Verse).
+- Une île qui remplace la tenue équipée des joueurs n'a **plus droit aux revenus d'engagement** d'Epic.
+- Les îles publiées avant le 02/12/2026 ont un délai de grâce, **perdu** si elles augmentent l'usage des tenues
+  personnalisées.
+- Interdit : recopier une tenue Fortnite ; vendre ces tenues dans l'île.
+
+**Dans POP** : point « Tenue des joueurs » de Lancer et suivre → Vérification (question au créateur, réponse gardée
+par map dans `publish_checks`, clé `tenue`, routes `GET/PUT /api/maps/{id}/tenue`) et avertissement dans Rémunérer
+si la map est marquée « tenue personnalisée ». Pas de détection automatique : le nom de l'API Verse n'est pas connu
+avant la sortie de v44.00 (issue à part).
