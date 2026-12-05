@@ -353,6 +353,22 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("search_library"));
+        // UEFN v44.00 (#1001) : caméras, modificateurs de caméra, santé et dégâts publiables ;
+        // navigation, loot pools et cartes encore expérimentales.
+        let texte_verse = verse["content"].as_str().unwrap();
+        for attendu in [
+            "v44.00",
+            "Publiables depuis v44.00",
+            "caméras Scene Graph",
+            "modificateurs de caméra",
+            "santé et dégâts",
+            "Encore expérimentales, non publiables",
+            "navigation",
+            "loot pools",
+            "cartes",
+        ] {
+            assert!(texte_verse.contains(attendu), "verse.md : {attendu}");
+        }
         // Blockout en couleurs (#667) : listé et lisible comme par list_skills et get_skill.
         let noms = liste(&st, s1).await.unwrap();
         assert!(noms.iter().any(|s| s["name"] == "blockout"));

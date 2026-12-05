@@ -483,3 +483,10 @@ Fait : suggestions::ia_de_la_map(mid, uid) ne choisit que parmi les IA de l'huma
 Piège : aucun ; miniature.rs choisit déjà l'IA de la personne (ia_connectee filtre user_id), vérifié en lisant le code
 Reste : rien
 ```
+
+```
+FAIT | #1001 UEFN v44.00 : caméras, santé et dégâts publiables (vérifications et compétences des agents) | 05/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : rien dans le serveur ne les marquait expérimentales ; compétence verse §8 (publiables / navigation, loot pools, cartes non publiables), test launch::tests, KB/UEFN.md (annonce Epic du 02/12)
+Reste : relire les notes 44.00 complètes ; vérifier avec le vrai UEFN 44.00
+```
