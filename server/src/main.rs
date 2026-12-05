@@ -44,6 +44,7 @@ mod guide;
 mod habillage;
 mod ideas;
 mod integrations;
+mod jam;
 mod kits_props;
 mod lancement;
 mod launch;
@@ -553,6 +554,11 @@ fn api() -> Router<AppState> {
         )
         .route("/api/admin/overview", get(admin::overview))
         .route("/api/admin/promos", get(promos::liste).post(promos::creer))
+        .route(
+            "/api/admin/jam",
+            get(jam::admin_lire).put(jam::admin_ecrire),
+        )
+        .route("/api/jam", get(jam::etat))
         .route(
             "/api/admin/promos/{id}/desactiver",
             post(promos::desactiver),

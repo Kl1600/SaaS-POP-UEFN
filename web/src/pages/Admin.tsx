@@ -437,6 +437,7 @@ export default function Admin() {
       {tab === 'journal' && <Journal />}
       {tab === 'announce' && <AnnounceAdmin />}
       {tab === 'promos' && <CodesPromo />}
+      {tab === 'jam' && <JamAdmin />}
       {tab === 'miniatures' && <BibliothequeMiniature />}
     </>}
   </main>
@@ -673,6 +674,43 @@ function CodesPromo() {
         <td>{c.active ? <button className="btn sm" onClick={async () => { if (!confirm(tr("Désactiver le code {0} ? Il ne pourra plus être utilisé.", [c.code]))) return; try { await api.post(`/api/admin/promos/${c.id}/desactiver`); toast(tr("Code désactivé")); reload() } catch (er: any) { toast(er.message, true) } }}>{tr("Désactiver")}</button> : <span className="small muted">{tr("Désactivé")}</span>}</td>
       </tr>)}</tbody></table>}
     </>}
+  </section>
+}
+
+/** Game Jam (#1013) : l'interrupteur et les réglages du code. Éteinte : page /jam, lien du menu et code retirés. */
+function JamAdmin() {
+  const { toast } = useApp()
+  const { data, reload } = useLoad<any>('/api/admin/jam')
+  const [f, setF] = useState<any>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { if (data) setF({ ...data.reglages, max_uses: data.reglages.max_uses ?? '' }) }, [data])
+  if (!data || !f) return null
+  const champ = (k: string, label: string, type = 'text') => <label className="stack" style={{ gap: 4 }}><span className="small muted">{label}</span>
+    <input className="field" type={type} value={f[k] ?? ''} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>
+  const enregistrer = async (actif = f.active) => {
+    setBusy(true)
+    try {
+      await api.put('/api/admin/jam', { ...f, active: actif, max_uses: f.max_uses === '' ? null : Number(f.max_uses) })
+      toast(actif ? tr("Jam allumée") : tr("Jam éteinte")); reload()
+    } catch (er: any) { toast(er.message, true) } finally { setBusy(false) }
+  }
+  return <section className="card">
+    <CardHead title={tr("Game Jam")} sub={tr("Éteinte, la page /jam renvoie à l’accueil, le lien du menu disparaît et le code est refusé. Les comptes déjà créés gardent Forge Pro jusqu’à sa date de fin.")} />
+    <div className="row" style={{ gap: 12, alignItems: 'center', marginBottom: 18 }}>
+      <span className={'badge ' + (data.reglages.active ? 'b-g' : '')}>{data.reglages.active ? tr("Allumée") : tr("Éteinte")}</span>
+      <span className="small muted">{tr("Code utilisé {0} fois", [data.utilisations])}{data.reglages.max_uses ? ` / ${data.reglages.max_uses}` : ''}</span>
+      <div style={{ flex: 1 }} />
+      <button className={data.reglages.active ? 'btn' : 'btn pri'} disabled={busy} onClick={() => { if (!data.reglages.active || confirm(tr("Éteindre la jam ? La page /jam, le lien du menu et le code seront retirés tout de suite."))) enregistrer(!data.reglages.active) }}>{data.reglages.active ? tr("Éteindre la jam") : tr("Allumer la jam")}</button>
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
+      {champ('code', tr("Code"))}
+      {champ('jam_start', tr("Début de la jam (compte à rebours)"))}
+      {champ('max_uses', tr("Utilisations maximum (vide = sans limite)"), 'number')}
+      {champ('code_from', tr("Code valable à partir du"))}
+      {champ('code_until', tr("Code valable jusqu’au"))}
+      {champ('pro_until', tr("Forge Pro offert jusqu’au"))}
+    </div>
+    <div className="row" style={{ marginTop: 16, justifyContent: 'flex-end' }}><button className="btn pri" disabled={busy} onClick={() => enregistrer()}>{tr("Enregistrer")}</button></div>
   </section>
 }
 

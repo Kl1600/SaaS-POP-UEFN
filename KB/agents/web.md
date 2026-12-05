@@ -58,6 +58,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #1011 : quand la langue du navigateur n'est pas traduite, la vitrine et l'espace s'affichent en anglais (avant : français pour la vitrine).
 
+#1013 : réglages de la Game Jam dans la table jam (migration 0089, une ligne) : interrupteur, code (JAM27), début de la jam, période du code, fin de Forge Pro offert, utilisations max. GET /api/jam (public, active:false quand éteinte) ; Administration → Game Jam. users.acces_jam garde le code utilisé à l'inscription (#1006).
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.
