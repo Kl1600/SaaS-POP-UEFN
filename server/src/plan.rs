@@ -348,6 +348,124 @@ fn skeleton(genre: &str) -> Vec<(&'static str, Vec<T>)> {
     ]
 }
 
+/// Modèle « Game Jam 7 jours » (#1003) : une liste par jour, chaque tâche planifiée le jour même.
+/// Les dépendances sont des index globaux dans la liste aplatie (jour par jour, dans l'ordre).
+fn jam() -> Vec<(
+    &'static str,
+    Vec<(&'static str, &'static str, &'static [usize], bool)>,
+)> {
+    vec![
+        (
+            "Jour 1 · Thème et idée",
+            vec![
+                (
+                    "Découvrir le thème et noter les idées",
+                    "conception",
+                    &[],
+                    false,
+                ),
+                (
+                    "Voter l’idée et écrire la boucle de jeu (1 page)",
+                    "conception",
+                    &[0],
+                    false,
+                ),
+                ("Créer le projet UEFN et le partager", "code", &[], false),
+            ],
+        ),
+        (
+            "Jour 2 · Prototype",
+            vec![
+                ("Blocking du niveau", "carte", &[1, 2], false),
+                ("Premier prototype jouable", "code", &[1, 2], false),
+            ],
+        ),
+        (
+            "Jour 3 · Boucle de jeu",
+            vec![
+                ("Mécanique principale en Verse", "code", &[4], false),
+                ("Score, manches ou objectif", "code", &[5], false),
+                ("Tester la boucle à deux", "test", &[3, 6], false),
+            ],
+        ),
+        (
+            "Jour 4 · Contenu",
+            vec![
+                ("Décor et habillage", "carte", &[3], true),
+                ("Appareils et réglages", "carte", &[5], false),
+                ("Interface (HUD)", "conception", &[6], false),
+            ],
+        ),
+        (
+            "Jour 5 · Finitions",
+            vec![
+                ("Sons et musique", "conception", &[], true),
+                ("Lumière et ambiance", "carte", &[8], false),
+                ("Miniature et titre", "conception", &[], true),
+            ],
+        ),
+        (
+            "Jour 6 · Tests",
+            vec![
+                ("Playtest à plusieurs", "test", &[7, 9, 10], false),
+                ("Corriger les bugs du playtest", "code", &[14], false),
+                ("Vérifications du niveau", "test", &[9], false),
+            ],
+        ),
+        (
+            "Jour 7 · Publication",
+            vec![
+                ("Publier l’île (code d’île)", "code", &[15, 16], false),
+                (
+                    "Vidéo et captures de la soumission",
+                    "conception",
+                    &[17],
+                    false,
+                ),
+                (
+                    "Envoyer la soumission de la jam",
+                    "test",
+                    &[17, 13, 18],
+                    false,
+                ),
+            ],
+        ),
+    ]
+}
+
+/// Le plan du modèle Game Jam : jour 1 = `start`, dernier jour = `start` + 6.
+fn plan_jam(start: Date, ai: bool) -> (Vec<PlanTask>, Vec<PlanMilestone>) {
+    let mut tasks = vec![];
+    for (d, (lot, list)) in jam().into_iter().enumerate() {
+        for (title, tag, deps, pour_ia) in list {
+            let key = tasks.len();
+            tasks.push(PlanTask {
+                key,
+                title: title.to_string(),
+                tag: tag.to_string(),
+                deps: deps.to_vec(),
+                planned_day: Some(fmt(start + Duration::days(d as i64))),
+                assignee_id: None,
+                ai: ai && pour_ia,
+                lot: lot.to_string(),
+            });
+        }
+    }
+    let milestones = vec![
+        PlanMilestone {
+            title: "Début de la jam".into(),
+            date: fmt(start),
+            kind: "jam".into(),
+        },
+        PlanMilestone {
+            title: "Fin de la jam".into(),
+            date: fmt(start + Duration::days(6)),
+            kind: "sortie".into(),
+        },
+    ];
+    (tasks, milestones)
+}
+
 /// Nombre de tâches du gabarit d'un genre (travail estimé d'une map qui n'a pas encore de tâches, #149).
 pub fn taille_du_gabarit(genre: &str) -> usize {
     skeleton(genre).iter().map(|(_, l)| l.len()).sum()
@@ -361,6 +479,19 @@ pub async fn preview(
 ) -> ApiResult<Value> {
     let ctx = map_ctx(&st, &u, mid).await?;
     ctx.require(Role::Member)?;
+    if b.genre == "jam" {
+        // Modèle Game Jam (#1003) : la date donnée est le premier jour de la jam, week-ends compris.
+        let start = parse_date(&b.release_date).ok_or_else(|| bad("Date de début invalide."))?;
+        if start < today() {
+            return Err(bad("Le premier jour de la jam est déjà passé."));
+        }
+        let (tasks, milestones) = plan_jam(start, b.ai);
+        let human = tasks.iter().filter(|t| !t.ai).count();
+        return Ok(Json(json!({
+            "tasks": tasks, "milestones": milestones,
+            "stats": { "tasks": tasks.len(), "human": human, "ai": tasks.len() - human, "end": fmt(start + Duration::days(6)), "late": false }
+        })));
+    }
     let release = parse_date(&b.release_date).ok_or_else(|| bad("Date de sortie invalide."))?;
     let start = next_workday(today() + Duration::days(1));
     if release <= start + Duration::days(3) {
@@ -572,6 +703,33 @@ pub async fn apply(
                 .execute(&st.db)
                 .await?;
         }
+    }
+    // Modèle Game Jam (#1003) : une page « Règles de la jam » à compléter avec le thème et les règles officielles.
+    if let Some(debut) = b.milestones.iter().find(|m| m.kind == "jam") {
+        let fin = b
+            .milestones
+            .iter()
+            .find(|m| m.kind == "sortie")
+            .map(|m| m.date.clone())
+            .unwrap_or_default();
+        let id = crate::boards::oid;
+        let blocks = json!([
+            { "id": id(), "type": "p", "text": format!("Du {} au {}. Complétez cette page dès que le thème et les règles sont annoncés.", debut.date, fin) },
+            { "id": id(), "type": "h2", "text": "Thème" },
+            { "id": id(), "type": "p", "text": "À compléter à l’annonce du thème." },
+            { "id": id(), "type": "h2", "text": "Règles et contraintes" },
+            { "id": id(), "type": "bullet", "text": "Recopier ici les règles officielles de la jam (lien vers la page de la jam)." },
+            { "id": id(), "type": "h2", "text": "Soumission" },
+            { "id": id(), "type": "bullet", "text": "Code d’île, description, captures et vidéo : voir les tâches du jour 7." },
+        ]);
+        sqlx::query("INSERT INTO pages (map_id, title, icon, blocks, created_by, updated_by) VALUES (?, 'Règles de la jam', '★', ?, ?, ?)")
+            .bind(mid)
+            .bind(blocks.to_string())
+            .bind(u.id)
+            .bind(u.id)
+            .execute(&st.db)
+            .await?;
+        notify(&st, mid, json!({ "t": "refresh", "what": "pages" }));
     }
     log_activity(
         &st,
@@ -1155,5 +1313,45 @@ mod tests_objectifs {
             "avant sa dépendance : repoussée à son jour"
         );
         assert_eq!(v["shifted"], serde_json::json!([2]));
+    }
+}
+
+#[cfg(test)]
+mod tests_jam {
+    use super::*;
+
+    #[test]
+    fn modele_game_jam_7_jours() {
+        let debut = parse_date("2027-01-25").unwrap();
+        let (tasks, ms) = plan_jam(debut, true);
+        // Une liste par jour, du premier au septième jour.
+        let jours: Vec<String> = tasks.iter().filter_map(|t| t.planned_day.clone()).collect();
+        assert_eq!(jours.first().map(String::as_str), Some("2027-01-25"));
+        assert_eq!(jours.last().map(String::as_str), Some("2027-01-31"));
+        assert_eq!(
+            tasks
+                .iter()
+                .map(|t| t.lot.as_str())
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            7
+        );
+        // Une dépendance pointe toujours vers une tâche d'un jour antérieur ou du même jour.
+        for t in &tasks {
+            for d in &t.deps {
+                assert!(*d < t.key, "{} dépend d'une tâche placée après", t.title);
+                assert!(tasks[*d].planned_day <= t.planned_day);
+            }
+        }
+        assert_eq!(
+            (ms[0].kind.as_str(), ms[0].date.as_str()),
+            ("jam", "2027-01-25")
+        );
+        assert_eq!(
+            (ms[1].kind.as_str(), ms[1].date.as_str()),
+            ("sortie", "2027-01-31")
+        );
+        // Sans IA, rien n'est marqué IA.
+        assert!(plan_jam(debut, false).0.iter().all(|t| !t.ai));
     }
 }
