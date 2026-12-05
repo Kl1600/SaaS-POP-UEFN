@@ -1021,6 +1021,43 @@ mod tests {
         assert!(list(State(m.st.clone()), x, Path(m.mid)).await.is_err());
     }
 
+    /// #1018 : un autre membre du studio ne voit pas les agents d'un humain, donc ni leur terminal en direct, ni
+    /// « Interrompre », ni le crayon (Forge ne les montre que sur les agents de la liste qui tournent sur ce PC).
+    #[tokio::test]
+    async fn autre_membre_ne_voit_pas_les_agents() {
+        let m = monde().await;
+        let sid: i64 = sqlx::query_scalar("SELECT studio_id FROM maps WHERE id = ?")
+            .bind(m.mid)
+            .fetch_one(&m.st.db)
+            .await
+            .unwrap();
+        let autre: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash) VALUES ('b@a.fr', 'B', 'x') RETURNING id").fetch_one(&m.st.db).await.unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')")
+            .bind(sid)
+            .bind(autre)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let b = AuthUser {
+            id: autre,
+            email: "b@a.fr".into(),
+            name: "B".into(),
+            sid: String::new(),
+        };
+        let Json(l) = list(State(m.st.clone()), b, Path(m.mid)).await.unwrap();
+        assert!(
+            !l.as_array()
+                .unwrap()
+                .iter()
+                .any(|x| x["id"] == m.a || x["id"] == m.b),
+            "{l}"
+        );
+        let Json(l) = list(State(m.st.clone()), m.humain.clone(), Path(m.mid))
+            .await
+            .unwrap();
+        assert!(l.as_array().unwrap().iter().any(|x| x["id"] == m.a));
+    }
+
     /// #693 : « Retirer de la salle » libère la tâche avec une note et sort l'agent du studio ; « Couper » le passe en
     /// off ; l'agent d'un autre utilisateur est refusé.
     #[tokio::test]
