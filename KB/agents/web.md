@@ -64,6 +64,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #1003 : modèle « Game Jam · 7 jours » dans le Générateur de projet (genre jam, plan.rs plan_jam) : 20 tâches, une liste par jour du premier au septième jour (week-ends compris), objectifs Début / Fin de la jam, page « Règles de la jam » à compléter créée à la validation. Forge n'est pas modifié.
 
+#1007 : page /jam (pages/Jam.tsx, jam.css, FR/EN par tr()) : présentation, fenêtre du code (POST /api/jam/code puis /inscription?jam=CODE), modèle 7 jours, FAQ ; lien « Jam 2027 » avec compte à rebours dans le menu de la vitrine (jamRebours.ts). Les deux lisent /api/jam : jam éteinte → page renvoyée à l'accueil, lien retiré.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.

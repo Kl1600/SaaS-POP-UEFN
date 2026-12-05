@@ -10,6 +10,8 @@ import type { Dict } from '../i18n'
 import '../landing.css'
 import { WaitlistModal } from '../components/Waitlist'
 import LangPicker from '../components/LangPicker'
+import { api } from '../api'
+import { compteARebours, type EtatJam } from '../jamRebours'
 import { useI18n, resetHtmlLang } from '../i18n'
 import { NOUVEAUTES } from '../nouveautes'
 
@@ -85,6 +87,9 @@ const LogoForge = () => <span className="vlogo"><img src="/logo.png" alt="" /><s
 
 export default function Landing() {
   const nav = useNavigate()
+  // Lien « Jam 2027 » du menu (#1007), seulement quand la jam est allumée dans l'administration (#1013).
+  const [jam, setJam] = useState<EtatJam | null>(null)
+  useEffect(() => { api.get('/api/jam').then(setJam).catch(() => {}) }, [])
   const { me } = useApp()
   const { t, lang } = useI18n()
   const v = t.v
@@ -122,6 +127,7 @@ export default function Landing() {
         <MenuFonctions t={t} ouvrir={ouvrir} />
         <a href="#tarifs" onClick={go('tarifs')}>{t.nav.pricing}</a>
         <a href="#nouveautes" onClick={go('nouveautes')}>{v.news}</a>
+        {jam?.active && <a href="/jam" className="vjam" onClick={e => { e.preventDefault(); nav('/jam') }}>{tr("Jam 2027")}{jam.jam_start && compteARebours(jam.jam_start) && <em>{compteARebours(jam.jam_start)}</em>}</a>}
         <a href={docs} onClick={e => { e.preventDefault(); nav(docs) }}>{DOCS[lang.code] ?? 'Documentation'}</a>
       </div>
       <div className="vacts">
