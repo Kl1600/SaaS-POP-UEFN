@@ -54,6 +54,64 @@ pub async fn etat(State(st): State<AppState>) -> ApiResult<Value> {
     })))
 }
 
+pub const CODE_INVALIDE: &str =
+    "Ce code n’existe pas ou n’est plus valable. Vérifiez l’orthographe.";
+
+/// Code de jam valable maintenant (#1006) : jam allumée, même code, dans sa période, quota pas atteint.
+/// Renvoie le code tel que réglé et la fin de Forge Pro offert.
+pub async fn code_valable(st: &AppState, code: &str) -> Result<(String, String), AppError> {
+    let r = lire(st).await?;
+    let dans_les_dates: bool = sqlx::query_scalar("SELECT datetime('now') BETWEEN ? AND ?")
+        .bind(&r.code_from)
+        .bind(&r.code_until)
+        .fetch_one(&st.db)
+        .await?;
+    if !r.active || !code.trim().eq_ignore_ascii_case(&r.code) || !dans_les_dates {
+        return Err(bad(CODE_INVALIDE));
+    }
+    if let Some(max) = r.max_uses {
+        if utilisations(st, &r.code).await? >= max {
+            return Err(bad("Ce code a atteint son nombre d’utilisations."));
+        }
+    }
+    Ok((r.code, r.pro_until))
+}
+
+/// Après la création d'un compte avec un code de jam : Forge Pro offert jusqu'à la date réglée (#1006).
+/// `trial_until` suffit : passé cette date, le compte est en version gratuite, sans rien perdre.
+pub async fn appliquer(
+    st: &AppState,
+    uid: i64,
+    code: &str,
+    pro_until: &str,
+) -> Result<(), AppError> {
+    sqlx::query("UPDATE users SET trial_until = ?, acces_jam = ? WHERE id = ?")
+        .bind(pro_until)
+        .bind(code)
+        .bind(uid)
+        .execute(&st.db)
+        .await?;
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct CodeIn {
+    pub code: String,
+}
+
+/// `POST /api/jam/code` (public) : vérifie le code sur la page /jam, avant l'inscription.
+pub async fn verifier_code(
+    State(st): State<AppState>,
+    crate::security::ClientIp(ip): crate::security::ClientIp,
+    Json(b): Json<CodeIn>,
+) -> ApiResult<Value> {
+    crate::auth::rate_limit(&st, &format!("ip:jam:{ip}"))?;
+    let (code, pro_until) = code_valable(&st, &b.code).await?;
+    Ok(Json(
+        json!({ "ok": true, "code": code, "pro_until": pro_until }),
+    ))
+}
+
 /// `GET /api/admin/jam` : les réglages et le nombre d'utilisations du code.
 pub async fn admin_lire(State(st): State<AppState>, u: AuthUser) -> ApiResult<Value> {
     crate::security::require_admin(&st, &u).await?;
@@ -211,5 +269,60 @@ mod tests {
         };
         assert!(admin_lire(State(st.clone()), u.clone()).await.is_err());
         assert!(admin_ecrire(State(st), u, Json(base())).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn code_et_forge_pro() {
+        let st = crate::test_state().await;
+        assert!(
+            code_valable(&st, "jam27").await.is_ok(),
+            "insensible à la casse"
+        );
+        assert!(code_valable(&st, "JAM26").await.is_err());
+        // Forge Pro offert jusqu'à la date, puis version gratuite sans rien perdre.
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash) VALUES ('j@exemple.fr', 'J', 'x') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let pro = |st: AppState| async move {
+            let n: i64 = sqlx::query_scalar(crate::sql!(
+                "SELECT COUNT(*) FROM users u WHERE u.id = ? AND {}",
+                crate::billing::SQL_PRO
+            ))
+            .bind(uid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+            n == 1
+        };
+        appliquer(&st, uid, "JAM27", "2999-01-01 00:00:00")
+            .await
+            .unwrap();
+        assert!(pro(st.clone()).await);
+        sqlx::query("UPDATE users SET trial_until = '2000-01-01 00:00:00' WHERE id = ?")
+            .bind(uid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        assert!(!pro(st.clone()).await, "après la date : version gratuite");
+        let gardé: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE id = ?")
+            .bind(uid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(gardé, 1);
+        // Quota atteint, période passée, jam éteinte : refusé.
+        sqlx::query("UPDATE jam SET max_uses = 1")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        assert!(code_valable(&st, "JAM27").await.is_err(), "quota");
+        sqlx::query("UPDATE jam SET max_uses = NULL, code_until = '2001-01-01 00:00:00', code_from = '2000-01-01 00:00:00'").execute(&st.db).await.unwrap();
+        assert!(code_valable(&st, "JAM27").await.is_err(), "hors dates");
+        sqlx::query("UPDATE jam SET code_until = '2999-01-01 00:00:00', active = 0")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        assert!(code_valable(&st, "JAM27").await.is_err(), "éteinte");
     }
 }

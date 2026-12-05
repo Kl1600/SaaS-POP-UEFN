@@ -60,6 +60,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #1013 : réglages de la Game Jam dans la table jam (migration 0089, une ligne) : interrupteur, code (JAM27), début de la jam, période du code, fin de Forge Pro offert, utilisations max. GET /api/jam (public, active:false quand éteinte) ; Administration → Game Jam. users.acces_jam garde le code utilisé à l'inscription (#1006).
 
+#1006 : code d'accès de la Game Jam (JAM27) : POST /api/jam/code le vérifie (jam allumée, dates, quota) ; /inscription?jam=CODE ouvre l'inscription sans lien d'accès (mot de passe, Google, Discord) ; le compte reçoit trial_until = pro_until (Forge Pro offert, puis version gratuite) et acces_jam = code. Dates de la jam en UTC (migration 0090 : fins à 23:59 heure de Paris).
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.

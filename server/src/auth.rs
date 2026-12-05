@@ -261,6 +261,9 @@ pub struct RegisterIn {
     password: String,
     invite: Option<String>,
     access: Option<String>,
+    /// Code de la Game Jam (#1006) : ouvre l'inscription comme un lien d'accès, avec Forge Pro offert.
+    #[serde(default)]
+    jam: Option<String>,
     #[serde(default)]
     accept_terms: bool,
 }
@@ -283,11 +286,20 @@ pub async fn register(
     }
     crate::error::check_nom("Nom", &b.name, 1, 80)?;
     crate::security::password_policy(&b.password, &email)?;
+    // Code de la Game Jam (#1006) : vérifié ici, il remplace l'invitation ou le lien d'accès.
+    let jam = match b.jam.as_deref().filter(|c| !c.trim().is_empty()) {
+        Some(c) => Some(crate::jam::code_valable(&st, c).await?),
+        None => None,
+    };
     // Inscriptions sur liste d'attente : il faut une invitation de studio ou un lien d'accès validé.
-    let wid = crate::admin::signup_allowed(&st, &email, &ip, b.invite.as_deref(), b.access.as_deref()).await.map_err(|e| match e {
-        AppError::Forbidden => AppError::Conflict("Les inscriptions se font sur liste d’attente : demandez l’accès à la bêta depuis la page d’accueil.".into()),
-        other => other,
-    })?;
+    let wid = if jam.is_some() {
+        None
+    } else {
+        crate::admin::signup_allowed(&st, &email, &ip, b.invite.as_deref(), b.access.as_deref()).await.map_err(|e| match e {
+            AppError::Forbidden => AppError::Conflict("Les inscriptions se font sur liste d’attente : demandez l’accès à la bêta depuis la page d’accueil.".into()),
+            other => other,
+        })?
+    };
     // Après le contrôle d'accès (#17) : sans invitation ni lien d'accès, on ne peut pas tester qui a un compte.
     let exists: Option<(i64,)> = sqlx::query_as("SELECT id FROM users WHERE email = ?")
         .bind(&email)
@@ -309,6 +321,9 @@ pub async fn register(
         .await?;
     if let Some(w) = wid {
         crate::admin::mark_registered(&st, w, id).await;
+    }
+    if let Some((code, pro_until)) = &jam {
+        crate::jam::appliquer(&st, id, code, pro_until).await?;
     }
     if let Some(tok) = b.invite.filter(|t| !t.is_empty()) {
         // Déjà acceptée par `mark_registered` si elle était pour cette adresse (#952) : le compte est créé de toute façon.
