@@ -1600,6 +1600,13 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .term-bouton{all:unset;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;color:#a3a3a3;cursor:pointer}
 .term-bouton:hover{background:#1c1c1c;color:#f5f5f5}
 .term-bouton:focus-visible{outline:2px solid #ED753E}
+.term-etat-msg{margin-left:8px;font-size:11px;opacity:.65}
+.term-crayon{width:18px;height:18px;margin-left:4px;vertical-align:middle;color:inherit;opacity:.6}
+.term-crayon:hover{opacity:1}
+.term-remplace{text-decoration:line-through;opacity:.55}
+.term-interrompre{display:inline-flex;align-items:center;gap:5px}
+.term-edition{display:flex;align-items:center;gap:6px;margin:0 10px 6px;font-size:12px;color:#a3a3a3}
+.term-edition .term-btn{margin-left:auto}
 .term-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:40;width:min(440px,90vw);padding:14px;max-height:70vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.18)}
 .term-choix{all:unset;display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:9px;cursor:pointer}
 .term-choix:hover,.term-choix:focus-visible{background:var(--hover,rgba(0,0,0,.05))}
