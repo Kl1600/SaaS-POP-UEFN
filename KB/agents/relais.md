@@ -279,3 +279,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : blender.rs en 5.2.5 (zip et .sha256 officiels), 4.5 installé → « Mettre à jour » sur le même disque, ancienne gardée ; enveloppe 5.x (use_nodes, fond du monde) ; banc 5/5 identique ; Forge 0.3.79
 Reste : essai sur le vrai Windows (AppContainer + 5.2)
 ```
+
+```
+FAIT | #1018 Forge · agents en direct : interrompre, écrire pendant qu'il travaille, modifier un message | 05/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : direct.rs : file des messages tenue par Forge (en attente → pris), interruption (Claude : control_request interrupt, secours à 5 s par relance --resume ; par tours : processus du tour arrêté), correction du dernier message ; terminal : Interrompre, Échap, Ctrl+Entrée, crayon ; Forge 0.3.81
+Constat : resume_session_at (reprise à un message) n'existe que dans le SDK Python ≥ 0.2.137, pas comme option documentée de la CLI : non utilisé, la correction est envoyée comme remplaçant le message précédent
+Reste : essai avec le vrai Claude Code dans Forge
+```
