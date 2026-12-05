@@ -559,6 +559,7 @@ fn api() -> Router<AppState> {
             get(jam::admin_lire).put(jam::admin_ecrire),
         )
         .route("/api/jam", get(jam::etat))
+        .route("/api/jam/code", post(jam::verifier_code))
         .route(
             "/api/admin/promos/{id}/desactiver",
             post(promos::desactiver),

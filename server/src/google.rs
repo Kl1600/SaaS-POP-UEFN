@@ -66,6 +66,8 @@ pub struct StartIn {
     #[serde(default)]
     access: Option<String>,
     #[serde(default)]
+    jam: Option<String>,
+    #[serde(default)]
     remember: Option<String>,
 }
 
@@ -78,6 +80,9 @@ pub(crate) struct Flux {
     pub(crate) remember: bool,
     pub(crate) invite: Option<String>,
     pub(crate) access: Option<String>,
+    /// Code de la Game Jam (#1006).
+    #[serde(default)]
+    pub(crate) jam: Option<String>,
 }
 
 fn nom_cookie(st: &AppState) -> &'static str {
@@ -127,6 +132,7 @@ pub async fn start(
         remember: q.remember.as_deref() != Some("0"),
         invite: jeton_court(q.invite),
         access: jeton_court(q.access),
+        jam: jeton_court(q.jam),
     };
     let url = reqwest::Url::parse_with_params(
         AUTH_URL,
@@ -259,6 +265,19 @@ pub(crate) async fn compte_pour_fournisseur(
     invite: Option<&str>,
     access: Option<&str>,
 ) -> Result<i64, String> {
+    compte_avec_jam(st, four, id, ip, invite, access, None).await
+}
+
+/// Comme `compte_pour_fournisseur`, avec le code de la Game Jam (#1006) pour un nouveau compte.
+pub(crate) async fn compte_avec_jam(
+    st: &AppState,
+    four: Fournisseur,
+    id: &Identite,
+    ip: &str,
+    invite: Option<&str>,
+    access: Option<&str>,
+    jam: Option<&str>,
+) -> Result<i64, String> {
     let e = |_| "erreur".to_string();
     let row: Option<(i64, Option<String>, i64, i64)> = sqlx::query_as(crate::sql!(
         "SELECT id, {c}, disabled, activation_pending FROM users WHERE {c} = ?1 OR email = ?2 ORDER BY {c} = ?1 DESC LIMIT 1",
@@ -306,8 +325,20 @@ pub(crate) async fn compte_pour_fournisseur(
         crate::security::audit(st, Some(uid), "connexion", four.nom(), ip).await;
         return Ok(uid);
     }
-    // Nouveau compte : mêmes règles que l'inscription par mot de passe.
-    let wid = match crate::admin::signup_allowed(st, &id.email, ip, invite, access).await {
+    // Nouveau compte : mêmes règles que l'inscription par mot de passe ; un code de jam valable les remplace.
+    let jam = match jam.filter(|c| !c.trim().is_empty()) {
+        Some(c) => Some(
+            crate::jam::code_valable(st, c)
+                .await
+                .map_err(|_| "jam".to_string())?,
+        ),
+        None => None,
+    };
+    let wid = match if jam.is_some() {
+        Ok(None)
+    } else {
+        crate::admin::signup_allowed(st, &id.email, ip, invite, access).await
+    } {
         Ok(w) => w,
         Err(AppError::Forbidden) | Err(AppError::Conflict(_)) => return Err("liste".into()),
         // Invitation ou lien d'accès invalide, expiré ou pour une autre adresse.
@@ -329,6 +360,11 @@ pub(crate) async fn compte_pour_fournisseur(
     .map_err(e)?;
     if let Some(w) = wid {
         crate::admin::mark_registered(st, w, uid).await;
+    }
+    if let Some((code, pro_until)) = &jam {
+        crate::jam::appliquer(st, uid, code, pro_until)
+            .await
+            .map_err(|_| "erreur".to_string())?;
     }
     if let Some(tok) = invite {
         let _ = crate::studio::accept_invite_for(st, uid, tok).await;
@@ -408,12 +444,14 @@ pub async fn retour(
         Ok(i) => i,
         Err(r) => return refus(jar, r),
     };
-    let uid = match compte_pour(
+    let uid = match compte_avec_jam(
         &st,
+        Fournisseur::Google,
         &ident,
         &ip,
         flux.invite.as_deref(),
         flux.access.as_deref(),
+        flux.jam.as_deref(),
     )
     .await
     {
@@ -588,6 +626,7 @@ mod tests {
             Query(StartIn {
                 invite: None,
                 access: None,
+                jam: None,
                 remember: None,
             }),
         )

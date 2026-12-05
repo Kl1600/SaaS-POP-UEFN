@@ -704,11 +704,11 @@ function JamAdmin() {
     </div>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
       {champ('code', tr("Code"))}
-      {champ('jam_start', tr("Début de la jam (compte à rebours)"))}
+      {champ('jam_start', tr("Début de la jam, heure UTC (compte à rebours)"))}
       {champ('max_uses', tr("Utilisations maximum (vide = sans limite)"), 'number')}
-      {champ('code_from', tr("Code valable à partir du"))}
-      {champ('code_until', tr("Code valable jusqu’au"))}
-      {champ('pro_until', tr("Forge Pro offert jusqu’au"))}
+      {champ('code_from', tr("Code valable à partir du (UTC)"))}
+      {champ('code_until', tr("Code valable jusqu’au (UTC)"))}
+      {champ('pro_until', tr("Forge Pro offert jusqu’au (UTC)"))}
     </div>
     <div className="row" style={{ marginTop: 16, justifyContent: 'flex-end' }}><button className="btn pri" disabled={busy} onClick={() => enregistrer()}>{tr("Enregistrer")}</button></div>
   </section>

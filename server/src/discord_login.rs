@@ -5,7 +5,9 @@
 //! Réglages : `DISCORD_CLIENT_ID` et `DISCORD_CLIENT_SECRET` (dans l'environnement du serveur, jamais dans le dépôt).
 //! Adresse de retour à déclarer chez Discord : `{POP_PUBLIC_URL}/api/auth/discord/retour`.
 
-use crate::google::{compte_pour_fournisseur, egal, jeton_court, Flux, Fournisseur, Identite};
+use crate::google::{
+    compte_avec_jam, compte_pour_fournisseur, egal, jeton_court, Flux, Fournisseur, Identite,
+};
 use crate::{auth, AppState};
 use axum::{
     extract::{Query, State},
@@ -61,6 +63,8 @@ pub struct StartIn {
     #[serde(default)]
     access: Option<String>,
     #[serde(default)]
+    jam: Option<String>,
+    #[serde(default)]
     remember: Option<String>,
 }
 
@@ -98,6 +102,7 @@ pub async fn start(
         remember: q.remember.as_deref() != Some("0"),
         invite: jeton_court(q.invite),
         access: jeton_court(q.access),
+        jam: jeton_court(q.jam),
     };
     let url = reqwest::Url::parse_with_params(
         AUTH_URL,
@@ -232,13 +237,14 @@ pub async fn retour(
         Ok(i) => i,
         Err(r) => return refus(jar, r),
     };
-    let uid = match compte_pour_fournisseur(
+    let uid = match compte_avec_jam(
         &st,
         Fournisseur::Discord,
         &ident,
         &ip,
         flux.invite.as_deref(),
         flux.access.as_deref(),
+        flux.jam.as_deref(),
     )
     .await
     {
@@ -341,6 +347,7 @@ mod tests {
             Query(StartIn {
                 invite: None,
                 access: None,
+                jam: None,
                 remember: None,
             }),
         )

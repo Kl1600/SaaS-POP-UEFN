@@ -4,7 +4,7 @@ import { api } from '../api'
 import { useApp } from '../state'
 import { WaitlistPage } from '../components/Waitlist'
 import { BlockView } from './Pages'
-import { tr } from '../i18n/t'
+import { tr, LOCALE } from '../i18n/t'
 import { LegalLinks } from './Legal'
 import LangPicker from '../components/LangPicker'
 
@@ -40,7 +40,7 @@ const GOOGLE_ERREURS = (): Record<string, string> => ({
  *  (seulement celles configurées sur le serveur, et jamais dans POP Forge : Google refuse les fenêtres intégrées). */
 const LOGO_GOOGLE = <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
 const LOGO_DISCORD = <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#5865F2" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.23 1.99a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z" /></svg>
-function Connexions({ invite, access, rester, inscription }: { invite?: string; access?: string; rester: boolean; inscription: boolean }) {
+function Connexions({ invite, access, jam, rester, inscription }: { invite?: string; access?: string; jam?: string; rester: boolean; inscription: boolean }) {
   const [google, setGoogle] = useState(false)
   const [discord, setDiscord] = useState(false)
   useEffect(() => {
@@ -51,6 +51,7 @@ function Connexions({ invite, access, rester, inscription }: { invite?: string; 
   const q = new URLSearchParams({ remember: rester ? '1' : '0' })
   if (invite) q.set('invite', invite)
   if (access) q.set('access', access)
+  if (jam) q.set('jam', jam)
   const liste = [google && { id: 'google', nom: 'Google', logo: LOGO_GOOGLE, href: `/api/auth/google/start?${q}` },
     discord && { id: 'discord', nom: 'Discord', logo: LOGO_DISCORD, href: `/api/auth/discord/start?${q}` }].filter(Boolean) as { id: string; nom: string; logo: JSX.Element; href: string }[]
   if (!liste.length) return null
@@ -66,7 +67,7 @@ function Connexions({ invite, access, rester, inscription }: { invite?: string; 
 /** Invitation de studio lue sur le serveur (#952) : pendant la bêta, se connecter ou demander l'accès à la bêta. */
 type Invitation = { email: string; studio: string; beta: boolean }
 
-export function Login({ invite, initial, access, invitation, onDemande }: { invite?: string; initial?: 'login' | 'register'; access?: { token: string; email: string; name: string }; invitation?: Invitation; onDemande?: () => void }) {
+export function Login({ invite, initial, access, invitation, onDemande, jam }: { invite?: string; initial?: 'login' | 'register'; access?: { token: string; email: string; name: string }; invitation?: Invitation; onDemande?: () => void; jam?: { code: string; pro_until: string } }) {
   const { reload } = useApp()
   // Pendant la bêta (#952), une invitation ne crée pas de compte : on se connecte, ou on demande l'accès à la bêta.
   const betaInvite = !!invite && !!invitation?.beta
@@ -87,14 +88,14 @@ export function Login({ invite, initial, access, invitation, onDemande }: { invi
         return
       }
       if (mode === 'login') { await api.post('/api/auth/login', { login: f.email.trim(), password: f.password, remember: rester }); if (rester) await garderSessionForge() }
-      else await api.post('/api/auth/register', { ...f, invite, access: access?.token, accept_terms: terms })
+      else await api.post('/api/auth/register', { ...f, invite, access: access?.token, jam: jam?.code, accept_terms: terms })
       if (invite && mode === 'login') await api.post('/api/invitations/accept', { token: invite })
       await reload()
-      if (invite || access) location.href = '/'
+      if (invite || access || jam) location.href = '/'
     } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
   }
   const titre = mode === 'login' ? tr("Connexion à POP Forge") : mode === 'forgot' ? tr("Mot de passe oublié") : tr("Créer un compte")
-  const sous = location.pathname === '/autoriser' ? tr("Connectez-vous pour autoriser votre IA à accéder à POP.") : betaInvite && mode === 'login' ? tr("Vous êtes invité dans le studio {0}. Connectez-vous pour accepter l’invitation.", [invitation!.studio]) : invite ? tr("Vous avez été invité dans un studio.") : access && mode === 'register' ? tr("Votre accès à la bêta est validé : créez votre compte.") : ''
+  const sous = location.pathname === '/autoriser' ? tr("Connectez-vous pour autoriser votre IA à accéder à POP.") : betaInvite && mode === 'login' ? tr("Vous êtes invité dans le studio {0}. Connectez-vous pour accepter l’invitation.", [invitation!.studio]) : invite ? tr("Vous avez été invité dans un studio.") : jam && mode === 'register' ? tr("Code {0} accepté : votre accès est ouvert, avec Forge Pro offert jusqu’au {1}. Créez votre compte.", [jam.code, new Date(jam.pro_until.replace(' ', 'T') + 'Z').toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' })]) : access && mode === 'register' ? tr("Votre accès à la bêta est validé : créez votre compte.") : ''
   return (
     <div className="auth app auth-a">
       <nav className="auth-a-nav">
@@ -105,7 +106,7 @@ export function Login({ invite, initial, access, invitation, onDemande }: { invi
         <span className="auth-a-logo" aria-hidden="true"><img src="/logo.png" alt="" /><small>FORGE</small></span>
         <h1>{titre}</h1>
         {sous && <p className="auth-a-sous">{sous}</p>}
-        {mode !== 'forgot' && <Connexions invite={invite} access={access?.token} rester={rester} inscription={mode === 'register' || !!invite || !!access} />}
+        {mode !== 'forgot' && <Connexions invite={invite} access={access?.token} jam={jam?.code} rester={rester} inscription={mode === 'register' || !!invite || !!access || !!jam} />}
         {mode === 'register' && <input className="field" aria-label={tr("Nom")} placeholder={tr("Nom")} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} required maxLength={80} autoComplete="name" />}
         <input className="field" aria-label={mode === 'login' ? tr("Identifiant ou e-mail") : 'E-mail'} placeholder={mode === 'login' ? tr("Identifiant ou e-mail") : 'E-mail'} type={mode === 'login' ? 'text' : 'email'} inputMode={mode === 'login' ? 'text' : 'email'} autoCapitalize="off" autoCorrect="off" spellCheck={false} value={f.email} onChange={e => setF({ ...f, email: e.target.value })} required autoComplete={mode === 'login' ? 'username' : 'email'} readOnly={!!access && mode === 'register'} />
         {mode !== 'forgot' && <input className="field" type="password" aria-label={tr("Mot de passe")} placeholder={mode === 'register' ? tr("Mot de passe (10 caractères minimum)") : tr("Mot de passe")} value={f.password} onChange={e => setF({ ...f, password: e.target.value })} required minLength={mode === 'register' ? 10 : 1} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />}
@@ -353,9 +354,15 @@ export function Welcome() {
 /** /inscription : avec un lien d'accès validé → création du compte ; sinon → demande de liste d'attente. */
 export function Signup() {
   const token = new URLSearchParams(location.search).get('acces')
+  // Code de la Game Jam (#1006) : /inscription?jam=JAM27, vérifié avant d'afficher l'inscription.
+  const codeJam = new URLSearchParams(location.search).get('jam')
+  const [jam, setJam] = useState<{ code: string; pro_until: string } | null | 'bad'>(null)
+  useEffect(() => { if (codeJam) api.post('/api/jam/code', { code: codeJam }).then(setJam).catch(() => setJam('bad')) }, [codeJam])
   const [state, setState] = useState<{ email: string; name: string } | null | 'bad'>(null)
   useEffect(() => { if (token) api.get(`/api/waitlist/access?token=${encodeURIComponent(token)}`).then(setState).catch(() => setState('bad')) }, [token])
+  if (codeJam && jam && jam !== 'bad') return <Login initial="register" jam={jam} />
+  if (codeJam && jam === null) return <div className="auth" />
   if (token && state && state !== 'bad') return <Login initial="register" access={{ token, ...state }} />
   if (token && state === null) return <div className="auth" />
-  return <WaitlistPage invalid={state === 'bad'} />
+  return <WaitlistPage invalid={state === 'bad' || jam === 'bad'} />
 }
