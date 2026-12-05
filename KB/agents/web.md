@@ -62,6 +62,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #1006 : code d'accès de la Game Jam (JAM27) : POST /api/jam/code le vérifie (jam allumée, dates, quota) ; /inscription?jam=CODE ouvre l'inscription sans lien d'accès (mot de passe, Google, Discord) ; le compte reçoit trial_until = pro_until (Forge Pro offert, puis version gratuite) et acces_jam = code. Dates de la jam en UTC (migration 0090 : fins à 23:59 heure de Paris).
 
+#1003 : modèle « Game Jam · 7 jours » dans le Générateur de projet (genre jam, plan.rs plan_jam) : 20 tâches, une liste par jour du premier au septième jour (week-ends compris), objectifs Début / Fin de la jam, page « Règles de la jam » à compléter créée à la validation. Forge n'est pas modifié.
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.

@@ -13,6 +13,8 @@ import { AvisFaisabilite, EquipeMap } from '../components/Faisabilite'
 const GENRES: [string, string, string][] = [
   ['cr', tr("Gendarmes et voleurs"), tr("Équipes, braquages, boutique")], ['tycoon', tr("Tycoon"), tr("Production, améliorations")], ['boxfight', tr("Box fight / Zone wars"), tr("Manches courtes")],
   ['deathrun', tr("Deathrun / Parkour"), tr("Niveaux, checkpoints")], ['horreur', tr("Horreur / Histoire"), tr("Narration, ambiance")], ['course', tr("Course"), tr("Circuits, chronos")], ['party', tr("Party game"), tr("Mini-jeux")],
+  // Modèle Game Jam 7 jours (#1003) : une liste de tâches par jour, à partir du premier jour de la jam.
+  ['jam', tr("Game Jam · 7 jours"), tr("Une liste par jour, du thème à la soumission")],
 ]
 
 export default function Plan() {
@@ -110,7 +112,7 @@ function Wizard({ done }: { done: () => void }) {
       </CardHead>
       {step === 1 && <>
         <h3 style={{ fontWeight: 500 }}>{tr("Quel genre de map ?")}</h3>
-        <div className="opts">{GENRES.map(([k, l, h]) => <button key={k} className={'opt' + (genre === k ? ' sel' : '')} aria-pressed={genre === k} onClick={() => setGenre(k)}><b style={{ fontWeight: 500 }}>{l}</b><span className="small muted">{h}</span></button>)}</div>
+        <div className="opts">{GENRES.map(([k, l, h]) => <button key={k} className={'opt' + (genre === k ? ' sel' : '')} aria-pressed={genre === k} onClick={() => { setGenre(k); if (k === 'jam') setDate(d => d < ymd(new Date()) || d === (map?.release_date ?? '') ? '2027-01-25' : d) }}><b style={{ fontWeight: 500 }}>{l}</b><span className="small muted">{h}</span></button>)}</div>
         <label className="row" style={{ marginTop: 16 }}><input type="checkbox" checked={fromBoard} onChange={e => setFromBoard(e.target.checked)} />{tr("Ajouter les post-it votés du tableau blanc")}</label>
       </>}
       {step === 2 && <>
@@ -132,8 +134,9 @@ function Wizard({ done }: { done: () => void }) {
         </div>
       </>}
       {step === 4 && <>
-        <h3 style={{ fontWeight: 500 }}>{tr("Date de sortie")}</h3>
-        <input className="field" type="date" value={date} onChange={e => setDate(e.target.value)} aria-label={tr("Date de sortie")} />
+        <h3 style={{ fontWeight: 500 }}>{genre === 'jam' ? tr("Premier jour de la jam") : tr("Date de sortie")}</h3>
+        <input className="field" type="date" value={date} onChange={e => setDate(e.target.value)} aria-label={genre === 'jam' ? tr("Premier jour de la jam") : tr("Date de sortie")} />
+        {genre === 'jam' && <p className="small muted" style={{ marginTop: 8 }}>{tr("Les tâches sont placées du premier au septième jour, week-ends compris, avec une page « Règles de la jam » à compléter.")}</p>}
       </>}
       <div className="row" style={{ justifyContent: 'space-between', marginTop: 24 }}>
         <button className="btn" disabled={step === 1} onClick={() => setStep(step - 1)}>{tr("Précédent")}</button>
