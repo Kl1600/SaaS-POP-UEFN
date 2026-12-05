@@ -3,6 +3,15 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #914 Level design · Kits de props et décoration avec galerie dans le brief | 04/12
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : 10 kits (server/data/kits_props.json), 116 pièces validées par envoi en session (TestPopHub) et ajoutées au catalogue ; scène témoin capturée puis retirée par kit (web/public/kits/Props_*) ; brief.props_kits (migration 0088, 2 au plus), galerie dans le brief ; list_kits → prop_kits ; scatter_props sans props → pièces du kit (kit ou brief)
+Piège : l'ensemble Helios « Farm » est presque entièrement refusé par Epic ; l'envoi échoue tant que la session n'a pas fini de charger (KB/UEFN.md)
+Reste : dress_zone ne tire pas encore ses pièces du kit de props du brief (hors périmètre)
+Bloque : rien
+```
+
+```
 FAIT | #972 Blender : garder et importer dans UEFN les textures cuites ou peintes avec le modèle | 02/12
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : T_*.png gardées (enveloppe, galerie, bibliothèque), importées avec le mesh + consigne ; test bpy 5.2 (cuisson)
