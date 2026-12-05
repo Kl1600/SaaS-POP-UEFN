@@ -3,6 +3,11 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.81 · 05/12/2026
+- Agents en direct : bouton « Interrompre » (ou Échap) pendant qu'un agent travaille ; il reste ouvert et garde sa conversation.
+- On peut écrire pendant qu'il travaille : le message est « en attente » puis part à la fin du tour ; Ctrl+Entrée interrompt et envoie.
+- Crayon sur son dernier message (ou un message en attente) pour le corriger : l'agent reçoit la version corrigée, le fil montre « modifié ».
+
 ## 0.3.80 · 02/12/2026
 - Blender : les textures cuites ou peintes d'un modèle (T_*.png) restent avec lui dans la galerie, sont importées dans UEFN dans le même dossier que le mesh et publiées avec lui dans la bibliothèque.
 
