@@ -19,6 +19,7 @@ import { Paywall } from './components/Billing'
 import { UnsubscribePage } from './components/Waitlist'
 import { tr } from './i18n/t'
 const Landing = lazy(() => import('./pages/Landing'))
+const Jam = lazy(() => import('./pages/Jam'))
 const Docs = lazy(() => import('./pages/Docs'))
 const Admin = lazy(() => import('./pages/Admin'))
 const Authorize = lazy(() => import('./pages/Authorize'))
@@ -44,6 +45,8 @@ function Gate() {
   if (loc.pathname === '/docs' || loc.pathname.startsWith('/docs/')) return <Suspense fallback={<div className="auth" />}><Routes>
     <Route path="/docs" element={<Docs />} /><Route path="/docs/:lang" element={<Docs />} /><Route path="/docs/:lang/:slug" element={<Docs />} />
   </Routes></Suspense>
+  // Page de la Game Jam (#1007) : publique, avec ou sans compte ; éteinte dans l'administration, elle renvoie à l'accueil.
+  if (loc.pathname === '/jam') return <Suspense fallback={<div className="auth" />}><Jam /></Suspense>
   if (loading) return <div className="auth" />
   if (!me) return <Routes>
     <Route path="/" element={<Suspense fallback={<div className="auth" />}><Landing /></Suspense>} />
