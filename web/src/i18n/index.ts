@@ -61,13 +61,14 @@ function initial(): Lang {
   try { saved = localStorage.getItem(KEY) } catch { /* stockage indisponible */ }
   const byCode = (c: string | null) => c ? LANGS.find(l => l.code.toLowerCase() === c.toLowerCase()) : undefined
   if (byCode(saved)) return byCode(saved)!
-  for (const n of (navigator.languages?.length ? navigator.languages : [navigator.language || 'fr'])) {
+  for (const n of (navigator.languages?.length ? navigator.languages : [navigator.language || 'en'])) {
     const exact = byCode(n); if (exact) return exact
     const base = n.split('-')[0].toLowerCase()
     if (base === 'pt') return byCode(/pt-pt/i.test(n) ? 'pt-PT' : 'pt-BR')!
     const b = LANGS.find(l => l.code.split('-')[0] === base); if (b) return b
   }
-  return LANGS[0]
+  // Langue du navigateur non traduite : anglais (#1011).
+  return byCode('en') ?? LANGS[0]
 }
 
 let state: { lang: Lang; t: Dict } = { lang: LANGS[0], t: fr }
