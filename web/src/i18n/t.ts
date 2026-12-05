@@ -10,7 +10,7 @@ function pick(): AppLang {
   let saved: string | null = null
   try { saved = localStorage.getItem(KEY) } catch { /* stockage indisponible */ }
   if (saved) return saved === 'fr' ? 'fr' : 'en'
-  const list = typeof navigator !== 'undefined' ? (navigator.languages?.length ? navigator.languages : [navigator.language || 'fr']) : ['fr']
+  const list = typeof navigator !== 'undefined' ? (navigator.languages?.length ? navigator.languages : [navigator.language || 'en']) : ['en']
   return list[0]?.toLowerCase().startsWith('fr') ? 'fr' : 'en'
 }
 

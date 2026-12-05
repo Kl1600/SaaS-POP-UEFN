@@ -56,6 +56,8 @@ Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agen
 
 #988 : les sections de l'administration sont des sous-onglets sous « Administration » dans la barre latérale du site (adminOnglets.ts partagé, adresse /admin?onglet=…) ; plus de rangée d'onglets en haut de la page.
 
+#1011 : quand la langue du navigateur n'est pas traduite, la vitrine et l'espace s'affichent en anglais (avant : français pour la vitrine).
+
 ### 2026-11-29 · #782 · bouton Dashboard de la vitrine à droite
 - Fait : Landing.tsx : bouton « Dashboard » (compte connecté) déplacé dans .lacts, après le choix de langue.
 - Vérifié : capture Playwright.
