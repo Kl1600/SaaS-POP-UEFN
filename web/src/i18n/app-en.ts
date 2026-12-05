@@ -5703,5 +5703,6 @@ const EN: Record<string, string> = {
  "Pas encore répondu.": "Not answered yet.",
  "Cette map est marquée « tenue personnalisée » : les gains d'engagement estimés ou importés peuvent ne plus être versés.": "This map is marked “custom outfit”: estimated or imported engagement earnings may no longer be paid.",
  "Modifier la réponse": "Change the answer",
+ "Réponse inconnue : oui ou non.": "Unknown answer: yes or no.",
 }
 export default EN
