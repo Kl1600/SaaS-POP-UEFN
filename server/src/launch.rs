@@ -336,6 +336,53 @@ pub async fn churn(
     ))
 }
 
+/// Tenue des joueurs (#992) : l'île remplace-t-elle la tenue équipée des joueurs (tenues personnalisées, UEFN
+/// v44.00) ? Gardé dans `publish_checks` sous la clé `tenue`, hors de la liste générale : `warn` = oui,
+/// `ok` = non, pas de ligne ou `todo` = pas encore répondu. Oui = plus de revenus d'engagement (voir KB/UEFN.md).
+const TENUE: &str = "tenue";
+
+fn tenue_json(status: Option<&str>) -> Value {
+    json!({ "reponse": match status { Some("warn") => json!("oui"), Some("ok") => json!("non"), _ => Value::Null } })
+}
+
+pub async fn tenue(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path(mid): Path<i64>,
+) -> ApiResult<Value> {
+    map_ctx(&st, &u, mid).await?;
+    let s: Option<String> =
+        sqlx::query_scalar("SELECT status FROM publish_checks WHERE map_id = ? AND key = ?")
+            .bind(mid)
+            .bind(TENUE)
+            .fetch_optional(&st.db)
+            .await?;
+    Ok(Json(tenue_json(s.as_deref())))
+}
+
+#[derive(Deserialize)]
+pub struct TenueIn {
+    reponse: Option<String>,
+}
+
+pub async fn set_tenue(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path(mid): Path<i64>,
+    Json(b): Json<TenueIn>,
+) -> ApiResult<Value> {
+    map_ctx(&st, &u, mid).await?.require(Role::Freelance)?;
+    let status = match b.reponse.as_deref() {
+        Some("oui") => "warn",
+        Some("non") => "ok",
+        None => "todo",
+        _ => return Err(bad("Réponse inconnue : oui ou non.")),
+    };
+    sqlx::query("INSERT INTO publish_checks (map_id, key, status) VALUES (?, ?, ?) ON CONFLICT(map_id, key) DO UPDATE SET status = excluded.status")
+        .bind(mid).bind(TENUE).bind(status).execute(&st.db).await?;
+    Ok(Json(tenue_json(Some(status))))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -378,5 +425,80 @@ mod tests {
                 assert!(!t.contains(mot), "vérification {k} : « {mot} »");
             }
         }
+    }
+
+    #[tokio::test]
+    async fn tenue_gardee_par_map() {
+        let st = crate::test_state().await;
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mut maps = vec![];
+        for n in ["A", "B"] {
+            let id: i64 =
+                sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, ?) RETURNING id")
+                    .bind(sid)
+                    .bind(n)
+                    .fetch_one(&st.db)
+                    .await
+                    .unwrap();
+            maps.push(id);
+        }
+        let mut us = vec![];
+        for (e, role) in [("moi@a.fr", "member"), ("vue@a.fr", "viewer")] {
+            let id: i64 = sqlx::query_scalar(
+                "INSERT INTO users (email, name, password_hash, plan) VALUES (?, ?, 'x', 'pro') RETURNING id",
+            )
+            .bind(e)
+            .bind(e)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+            sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, ?)")
+                .bind(sid)
+                .bind(id)
+                .bind(role)
+                .execute(&st.db)
+                .await
+                .unwrap();
+            us.push(AuthUser {
+                id,
+                email: e.into(),
+                name: e.into(),
+                sid: String::new(),
+            });
+        }
+        let lire = |m: i64| tenue(State(st.clone()), us[0].clone(), Path(m));
+        let ecrire = |u: &AuthUser, m: i64, r: Option<&str>| {
+            set_tenue(
+                State(st.clone()),
+                u.clone(),
+                Path(m),
+                Json(TenueIn {
+                    reponse: r.map(String::from),
+                }),
+            )
+        };
+        // Pas encore répondu.
+        assert!(lire(maps[0]).await.unwrap().0["reponse"].is_null());
+        // Oui sur A : gardé pour A seulement.
+        ecrire(&us[0], maps[0], Some("oui")).await.unwrap();
+        assert_eq!(lire(maps[0]).await.unwrap().0["reponse"], "oui");
+        assert!(lire(maps[1]).await.unwrap().0["reponse"].is_null());
+        // Non, puis effacer.
+        ecrire(&us[0], maps[0], Some("non")).await.unwrap();
+        assert_eq!(lire(maps[0]).await.unwrap().0["reponse"], "non");
+        ecrire(&us[0], maps[0], None).await.unwrap();
+        assert!(lire(maps[0]).await.unwrap().0["reponse"].is_null());
+        // Réponse inconnue et lecteur seul : refusés.
+        assert!(ecrire(&us[0], maps[0], Some("peut-être")).await.is_err());
+        assert!(ecrire(&us[1], maps[0], Some("oui")).await.is_err());
+        // La liste générale de vérification ne montre pas ce point.
+        let l = checks(State(st.clone()), us[0].clone(), Path(maps[0]))
+            .await
+            .unwrap()
+            .0;
+        assert!(!l.as_array().unwrap().iter().any(|c| c["key"] == TENUE));
     }
 }
