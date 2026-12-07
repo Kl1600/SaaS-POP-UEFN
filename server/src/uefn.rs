@@ -1626,8 +1626,7 @@ async fn prepare(
             };
             for it in &items {
                 let class = it["class"].as_str().unwrap_or("");
-                if !class.starts_with('/')
-                    || !class.ends_with("_C")
+                if !piece_posable(class)
                     || !nombres(&it["location"])
                     || !nombres(&it["rotation"])
                     || !nombres(&it["scale"])
@@ -2853,9 +2852,39 @@ pub async fn delete_filter(
     Ok(Json(json!({ "ok": true })))
 }
 
+/// Pièce d'un kit posée par `modular_build` / `dress_build` : une classe Blueprint d'un kit Fortnite (`/…/Nom.Nom_C`)
+/// ou un asset importé, comme les meshes du kit cartoon (#1042 : `/…/POP/Kit_Sol_Herbe_1.Kit_Sol_Herbe_1`).
+fn piece_posable(class: &str) -> bool {
+    if !class.starts_with('/') {
+        return false;
+    }
+    if class.ends_with("_C") {
+        return true;
+    }
+    let Some((paquet, objet)) = class.rsplit_once('.') else {
+        return false;
+    };
+    let sain = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '/');
+    !class.contains("//") && paquet.chars().all(sain) && paquet.rsplit('/').next() == Some(objet)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1042 : les meshes importés du kit cartoon sont posables, comme les Blueprints des kits Fortnite.
+    #[test]
+    fn pieces_posables() {
+        assert!(piece_posable(
+            "/44f07e39-46eb-4b78-87c2-22a041299272/POP/Kit_Sol_Herbe_1796665948.Kit_Sol_Herbe_1796665948"
+        ));
+        assert!(piece_posable("/Game/Athena/Items/Kits/Wall_A.Wall_A_C"));
+        assert!(!piece_posable("Kit_Sol.Kit_Sol"));
+        assert!(!piece_posable("/Game/Kit_Sol"));
+        assert!(!piece_posable("/Game/Kit_Sol.Autre"));
+        assert!(!piece_posable("/Game/Kit Sol.Kit Sol"));
+        assert!(!piece_posable("/Game//Kit_Sol.Kit_Sol"));
+    }
 
     /// #787 : le fichier réservé par Lore et le paquet de l'acteur dans UEFN désignent le même acteur.
     #[test]
