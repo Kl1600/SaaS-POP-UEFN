@@ -498,3 +498,19 @@ Fait : colonne style_briefs.mode (0091), brief::exiger_fortnite refuse build_mod
 Piège : éditer en Python sous Windows passe les fichiers en CRLF (diff énorme, review refuse) : écrire en binaire
 Reste : vrai UEFN pas essayé ; scatter_props pas limité en custom
 ```
+
+```
+FAIT | #1034 UEFN : suppressions des IA sans validation | 07/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : delete_actors et undo_action exécutent aussitôt (journalisés, restaurables) ; réglage ia_supprime retiré (route, écran), colonne gardée ; décision, AGENTS.md, docs
+Piège : changer /docs demande python tools/docs.py (llms.txt), sinon CI de main rouge
+Reste : écran des anciennes demandes (Organizer.tsx) à retirer quand il n'y en a plus
+```
+
+```
+FAIT | #1021 Blender : kit modulaire cartoon des maps 100 % custom | 07/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : 13 pièces blender:cartoon_*, palette de 7 couleurs, studio3d §9 ; scène témoin dans TestPopHub (KB/kit-cartoon) puis retirée
+Piège : l'export Blender inverse Y (lacets des coins dans §9) ; l'index des assets met quelques secondes à oublier un acteur supprimé
+Reste : #1028 (build_modular et dress_zone en mode custom)
+```
