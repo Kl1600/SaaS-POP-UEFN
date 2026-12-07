@@ -21,7 +21,7 @@ pub const MAX_REFS: i64 = 6;
 pub const MODES: [&str; 2] = ["fortnite", "custom"];
 
 /// Refus des outils qui posent des pièces Fortnite sur une map 100 % custom.
-pub const REFUS_CUSTOM: &str = "Map 100 % custom (brief de style, mode custom) : pas de pièces Fortnite. Modélisez avec Blender (blender_build, voir la compétence studio3d) et importez avec import_asset.";
+pub const REFUS_CUSTOM: &str = "Map 100 % custom (brief de style, mode custom) : pas de pièces Fortnite. Utilisez le kit cartoon (import_kit, puis build_modular avec kit « cartoon ») ou modélisez avec Blender (blender_build, compétence studio3d) et importez avec import_asset.";
 
 /// Le mode de direction de la map (`fortnite` sans brief).
 pub async fn mode(st: &AppState, mid: i64) -> Result<String, AppError> {

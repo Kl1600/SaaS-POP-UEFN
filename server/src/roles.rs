@@ -117,6 +117,7 @@ pub const ROLES: &[Role] = &[
                 "dress_zone",
                 "paint_terrain",
                 "build_modular",
+                "import_kit",
                 "catalog_scan",
                 "catalog_validate",
                 "capture_island",

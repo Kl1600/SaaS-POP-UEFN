@@ -256,6 +256,10 @@ pub fn planifier(
     if garde_corps && kit.a("garde-corps") {
         bords(kit, boites, sol0, &mut out)?;
     }
+    // Kit cartoon (#1028) : bordures et coins d'île sur les bords libres des sols du bas.
+    if kit.a("bordure") {
+        ile(kit, boites, sol0, &mut out)?;
+    }
     if out.is_empty() {
         return Err(refus(
             "Rien à poser : aucun volume de mur, sol, plafond, escalier, garde-corps ou immeuble.",
@@ -574,6 +578,91 @@ fn bords(kit: &Kit, boites: &[Boite], sol0: f64, out: &mut Vec<Pose>) -> Result<
                     format!("{} · garde-corps {}", b.nom, out.len() + 1),
                 ));
             }
+        }
+    }
+    Ok(())
+}
+
+/// Île (#1028, kit cartoon) : une bordure de falaise par case de 5,12 m le long de chaque bord libre d'un sol du bas
+/// (aucun autre sol ne le prolonge), posée à l'extérieur et dessus au niveau du sol ; un coin arrondi à chaque angle
+/// dont les deux bords sont libres. Lacets des coins vérifiés dans UEFN (compétence studio3d §9).
+fn ile(kit: &Kit, boites: &[Boite], sol0: f64, out: &mut Vec<Pose>) -> Result<(), AppError> {
+    let bord = kit.piece("bordure")?;
+    let coin = kit.piece("coin").ok();
+    let (ep, h) = (bord.taille(1), bord.taille(2));
+    let sols: Vec<&Boite> = boites
+        .iter()
+        .filter(|b| b.role == "sol" && (b.min[2] - sol0).abs() <= 15.0)
+        .collect();
+    let prolonge = |b: &Boite, x: f64, y: f64| {
+        sols.iter().any(|m| {
+            !std::ptr::eq(*m, b) && m.contient(x, y, 0.0) && (m.max[2] - b.max[2]).abs() <= 20.0
+        })
+    };
+    for b in &sols {
+        let z = b.max[2];
+        let mut libres = [false; 4];
+        // (axe du bord, coordonnée fixe, normale vers l'extérieur) : -Y, +Y, -X, +X.
+        for (n, (le_long, fixe, nx, ny)) in [
+            (0, b.min[1], 0.0, -1.0),
+            (0, b.max[1], 0.0, 1.0),
+            (1, b.min[0], -1.0, 0.0),
+            (1, b.max[0], 1.0, 0.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let l = b.l(le_long);
+            let k = nombre(l, CASE);
+            let pas = l / k as f64;
+            let mut tous = true;
+            for i in 0..k {
+                let t = b.min[le_long] + pas * (i as f64 + 0.5);
+                let (ex, ey) = if le_long == 0 { (t, fixe) } else { (fixe, t) };
+                if prolonge(b, ex + nx * 60.0, ey + ny * 60.0) {
+                    tous = false;
+                    continue;
+                }
+                let (cx, cy) = (ex + nx * ep / 2.0, ey + ny * ep / 2.0);
+                let yaw = if le_long == 0 { 0.0 } else { 90.0 };
+                out.push(ajuster(
+                    bord,
+                    cx,
+                    cy,
+                    z - h,
+                    pas,
+                    ep,
+                    1.0,
+                    yaw,
+                    format!("{} · bordure {}", b.nom, out.len() + 1),
+                ));
+            }
+            libres[n] = tous;
+        }
+        let Some(coin) = coin else { continue };
+        // (bord en Y, bord en X, coin, lacet) : l'arrondi du coin regarde -X et +Y à lacet 0.
+        for (by, bx, (sx, sy), yaw) in [
+            (0, 2, (-1.0, -1.0), 90.0),
+            (0, 3, (1.0, -1.0), 180.0),
+            (1, 3, (1.0, 1.0), 270.0),
+            (1, 2, (-1.0, 1.0), 0.0),
+        ] {
+            if !(libres[by] && libres[bx]) {
+                continue;
+            }
+            let x = if sx < 0.0 { b.min[0] } else { b.max[0] } + sx * ep / 2.0;
+            let y = if sy < 0.0 { b.min[1] } else { b.max[1] } + sy * ep / 2.0;
+            out.push(ajuster(
+                coin,
+                x,
+                y,
+                z - h,
+                ep,
+                ep,
+                1.0,
+                yaw,
+                format!("{} · coin {}", b.nom, out.len() + 1),
+            ));
         }
     }
     Ok(())
@@ -996,6 +1085,9 @@ pub async fn lister(st: &AppState, mid: i64, args: &Value) -> Result<Value, AppE
         "roles": ROLES.iter().map(|(r, d)| json!({ "role": r, "description": d })).collect::<Vec<_>>(),
         // Kits de props et décoration (#914), classés de la même façon, ceux du brief d'abord (chosen).
         "prop_kits": crate::kits_props::lister(st, mid, &texte).await?,
+        // Kit cartoon des maps 100 % custom (#1028) : ce qui est importé dans ce projet, ce qui manque.
+        "custom_kit": crate::kit_cartoon::lister(st, mid).await?,
+        "mode": crate::brief::mode(st, mid).await?,
         "help": "Montrez à votre humain les aperçus (preview : titre, ambiance, palette, captures du bâtiment témoin) pour choisir le kit et la palette du brief. prop_kits : kits de props et décoration (végétation, rochers, mobilier, éclairage) ; ceux choisis dans le brief (chosen) servent à scatter_props (kit) et à l'habillage. build_modular remplace des volumes de blockout par les pièces d'un kit : murs coupés en pièces de 5,12 m, sols en dalles, escaliers à leur taille (3,84 m de montée, 5,12 m de course par pièce), garde-corps au bord des sols en hauteur, immeubles en étages de 3,85 m (HLOD_City, style Brick, Deco ou Sand).",
     }))
 }
@@ -1028,18 +1120,29 @@ pub async fn route_apercus(
 
 /// `build_modular` : le plan (avec `dry_run`), ou l'action `modular_build` envoyée au relais.
 pub async fn construire(st: &AppState, mid: i64, a: &Value) -> Result<(Value, String), AppError> {
-    // Map 100 % custom (#1020) : les kits sont des pièces Fortnite.
-    crate::brief::exiger_fortnite(st, mid).await?;
     let nom = a["kit"].as_str().unwrap_or("").trim();
     if nom.is_empty() {
         return Err(refus(
-            "kit manquant : voir list_kits (ArtDeco_Bank, HLOD_City…).",
+            "kit manquant : voir list_kits (ArtDeco_Bank, HLOD_City… ; cartoon pour une map 100 % custom).",
         ));
     }
-    let kit = kit(st, nom).await?;
+    let cartoon = nom.eq_ignore_ascii_case(crate::kit_cartoon::NOM);
+    // Map 100 % custom (#1020) : les kits Fortnite sont refusés ; le kit cartoon (#1028) est fait dans Blender.
+    if !cartoon {
+        crate::brief::exiger_fortnite(st, mid).await?;
+    }
+    let style = a["style"]
+        .as_str()
+        .unwrap_or(if cartoon { "herbe" } else { "Brick" });
+    let kit = if cartoon {
+        crate::kit_cartoon::kit(st, mid, style).await?.ok_or_else(|| {
+            refus("Kit cartoon pas encore importé dans ce projet : lancez import_kit (une fois par projet).")
+        })?
+    } else {
+        kit(st, nom).await?
+    };
     let snap = crate::uefn::snapshot(st, mid).await?;
     let (boites, masquer) = volumes(a, &snap.actors)?;
-    let style = a["style"].as_str().unwrap_or("Brick");
     let poses = planifier(
         &kit,
         &boites,
@@ -1072,6 +1175,81 @@ pub async fn construire(st: &AppState, mid: i64, a: &Value) -> Result<(Value, St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1028 : île de 3 × 2 dalles du kit cartoon, à la façon de la scène témoin de #1021 (vérifiée dans UEFN) :
+    /// 6 dalles, 10 bordures dessus au niveau du sol, 4 coins aux angles avec les lacets de studio3d §9.
+    #[test]
+    fn ile_du_kit_cartoon() {
+        let mut imp = std::collections::BTreeMap::new();
+        for (p, min, max) in [
+            (
+                "cartoon_sol_herbe",
+                [-256.0, -256.0, 0.0],
+                [256.0, 256.0, 24.0],
+            ),
+            (
+                "cartoon_bordure",
+                [-256.0, -64.0, 0.0],
+                [256.0, 64.0, 384.0],
+            ),
+            ("cartoon_coin", [-64.0, -64.0, 0.0], [64.0, 64.0, 384.0]),
+            (
+                "cartoon_cloture",
+                [-256.0, -10.0, 0.0],
+                [256.0, 10.0, 128.0],
+            ),
+        ] {
+            imp.insert(p.to_string(), (format!("/P/{p}"), min, max));
+        }
+        let kit = crate::kit_cartoon::construire_kit(&imp, "herbe");
+        let sol = Boite {
+            nom: "Ile".into(),
+            role: "sol".into(),
+            min: [14232.0, -15512.0, 1500.0],
+            max: [15768.0, -14488.0, 1524.0],
+            sens: None,
+        };
+        let poses = planifier(&kit, &[sol], "herbe", true).unwrap();
+        let de = |c: &str| {
+            poses
+                .iter()
+                .filter(|p| p.class.ends_with(c))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(de("cartoon_sol_herbe").len(), 6);
+        let bords = de("cartoon_bordure");
+        assert_eq!(bords.len(), 10);
+        assert!(
+            bords.iter().all(|p| (p.location[2] - 1140.0).abs() < 0.01),
+            "dessus au niveau du sol"
+        );
+        assert!(bords.iter().any(|p| (p.location[0] - 14488.0).abs() < 0.01
+            && (p.location[1] + 15576.0).abs() < 0.01
+            && p.yaw == 0.0));
+        assert!(bords.iter().any(|p| (p.location[0] - 14168.0).abs() < 0.01
+            && (p.location[1] + 15256.0).abs() < 0.01
+            && p.yaw == 90.0));
+        let coins: Vec<([f64; 2], f64)> = de("cartoon_coin")
+            .iter()
+            .map(|p| ([p.location[0], p.location[1]], p.yaw))
+            .collect();
+        assert_eq!(coins.len(), 4);
+        for (xy, yaw) in [
+            ([14168.0, -15576.0], 90.0),
+            ([15832.0, -15576.0], 180.0),
+            ([15832.0, -14424.0], 270.0),
+            ([14168.0, -14424.0], 0.0),
+        ] {
+            assert!(
+                coins.iter().any(|(c, y)| (c[0] - xy[0]).abs() < 0.01
+                    && (c[1] - xy[1]).abs() < 0.01
+                    && *y == yaw),
+                "{xy:?} {yaw} dans {coins:?}"
+            );
+        }
+        // Le sol du bas n'a pas de garde-corps (seulement les sols en hauteur).
+        assert!(de("cartoon_cloture").is_empty());
+    }
 
     fn piece(class: &str, min: [f64; 3], max: [f64; 3]) -> Piece {
         Piece {
