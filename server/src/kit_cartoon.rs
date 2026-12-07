@@ -296,9 +296,93 @@ pub async fn lister(st: &AppState, mid: i64) -> Result<Value, AppError> {
     }))
 }
 
+/// Assets retirés du projet (annulation d'un import, #1046) : les pièces du kit dont le mesh en faisait partie sont
+/// oubliées, pour qu'`import_kit` les réimporte au lieu de poser des meshes qui n'existent plus.
+pub async fn oublier(db: &sqlx::SqlitePool, mid: i64, retires: &Value) -> Result<u64, sqlx::Error> {
+    let mut n = 0;
+    for p in retires
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str())
+    {
+        // Paquet de l'asset : « /…/Kit_Arbre_1 » pour « /…/Kit_Arbre_1.Kit_Arbre_1 ».
+        let pkg = p.split('.').next().unwrap_or(p);
+        n += sqlx::query(
+            "DELETE FROM kit_cartoon_pieces WHERE map_id = ? \
+             AND (mesh = ? OR substr(mesh, 1, length(?) + 1) = ? || '.')",
+        )
+        .bind(mid)
+        .bind(pkg)
+        .bind(pkg)
+        .bind(pkg)
+        .execute(db)
+        .await?
+        .rows_affected();
+    }
+    Ok(n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1046 : annuler l'import d'une pièce l'oublie ; les autres pièces et les autres maps ne bougent pas.
+    #[tokio::test]
+    async fn annuler_un_import_oublie_la_piece() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query("PRAGMA foreign_keys = OFF")
+            .execute(&db)
+            .await
+            .unwrap();
+        for (mid, piece, mesh) in [
+            (9, "cartoon_arbre", "/P/POP/Kit_Arbre_1.Kit_Arbre_1"),
+            (9, "cartoon_rocher", "/P/POP/Kit_Rocher_2.Kit_Rocher_2"),
+            (7, "cartoon_arbre", "/P/POP/Kit_Arbre_1.Kit_Arbre_1"),
+        ] {
+            sqlx::query(
+                "INSERT INTO kit_cartoon_pieces (map_id, piece, mesh, bounds) VALUES (?, ?, ?, '{}')",
+            )
+            .bind(mid)
+            .bind(piece)
+            .bind(mesh)
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+        // Le relais rend des chemins d'objets ; le mesh et ses matériaux partent ensemble.
+        let retires = json!([
+            "/P/POP/Kit_Arbre_1.Kit_Arbre_1",
+            "/P/POP/Feuillage.Feuillage"
+        ]);
+        assert_eq!(oublier(&db, 9, &retires).await.unwrap(), 1);
+        let reste: Vec<(i64, String)> =
+            sqlx::query_as("SELECT map_id, piece FROM kit_cartoon_pieces ORDER BY map_id, piece")
+                .fetch_all(&db)
+                .await
+                .unwrap();
+        assert_eq!(
+            reste,
+            vec![(7, "cartoon_arbre".into()), (9, "cartoon_rocher".into())]
+        );
+        // Un chemin de paquet seul (sans « .Objet ») oublie aussi la pièce.
+        assert_eq!(
+            oublier(&db, 9, &json!(["/P/POP/Kit_Rocher_2"]))
+                .await
+                .unwrap(),
+            1
+        );
+        // Le début du nom d'un autre asset ne touche rien.
+        assert_eq!(
+            oublier(&db, 7, &json!(["/P/POP/Kit_Arbre"])).await.unwrap(),
+            0
+        );
+    }
 
     #[test]
     fn chaque_piece_a_son_exemple_et_son_objet() {

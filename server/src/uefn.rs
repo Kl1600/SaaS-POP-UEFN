@@ -2141,6 +2141,12 @@ pub async fn exec(
     if let (Ok(v), "asset_import") = (&mut r, action) {
         crate::blender_biblio::apres_import(st, o.ctx, &args, v).await;
     }
+    // Kit cartoon (#1046) : des assets retirés (annulation d'un import) ne sont plus des pièces importées.
+    if let (Ok(_), "asset_delete") = (&r, action) {
+        if let Err(e) = crate::kit_cartoon::oublier(&st.db, mid, &args["paths"]).await {
+            tracing::warn!("kit cartoon : pièces retirées pas oubliées : {e}");
+        }
+    }
     if matches!(&r, Ok(v) if v["retry"].as_bool() == Some(true)) {
         let st2 = st.clone();
         tokio::spawn(async move { flush_queue(&st2, mid).await });
