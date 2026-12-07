@@ -5789,6 +5789,7 @@ const EN: Record<string, string> = {
  "Les IA partent des assets Fortnite (kits, props) et ajoutent de la 3D Blender quand il le faut.": "AIs start from Fortnite assets (kits, props) and add Blender 3D when needed.",
  "Les IA font tout en 3D Blender, sans aucun asset Fortnite : un univers à vous, en style cartoon.": "AIs build everything in Blender 3D, with no Fortnite assets: your own world, in a cartoon style.",
  "Mode de direction": "Art direction mode",
+ "Mode : « fortnite » (assets Fortnite, complétés par de la 3D Blender) ou « custom » (tout en 3D Blender).": "Mode: “fortnite” (Fortnite assets, completed with Blender 3D) or “custom” (everything in Blender 3D).",
  "Mode": "Mode",
  "Aucune pièce à disperser : donnez props (classes du catalogue) ou kit, ou choisissez un kit de props dans le brief de style (galerie « Kits de props et décoration »).": "Nothing to scatter: give props (catalog classes) or kit, or choose a prop kit in the style brief (“Prop and decoration kits” gallery).",
  "Kit de props inconnu : « {0} » (voir list_kits, prop_kits).": "Unknown prop kit: “{0}” (see list_kits, prop_kits).",
