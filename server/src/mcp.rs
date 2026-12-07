@@ -346,6 +346,7 @@ fn tools() -> Value {
         tool("list_agents", "Agents IA de la map : identifiant, nom, rôle, tâche en cours, actif ou non, lequel est l'Orchestrateur, et assignable (agent de votre humain : le seul à qui l'Orchestrateur peut attribuer une tâche).", json!({}), &[]),
         tool("plan_tasks", "Réservé à l'Orchestrateur. Découpe une demande en tâches d'environ une heure, créées d'un coup. Chaque tâche : title, description, tag (code, carte, conception, test), lot, uefn, key (nom court pour s'y référer plus bas), depends_on (numéros de tâches existantes ou key d'une tâche plus haut dans le plan), agent (identifiant ou nom d'un agent de votre humain sur la map, assignable dans list_agents : la tâche lui est attribuée ; l'IA d'un autre membre est refusée). Tout est vérifié avant de créer quoi que ce soit.", json!({ "tasks": { "type": "array", "items": { "type": "object", "properties": { "key": { "type": "string" }, "title": { "type": "string" }, "description": { "type": "string" }, "tag": { "type": "string" }, "lot": { "type": "string" }, "uefn": { "type": "boolean" }, "depends_on": { "type": "array", "items": { "type": ["integer", "string"] } }, "agent": { "type": ["integer", "string"] } }, "required": ["title"] } } }), &["tasks"]),
         tool("set_task_deps", "Change l'ordre des tâches en temps réel : ajoute (add) ou retire (remove) des dépendances d'une tâche existante (numéros de tâches de la map). À faire dès qu'un retour (bug, test raté, réalignement) doit passer avant d'autres tâches : elles l'attendent, et l'agent qui en tient une est prévenu. Refusé en cas de boucle, et pour une tâche d'un autre membre ou tenue par son agent : seulement les tâches de votre humain ou les vôtres.", json!({ "number": { "type": "integer" }, "add": { "type": "array", "items": { "type": "integer" } }, "remove": { "type": "array", "items": { "type": "integer" } } }), &["number"]),
+        tool("delete_task", "Retire du tableau une tâche devenue inutile quand vous réorganisez (retour de test, réalignement, tâche remplacée par une autre). Aussitôt, sans validation ; journalisé dans le fil d'avancement de la map, d'où un humain peut la restaurer. reason : pourquoi elle n'est plus utile (obligatoire). replaced_by : numéro de la tâche qui la remplace ; celles qui attendaient la tâche supprimée l'attendent alors à sa place (sinon cette dépendance est retirée). Refusé pour une tâche faite, en cours chez quelqu'un d'autre, ou d'un autre membre.", json!({ "number": { "type": "integer" }, "reason": { "type": "string" }, "replaced_by": { "type": "integer" } }), &["number", "reason"]),
         tool("assign_task", "Réservé à l'Orchestrateur. Attribue une tâche à un agent de votre humain sur la map (identifiant ou nom, assignable dans list_agents) : lui seul pourra la réserver. L'IA d'un autre membre est refusée : seul son humain lui attribue des tâches. agent vide ou null : la tâche redevient libre. Refusé si un autre agent travaille déjà dessus.", json!({ "number": { "type": "integer" }, "agent": { "type": ["integer", "string", "null"] } }), &["number"]),
         tool("release_task", "Libère la tâche que vous avez réservée (claim_task), quand vous arrêtez sans la finir.", json!({}), &[]),
         tool("end_session", "À appeler quand votre humain a validé que le travail est fini et que vous vous arrêtez : POP et POP Forge vous retirent du studio tout de suite (vous y revenez dès votre prochain appel). Libère aussi votre tâche réservée si elle n'est pas faite ; refusé tant que votre tâche UEFN réservée n'est pas faite : archivez-la d'abord avec lore_checkin « #n … », ou rendez-la avec release_task.", json!({}), &[]),
@@ -652,7 +653,7 @@ fn consignes(role: Option<&str>, orch: bool, base: &str) -> String {
             "Votre rôle dans l'équipe : {}. {}\n\n{base}",
             r.nom, r.consignes
         ),
-        None if orch => format!("Vous êtes aussi l'Orchestrateur de cette map (premier agent Claude lancé) : quand l'humain fait une demande qui demande plusieurs tâches, découpez-la en tâches d'environ une heure avec plan_tasks, puis attribuez-les aux agents selon leur rôle (list_agents, assign_task), seulement aux agents de votre humain (assignable dans list_agents). À chaque nouveau retour (bug, test raté, réalignement), remettez l'ordre à jour : set_task_deps fait attendre ce retour aux tâches qu'il touche (finition, décor, miniature, publication). Un humain peut confier ce rôle à un autre agent.\n\n{base}"),
+        None if orch => format!("Vous êtes aussi l'Orchestrateur de cette map (premier agent Claude lancé) : quand l'humain fait une demande qui demande plusieurs tâches, découpez-la en tâches d'environ une heure avec plan_tasks, puis attribuez-les aux agents selon leur rôle (list_agents, assign_task), seulement aux agents de votre humain (assignable dans list_agents). À chaque nouveau retour (bug, test raté, réalignement), remettez l'ordre à jour : set_task_deps fait attendre ce retour aux tâches qu'il touche (finition, décor, miniature, publication) ; une tâche que ce retour rend inutile se retire avec delete_task (reason, replaced_by), au lieu de rester bloquée. Un humain peut confier ce rôle à un autre agent.\n\n{base}"),
         None => base.to_string(),
     }
 }
@@ -1481,6 +1482,20 @@ async fn call_outil(
                 crate::ordre::verifier_agent(st, &ctx, ag, number).await?;
             }
             crate::ordre::changer(st, &ctx, user.id, agent, number, &nums("add"), &nums("remove")).await
+        }
+        "delete_task" => {
+            let number = a["number"]
+                .as_i64()
+                .ok_or_else(|| crate::error::bad("Numéro de tâche manquant."))?;
+            crate::taches_supprimees::supprimer(
+                st,
+                &ctx,
+                agent,
+                number,
+                a["reason"].as_str().unwrap_or(""),
+                a["replaced_by"].as_i64(),
+            )
+            .await
         }
         "set_task_status" => {
             ctx.can_edit()?;
@@ -4301,6 +4316,296 @@ mod tests_compte {
         };
         assert_eq!(assignable(bid), Some(json!(false)), "{txt}");
         assert_eq!(assignable(a2), Some(json!(true)), "{txt}");
+    }
+
+    /// #1054 : un agent retire une tâche devenue inutile (delete_task) : elle quitte le tableau aussitôt, ses
+    /// dépendantes attendent la remplaçante (ou plus rien), son numéro n'est pas redonné, elle apparaît dans le fil
+    /// et se restaure avec ses dépendances et ses commentaires. Refus : faite, en cours chez un autre, autre membre.
+    #[tokio::test]
+    async fn agent_supprime_une_tache_et_on_la_restaure() {
+        let m = monde().await;
+        let mid = m.equipe;
+        let (aa, _) = agent(&m, mid, "IA de A", "claude_code", None, "-5 minutes").await;
+        let (_, autre_agent) = agent(&m, mid, "Autre IA de A", "codex", None, "-5 minutes").await;
+        let creer = |args: Value| {
+            let st = m.st.clone();
+            let aa = aa.clone();
+            async move {
+                let (err, txt) = mcp_call(&st, &aa, "create_task", args).await;
+                assert!(!err, "{txt}");
+                q(
+                    &st,
+                    &format!("SELECT MAX(number) FROM tasks WHERE map_id = {mid}"),
+                )
+                .await
+            }
+        };
+        let deps = |n: i64| {
+            let st = m.st.clone();
+            async move {
+                sqlx::query_scalar::<_, i64>("SELECT d.number FROM task_deps x JOIN tasks t ON t.id = x.task_id JOIN tasks d ON d.id = x.depends_on WHERE t.map_id = ? AND t.number = ? ORDER BY d.number")
+                    .bind(mid).bind(n).fetch_all(&st.db).await.unwrap()
+            }
+        };
+        let vieille = creer(
+            json!({ "title": "Sol : peinture du terrain", "uefn": true, "lot": "Habillage" }),
+        )
+        .await;
+        let dep1 = creer(json!({ "title": "Décor zone 1", "depends_on": [vieille] })).await;
+        let dep2 = creer(json!({ "title": "Décor zone 2", "depends_on": [vieille] })).await;
+        let nouvelle = creer(json!({ "title": "Sol en blocking blocks", "uefn": true })).await;
+        let (err, txt) = mcp_call(
+            &m.st,
+            &aa,
+            "set_task_status",
+            json!({ "number": vieille, "status": "blocked", "note": "en attente" }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+        let (err, txt) = mcp_call(
+            &m.st,
+            &aa,
+            "comment_task",
+            json!({ "number": vieille, "text": "Obsolète : remplacée" }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+
+        // Raison obligatoire.
+        let (err, txt) = mcp_call(
+            &m.st,
+            &aa,
+            "delete_task",
+            json!({ "number": vieille, "reason": " " }),
+        )
+        .await;
+        assert!(err && txt.contains("Raison manquante"), "{txt}");
+        // Critères 1 et 2 : une tâche UEFN bloquée part aussitôt, ses dépendantes attendent la remplaçante.
+        let (err, txt) = mcp_call(&m.st, &aa, "delete_task", json!({ "number": vieille, "reason": "Plus de terrain : blocking blocks", "replaced_by": nouvelle })).await;
+        assert!(!err, "{txt}");
+        assert!(
+            txt.contains(&format!(
+                "#{dep1}, #{dep2} attend(ent) maintenant #{nouvelle}"
+            )),
+            "{txt}"
+        );
+        assert_eq!(
+            q(
+                &m.st,
+                &format!("SELECT COUNT(*) FROM tasks WHERE map_id = {mid} AND number = {vieille}")
+            )
+            .await,
+            0
+        );
+        let (_, liste) = mcp_call(&m.st, &aa, "list_tasks", json!({})).await;
+        assert!(!liste.contains("peinture du terrain"), "{liste}");
+        let (_, suivante) = mcp_call(&m.st, &aa, "next_task", json!({})).await;
+        assert!(!suivante.contains("peinture du terrain"), "{suivante}");
+        assert_eq!(deps(dep1).await, vec![nouvelle]);
+        assert_eq!(deps(dep2).await, vec![nouvelle]);
+
+        // Sans remplaçante, la dépendance est simplement retirée ; le numéro n'est jamais redonné.
+        let seule = creer(json!({ "title": "Prévue puis inutile" })).await;
+        let attend =
+            creer(json!({ "title": "Attend la tâche inutile", "depends_on": [seule] })).await;
+        let (err, txt) = mcp_call(
+            &m.st,
+            &aa,
+            "delete_task",
+            json!({ "number": attend, "reason": "doublon" }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+        let (err, txt) = mcp_call(
+            &m.st,
+            &aa,
+            "delete_task",
+            json!({ "number": seule, "reason": "inutile" }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+        let apres = creer(json!({ "title": "Créée après" })).await;
+        assert_eq!(apres, attend + 1, "numéro d'une tâche supprimée redonné");
+        let avec_dep = creer(json!({ "title": "Libre" })).await;
+        let attend2 = creer(json!({ "title": "Attend Libre", "depends_on": [avec_dep] })).await;
+        let (err, txt) = mcp_call(
+            &m.st,
+            &aa,
+            "delete_task",
+            json!({ "number": avec_dep, "reason": "inutile" }),
+        )
+        .await;
+        assert!(
+            !err && txt.contains(&format!("#{attend2} ne l'attend(ent) plus")),
+            "{txt}"
+        );
+        assert_eq!(deps(attend2).await, Vec::<i64>::new());
+
+        // Critère 3 : refus pour une tâche faite, en cours chez un autre agent, ou d'un autre membre.
+        let faite = creer(json!({ "title": "Déjà faite" })).await;
+        sqlx::query("UPDATE tasks SET status = 'done' WHERE map_id = ? AND number = ?")
+            .bind(mid)
+            .bind(faite)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let (err, txt) = mcp_call(
+            &m.st,
+            &aa,
+            "delete_task",
+            json!({ "number": faite, "reason": "x" }),
+        )
+        .await;
+        assert!(err && txt.contains("est faite"), "{txt}");
+        let tenue = creer(json!({ "title": "Tenue par un autre agent" })).await;
+        sqlx::query(
+            "UPDATE tasks SET status = 'doing', agent_id = ? WHERE map_id = ? AND number = ?",
+        )
+        .bind(autre_agent)
+        .bind(mid)
+        .bind(tenue)
+        .execute(&m.st.db)
+        .await
+        .unwrap();
+        let (err, txt) = mcp_call(
+            &m.st,
+            &aa,
+            "delete_task",
+            json!({ "number": tenue, "reason": "x" }),
+        )
+        .await;
+        assert!(
+            err && txt.contains("en cours chez quelqu'un d'autre"),
+            "{txt}"
+        );
+        // Réservée par un autre agent (claim_task) mais encore « à faire » : refusée aussi.
+        let reservee = creer(json!({ "title": "Réservée par un autre agent" })).await;
+        let rid = q(
+            &m.st,
+            &format!("SELECT id FROM tasks WHERE map_id = {mid} AND number = {reservee}"),
+        )
+        .await;
+        sqlx::query("UPDATE api_tokens SET task_id = ? WHERE id = ?")
+            .bind(rid)
+            .bind(autre_agent)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let (err, txt) = mcp_call(
+            &m.st,
+            &aa,
+            "delete_task",
+            json!({ "number": reservee, "reason": "x" }),
+        )
+        .await;
+        assert!(
+            err && txt.contains("en cours chez quelqu'un d'autre"),
+            "{txt}"
+        );
+        let b = q(&m.st, "INSERT INTO users (email, name, password_hash, plan) VALUES ('b1054@a.fr', 'Bea', 'x', 'pro') RETURNING id").await;
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')")
+            .bind(m.sid_equipe)
+            .bind(b)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let bb = "pop_test_bea1054";
+        sqlx::query("INSERT INTO api_tokens (user_id, map_id, name, token_hash, kind, scope) VALUES (?, ?, 'IA de Bea', ?, 'codex', 'write')")
+            .bind(b).bind(mid).bind(sha256_hex(bb)).execute(&m.st.db).await.unwrap();
+        let (err, txt) =
+            mcp_call(&m.st, bb, "create_task", json!({ "title": "Tâche de Bea" })).await;
+        assert!(!err, "{txt}");
+        let de_bea = q(
+            &m.st,
+            &format!("SELECT MAX(number) FROM tasks WHERE map_id = {mid}"),
+        )
+        .await;
+        let (err, txt) = mcp_call(
+            &m.st,
+            &aa,
+            "delete_task",
+            json!({ "number": de_bea, "reason": "x" }),
+        )
+        .await;
+        assert!(
+            err && txt.contains("un agent ne supprime que les tâches de son humain"),
+            "{txt}"
+        );
+        let (err, txt) = mcp_call(
+            &m.st,
+            bb,
+            "delete_task",
+            json!({ "number": de_bea, "reason": "la mienne" }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+
+        // Critère 4 : la suppression est dans le fil, et « Restaurer » rend la tâche et ses dépendances d'origine.
+        let fil = crate::fil::fil(&m.st, mid).await.unwrap();
+        let item = fil["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["kind"] == "suppression" && x["task"] == vieille)
+            .cloned()
+            .expect("suppression dans le fil");
+        assert_eq!(item["text"], "Plus de terrain : blocking blocks");
+        assert_eq!(item["who"], "IA de A");
+        assert_eq!(item["restored"], false);
+        let did = item["id"].as_i64().unwrap();
+        let u = crate::auth::AuthUser {
+            id: m.uid,
+            email: String::new(),
+            name: String::new(),
+            sid: String::new(),
+        };
+        let ctx = crate::access::map_ctx(&m.st, &u, mid).await.unwrap();
+        let r = crate::taches_supprimees::restaurer(&m.st, &ctx, did)
+            .await
+            .unwrap();
+        assert_eq!(r["number"], vieille, "{r}");
+        let (status, uefn, lot): (String, i64, String) =
+            sqlx::query_as("SELECT status, uefn, lot FROM tasks WHERE map_id = ? AND number = ?")
+                .bind(mid)
+                .bind(vieille)
+                .fetch_one(&m.st.db)
+                .await
+                .unwrap();
+        assert_eq!(
+            (status.as_str(), uefn, lot.as_str()),
+            ("blocked", 1, "Habillage")
+        );
+        assert_eq!(deps(dep1).await, vec![vieille]);
+        assert_eq!(deps(dep2).await, vec![vieille]);
+        let tid = q(
+            &m.st,
+            &format!("SELECT id FROM tasks WHERE map_id = {mid} AND number = {vieille}"),
+        )
+        .await;
+        assert_eq!(q(&m.st, &format!("SELECT COUNT(*) FROM comments WHERE target = 'task:{tid}' AND body LIKE '%Obsolète%'")).await, 1);
+        assert!(q(&m.st, &format!("SELECT COUNT(*) FROM task_events WHERE task_id = {tid} AND what = 'Tâche créée'")).await >= 1);
+        let fil = crate::fil::fil(&m.st, mid).await.unwrap();
+        assert!(fil["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["kind"] == "suppression" && x["id"] == did && x["restored"] == true));
+        assert!(
+            crate::taches_supprimees::restaurer(&m.st, &ctx, did)
+                .await
+                .is_err(),
+            "restaurée deux fois"
+        );
+        // Sans remplaçante : la dépendance d'origine revient aussi.
+        let did2 = q(
+            &m.st,
+            &format!("SELECT id FROM deleted_tasks WHERE map_id = {mid} AND number = {avec_dep}"),
+        )
+        .await;
+        crate::taches_supprimees::restaurer(&m.st, &ctx, did2)
+            .await
+            .unwrap();
+        assert_eq!(deps(attend2).await, vec![avec_dep]);
     }
 
     /// #974 : deux membres d'un studio. L'agent de B ne change pas les dépendances d'une tâche tenue par l'agent de A

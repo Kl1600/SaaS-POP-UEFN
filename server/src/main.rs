@@ -88,6 +88,7 @@ mod stripe;
 mod studio;
 mod studio3d;
 mod suggestions;
+mod taches_supprimees;
 mod tasks;
 mod terrain;
 mod uefn;
@@ -834,6 +835,10 @@ fn api() -> Router<AppState> {
             post(agents::route_liberer),
         )
         .route("/api/maps/{mid}/fil", get(fil::route))
+        .route(
+            "/api/deleted-tasks/{id}/restore",
+            post(taches_supprimees::route_restaurer),
+        )
         .route(
             "/api/maps/{mid}/plan2d",
             get(plan2d::route_plan).post(plan2d::route_creer),

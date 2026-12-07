@@ -5813,5 +5813,16 @@ const EN: Record<string, string> = {
  "Cette map est marquée « tenue personnalisée » : les gains d'engagement estimés ou importés peuvent ne plus être versés.": "This map is marked “custom outfit”: estimated or imported engagement earnings may no longer be paid.",
  "Modifier la réponse": "Change the answer",
  "Réponse inconnue : oui ou non.": "Unknown answer: yes or no.",
+ "Tâche supprimée : {0}": "Task deleted: {0}",
+ "remplacée par #{0}": "replaced by #{0}",
+ "restaurée": "restored",
+ "Tâche restaurée": "Task restored",
+ "La tâche #{0} est déjà restaurée.": "Task #{0} is already restored.",
+ "La tâche #{0} est en cours chez quelqu'un d'autre : elle ne se supprime pas. Écrivez-lui (comment_task) ou demandez à votre humain.": "Task #{0} is in progress with someone else: it can't be deleted. Write to them (comment_task) or ask your human.",
+ "La tâche #{0} est faite : une tâche faite reste dans l'historique, elle ne se supprime pas.": "Task #{0} is done: a done task stays in the history, it can't be deleted.",
+ "La tâche de remplacement #{0} n'existe pas dans cette map.": "Replacement task #{0} doesn't exist in this map.",
+ "Le numéro #{0} est déjà pris par une autre tâche : restauration impossible.": "Number #{0} is already taken by another task: it can't be restored.",
+ "Raison manquante : dites pourquoi la tâche n'est plus utile (reason).": "Missing reason: say why the task is no longer needed (reason).",
+ "Une tâche ne peut pas se remplacer elle-même.": "A task can't replace itself.",
 }
 export default EN

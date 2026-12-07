@@ -260,11 +260,8 @@ pub async fn insert_task(st: &AppState, ctx: &MapCtx, b: &NewTask) -> Result<(i6
         return Err(bad("Statut inconnu."));
     }
     check_assignee(st, ctx, b.assignee_id).await?;
-    let number: i64 =
-        sqlx::query_scalar("SELECT COALESCE(MAX(number), 0) + 1 FROM tasks WHERE map_id = ?")
-            .bind(ctx.map_id)
-            .fetch_one(&st.db)
-            .await?;
+    // #1054 : jamais le numéro d'une tâche supprimée par une IA (elle peut être restaurée).
+    let number = crate::taches_supprimees::prochain_numero(st, ctx.map_id).await?;
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO tasks (map_id, number, title, description, tag, status, assignee_id, planned_day, lot, ai, origin, uefn, done_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'done' THEN datetime('now') END) RETURNING id",
     )
