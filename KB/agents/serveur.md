@@ -530,3 +530,11 @@ Fait : import_kit (3 pièces par appel, table kit_cartoon_pieces 0092), build_mo
 Piège : annuler l'import d'un mesh est refusé (« encore utilisé dans le niveau ») tant que le niveau n'est pas enregistré après le retrait des acteurs (fichiers __ExternalActors__) ; outil MCP nouveau absent du client Claude après reconnexion : appel direct du serveur MCP possible
 Reste : #1046 (annuler un import ne l'oublie pas dans kit_cartoon_pieces ; les lignes de TestPopHub sont périmées) ; tournesols petits à côté des arbres
 ```
+
+```
+FAIT | #1054 MCP · Les agents ne peuvent pas supprimer une tâche quand ils réorganisent le tableau | 07/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : outil delete_task (reason, replaced_by) ; copie dans deleted_tasks (0093) puis suppression, « Restaurer » dans le fil d'avancement ; numéros jamais redonnés (taches_supprimees::prochain_numero)
+Piège : une réservation (claim_task) est dans api_tokens.task_id, pas dans le statut : une tâche réservée reste « à faire »
+Reste : renommer ou modifier une tâche par le MCP (hors périmètre)
+```
