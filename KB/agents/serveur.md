@@ -3,6 +3,14 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #1044 Forge : message d'archive Lore suggéré | 07/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : GET /api/maps/{mid}/uefn/checkin-suggestion (server/src/lore_message.rs), résumé local du journal depuis le dernier lore_checkin réussi ; pré-rempli dans la fenêtre du bandeau et le journal UEFN (Paramètres → POP Forge), bouton Suggérer
+Piège : la page Organizer (export par défaut d'Organizer.tsx) n'est plus routée ; le journal s'affiche via UefnLinkSettings. Les changements faits à la main dans UEFN ne sont pas dans le journal : seule une note le signale
+Reste : critère 4 non vérifié (archivage avec le vrai UEFN) ; fenêtre du bandeau pas vue à l'écran
+```
+
+```
 FAIT | #966 Sécurité : seul le propriétaire d'un agent répond à ses questions | 02/12
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : questions::repondre refuse (403) la question d'un agent à qui n'en est pas le propriétaire (api_tokens.user_id) ; get_answer(agent) ne lit que les questions de l'agent appelant et celles de POP (agent_id NULL), sinon « introuvable » ; GET /questions rend can_answer par question, CarteQuestion masque les boutons (« Seul le propriétaire de cet agent répond. »)
