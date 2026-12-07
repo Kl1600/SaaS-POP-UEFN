@@ -52,6 +52,7 @@ mod launch;
 mod legal;
 mod library;
 mod link;
+mod lore_message;
 mod lots;
 mod mail;
 mod manage;
@@ -793,6 +794,10 @@ fn api() -> Router<AppState> {
         .route("/api/maps/{mid}/uefn/topview", get(uefn::topview))
         .route("/api/maps/{mid}/uefn/action", post(uefn::action))
         .route("/api/maps/{mid}/uefn/journal", get(uefn::journal))
+        .route(
+            "/api/maps/{mid}/uefn/checkin-suggestion",
+            get(lore_message::suggestion),
+        )
         .route(
             "/api/maps/{mid}/uefn/journal/{id}",
             get(uefn::journal_detail),
