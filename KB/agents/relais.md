@@ -279,3 +279,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : blender.rs en 5.2.5 (zip et .sha256 officiels), 4.5 installé → « Mettre à jour » sur le même disque, ancienne gardée ; enveloppe 5.x (use_nodes, fond du monde) ; banc 5/5 identique ; Forge 0.3.79
 Reste : essai sur le vrai Windows (AppContainer + 5.2)
 ```
+
+```
+FAIT | #1029 Relais : UEFN 44.00 a renommé describe_toolset en describe_toolsets | 07/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : outils_decrits (describe_toolsets, un appel) et outils_du_toolset (ancien) ; envelopper_python : print capturé et rendu en dernière expression ; Forge 0.3.82 puis 0.3.83
+Piège : UEFN 44.00 refuse import hors premier niveau, time.sleep, subprocess.run ; capture_island n'y produit plus d'image
+Reste : capture_island et ordre de rotation d'update_actors à corriger (issues à créer)
+```
