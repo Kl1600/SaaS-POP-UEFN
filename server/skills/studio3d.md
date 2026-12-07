@@ -99,6 +99,10 @@ Forge (dimensions, triangles, glTF relu : `tools/blender_exemples.py`).
 - `blender:sol_modulaire` : dalle de sol de 512 × 512 × 24 cm et vérification d'une pièce de kit, fonction
   `pop_verifier_kit`.
 - `blender:champignon_toon` : champignon cartoon avec contour en coque inversée, fonction `pop_contour`.
+- Kit cartoon des maps 100 % custom (#1021), voir §9 : `blender:cartoon_sol_herbe`, `blender:cartoon_sol_terre`,
+  `blender:cartoon_chemin`, `blender:cartoon_bordure`, `blender:cartoon_coin`, `blender:cartoon_cloture`,
+  `blender:cartoon_haie`, `blender:cartoon_arbre`, `blender:cartoon_buisson`, `blender:cartoon_rocher`,
+  `blender:cartoon_tournesol`, `blender:cartoon_pastille`, `blender:cartoon_panneau`.
 
 ## 7. Vérifier avant de proposer
 
@@ -134,5 +138,41 @@ pour POP Forge et UEFN.
 | mur, sol, kit modulaire, grille, rochers, buissons, décor | `blender:decor` |
 | cartoon, toon, contour noir, couleurs plates | `blender:stylise` |
 | un asset de A à Z (prop, nettoyage, kit, amas) | `blender:recettes` |
+
+## 9. Le kit cartoon des maps 100 % custom (#1021)
+
+Une map en mode `custom` (brief de style, décision du 07/12) n'utilise aucune pièce Fortnite : tout vient de Blender.
+Pour que ses pièces aillent ensemble, partez du **kit cartoon** : 13 scripts vérifiés qui partagent la même palette, les
+mêmes outils (`kit_mat`, `colorier`, `dalle`, `pop_verifier_kit`) et les cotes de la grille de Fortnite. Style visé :
+un jeu cartoon simple et efficace (maps tycoon, Grasscutter) : couleurs saturées, formes rondes et épaisses, pas de
+contour, rien de gris.
+
+**Palette** (la même dans chaque script, `PALETTE`) : Herbe `#5BC236`, Feuillage `#2F9A3C`, Terre `#E07A2E`,
+Terre_ombre `#A8521F`, Bois `#C98A4B`, Pierre `#9DB3D6`, Accent `#FFC83D`. Une pièce nouvelle prend ses couleurs
+dans cette liste (`kit_mat("Herbe")`), jamais ailleurs ; une ombre est une teinte plus froide ou plus sombre de la
+palette, jamais du gris.
+
+| Pièce | Taille (cm) | Rôle |
+|---|---|---|
+| `cartoon_sol_herbe`, `cartoon_sol_terre` | 512 × 512 × 24 | sols, sur la grille |
+| `cartoon_chemin` | 512 × 512 × 24 | terre de 256 cm le long de Y, herbe autour ; 90° pour aller le long de X |
+| `cartoon_bordure` | 512 × 128 × 384 | falaise d'île, face extérieure vers -Y |
+| `cartoon_coin` | 128 × 128 × 384 | angle arrondi entre deux bordures (arrondi vers -X et -Y) |
+| `cartoon_cloture`, `cartoon_haie` | 512 × 20 × 128, 512 × 96 × 128 | limites de zone, bout à bout |
+| `cartoon_arbre`, `cartoon_buisson`, `cartoon_rocher`, `cartoon_tournesol` | 301 × 280 × 480, 175 × 107 × 94, 160 × 120 × 90, 76 × 17 × 190 | décor (fleur vers -Y) |
+| `cartoon_pastille` | 256 × 256 × 8 | pastille de prix au sol (le texte et l'appareil se posent à part) |
+| `cartoon_panneau` | 384 × 21 × 340 | enseigne de boutique, panneau vers -Y (texte à part) |
+
+**Assembler** (toutes les cotes en cm, pivots au centre de la base) :
+- Les dalles se posent tous les 512 cm ; leur dessus est à base + 24.
+- Une bordure se pose à 320 cm du centre de la dalle qu'elle borde (256 + 64), face extérieure vers l'extérieur
+  (lacet 0 pour une bordure au sud, -Y ; 180 au nord ; 90 et 270 pour l'est et l'ouest), sa base 360 cm sous la base
+  des dalles : son dessus est alors au niveau du dessus des dalles.
+- Un coin se pose à l'angle de l'île, centré à 320 cm du centre de la dernière dalle sur chacun des deux axes, à la
+  hauteur des bordures, l'arrondi vers l'extérieur.
+- Clôtures et haies se posent bout à bout tous les 512 cm, sur le bord des dalles.
+
+**Variante** : changez une forme (`random.seed`, rayons, hauteurs) en gardant la palette, les cotes de la grille
+pour les pièces de sol et de bordure, et `pop_verifier_kit` ; vérifiez la planche comme au §7.
 
 Hors périmètre de POP : animation, squelette, cheveux, vêtements, vidéo, météo (assets statiques seulement).

@@ -99,6 +99,59 @@ pub const EXEMPLES_BLENDER: &[(&str, &str)] = &[
         "champignon_toon",
         include_str!("../skills/blender/champignon_toon.py"),
     ),
+    // #1021 : kit cartoon des maps 100 % custom (palette commune, cotes de la grille), voir studio3d §9.
+    (
+        "cartoon_sol_herbe",
+        include_str!("../skills/blender/cartoon_sol_herbe.py"),
+    ),
+    (
+        "cartoon_sol_terre",
+        include_str!("../skills/blender/cartoon_sol_terre.py"),
+    ),
+    (
+        "cartoon_chemin",
+        include_str!("../skills/blender/cartoon_chemin.py"),
+    ),
+    (
+        "cartoon_bordure",
+        include_str!("../skills/blender/cartoon_bordure.py"),
+    ),
+    (
+        "cartoon_coin",
+        include_str!("../skills/blender/cartoon_coin.py"),
+    ),
+    (
+        "cartoon_cloture",
+        include_str!("../skills/blender/cartoon_cloture.py"),
+    ),
+    (
+        "cartoon_haie",
+        include_str!("../skills/blender/cartoon_haie.py"),
+    ),
+    (
+        "cartoon_arbre",
+        include_str!("../skills/blender/cartoon_arbre.py"),
+    ),
+    (
+        "cartoon_buisson",
+        include_str!("../skills/blender/cartoon_buisson.py"),
+    ),
+    (
+        "cartoon_rocher",
+        include_str!("../skills/blender/cartoon_rocher.py"),
+    ),
+    (
+        "cartoon_tournesol",
+        include_str!("../skills/blender/cartoon_tournesol.py"),
+    ),
+    (
+        "cartoon_pastille",
+        include_str!("../skills/blender/cartoon_pastille.py"),
+    ),
+    (
+        "cartoon_panneau",
+        include_str!("../skills/blender/cartoon_panneau.py"),
+    ),
 ];
 
 /// Compétences Blender détaillées (#965), adaptées de EL4CTEO/blender-skills (MIT, licence dans
