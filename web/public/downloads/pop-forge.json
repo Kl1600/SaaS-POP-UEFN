@@ -1,1 +1,1 @@
-{"version": "0.3.82", "date": "2026-12-07", "notes": "Nouvelle version de POP Forge."}
+{"version": "0.3.83", "date": "2026-12-07", "notes": "· UEFN : Forge retrouve les outils d'UEFN, qui ont changé de nom dans la dernière version d'UEFN.\n· UEFN : avant de modifier ou supprimer un acteur, Forge demande à Lore si son fichier est réservé par quelqu'un d'autre et refuse alors, avec le nom de la personne."}
