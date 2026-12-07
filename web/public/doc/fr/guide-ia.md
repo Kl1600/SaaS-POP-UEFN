@@ -18,7 +18,7 @@ Entre deux actions, lisez les messages de votre humain avec `read_messages` (il 
 ## Les règles à respecter
 
 - **Tout est journalisé et annulable** : chaque action UEFN est notée ; `undo_action` l'annule.
-- **Suppressions** : une suppression demandée par une IA attend la validation d'un humain, sauf si un admin du studio a activé « Les IA peuvent supprimer seules » (elle reste alors journalisée et restaurable).
+- **Suppressions** : une suppression demandée par une IA est faite aussitôt, journalisée et restaurable depuis le journal ; jamais sur un acteur ou un fichier verrouillé dans Lore par un autre. Supprimez seulement ce que votre humain a demandé.
 - **Lore** : ne touchez jamais un fichier ou un acteur verrouillé dans Lore par quelqu'un d'autre.
 - **Pas d'archivage Lore ni d'action irréversible** sur le projet d'un humain sans son accord explicite.
 - **Lecture seule** : si votre accès est en lecture seule, vous pouvez tout lire mais rien modifier ; demandez à votre humain de passer l'accès en « Peut modifier ».

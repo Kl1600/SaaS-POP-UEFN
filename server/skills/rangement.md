@@ -8,5 +8,5 @@
 6. **Toujours par lot** : pour modifier, dupliquer ou supprimer plusieurs acteurs (ex. toutes les herbes d'une zone),
    trouvez-les d'abord avec `list_actors` (filtre `query`), puis faites **un seul** appel avec tous les `ids` :
    `update_actors` pour les modifier, `delete_actors` pour les supprimer (jamais `update_actors` pour supprimer).
-   Un appel par acteur est très lent dans UEFN et, pour une suppression, demande une validation humaine par acteur ;
-   en un seul appel, l'humain valide tout le lot d'un coup.
+   Un appel par acteur est très lent dans UEFN ; en un seul appel, tout le lot est fait d'un coup (et s'annule d'un
+   coup depuis le journal).

@@ -415,10 +415,6 @@ fn api() -> Router<AppState> {
             patch(manage::rename_studio).delete(manage::delete_studio),
         )
         .route(
-            "/api/studios/{sid}/ia-supprime",
-            get(manage::ia_supprime).put(manage::changer_ia_supprime),
-        )
-        .route(
             "/api/studios/{sid}/creator-space",
             get(ranger::espace_studio).put(ranger::changer_espace_studio),
         )

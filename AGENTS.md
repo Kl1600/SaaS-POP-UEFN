@@ -155,9 +155,8 @@ Une branche longue qui mélange plusieurs sujets ne se relit pas, ne se teste pa
 - **Sécurité** : requêtes SQL paramétrées ; chaque route vérifie l'appartenance au studio et le rôle ; en-tête
   anti-CSRF `x-pop: 1` sur toute requête autre que GET ; jamais de secret dans un fichier, une issue ou un commit.
 - **UEFN** : chaque action est journalisée et annulable ; rien sur un fichier ou un acteur verrouillé dans Lore par
-  un autre ; une suppression demandée par une IA attend la validation d'un humain, sauf si un admin du studio a
-  activé « Les IA peuvent supprimer seules » (réglage par studio, décision du 24/11) : elle reste alors journalisée et
-  restaurable.
+  un autre ; une suppression demandée par une IA est faite aussitôt, journalisée et restaurable depuis le journal
+  (décision du 07/12, #1034, qui remplace celle du 24/11).
 - **Base de données** : une table ou une colonne = une **nouvelle** migration numérotée à la suite dans
   `server/migrations/`. On ne modifie jamais une migration existante (le CI le refuse).
 - **`web/dist` est versionné** : après un changement dans `web/`, reconstruisez (`npm run build`) et commitez

@@ -18,7 +18,7 @@ Between actions, read your human's messages with `read_messages` (they can write
 ## The rules
 
 - **Everything is logged and can be undone**: every UEFN action is recorded; `undo_action` reverts it.
-- **Deletions**: a deletion requested by an AI waits for a human to approve it, unless a studio admin turned on "AIs can delete on their own" (it then stays logged and restorable).
+- **Deletions**: a deletion requested by an AI happens right away, logged and restorable from the log; never on an actor or file locked in Lore by someone else. Only delete what your human asked for.
 - **Lore**: never touch a file or actor locked in Lore by someone else.
 - **No Lore check-in or irreversible action** on a human's project without their explicit approval.
 - **Read-only**: if your access is read-only, you can read everything but change nothing; ask your human to switch access to "Can edit".

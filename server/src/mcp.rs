@@ -1,5 +1,5 @@
 //! Serveur MCP de POP : expose à l'IA connectée du créateur les mêmes actions que l'Organiseur et l'éditeur Verse.
-//! Tout est journalisé ; une suppression attend la validation d'un humain, sauf si l'admin du studio laisse les IA supprimer seules (#165).
+//! Tout est journalisé ; une suppression est faite aussitôt et se restaure depuis le journal (décision du 07/12, #1034).
 //! Un jeton est lié au compte (#145) : l'IA choisit sa map de travail par `list_maps` puis `use_map`.
 use crate::{
     access::{map_ctx, notify, Role},
@@ -267,13 +267,13 @@ fn tools() -> Value {
         tool("catalog_scan", "Enrichit le catalogue des assets de Fortnite (#815) depuis l'UEFN ouvert : cherche les classes de props dont le nom contient l'un des mots (queries, 1 à 10 mots en anglais), les pose un instant loin de l'île, les mesure, prend une vignette de chacune (thumbs, oui par défaut), puis les retire : rien ne reste dans le niveau. 40 props au plus par scan ; folder (/Game par défaut) ; limit par mot (10 par défaut). Les props ajoutés ont le statut « inconnu » tant qu'un envoi en session ne les a pas validés (catalog_validate).", json!({ "queries": { "type": "array", "items": { "type": "string" } }, "folder": { "type": "string" }, "limit": { "type": "integer" }, "thumbs": { "type": "boolean" } }), &["queries"]),
         tool("catalog_validate", "Valide des props du catalogue (#815) par un vrai envoi en session, le seul juge de ce qu'Epic accepte : les pose en rang loin de l'île, fait l'envoi, lit les refus (« Disallowed reference ») dans le journal d'UEFN, ferme la fenêtre « Unable to Refresh », retire le rang et met les statuts à jour (verifie ou refuse). Seulement si votre humain l'a demandé (human_asked: true), sur un projet de test avec une session lancée : l'envoi prend environ 2 minutes. classes : 1 à 40 classes (…_C) ; sans classes, les props « inconnu » du catalogue.", json!({ "classes": { "type": "array", "items": { "type": "string" } }, "human_asked": { "type": "boolean" } }), &["human_asked"]),
         tool("capture_island", "Prend de vraies photos de l'île dans UEFN (#306), en 1920 × 1080, en vue jeu (sans icônes ni aides de l'éditeur) ; la vue de l'éditeur est remise comme avant. shots : 1 à 6 angles { location [x, y, z] en cm, rotation [pitch, yaw, roll] en degrés }. Rend un lien (valable 1 h) par photo, rangée avec la map. voir: true pour recevoir aussi les photos comme images (JPEG de 1280 px de large) et les regarder directement : à utiliser pour vérifier ce que vous venez de construire, avec 1 ou 2 angles (chaque image alourdit la conversation).", json!({ "shots": { "type": "array", "items": { "type": "object", "properties": { "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } } } } }, "voir": { "type": "boolean" } }), &["shots"]),
-        tool("place_device", "Pose un appareil dans le niveau. Soit asset (chemin de l'appareil dans le Content Browser d'UEFN, ex. /Game/…), soit like (identifiant d'un appareil du niveau à copier avec ses réglages). Facultatifs : name, folder, location [x, y, z] et rotation [pitch, yaw, roll] en coordonnées du moteur. Journalisé et annulable (l'annulation demandée par une IA attend un humain).", json!({ "asset": { "type": "string" }, "like": { "type": "string" }, "name": { "type": "string" }, "folder": { "type": "string" }, "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } }, "task": task }), &[]),
+        tool("place_device", "Pose un appareil dans le niveau. Soit asset (chemin de l'appareil dans le Content Browser d'UEFN, ex. /Game/…), soit like (identifiant d'un appareil du niveau à copier avec ses réglages). Facultatifs : name, folder, location [x, y, z] et rotation [pitch, yaw, roll] en coordonnées du moteur. Journalisé et annulable.", json!({ "asset": { "type": "string" }, "like": { "type": "string" }, "name": { "type": "string" }, "folder": { "type": "string" }, "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } }, "task": task }), &[]),
         tool("place_mesh", "Pose un mesh dans le niveau (décor : sol, mur, bloc, mesh importé). Soit shape : forme de base d'1 m de côté (plan, cube, sphere, cylindre, cone ; un plan de 20 m × 20 m = shape plan, scale [20, 20, 1]), soit mesh : chemin d'un mesh du Content Browser (ex. un mesh importé par import_asset). Facultatifs : name, folder, location [x, y, z] en cm, rotation [pitch, yaw, roll] en degrés, scale [x, y, z], color : couleur unie du blockout, un rôle de la palette (sol, mur, couverture, chemin, plateforme, eau, vegetation, equipe-a, equipe-b, objectif, danger, interactif, interdit) ou #RRGGBB ; lisez la compétence blockout avant un blockout. Journalisé et annulable. Un mesh importé est aussi utilisable en Verse (Scene Graph) : voir KB « mesh importé en Verse ».", json!({ "shape": { "type": "string", "enum": ["plan", "cube", "sphere", "cylindre", "cone"] }, "mesh": { "type": "string" }, "name": { "type": "string" }, "folder": { "type": "string" }, "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } }, "scale": { "type": "array", "items": { "type": "number" } }, "color": { "type": "string", "description": "Rôle de la palette de blockout ou #RRGGBB" }, "task": task }), &[]),
         tool("get_island_settings", "Lit les réglages de l'île (appareil Réglages de l'île) : nom, libellé, valeur actuelle et valeurs permises. names : noms à lire (ex. [\"MaxPlayers\"]) ; sans names, la liste complète sans les valeurs permises.", json!({ "names": { "type": "array", "items": { "type": "string" } } }), &[]),
         tool("set_island_settings", "Change des réglages de l'île, ex. settings {\"MaxPlayers\": \"16\"}. Chaque nom et chaque valeur sont vérifiés avant l'envoi (get_island_settings donne les valeurs permises). Journalisé et annulable (l'annulation remet les anciennes valeurs).", json!({ "settings": { "type": "object" }, "task": task }), &["settings"]),
-        tool("import_asset", "Importe un fichier (FBX, OBJ, PNG, JPG, TGA, WAV, OGG, MP3 ; 200 Mo au plus) dans le projet UEFN ouvert. local_path : chemin du fichier sur le PC d'UEFN (ex. le FBX rendu par blender_build, après avoir vérifié son aperçu et ses dimensions, et seulement si l'humain le veut ; un mesh par objet du FBX, collisions UCX_ comprises ; ses textures T_*.png sont importées dans le même dossier, suivez la consigne rendue) ; ou asset_id : un asset de la bibliothèque POP (trouvé avec search_library ; un asset en dossier importe tous ses fichiers, mesh et textures) ; ou url : adresse sur le serveur POP. folder : dossier du Content Browser (facultatif, sinon /<projet>/POP). Journalisé ; l'annulation retire l'asset s'il n'est pas utilisé (demandée par une IA, elle attend un humain).", json!({ "asset_id": { "type": "integer" }, "local_path": { "type": "string" }, "url": { "type": "string" }, "filename": { "type": "string" }, "folder": { "type": "string" }, "task": task }), &[]),
+        tool("import_asset", "Importe un fichier (FBX, OBJ, PNG, JPG, TGA, WAV, OGG, MP3 ; 200 Mo au plus) dans le projet UEFN ouvert. local_path : chemin du fichier sur le PC d'UEFN (ex. le FBX rendu par blender_build, après avoir vérifié son aperçu et ses dimensions, et seulement si l'humain le veut ; un mesh par objet du FBX, collisions UCX_ comprises ; ses textures T_*.png sont importées dans le même dossier, suivez la consigne rendue) ; ou asset_id : un asset de la bibliothèque POP (trouvé avec search_library ; un asset en dossier importe tous ses fichiers, mesh et textures) ; ou url : adresse sur le serveur POP. folder : dossier du Content Browser (facultatif, sinon /<projet>/POP). Journalisé ; l'annulation retire l'asset s'il n'est pas utilisé.", json!({ "asset_id": { "type": "integer" }, "local_path": { "type": "string" }, "url": { "type": "string" }, "filename": { "type": "string" }, "folder": { "type": "string" }, "task": task }), &[]),
         tool("duplicate_actors", "Duplique des acteurs. Passez tous les ids en UN SEUL appel : un appel par acteur est très lent dans UEFN.", json!({ "ids": ids }), &["ids"]),
-        tool("delete_actors", "Supprime des acteurs. Passez tous les ids à supprimer en UN SEUL appel (list_actors les donne) : un appel par acteur est très lent dans UEFN et demande une validation humaine à chaque fois. Si l'admin du studio a activé « Les IA peuvent supprimer seules », la suppression est faite aussitôt (journalisée, restaurable depuis le journal) ; sinon un humain doit la valider dans POP Forge.", json!({ "ids": ids }), &["ids"]),
+        tool("delete_actors", "Supprime des acteurs. Passez tous les ids à supprimer en UN SEUL appel (list_actors les donne) : un appel par acteur est très lent dans UEFN. La suppression est faite aussitôt, journalisée et restaurable depuis le journal (undo_action) ; jamais sur un acteur verrouillé dans Lore par un autre.", json!({ "ids": ids }), &["ids"]),
         tool("check_level", "Vérifie le niveau sur le dernier état connu : références d'appareils vers un acteur absent (bloquant), réglages non reliés, options réglées sans effet, tags Verse inutilisés. Chaque problème a sa gravité, l'acteur et une explication.", json!({}), &[]),
         tool("list_verse_files", "Liste les fichiers .verse du projet.", json!({}), &[]),
         tool("read_other_map", "Lit une AUTRE map de l'utilisateur comme contexte, en lecture seule (ex. reprendre une idée ou un module d'une map précédente) ; la map de travail ne change pas. map : identifiant (list_maps). what : pages | page | tasks | task | verse_files | verse_file | modules | module ; selon what : path (page ou fichier Verse), number (tâche), id (module), query (recherche dans les modules). Aucun outil d'écriture n'agit sur l'autre map.", json!({ "map": { "type": "integer" }, "what": { "type": "string", "enum": ["pages", "page", "tasks", "task", "verse_files", "verse_file", "modules", "module"] }, "path": { "type": "string" }, "number": { "type": "integer" }, "id": { "type": "integer" }, "query": { "type": "string" } }), &["map", "what"]),
@@ -354,7 +354,7 @@ fn tools() -> Value {
         tool("list_skills", "Liste les compétences : méthodes de POP (Verse, appareils, blockout en couleurs, session de test, Lore, rangement) et règles écrites par le studio. Lisez celles qui concernent votre tâche avant de commencer.", json!({}), &[]),
         tool("get_skill", "Lit une compétence par son nom (voir list_skills). « blender:<sujet> » donne une compétence Blender détaillée (hardsurface, decor, stylise…) ou un script Blender vérifié à adapter (listes et orientation dans la compétence studio3d).", json!({ "name": { "type": "string" } }), &["name"]),
         tool("read_journal", "Lit le journal des actions UEFN de la map (#788), du plus récent au plus ancien, par pages : before (identifiant : actions plus anciennes), limit (50 par défaut, 200 au plus), from et to (AAAA-MM-JJ, UTC), action (ex. actor_update). Avec id : le détail d'une action (arguments, état avant et après, annulation ; pour une modification d'acteurs, transformation complète et réglages avant / après), de quoi tout défaire ou rejouer.", json!({ "id": { "type": "integer" }, "before": { "type": "integer" }, "limit": { "type": "integer" }, "from": { "type": "string" }, "to": { "type": "string" }, "action": { "type": "string" } }), &[]),
-        tool("undo_action", "Annule une action du journal par son identifiant. Une annulation qui retire des acteurs ou des assets attend un humain, sauf si le studio laisse les IA supprimer seules.", json!({ "id": { "type": "integer" } }), &["id"]),
+        tool("undo_action", "Annule une action du journal par son identifiant, aussitôt (une annulation qui retire des acteurs ou des assets aussi).", json!({ "id": { "type": "integer" } }), &["id"]),
     ])
 }
 
@@ -549,7 +549,7 @@ pub async fn mcp(
                 "protocolVersion": req["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "pop", "version": "0.1.0" },
-                "instructions": consignes(role.as_deref(), orch, "Commencez par list_maps puis use_map pour choisir la map de travail (gardée par POP). Outils POP : gérer les tâches de la map (list_tasks, next_task, create_task, set_task_status, comment_task) et piloter UEFN via le relais du créateur. Avant de travailler, lisez les compétences utiles (list_skills, get_skill : la méthode de POP et les règles du studio), prenez une tâche avec next_task et passez-la en cours (vous ne prenez seul que les tâches de votre humain ou celles qui vous sont attribuées ; celle d'un autre membre, seulement si votre humain vous l'attribue) ; si votre humain vous donne un travail qui n'a pas de tâche, créez-la et réservez-la avec create_task claim: true ; notez votre progression avec save_progress à chaque étape et avant de vous arrêter (un autre agent pourra reprendre) ; quand elle est finie : une tâche UEFN se termine par lore_checkin « #n ce qui a été fait », qui la passe seule en done (sans check-in Lore elle reste en cours, même si vous dites qu'elle est finie) ; une autre tâche, avec set_task_status done et une note ; quand votre humain valide que le travail est fini et que vous vous arrêtez, appelez end_session. Votre humain peut vous écrire depuis POP Forge : lisez vos messages (read_messages) entre deux actions et répondez avec send_message. Toute action UEFN est journalisée et annulable ; les suppressions attendent une validation humaine.")
+                "instructions": consignes(role.as_deref(), orch, "Commencez par list_maps puis use_map pour choisir la map de travail (gardée par POP). Outils POP : gérer les tâches de la map (list_tasks, next_task, create_task, set_task_status, comment_task) et piloter UEFN via le relais du créateur. Avant de travailler, lisez les compétences utiles (list_skills, get_skill : la méthode de POP et les règles du studio), prenez une tâche avec next_task et passez-la en cours (vous ne prenez seul que les tâches de votre humain ou celles qui vous sont attribuées ; celle d'un autre membre, seulement si votre humain vous l'attribue) ; si votre humain vous donne un travail qui n'a pas de tâche, créez-la et réservez-la avec create_task claim: true ; notez votre progression avec save_progress à chaque étape et avant de vous arrêter (un autre agent pourra reprendre) ; quand elle est finie : une tâche UEFN se termine par lore_checkin « #n ce qui a été fait », qui la passe seule en done (sans check-in Lore elle reste en cours, même si vous dites qu'elle est finie) ; une autre tâche, avec set_task_status done et une note ; quand votre humain valide que le travail est fini et que vous vous arrêtez, appelez end_session. Votre humain peut vous écrire depuis POP Forge : lisez vos messages (read_messages) entre deux actions et répondez avec send_message. Toute action UEFN est journalisée et annulable ; une suppression est faite aussitôt et se restaure depuis le journal.")
             }),
         ),
         m if m.starts_with("notifications/") => StatusCode::ACCEPTED.into_response(),
@@ -1807,7 +1807,6 @@ async fn call_outil(
         "duplicate_actors" => exec(st, o(), "actor_duplicate", json!({ "ids": a["ids"] })).await,
         "delete_actors" => {
             ctx.require(Role::Member)?;
-            let snap = snapshot(st, mid).await?;
             let ids: Vec<String> = a["ids"]
                 .as_array()
                 .cloned()
@@ -1818,33 +1817,8 @@ async fn call_outil(
             if ids.is_empty() {
                 return Err(bad("Aucun acteur."));
             }
-            // Réglage du studio (décision du 24/11) : suppression immédiate, journalisée et restaurable.
-            if ia_supprime_seule(st, mid).await? {
-                return exec(st, o(), "actor_delete", json!({ "ids": ids })).await;
-            }
-            let names: Vec<String> = ids
-                .iter()
-                .map(|i| {
-                    snap.actors
-                        .iter()
-                        .find(|x| x["id"].as_str() == Some(i))
-                        .and_then(|x| x["name"].as_str())
-                        .unwrap_or(i)
-                        .to_string()
-                })
-                .collect();
-            let summary = format!(
-                "L’IA de {} demande de supprimer : {}",
-                user.name,
-                names.join(", ")
-            );
-            let aid: i64 = sqlx::query_scalar("INSERT INTO approvals (map_id, user_id, action, args, summary) VALUES (?, ?, 'actor_delete', ?, ?) RETURNING id")
-                .bind(mid).bind(user.id).bind(json!({ "ids": ids }).to_string()).bind(&summary).fetch_one(&st.db).await?;
-            prevenir_validation(st, mid, "Une IA connectée demande à supprimer des acteurs : validation requise").await;
-            notify(st, mid, json!({ "t": "uefn", "what": "actors" }));
-            Ok(
-                json!({ "pending_approval": aid, "message": "Suppression en attente : un membre doit la valider dans POP Forge (Paramètres → POP Forge)." }),
-            )
+            // Décision du 07/12 (#1034) : suppression immédiate, journalisée et restaurable, sans validation.
+            exec(st, o(), "actor_delete", json!({ "ids": ids })).await
         }
         "list_verse_files" => {
             let rows: Vec<(String, String)> = sqlx::query_as(
@@ -1943,47 +1917,13 @@ async fn call_outil(
         }
         "undo_action" => {
             let id = a["id"].as_i64().ok_or_else(|| bad("id manquant"))?;
-            // Annuler une pose, une duplication ou un import supprime des acteurs ou des assets : demandé par une IA, cela attend un humain, sauf réglage du studio (#165).
-            let u: Option<(i64, Option<String>, String)> = sqlx::query_as(
-                "SELECT map_id, undo, summary FROM uefn_actions WHERE id = ? AND status = 'done'",
-            )
-            .bind(id)
-            .fetch_optional(&st.db)
-            .await?;
-            if let Some((m, Some(undo), resume)) = u.filter(|u| u.0 == mid) {
-                let undo: Value = serde_json::from_str(&undo).unwrap_or_default();
-                let quoi = match undo["action"].as_str() {
-                    Some("actor_delete") => Some("suppression des acteurs créés"),
-                    Some("asset_delete") => Some("retrait des assets importés"),
-                    Some("modular_undo") => Some("retrait des pièces du kit modulaire"),
-                    _ => None,
-                };
-                if let (Some(quoi), false) = (quoi, ia_supprime_seule(st, m).await?) {
-                    let summary = format!("L’IA de {} demande d’annuler « {resume} » ({quoi})", user.name);
-                    let aid: i64 = sqlx::query_scalar("INSERT INTO approvals (map_id, user_id, action, args, summary) VALUES (?, ?, ?, ?, ?) RETURNING id")
-                        .bind(m).bind(user.id).bind(undo["action"].as_str()).bind(undo["args"].to_string()).bind(&summary).fetch_one(&st.db).await?;
-                    notify(st, mid, json!({ "t": "uefn", "what": "actors" }));
-                    prevenir_validation(st, m, "Une IA connectée demande une annulation qui retire des éléments : validation requise").await;
-                    return Ok(json!({ "pending_approval": aid, "message": "Annulation en attente : un membre doit la valider dans POP Forge (Paramètres → POP Forge)." }));
-                }
-            }
+            // Décision du 07/12 (#1034) : l'annulation se fait aussitôt, même si elle retire des acteurs ou des assets.
             crate::uefn::undo(State(st.clone()), user.clone(), Path(id))
                 .await
                 .map(|j| j.0)
         }
         _ => Err(bad("Outil inconnu.")),
     }
-}
-
-/// Le studio de la map laisse les IA supprimer seules dans UEFN (réglage d'un admin, décision du 24/11, #165).
-async fn ia_supprime_seule(st: &AppState, mid: i64) -> Result<bool, AppError> {
-    Ok(sqlx::query_scalar(
-        "SELECT s.ia_supprime FROM studios s JOIN maps m ON m.studio_id = s.id WHERE m.id = ?",
-    )
-    .bind(mid)
-    .fetch_optional(&st.db)
-    .await?
-    .unwrap_or(false))
 }
 
 /// Ajoute aux erreurs de compilation la fiche d'aide du moteur local (corrections par règles), quand elle existe.
@@ -2315,9 +2255,9 @@ mod tests {
 mod tests_pose {
     use super::*;
 
-    /// #742 : 50 acteurs supprimés en un seul delete_actors → une seule demande de validation (réglage par défaut).
+    /// #742 : 50 acteurs supprimés en un seul delete_actors → une seule action, faite sans validation (#1034).
     #[tokio::test]
-    async fn suppression_par_lot_une_seule_validation() {
+    async fn suppression_par_lot_une_seule_action() {
         let st = crate::test_state().await;
         let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
             .fetch_one(&st.db)
@@ -2346,22 +2286,41 @@ mod tests_pose {
             sid: String::new(),
         };
         let ids: Vec<String> = (1..=50).map(|i| format!("L.Herbe{i}")).collect();
+        sqlx::query("INSERT OR IGNORE INTO uefn_state (map_id) VALUES (?)")
+            .bind(mid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let acteurs: Vec<Value> = ids
+            .iter()
+            .map(|i| json!({ "id": i, "name": i, "class": "StaticMeshActor", "location": [0, 0, 0] }))
+            .collect();
+        sqlx::query("UPDATE uefn_state SET actors = ? WHERE map_id = ?")
+            .bind(json!(acteurs).to_string())
+            .bind(mid)
+            .execute(&st.db)
+            .await
+            .unwrap();
         let r = call(&st, &u, mid, "delete_actors", json!({ "ids": ids }))
             .await
             .unwrap();
-        assert!(r["pending_approval"].is_i64(), "{r}");
-        let (n, args): (i64, String) =
-            sqlx::query_as("SELECT COUNT(*), MAX(args) FROM approvals WHERE map_id = ?")
-                .bind(mid)
-                .fetch_one(&st.db)
-                .await
-                .unwrap();
-        assert_eq!(n, 1, "une seule validation pour tout le lot");
+        assert!(r.get("pending_approval").is_none(), "{r}");
+        let (n, args): (i64, String) = sqlx::query_as(
+            "SELECT COUNT(*), MAX(args) FROM uefn_actions WHERE map_id = ? AND action = 'actor_delete'",
+        )
+        .bind(mid)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        assert_eq!(
+            n, 1,
+            "une seule action pour tout le lot, sans validation (#1034)"
+        );
         let v: Value = serde_json::from_str(&args).unwrap();
         assert_eq!(v["ids"].as_array().map(|a| a.len()), Some(50));
     }
 
-    /// Poser un appareil (#81) : contrôles, journal, et annulation par une IA soumise à un humain.
+    /// Poser un appareil (#81) : contrôles, journal, et annulation par une IA faite aussitôt (#1034).
     #[tokio::test]
     async fn poser_et_annuler() {
         let st = crate::test_state().await;
@@ -2417,35 +2376,10 @@ mod tests_pose {
                 .await
                 .unwrap();
         assert_eq!(resume, "Pose : Bouton départ (Bouton)");
-        // Pose réussie (comme après la réponse du relais) : l'annulation par l'IA attend un humain.
+        // Pose réussie (comme après la réponse du relais) : l'annulation par l'IA se fait aussitôt (#1034).
         sqlx::query("UPDATE uefn_actions SET status = 'done', undo = ? WHERE id = ?")
             .bind(json!({ "action": "actor_delete", "args": { "ids": ["L.Bouton"] } }).to_string())
             .bind(id)
-            .execute(&st.db)
-            .await
-            .unwrap();
-        let r = call(&st, &u, mid, "undo_action", json!({ "id": id }))
-            .await
-            .unwrap();
-        assert!(r["pending_approval"].is_i64(), "{r}");
-        let (action, args): (String, String) =
-            sqlx::query_as("SELECT action, args FROM approvals WHERE map_id = ?")
-                .bind(mid)
-                .fetch_one(&st.db)
-                .await
-                .unwrap();
-        assert_eq!(action, "actor_delete");
-        assert!(args.contains("L.Bouton"));
-        let statut: String = sqlx::query_scalar("SELECT status FROM uefn_actions WHERE id = ?")
-            .bind(id)
-            .fetch_one(&st.db)
-            .await
-            .unwrap();
-        assert_eq!(statut, "done", "rien n'est supprimé avant la validation");
-
-        // #165 : l'admin active « Les IA peuvent supprimer seules » : plus de validation, tout est journalisé.
-        sqlx::query("UPDATE studios SET ia_supprime = 1 WHERE id = ?")
-            .bind(sid)
             .execute(&st.db)
             .await
             .unwrap();
@@ -2500,7 +2434,7 @@ mod tests_pose {
             .fetch_one(&st.db)
             .await
             .unwrap();
-        assert_eq!(attente, 1, "aucune nouvelle demande de validation");
+        assert_eq!(attente, 0, "aucune demande de validation (#1034)");
         // Un acteur verrouillé dans Lore par un autre membre reste refusé.
         sqlx::query("UPDATE uefn_state SET locks = ? WHERE map_id = ?")
             .bind(json!([{ "target": "L.Verrou", "by": "autre@a.fr" }]).to_string())
@@ -2684,13 +2618,18 @@ mod tests_import {
         let r = call(&st, &u, mid, "undo_action", json!({ "id": id }))
             .await
             .unwrap();
-        assert!(r["pending_approval"].is_i64(), "{r}");
-        let action: String = sqlx::query_scalar("SELECT action FROM approvals WHERE map_id = ?")
-            .bind(mid)
-            .fetch_one(&st.db)
-            .await
-            .unwrap();
-        assert_eq!(action, "asset_delete");
+        assert!(r.get("pending_approval").is_none(), "{r}");
+        let retrait: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM uefn_actions WHERE map_id = ? AND action = 'asset_delete'",
+        )
+        .bind(mid)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        assert_eq!(
+            retrait, 1,
+            "les assets importés sont retirés aussitôt (#1034)"
+        );
     }
 }
 
