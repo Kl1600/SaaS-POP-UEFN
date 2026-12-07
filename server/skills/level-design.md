@@ -8,14 +8,14 @@ props au hasard donne un blockout blanc ou un bric-à-brac. Cette méthode est o
 
 | # | Étape | Outil | Fini quand |
 |---|---|---|---|
-| 1 | **Brief de style** | `get_style_brief`, `set_style_brief`, `uefn_status` | l'expérience en une phrase, le thème, **un** kit Fortnite principal (`list_kits`, `search_assets`), 3 à 5 couleurs, l'ambiance, les interdits sont écrits avec votre humain ; **la question du terrain est posée tout de suite** s'il en faut un et qu'il manque (voir « Le sol ») |
+| 1 | **Brief de style** | `get_style_brief`, `set_style_brief`, `uefn_status` | le **mode de direction** (voir « Les deux modes »), l'expérience en une phrase, le thème, **un** kit Fortnite principal (mode `fortnite` seulement) (`list_kits`, `search_assets`), 3 à 5 couleurs, l'ambiance, les interdits sont écrits avec votre humain ; **la question du terrain est posée tout de suite** s'il en faut un et qu'il manque (voir « Le sol ») |
 | 2 | **Plan 2D** | `get_plan`, `edit_plan` | chaque zone a un nom, un **usage** (place, rue, jardin, bureau, salon…) et la bonne taille ; les repères sont marqués ; chemins, portes, escaliers, apparitions et objectifs sont dessinés |
 | 3 | **Critique du plan** | `render_plan` (voir) | l'humain a regardé les images, vous avez corrigé, et **il a validé le plan dans POP Forge** (« Valider le plan ») |
 | 4 | **Blockout depuis le plan** | `blockout_from_plan` | le blockout en couleurs suit le plan validé ; rien d'inventé hors du plan |
-| 5 | **Conversion modulaire** | `list_kits`, `build_modular` | les murs, sols, plafonds, escaliers et immeubles sont de vraies pièces Fortnite du kit du brief ; plus de mesh plat là où une pièce existe |
+| 5 | **Conversion modulaire** | `list_kits`, `build_modular` (mode `fortnite`) ; `blender_build`, `import_asset` (mode `custom`) | les murs, sols, plafonds, escaliers et immeubles sont de vraies pièces du kit du brief (Fortnite), ou des pièces modélisées dans Blender (custom) ; plus de mesh plat |
 | 5 bis | **Sol du terrain** | `get_answer`, `uefn_status` (champ `terrain`), `paint_terrain` | dehors, le sol raconte l'usage (gravier sur la place, terre sur les chemins, herbe au jardin) ; voir « Le sol » ci-dessous |
-| 6 | **Habillage par zones** | `dress_zone` (une zone à la fois) | chaque zone a reçu ce que son usage implique ; voir la compétence `habillage` |
-| 7 | **Audit** | `audit_level` | **conforme** : chaque zone a son kit, rien ne flotte, rien ne bloque, tout regarde dans le bon sens |
+| 6 | **Habillage par zones** | `dress_zone` (mode `fortnite`) ; objets Blender posés à la main (mode `custom`) | chaque zone a reçu ce que son usage implique ; voir la compétence `habillage` |
+| 7 | **Audit** | `audit_level` | **conforme** : chaque zone a son kit (mode `fortnite` ; en mode `custom`, rien n'est réclamé par catégorie), rien ne flotte, rien ne bloque, tout regarde dans le bon sens |
 | 8 | **Captures et critique** | `capture_island` (voir) | la grille ci-dessous est passée, au plus 3 tours de correction |
 | 9 | **Montrer à l'humain** | `send_message` (avec les captures), `save_progress` | l'humain a vu le résultat et dit ce qu'il veut changer |
 
@@ -26,6 +26,22 @@ Règles qui ne se discutent pas :
 - **L'habillage se fait en dernier.** Habiller une zone qui bouge ensuite est le gaspillage le plus cher.
 - **Ne déclarez jamais un level design fini sans `audit_level` conforme** et sans captures regardées.
 - On ne construit jamais pendant que l'humain joue ; on n'envoie en session qu'une fois par lot (environ 2 minutes).
+
+## Les deux modes de direction (étape 1, décision du 07/12)
+
+Demandez à votre humain, dès le brief, si la map est **style Fortnite** ou **100 % custom**, et notez-le
+(`set_style_brief` avec `mode`). C'est lui qui décide ; dans le doute, demandez avec `ask_user`.
+
+| | `fortnite` (par défaut) | `custom` |
+|---|---|---|
+| Quand | la map doit ressembler à Fortnite | la map a son propre univers (ex. Grasscutter : jeu cartoon simple et efficace) |
+| Étape 1 | un kit Fortnite principal, des kits de props | **pas de kit Fortnite** : palette, ambiance et formes du style cartoon |
+| Étape 5 | `build_modular` avec le kit du brief ; de la 3D Blender en complément quand rien du kit ne convient | tout en 3D Blender (`blender_build`, compétence `studio3d`, `blender:stylise`), importé avec `import_asset` ; `build_modular` refuse |
+| Étape 6 | `dress_zone`, puis les détails à la main | objets Blender posés à la main, zone par zone, selon l'usage ; `dress_zone` refuse |
+| Étape 7 | `audit_level` compte les catégories du kit de chaque zone | `audit_level` ne garde que les constats de pose (prop qui flotte, passage bloqué…) |
+
+Les étapes 2, 3, 4, 8 et 9 ne changent pas : le plan, sa critique, le blockout et les captures valent pour les deux.
+En mode `custom`, n'utilisez aucune pièce ni aucun prop Fortnite, même pour boucher un trou : modélisez-le.
 
 ## Le sol : un terrain peint plutôt qu'une dalle répétée (question à l'étape 1, peinture à l'étape 5 bis)
 

@@ -1,6 +1,7 @@
 // Brief de style de la map (#816) : ce que l'IA lit avant de dessiner le plan ou de construire. L'expérience en
 // entrant, le thème, le kit Fortnite principal (et un secondaire), un ou deux kits de props et décoration (#914), la
-// palette, l'ambiance, les interdits et 2 à 6 images de référence fournies par l'humain.
+// palette, l'ambiance, les interdits et 2 à 6 images de référence fournies par l'humain. Le mode de direction (#1020)
+// dit si la map part des assets Fortnite ou se fait tout en 3D Blender : en mode custom, pas de kit Fortnite.
 import { useEffect, useRef, useState } from 'react'
 import { LayoutGrid, Paintbrush, Pencil, Plus, Trash2 } from '../icons'
 import { api } from '../api'
@@ -12,6 +13,30 @@ type Ref = { id: number; name: string; url: string | null }
 type Brief = {
   written: boolean; experience: string; theme: string; kit_main: string; kit_second: string; palette: string[]
   ambiance: string; forbidden: string[]; refs: Ref[]; updated_by?: string | null; props_kits: string[]
+  mode: Mode
+}
+type Mode = 'fortnite' | 'custom'
+
+// Les deux modes de direction (#1020), avec ce qu'ils changent pour les IA.
+function choixModes(): { mode: Mode; titre: string; aide: string }[] {
+  return [
+    { mode: 'fortnite', titre: tr("Style Fortnite"), aide: tr("Les IA partent des assets Fortnite (kits, props) et ajoutent de la 3D Blender quand il le faut.") },
+    { mode: 'custom', titre: tr("100 % custom"), aide: tr("Les IA font tout en 3D Blender, sans aucun asset Fortnite : un univers à vous, en style cartoon.") },
+  ]
+}
+
+function ChoixMode({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => void }) {
+  return (
+    <fieldset className="brief-modes">
+      <legend className="label">{tr("Mode de direction")}</legend>
+      {choixModes().map(c => (
+        <label key={c.mode} className={'brief-mode' + (mode === c.mode ? ' choisi' : '')}>
+          <input type="radio" name="brief-mode" checked={mode === c.mode} onChange={() => onChange(c.mode)} />
+          <span><strong>{c.titre}</strong><span className="small muted">{c.aide}</span></span>
+        </label>
+      ))}
+    </fieldset>
+  )
 }
 
 type Apercu = {
@@ -164,7 +189,7 @@ export function BriefStyle({ mapId }: { mapId: number }) {
         ambiance: edition.ambiance,
         palette: edition.palette.map(c => c.trim().toUpperCase()).filter(Boolean),
         forbidden: edition.forbidden.map(c => c.trim()).filter(Boolean),
-        props_kits: edition.props_kits ?? [],
+        props_kits: edition.props_kits ?? [], mode: edition.mode ?? 'fortnite',
       })
       setEdition(null); reload()
     } catch (e: any) { toast(e.message, true) }
@@ -188,6 +213,7 @@ export function BriefStyle({ mapId }: { mapId: number }) {
   }
 
   const b = edition ?? data
+  const custom = (b.mode ?? 'fortnite') === 'custom'
   const champ = (k: 'experience' | 'theme' | 'kit_main' | 'kit_second' | 'ambiance', label: string, aide: string) => (
     <label className="label">{label}
       <input className="field" value={b[k]} placeholder={aide} onChange={e => setEdition({ ...b, [k]: e.target.value })} />
@@ -202,6 +228,8 @@ export function BriefStyle({ mapId }: { mapId: number }) {
         <div className="brief-form">
           {champ('experience', tr("L’expérience en entrant"), tr("Une phrase : « un hall gigantesque, où l’on entre par une réception »"))}
           {champ('theme', tr("Thème"), tr("Ex. banque Art déco des années 30"))}
+          <ChoixMode mode={b.mode ?? 'fortnite'} onChange={mode => setEdition({ ...b, mode })} />
+          {!custom && <>
           <div className="brief-ligne">
             {champ('kit_main', tr("Kit Fortnite principal"), 'ArtDeco_Bank')}
             {champ('kit_second', tr("Kit secondaire (facultatif)"), 'HLOD_City')}
@@ -219,6 +247,7 @@ export function BriefStyle({ mapId }: { mapId: number }) {
           </button>
           {galerieProps && <GalerieProps choisis={b.props_kits ?? []} texte={`${b.theme} ${b.experience} ${b.ambiance}`}
             basculer={kit => { const c = b.props_kits ?? []; setEdition({ ...b, props_kits: c.includes(kit) ? c.filter(k => k !== kit) : [...c, kit].slice(0, MAX_PROPS) }) }} />}
+          </>}
           {champ('ambiance', tr("Ambiance"), tr("Heure, lumière : fin d’après-midi dorée"))}
           <Palette couleurs={b.palette} onChange={palette => setEdition({ ...b, palette })} />
           <label className="label">{tr("Interdits (un par ligne)")}
@@ -239,8 +268,9 @@ export function BriefStyle({ mapId }: { mapId: number }) {
           {data.experience && <p className="brief-exp">{tr("« {0} »", [data.experience])}</p>}
           <dl>
             {data.theme && <><dt>{tr("Thème")}</dt><dd>{data.theme}</dd></>}
-            {data.kit_main && <><dt>{tr("Kit")}</dt><dd>{data.kit_main}{data.kit_second ? ` · ${data.kit_second}` : ''}</dd></>}
-            {(data.props_kits ?? []).length > 0 && <><dt>{tr("Kits de props")}</dt><dd>{data.props_kits.join(' · ')}</dd></>}
+            <dt>{tr("Mode")}</dt><dd>{choixModes().find(c => c.mode === (data.mode ?? 'fortnite'))?.titre}</dd>
+            {data.mode !== 'custom' && data.kit_main && <><dt>{tr("Kit")}</dt><dd>{data.kit_main}{data.kit_second ? ` · ${data.kit_second}` : ''}</dd></>}
+            {data.mode !== 'custom' && (data.props_kits ?? []).length > 0 && <><dt>{tr("Kits de props")}</dt><dd>{data.props_kits.join(' · ')}</dd></>}
             {data.ambiance && <><dt>{tr("Ambiance")}</dt><dd>{data.ambiance}</dd></>}
             {data.palette.length > 0 && <><dt>{tr("Palette")}</dt><dd className="brief-palette">{data.palette.map(c => <span key={c} title={c} style={{ background: c }} />)}</dd></>}
             {data.forbidden.length > 0 && <><dt>{tr("Interdits")}</dt><dd>{data.forbidden.join(' · ')}</dd></>}
