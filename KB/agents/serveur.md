@@ -490,3 +490,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : rien dans le serveur ne les marquait expérimentales ; compétence verse §8 (publiables / navigation, loot pools, cartes non publiables), test launch::tests, KB/UEFN.md (annonce Epic du 02/12)
 Reste : relire les notes 44.00 complètes ; vérifier avec le vrai UEFN 44.00
 ```
+
+```
+FAIT | #1020 Brief : mode de direction « style Fortnite » ou « 100 % custom » | 07/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : colonne style_briefs.mode (0091), brief::exiger_fortnite refuse build_modular et dress_zone en custom, audit_habillage::sans_kits ; choix dans BriefStyle.tsx ; compétence level-design « Les deux modes »
+Piège : éditer en Python sous Windows passe les fichiers en CRLF (diff énorme, review refuse) : écrire en binaire
+Reste : vrai UEFN pas essayé ; scatter_props pas limité en custom
+```
