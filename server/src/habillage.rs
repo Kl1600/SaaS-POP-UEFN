@@ -901,6 +901,8 @@ pub async fn preparer(
     mid: i64,
     a: &Value,
 ) -> Result<(Option<Value>, Value), AppError> {
+    // Map 100 % custom (#1020) : dress_zone pose des props Fortnite du catalogue.
+    crate::brief::exiger_fortnite(st, mid).await?;
     let plan = crate::plan2d::plan(st, mid).await?;
     let objets = plan["objects"].as_array().cloned().unwrap_or_default();
     let etages = plan["floors"].as_array().cloned().unwrap_or_default();

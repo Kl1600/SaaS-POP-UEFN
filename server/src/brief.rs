@@ -1,5 +1,5 @@
 //! Brief de style de la map (#816) : l'expérience en entrant, le thème, un set ou kit Fortnite principal (et au plus
-//! un secondaire), au plus deux kits de props et décoration (#914), la palette, l'ambiance, les interdits et 2 à 6 images de référence fournies par l'humain. L'IA le
+//! un secondaire), le mode de direction (#1020 : style Fortnite ou 100 % custom en Blender), au plus deux kits de props et décoration (#914), la palette, l'ambiance, les interdits et 2 à 6 images de référence fournies par l'humain. L'IA le
 //! lit avant de dessiner ou de construire (`get_style_brief`), et l'écrit avec l'humain (`set_style_brief`).
 use crate::{
     access::{map_ctx, notify, MapCtx},
@@ -16,6 +16,30 @@ use serde_json::{json, Value};
 /// Images de référence par map, au plus.
 pub const MAX_REFS: i64 = 6;
 
+/// Modes de direction de la map (#1020) : `fortnite` (assets Fortnite, complétés par de la 3D Blender) ou `custom`
+/// (tout en 3D Blender, sans assets Fortnite).
+pub const MODES: [&str; 2] = ["fortnite", "custom"];
+
+/// Refus des outils qui posent des pièces Fortnite sur une map 100 % custom.
+pub const REFUS_CUSTOM: &str = "Map 100 % custom (brief de style, mode custom) : pas de pièces Fortnite. Modélisez avec Blender (blender_build, voir la compétence studio3d) et importez avec import_asset.";
+
+/// Le mode de direction de la map (`fortnite` sans brief).
+pub async fn mode(st: &AppState, mid: i64) -> Result<String, AppError> {
+    let m: Option<String> = sqlx::query_scalar("SELECT mode FROM style_briefs WHERE map_id = ?")
+        .bind(mid)
+        .fetch_optional(&st.db)
+        .await?;
+    Ok(m.unwrap_or_else(|| "fortnite".into()))
+}
+
+/// Refuse si la map est en mode 100 % custom.
+pub async fn exiger_fortnite(st: &AppState, mid: i64) -> Result<(), AppError> {
+    if mode(st, mid).await? == "custom" {
+        return Err(bad(REFUS_CUSTOM));
+    }
+    Ok(())
+}
+
 type Ligne = (
     String,
     String,
@@ -27,12 +51,13 @@ type Ligne = (
     Option<String>,
     Option<String>,
     String,
+    String,
 );
 
 /// Le brief de la map (vide s'il n'est pas encore écrit), avec ses images de référence (liens de lecture signés).
 pub async fn lire(st: &AppState, mid: i64) -> Result<Value, AppError> {
     let b: Option<Ligne> = sqlx::query_as(
-        "SELECT b.experience, b.theme, b.kit_main, b.kit_second, b.palette, b.ambiance, b.forbidden, u.name, b.updated_at, b.props_kits FROM style_briefs b LEFT JOIN users u ON u.id = b.updated_by WHERE b.map_id = ?",
+        "SELECT b.experience, b.theme, b.kit_main, b.kit_second, b.palette, b.ambiance, b.forbidden, u.name, b.updated_at, b.props_kits, b.mode FROM style_briefs b LEFT JOIN users u ON u.id = b.updated_by WHERE b.map_id = ?",
     )
     .bind(mid)
     .fetch_optional(&st.db)
@@ -58,12 +83,12 @@ pub async fn lire(st: &AppState, mid: i64) -> Result<Value, AppError> {
             "written": true,
             "experience": b.0, "theme": b.1, "kit_main": b.2, "kit_second": b.3, "palette": lj(&b.4),
             "ambiance": b.5, "forbidden": lj(&b.6), "updated_by": b.7, "updated_at": b.8, "props_kits": lj(&b.9),
-            "refs": refs,
+            "mode": b.10, "refs": refs,
         }),
         None => json!({
             "written": false,
             "experience": "", "theme": "", "kit_main": "", "kit_second": "", "palette": [], "ambiance": "",
-            "forbidden": [], "props_kits": [], "refs": refs,
+            "forbidden": [], "props_kits": [], "mode": "fortnite", "refs": refs,
             "help": "Pas encore de brief : écrivez-le avec votre humain (set_style_brief) avant de dessiner le plan.",
         }),
     })
@@ -92,6 +117,14 @@ pub async fn ecrire(st: &AppState, ctx: &MapCtx, b: &Value) -> Result<Value, App
     let kit_main = texte("kit_main", 80)?;
     let kit_second = texte("kit_second", 80)?;
     let ambiance = texte("ambiance", 160)?;
+    let mode = texte("mode", 20)?;
+    if let Some(m) = &mode {
+        if !MODES.contains(&m.as_str()) {
+            return Err(bad(
+                "Mode : « fortnite » (assets Fortnite, complétés par de la 3D Blender) ou « custom » (tout en 3D Blender).",
+            ));
+        }
+    }
     let palette = match b.get("palette").filter(|v| !v.is_null()) {
         None => None,
         Some(p) => {
@@ -135,7 +168,7 @@ pub async fn ecrire(st: &AppState, ctx: &MapCtx, b: &Value) -> Result<Value, App
     sqlx::query(
         "UPDATE style_briefs SET experience = COALESCE(?, experience), theme = COALESCE(?, theme), kit_main = COALESCE(?, kit_main),
            kit_second = COALESCE(?, kit_second), palette = COALESCE(?, palette), ambiance = COALESCE(?, ambiance),
-           forbidden = COALESCE(?, forbidden), props_kits = COALESCE(?, props_kits), updated_by = ?, updated_at = datetime('now') WHERE map_id = ?",
+           forbidden = COALESCE(?, forbidden), props_kits = COALESCE(?, props_kits), mode = COALESCE(?, mode), updated_by = ?, updated_at = datetime('now') WHERE map_id = ?",
     )
     .bind(experience)
     .bind(theme)
@@ -145,6 +178,7 @@ pub async fn ecrire(st: &AppState, ctx: &MapCtx, b: &Value) -> Result<Value, App
     .bind(ambiance)
     .bind(interdits)
     .bind(props_kits)
+    .bind(mode)
     .bind(ctx.user.id)
     .bind(ctx.map_id)
     .execute(&st.db)
@@ -235,4 +269,73 @@ pub async fn route_retirer_ref(
     }
     notify(&st, mid, json!({ "t": "refresh", "what": "brief" }));
     Ok(Json(json!({ "ok": true })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::access::Role;
+
+    /// #1020 : le mode de direction est rendu, validé, gardé ; en mode custom, build_modular et dress_zone refusent.
+    #[tokio::test]
+    async fn mode_de_direction() {
+        let st = crate::test_state().await;
+        for q in [
+            "INSERT INTO users (id, email, name, password_hash, email_verified_at) VALUES (1, 'a@a.fr', 'Ben', 'x', datetime('now'))",
+            "INSERT INTO studios (id, name) VALUES (1, 'S')",
+            "INSERT INTO memberships (studio_id, user_id, role) VALUES (1, 1, 'owner')",
+            "INSERT INTO maps (id, studio_id, name) VALUES (7, 1, 'GrassCutter')",
+            "INSERT INTO maps (id, studio_id, name) VALUES (8, 1, 'Ancienne')",
+            "INSERT INTO style_briefs (map_id, theme, kit_main) VALUES (8, 'ville', 'HLOD_City')",
+        ] {
+            sqlx::query(q).execute(&st.db).await.unwrap();
+        }
+        let ctx = MapCtx {
+            map_id: 7,
+            studio_id: 1,
+            role: Role::Owner,
+            user: AuthUser {
+                id: 1,
+                email: "a@a.fr".into(),
+                name: "Ben".into(),
+                sid: String::new(),
+            },
+        };
+        // Sans brief, et pour un brief écrit avant #1020 : mode fortnite.
+        assert_eq!(lire(&st, 7).await.unwrap()["mode"], "fortnite");
+        assert_eq!(lire(&st, 8).await.unwrap()["mode"], "fortnite");
+        assert_eq!(mode(&st, 8).await.unwrap(), "fortnite");
+        // Un mode inconnu est refusé.
+        assert!(ecrire(&st, &ctx, &json!({ "mode": "lego" })).await.is_err());
+        // Écrire le mode ne touche pas au reste, et réciproquement.
+        ecrire(&st, &ctx, &json!({ "theme": "jardin cartoon" }))
+            .await
+            .unwrap();
+        let b = ecrire(&st, &ctx, &json!({ "mode": "custom" }))
+            .await
+            .unwrap();
+        assert_eq!(b["mode"], "custom");
+        assert_eq!(b["theme"], "jardin cartoon");
+        let b = ecrire(&st, &ctx, &json!({ "ambiance": "midi" }))
+            .await
+            .unwrap();
+        assert_eq!(b["mode"], "custom");
+        // Mode custom : pas de pièces Fortnite.
+        let e = crate::modulaire::construire(&st, 7, &json!({ "kit": "HLOD_City" }))
+            .await
+            .unwrap_err();
+        assert!(format!("{e:?}").contains("100 % custom"), "{e:?}");
+        let e = crate::habillage::preparer(&st, 7, &json!({ "zone_id": 1 }))
+            .await
+            .unwrap_err();
+        assert!(format!("{e:?}").contains("100 % custom"), "{e:?}");
+        // Retour en mode fortnite : build_modular ne refuse plus pour le mode (kit inconnu ici, faute de graine).
+        ecrire(&st, &ctx, &json!({ "mode": "fortnite" }))
+            .await
+            .unwrap();
+        let e = crate::modulaire::construire(&st, 7, &json!({ "kit": "HLOD_City" }))
+            .await
+            .unwrap_err();
+        assert!(!format!("{e:?}").contains("100 % custom"), "{e:?}");
+    }
 }

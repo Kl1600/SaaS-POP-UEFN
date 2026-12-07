@@ -486,6 +486,29 @@ pub fn auditer(
     })
 }
 
+/// Map 100 % custom (#1020) : les kits d'habillage comptent des props Fortnite, donc l'audit ne réclame rien par
+/// catégorie ; il garde les constats de pose (prop qui flotte, passage bloqué…) et recalcule le score.
+pub fn sans_kits(r: &mut Value) {
+    let mut conformes = 0;
+    let mut total = 0;
+    if let Some(zones) = r["zones"].as_array_mut() {
+        for z in zones.iter_mut() {
+            total += 1;
+            z["missing"] = json!([]);
+            let ok = z["issues"].as_array().map_or(true, Vec::is_empty);
+            z["ok"] = json!(ok);
+            if ok {
+                conformes += 1;
+            }
+        }
+    }
+    let hors_vide = r["outside"].as_array().map_or(true, Vec::is_empty);
+    r["score"] = json!({ "ok": conformes, "total": total });
+    r["ok"] = json!(conformes == total && hors_vide);
+    r["mode"] = json!("custom");
+    r["note"] = json!("Map 100 % custom : pas de kit Fortnite réclamé par zone ; seuls les constats de pose comptent.");
+}
+
 /// Ce que le catalogue sait de chaque classe, par nom court en minuscules (sans _C).
 pub async fn catalogue(st: &AppState) -> Result<BTreeMap<String, Fiche>, AppError> {
     let rows: Vec<(String, String, String, String, Option<String>, i64, Option<String>)> = sqlx::query_as(
@@ -609,6 +632,9 @@ pub async fn lancer(st: &AppState, mid: i64, uid: i64) -> Result<Value, AppError
         .filter_map(|x| Acteur::de_la_fiche(x, &cat))
         .collect();
     let mut r = auditer(&zones, &etages, &passages, &acteurs);
+    if crate::brief::mode(st, mid).await? == "custom" {
+        sans_kits(&mut r);
+    }
     sqlx::query("INSERT INTO level_audits (map_id, result, ok, score_ok, score_total, created_by) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(mid)
         .bind(r.to_string())
@@ -969,6 +995,36 @@ mod tests {
             ),
         ]);
         v
+    }
+
+    /// #1020 : sur une map 100 % custom, l'audit ne réclame pas les catégories du kit, mais garde les constats.
+    #[test]
+    fn map_custom_sans_kit_reclame() {
+        let cat = catalogue_graine();
+        let acteurs: Vec<Acteur> = bureau_complet(&cat)
+            .into_iter()
+            .filter(|a| !a.nom.starts_with("Plante") && a.nom != "Armoire" && a.nom != "Coffres")
+            .collect();
+        let mut r = auditer(
+            &[bureau(400.0, 0.0)],
+            &[(1, 0.0, 400.0)],
+            &Passages::default(),
+            &acteurs,
+        );
+        assert_eq!(r["zones"][0]["ok"], json!(false));
+        sans_kits(&mut r);
+        assert_eq!(r["zones"][0]["missing"], json!([]));
+        assert_eq!(r["zones"][0]["ok"], json!(true), "{r}");
+        assert_eq!(r["score"], json!({ "ok": 1, "total": 1 }));
+        assert_eq!(r["ok"], json!(true));
+        // Un constat de pose (prop sur un passage) compte toujours.
+        let mut r = json!({
+            "zones": [{ "missing": [{ "category": "plante" }], "issues": [{ "rule": "passage" }], "ok": false }],
+            "outside": [],
+        });
+        sans_kits(&mut r);
+        assert_eq!(r["zones"][0]["ok"], json!(false));
+        assert_eq!(r["score"], json!({ "ok": 0, "total": 1 }));
     }
 
     #[test]

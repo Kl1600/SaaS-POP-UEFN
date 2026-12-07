@@ -1028,6 +1028,8 @@ pub async fn route_apercus(
 
 /// `build_modular` : le plan (avec `dry_run`), ou l'action `modular_build` envoyée au relais.
 pub async fn construire(st: &AppState, mid: i64, a: &Value) -> Result<(Value, String), AppError> {
+    // Map 100 % custom (#1020) : les kits sont des pièces Fortnite.
+    crate::brief::exiger_fortnite(st, mid).await?;
     let nom = a["kit"].as_str().unwrap_or("").trim();
     if nom.is_empty() {
         return Err(refus(
