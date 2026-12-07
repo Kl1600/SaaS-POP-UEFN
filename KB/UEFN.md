@@ -319,11 +319,19 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
   `editor_toolset.toolsets.python_scripting.PythonScriptingTools`. La pose par un Forge 0.3.50 installé (relais
   reconstruit) reste à refaire une fois l'installateur publié.
 
-## Photo de l'île sans vue 3D active (#715, **pas encore vérifié sur le vrai UEFN**)
+## Photo de l'île sans vue 3D active (#715, **vérifié avec le vrai UEFN le 07/12/2026, voir #1040**)
 
 - Constaté le 29/11/2026 : `UnrealEditorSubsystem.get_level_viewport_camera_info()` rend `None` quand aucune vue 3D du niveau n'est active (onglet Verse au premier plan, vue jamais cliquée…). `take_high_res_screenshot` a besoin de cette vue.
 - Secours dans `PY_CAPTURE` : `SceneCapture2D` posé le temps de la photo, `RenderingLibrary.create_render_target2d` (RGBA8), `capture_source = SCS_FINAL_COLOR_LDR`, `capture_scene()`, `RenderingLibrary.export_render_target`, puis l'acteur est retiré. À confirmer : ces appels sont-ils exposés dans le Python d'UEFN, et l'export donne-t-il bien un PNG (le relais accepte aussi un `.png` ajouté au nom) ?
 - Si le secours échoue, l'erreur dit d'ouvrir Fenêtre > Viewports > Viewport 1 et de cliquer dans la vue.
+
+## Photo de l'île avec UEFN 44.00 : caméra de capture seulement (#1040, **vérifié avec le vrai UEFN le 07/12/2026**)
+
+- `AutomationLibrary.take_high_res_screenshot` crée bien sa tâche (`AutomationEditorTask`) mais n'écrit plus aucun fichier,
+  même après plusieurs minutes : `capture_island` expirait.
+- La caméra de capture ci-dessus (#715) marche : 2 vues 1920 × 1080 en 0,6 s, lumière et ciel rendus, PNG écrit
+  aussitôt. Depuis Forge 0.3.85, `PY_CAPTURE` ne passe plus que par elle ; la vue de l'éditeur n'est plus touchée.
+- Une seule différence : pas d'icônes ni d'aides de l'éditeur, mais aussi pas de « vue jeu » à activer.
 
 ## Un acteur changé par Python n'est pas enregistré sans `modify()` (#763, **vérifié avec le vrai UEFN le 29/11/2026**)
 

@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.85 · 07/12/2026
+- UEFN 44.00 : les photos de l'île (capture_island) marchent de nouveau, en quelques secondes, sans bouger la vue de l'éditeur.
+
 ## 0.3.84 · 07/12/2026
 - UEFN : tourner un acteur avec update_actors le tourne vraiment (lacet) au lieu de le coucher, et annuler une modification remet bien sa rotation.
 
