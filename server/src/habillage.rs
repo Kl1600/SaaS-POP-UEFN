@@ -322,6 +322,14 @@ pub struct Pose {
 
 /// Pose un prop centré en (u, v) du repère de zone, son devant tourné vers `face` (degrés, dans le repère de zone ;
 /// le devant d'un prop regarde +Y à lacet 0), son bas à `zb`. Rend la pose et son emprise monde.
+/// La catégorie d'un acteur posé par `dress_zone`, lue dans son nom (« Habillage · zone · catégorie N »).
+pub fn categorie_du_nom(nom: &str) -> Option<String> {
+    let reste = nom.strip_prefix("Habillage · ")?;
+    let (_, fin) = reste.rsplit_once(" · ")?;
+    let (cat, n) = fin.rsplit_once(' ')?;
+    n.parse::<u32>().ok().map(|_| cat.to_string())
+}
+
 fn poser(z: &Zone, p: &Prop, u: f64, v: f64, face: f64, zb: f64, nom: String) -> (Pose, [f64; 4]) {
     let yaw = face - 90.0 + z.rot;
     let (wx, wy) = z.monde(u, v);
@@ -901,8 +909,20 @@ pub async fn preparer(
     mid: i64,
     a: &Value,
 ) -> Result<(Option<Value>, Value), AppError> {
-    // Map 100 % custom (#1020) : dress_zone pose des props Fortnite du catalogue.
-    crate::brief::exiger_fortnite(st, mid).await?;
+    // Map 100 % custom (#1020) : pas de props Fortnite ; le décor du kit cartoon importé dans le projet (#1028).
+    let custom = crate::brief::mode(st, mid).await? == "custom";
+    let cartoon = if custom {
+        let d = crate::kit_cartoon::decor(st, mid).await?;
+        if d.is_empty() {
+            return Err(refus(format!(
+                "{} Pour habiller avec le décor du kit cartoon, importez-le d'abord avec import_kit.",
+                crate::brief::REFUS_CUSTOM
+            )));
+        }
+        Some(d)
+    } else {
+        None
+    };
     let plan = crate::plan2d::plan(st, mid).await?;
     let objets = plan["objects"].as_array().cloned().unwrap_or_default();
     let etages = plan["floors"].as_array().cloned().unwrap_or_default();
@@ -1030,6 +1050,12 @@ pub async fn preparer(
         let classe = x["class"].as_str().unwrap_or("").to_lowercase();
         if let Some(cat) = categorie.get(classe.strip_suffix("_c").unwrap_or(&classe)) {
             *deja.entry(cat.clone()).or_default() += 1;
+        } else if let Some(cat) = cartoon
+            .as_ref()
+            .and_then(|_| categorie_du_nom(x["name"].as_str().unwrap_or("")))
+        {
+            // Décor du kit cartoon : un mesh importé, reconnu au nom que dress_zone lui a donné.
+            *deja.entry(cat).or_default() += 1;
         }
         // Les grands volumes (sols, murs) ne bloquent pas : seulement ce qui tient dans la zone.
         if g(e, 0) < zone.du * 0.8 && g(e, 1) < zone.dv * 0.8 {
@@ -1051,7 +1077,10 @@ pub async fn preparer(
             themes.push(t.to_string());
         }
     }
-    let choix = props(st, &themes).await?;
+    let choix = match cartoon {
+        Some(d) => d,
+        None => props(st, &themes).await?,
+    };
     let (poses, manques) = habiller(&zone, &deja, &choix, &mut libre)?;
     let dossier = format!("Habillage/{}", zone.nom.replace('/', "-"));
     let resume = json!({
@@ -1090,6 +1119,15 @@ pub async fn preparer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn categorie_lue_dans_le_nom() {
+        assert_eq!(
+            categorie_du_nom("Habillage · Jardin · nord · vegetation_haute 12").as_deref(),
+            Some("vegetation_haute")
+        );
+        assert_eq!(categorie_du_nom("Arbre"), None);
+    }
 
     fn prop(nom: &str, cat: &str, min: [f64; 3], max: [f64; 3], flags: &[&str]) -> Prop {
         Prop {

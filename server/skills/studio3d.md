@@ -177,6 +177,11 @@ roulis]).
   hauteur des bordures. Lacet : 90 pour l'angle (-X, -Y), 180 pour (+X, -Y), 270 pour (+X, +Y), 0 pour (-X, +Y).
 - Clôtures et haies se posent bout à bout tous les 512 cm, sur le bord des dalles, le décor sur le dessus des dalles.
 
+**Dans le niveau** (#1028) : `import_kit` construit et importe tout le kit dans le projet (3 pièces par appel,
+rappelez-le tant que `missing` n'est pas vide) ; `build_modular` avec `kit: "cartoon"` remplit les volumes de sol en
+dalles (`style` : herbe, terre ou chemin) et pose seul les bordures et coins d'île sur les bords libres ; `dress_zone`
+puise dans le décor du kit en mode custom. `list_kits` (`custom_kit`) dit ce qui est déjà importé.
+
 **Variante** : changez une forme (`random.seed`, rayons, hauteurs) en gardant la palette, les cotes de la grille
 pour les pièces de sol et de bordure, et `pop_verifier_kit` ; vérifiez la planche comme au §7.
 

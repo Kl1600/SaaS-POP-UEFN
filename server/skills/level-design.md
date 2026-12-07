@@ -36,8 +36,8 @@ Demandez à votre humain, dès le brief, si la map est **style Fortnite** ou **1
 |---|---|---|
 | Quand | la map doit ressembler à Fortnite | la map a son propre univers (ex. Grasscutter : jeu cartoon simple et efficace) |
 | Étape 1 | un kit Fortnite principal, des kits de props | **pas de kit Fortnite** : palette, ambiance et formes du style cartoon |
-| Étape 5 | `build_modular` avec le kit du brief ; de la 3D Blender en complément quand rien du kit ne convient | tout en 3D Blender, en partant du **kit cartoon** (compétence `studio3d` §9 : sols, chemins, bordures d'île, clôtures, décor, pastilles de prix), importé avec `import_asset` ; `build_modular` refuse |
-| Étape 6 | `dress_zone`, puis les détails à la main | objets Blender posés à la main, zone par zone, selon l'usage ; `dress_zone` refuse |
+| Étape 5 | `build_modular` avec le kit du brief ; de la 3D Blender en complément quand rien du kit ne convient | **kit cartoon** (compétence `studio3d` §9) : `import_kit` une fois par projet (rappelez-le tant que `missing` n'est pas vide), puis `build_modular` avec `kit: "cartoon"` (`style` herbe, terre ou chemin) : dalles, bordures et coins d'île posés seuls, clôtures sur les sols en hauteur ; le reste en Blender (`blender_build`, `import_asset`) |
+| Étape 6 | `dress_zone`, puis les détails à la main | `dress_zone` avec le décor du kit cartoon importé (arbre, buisson, rocher, tournesol, panneau), puis les objets propres au jeu, modélisés dans Blender et posés à la main |
 | Étape 7 | `audit_level` compte les catégories du kit de chaque zone | `audit_level` ne garde que les constats de pose (prop qui flotte, passage bloqué…) |
 
 Les étapes 2, 3, 4, 8 et 9 ne changent pas : le plan, sa critique, le blockout et les captures valent pour les deux.

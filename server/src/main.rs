@@ -45,6 +45,7 @@ mod habillage;
 mod ideas;
 mod integrations;
 mod jam;
+mod kit_cartoon;
 mod kits_props;
 mod lancement;
 mod launch;
