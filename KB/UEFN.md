@@ -197,8 +197,10 @@ concernée ; corrigez une ligne fausse en le disant.
   matériau par mesh de préférence ; LOD : chacun la moitié du précédent.
 - « Architectural modeling guidelines » : mur 512 × 24 × 384 cm (demi 192, quart 96), sol 512 × 512 × 24, escalier
   et toit 512 × 512 × 384 ; sommets LOD0 max d'un mur 700 / 1 400 / 2 000, d'une porte 400 / 900 / 1 500.
-- Import par `AssetImportTask` automatique (options par défaut) : on suppose un StaticMesh par objet du FBX et les
-  `UCX_` reconnus comme collision. À vérifier (benybens, copie de projet) avec un exemple de `server/skills/blender/`.
+- Import par `AssetImportTask` automatique (options par défaut) : **vérifié le 07/12/2026** (UEFN 44.00, TestPopHub,
+  13 pièces du kit cartoon de #1021) : un StaticMesh par objet, aux dimensions de Blender, et les `UCX_` reconnus comme
+  collision (une forme convexe dans le mesh). UEFN crée aussi un `EntityPrefab` nommé `<mesh>1` à chaque import. L'export
+  de POP inverse Y : un point (x, y) du script Blender arrive en (x, -y) dans le niveau.
 - Exemples bpy vérifiés hors Forge (Blender 5.2.5 LTS en module, et 4.5.17 avant #964) par `tools/blender_exemples.py` :
   dimensions, triangles, glTF relu ; l'enveloppe par le test `enveloppe_avec_blender` du relais (`POP_BPY_PYTHON`).
 
