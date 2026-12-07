@@ -1941,6 +1941,12 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 /* Brief de style de la map (#816) */
 .brief-style .brief-form{display:flex;flex-direction:column;gap:12px;margin-top:14px}
 .brief-style .brief-ligne{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.brief-style .brief-modes{border:0;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.brief-style .brief-modes legend{grid-column:1/-1;margin-bottom:6px}
+.brief-style .brief-mode{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border);border-radius:12px;padding:12px;cursor:pointer}
+.brief-style .brief-mode>span{display:flex;flex-direction:column;gap:4px}
+.brief-style .brief-mode.choisi{border-color:var(--text);box-shadow:0 0 0 1px var(--text)}
+.brief-style .brief-mode input{margin-top:3px}
 .brief-style .brief-vide{margin-top:12px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .brief-style .brief-lu{margin-top:12px}
 .brief-style .brief-exp{font-size:18px;margin:0 0 12px}
@@ -1976,7 +1982,7 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .brief-style figure img{width:100%;height:100%;object-fit:cover}
 .brief-style figure .btn{position:absolute;top:4px;right:4px;background:var(--surface)}
 .brief-style .brief-ajout{width:140px;height:96px;flex-direction:column;justify-content:center}
-@media (max-width:640px){.brief-style .brief-ligne{grid-template-columns:1fr}}
+@media (max-width:640px){.brief-style .brief-ligne,.brief-style .brief-modes{grid-template-columns:1fr}}
 
 /* Plan 2D : validation par l'humain et image de l'étage (#816) */
 .p2-validation{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--border);border-radius:12px;padding:10px 14px;background:var(--surface)}
