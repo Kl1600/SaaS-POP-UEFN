@@ -498,3 +498,9 @@ Fait : colonne style_briefs.mode (0091), brief::exiger_fortnite refuse build_mod
 Piège : éditer en Python sous Windows passe les fichiers en CRLF (diff énorme, review refuse) : écrire en binaire
 Reste : vrai UEFN pas essayé ; scatter_props pas limité en custom
 ```
+```
+FAIT | #787 Verrou Lore d'un acteur détecté par le fichier (paquet) | 07/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : relais PY_VERROUS (une requête Lore groupée), check_lock serveur par __ExternalActors__/…, Forge 0.3.81
+Reste : critères 1-2 jamais vus marcher : verrou de KL invisible chez benybens (04/12) ; Lore injoignable = aucun refus
+```
