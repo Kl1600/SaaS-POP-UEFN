@@ -1,1 +1,1 @@
-{"version": "0.3.84", "date": "2026-12-07", "notes": "· UEFN : tourner un acteur avec update_actors le tourne vraiment (lacet) au lieu de le coucher, et annuler une modification remet bien sa rotation."}
+{"version": "0.3.85", "date": "2026-12-07", "notes": "· UEFN 44.00 : les photos de l'île (capture_island) marchent de nouveau, en quelques secondes, sans bouger la vue de l'éditeur."}
