@@ -1717,7 +1717,9 @@ with unreal.ScopedEditorTransaction('POP'):
         if 'transform' in c:
             t = c['transform']
             a.set_actor_location(unreal.Vector(*t['location']), False, False)
-            a.set_actor_rotation(unreal.Rotator(*t['rotation']), False)
+            # [tangage, lacet, roulis] comme les fiches et place_mesh (#1039) ; des arguments par position seraient lus [roulis, tangage, lacet].
+            r = t['rotation']
+            a.set_actor_rotation(unreal.Rotator(roll=r[2], pitch=r[0], yaw=r[1]), False)
             a.set_actor_scale3d(unreal.Vector(*t['scale']))
         if 'tags' in c: a.tags = [unreal.Name(x) for x in c['tags']]
         if 'events' in c: FAILED.append('liens d\'événements : réglez-les dans les options de l\'appareil (« Quand … envoyer un événement à »)')
@@ -2039,6 +2041,21 @@ fn ids_des(patches: &Value) -> Vec<String> {
 mod t {
     use serde_json::{json, Value};
     use std::sync::{Arc, Mutex};
+
+    /// #1039 : chaque rotation construite à partir d'une liste lit [tangage, lacet, roulis], par arguments nommés ;
+    /// par position, UEFN lirait [roulis, tangage, lacet] et coucherait l'acteur.
+    #[test]
+    fn rotations_en_tangage_lacet_roulis() {
+        for (nom, py) in [
+            ("PY_PATCH", super::PY_PATCH),
+            ("mcpdriver", include_str!("mcpdriver.rs")),
+            ("modulaire", include_str!("modulaire.rs")),
+            ("catalogue", include_str!("catalogue.rs")),
+        ] {
+            assert!(!py.contains(concat!("Rotator", "(*")), "{nom}");
+        }
+        assert!(super::PY_PATCH.contains("unreal.Rotator(roll=r[2], pitch=r[0], yaw=r[1])"));
+    }
 
     /// Tests qui dépendent du calme global d'un lancement de session (#803) : jamais en même temps (#835).
     static CALME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

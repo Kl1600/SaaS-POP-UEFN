@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.84 · 07/12/2026
+- UEFN : tourner un acteur avec update_actors le tourne vraiment (lacet) au lieu de le coucher, et annuler une modification remet bien sa rotation.
+
 ## 0.3.83 · 07/12/2026
 - UEFN 44.00 : POP Forge retrouve les outils d'UEFN (import, pose, scripts) ; avec la version 0.3.82, publiée sans notes.
 - UEFN : avant de modifier ou supprimer un acteur, Forge demande à Lore si son fichier est réservé par quelqu'un d'autre et refuse alors, avec le nom de la personne (version 0.3.81, publiée sans notes).
