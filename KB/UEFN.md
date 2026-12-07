@@ -10,7 +10,14 @@ concernée ; corrigez une ligne fausse en le disant.
 - **Origine** : accepté sans en-tête `Origin` ou avec `http://localhost[:port]` / `http://127.0.0.1[:port]` ;
   **403** pour un site en ligne, `null` et `chrome-extension://…`. Une page POP hébergée ne peut donc pas piloter
   UEFN : il faut le relais local.
-- `tools/list` ne renvoie que 3 outils méta : `list_toolsets`, `describe_toolset`, `call_tool`. Les vrais outils
+- **UEFN 44.00 (vu le 07/12/2026, #1029)** : `describe_toolset` n'existe plus. Les outils méta sont `list_toolsets`,
+  `describe_toolsets { toolset_names: [..], include_schemas }` (rend `{toolsets: {nom: {tools: [{name, description,
+  inputSchema}]}}, errors}`), `describe_tools { tool_names }` et `call_tool` (inchangé). Et `execute_python` ne rend plus
+  la sortie de `print` (partie dans le journal LogPython) mais la **valeur de la dernière expression** du script ; les
+  `import` hors du premier niveau, `time.sleep`, `subprocess.run` et `urllib.request.urlopen` sont refusés avant
+  exécution. Le relais accepte les deux formes et enveloppe ses scripts (`envelopper_python`) : sortie capturée,
+  rendue comme dernière expression.
+- Avant UEFN 44.00 : `tools/list` ne renvoyait que 3 outils méta : `list_toolsets`, `describe_toolset`, `call_tool`. Les vrais outils
   sont dans 62 toolsets (854 outils) et s'appellent par
   `call_tool { toolset_name, tool_name (nom court), arguments }`. Le nom complet en `tool_name` est refusé.
 - Les résultats arrivent enveloppés : `{"returnValue": …}`. Une erreur revient avec `isError: true` et un texte.
@@ -21,7 +28,7 @@ concernée ; corrigez une ligne fausse en le disant.
 
 | Rôle | Toolset · outil | Arguments |
 |---|---|---|
-| Python | `editor_toolset.toolsets.python_scripting.PythonScriptingTools` · `execute_python` | `script: { content, language: "Python" }` ; la sortie `print` revient dans `returnValue` |
+| Python | `editor_toolset.toolsets.python_scripting.PythonScriptingTools` · `execute_python` | `script: { content, language: "Python" }` ; la sortie `print` revenait dans `returnValue` avant UEFN 44.00 ; depuis, c'est la dernière expression (le relais enveloppe ses scripts, #1029) |
 | Compiler | `VerseToolset.VerseToolset` · `BuildAll` | aucun ; renvoie une liste `{severity, code, message, filePath, span}` |
 | Session | `ValkyrieFortniteToolset.SessionToolset` · `GetSessionStatus`, `PushChanges` | `PushChanges { bVerseOnly }` ; statut `Disconnected` sans session |
 | Options classiques | `ValkyrieFortniteToolset.DeviceToolset` · `ListClassicDeviceOptions`, `SetClassicDeviceOption` | `devicePath: { refPath }`, `optionName`, `value` (une des `allowedValues`) |

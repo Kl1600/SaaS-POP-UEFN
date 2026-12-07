@@ -1,6 +1,7 @@
 //! Pilote du vrai UEFN via son serveur MCP local (http://127.0.0.1:8000/mcp par défaut).
 //!
-//! UEFN n'expose que trois outils « méta » (`list_toolsets`, `describe_toolset`, `call_tool`) ;
+//! UEFN n'expose que des outils « méta » (`list_toolsets`, `describe_toolsets` (#1029 ; `describe_toolset` avant),
+//! `describe_tools`, `call_tool`) ;
 //! les vrais outils sont rangés dans des toolsets et s'appellent par `call_tool`. On découvre au
 //! démarrage les toolsets utiles à POP, puis on choisit chaque outil par son nom réel
 //! (`execute_python`, `BuildAll`, `PushChanges`…). Pour un autre serveur MCP sans toolsets, on garde
@@ -191,7 +192,9 @@ impl Mcp {
         let r = self.rpc("tools/list", json!({})).await?;
         let top = r["tools"].as_array().cloned().unwrap_or_default();
         let has = |n: &str| top.iter().any(|t| t["name"] == n);
-        if !(has("call_tool") && has("list_toolsets") && has("describe_toolset")) {
+        // #1029 : UEFN a renommé `describe_toolset` (un toolset) en `describe_toolsets` (une liste, en un appel).
+        let pluriel = has("describe_toolsets");
+        if !(has("call_tool") && has("list_toolsets") && (pluriel || has("describe_toolset"))) {
             self.tools = top;
             self.toolsets.clear();
             return Ok(());
@@ -200,8 +203,14 @@ impl Mcp {
         let mut tools: Vec<Value> = top
             .into_iter()
             .filter(|t| {
-                !["call_tool", "list_toolsets", "describe_toolset"]
-                    .contains(&t["name"].as_str().unwrap_or(""))
+                ![
+                    "call_tool",
+                    "list_toolsets",
+                    "describe_toolset",
+                    "describe_toolsets",
+                    "describe_tools",
+                ]
+                .contains(&t["name"].as_str().unwrap_or(""))
             })
             .collect();
         let listing = self.raw_call("list_toolsets", json!({})).await?;
@@ -218,20 +227,25 @@ impl Mcp {
                         .any(|o| o.starts_with(&format!("{n}.")))
             })
             .collect();
-        for ts in wanted {
-            let Ok(txt) = self
-                .raw_call("describe_toolset", json!({ "toolset_name": ts }))
-                .await
-            else {
-                continue;
-            };
-            let Ok(d) = serde_json::from_str::<Value>(&txt) else {
-                continue;
-            };
-            for t in d["tools"].as_array().into_iter().flatten() {
-                let full = t["name"].as_str().unwrap_or("").to_string();
-                let short = full.rsplit('.').next().unwrap_or(&full).to_string();
-                tools.push(json!({ "name": full, "tool": short, "toolset": ts, "description": t["description"], "inputSchema": t.get("inputSchema").or(t.get("input_schema")).cloned().unwrap_or(json!({})) }));
+        if pluriel {
+            let args = json!({ "toolset_names": wanted, "include_schemas": true });
+            if let Ok(txt) = self.raw_call("describe_toolsets", args).await {
+                if let Ok(d) = serde_json::from_str::<Value>(&txt) {
+                    tools.extend(outils_decrits(&d));
+                }
+            }
+        } else {
+            for ts in wanted {
+                let Ok(txt) = self
+                    .raw_call("describe_toolset", json!({ "toolset_name": ts }))
+                    .await
+                else {
+                    continue;
+                };
+                let Ok(d) = serde_json::from_str::<Value>(&txt) else {
+                    continue;
+                };
+                tools.extend(outils_du_toolset(&d, &ts));
             }
         }
         self.tools = tools;
@@ -359,7 +373,7 @@ impl Mcp {
         let t = self.pick("python", &[&["python"], &["exec", "run"]]).ok_or_else(|| anyhow!("Aucun outil Python dans UEFN : activez « Enable Project Python Scripts » et démarrez le serveur MCP."))?;
         // UEFN : `script: { content, language }` ; autres serveurs : un simple champ texte.
         let args = if t["inputSchema"]["properties"]["script"]["type"] == "object" {
-            json!({ "script": { "content": code, "language": "Python" } })
+            json!({ "script": { "content": envelopper_python(code)?, "language": "Python" } })
         } else {
             json!({ first_string_prop(&t).unwrap_or_else(|| "code".into()): code })
         };
@@ -1318,6 +1332,53 @@ pub fn message_non_marques(unmarked: &[(String, String)]) -> String {
     )
 }
 
+/// #1029 : depuis décembre 2026, `execute_python` d'UEFN ne rend plus ce que le script écrit avec `print` (parti dans
+/// le journal de l'éditeur) mais la valeur de sa dernière expression. Les scripts de POP communiquent par `print`
+/// (`LOT=…`, `ECHEC=…`) : on les exécute avec la sortie capturée, qu'on rend comme dernière expression (nouvel UEFN)
+/// et qu'on réécrit à la fin (ancien UEFN, qui rend ce qui est écrit). Le code passe en chaîne à `exec` : UEFN refuse
+/// les `import` hors du premier niveau, et ceux des scripts de POP restent ainsi à leur place.
+fn envelopper_python(code: &str) -> Result<String> {
+    Ok(format!(
+        "import io as _pop_io
+import sys as _pop_sys
+_pop_sortie = _pop_io.StringIO()
+_pop_avant = _pop_sys.stdout
+_pop_sys.stdout = _pop_sortie
+try:
+    exec(compile({}, 'script_pop.py', 'exec'), globals())
+finally:
+    _pop_sys.stdout = _pop_avant
+print(_pop_sortie.getvalue(), end='')
+_pop_sortie.getvalue()
+",
+        serde_json::to_string(code)?
+    ))
+}
+
+/// Les outils d'un toolset décrit par l'ancien `describe_toolset` ({tools: [...]}), aplatis pour `pick` et `known`.
+fn outils_du_toolset(d: &Value, ts: &str) -> Vec<Value> {
+    d["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|t| {
+            let full = t["name"].as_str().unwrap_or("").to_string();
+            let short = full.rsplit('.').next().unwrap_or(&full).to_string();
+            json!({ "name": full, "tool": short, "toolset": ts, "description": t["description"], "inputSchema": t.get("inputSchema").or(t.get("input_schema")).cloned().unwrap_or(json!({})) })
+        })
+        .collect()
+}
+
+/// Les outils de plusieurs toolsets décrits par `describe_toolsets` (#1029) : {toolsets: {nom: {tools: [...]}}, errors}.
+fn outils_decrits(d: &Value) -> Vec<Value> {
+    d["toolsets"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .flat_map(|(ts, v)| outils_du_toolset(v, ts))
+        .collect()
+}
+
 fn parse_toolsets(txt: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![];
     for l in txt.lines() {
@@ -2259,5 +2320,72 @@ print('RESTE=' + str(sum(1 for a in sub.get_all_level_actors() if str(a.get_fold
             .unwrap();
         println!("{}", out.trim());
         assert!(out.contains("RESTE=0"));
+    }
+}
+
+#[cfg(test)]
+mod tests_describe {
+    use super::*;
+
+    /// #1029 : l'ancien `describe_toolset` (un toolset) et le nouveau `describe_toolsets` (UEFN de décembre 2026, une
+    /// liste) donnent les mêmes outils, et `known` trouve `execute_python` dans les deux cas.
+    #[test]
+    fn ancien_et_nouveau_format() {
+        let ts = "editor_toolset.toolsets.python_scripting.PythonScriptingTools";
+        let outil = |n: &str| json!({ "name": format!("{ts}.{n}"), "description": n, "inputSchema": { "type": "object", "properties": { "script": { "type": "object" } } } });
+        let ancien = outils_du_toolset(
+            &json!({ "tools": [outil("get_symbol"), outil("execute_python")] }),
+            ts,
+        );
+        let nouveau = outils_decrits(&json!({
+            "toolsets": { ts: { "name": ts, "version": "1.0", "description": "Python", "tools": [outil("get_symbol"), outil("execute_python")] } },
+            "errors": {}
+        }));
+        assert_eq!(ancien, nouveau);
+        assert_eq!(nouveau.len(), 2);
+        let mut m = Mcp::new("http://127.0.0.1:1/mcp".into(), Default::default());
+        m.tools = nouveau;
+        m.toolsets = vec![(ts.to_string(), "Python".to_string())];
+        let t = m.known("python").expect("execute_python trouvé");
+        assert_eq!(t["tool"], "execute_python");
+        assert_eq!(t["toolset"], ts);
+    }
+
+    /// #1029 : le script enveloppé est du Python valide qui rend sa sortie, accents et guillemets compris.
+    #[test]
+    fn enveloppe_python() {
+        let code = "print('LOT=' + \"é\")
+x = 1";
+        let e = envelopper_python(code).unwrap();
+        let litteral = serde_json::to_string(code).unwrap();
+        assert!(e.contains(&format!("exec(compile({litteral}, ")), "{e}");
+        assert!(e.trim_end().ends_with("_pop_sortie.getvalue()"), "{e}");
+        assert!(
+            e.lines()
+                .all(|l| !l.starts_with(' ') || l.starts_with("    ")),
+            "{e}"
+        );
+    }
+
+    /// Sur le vrai UEFN de ce PC (ignoré) : le relais trouve ses outils et lance un script Python.
+    #[tokio::test]
+    #[ignore]
+    async fn python_vrai_uefn() {
+        let url = find_url(None, std::path::Path::new("."));
+        let mut m = Mcp::new(url, Default::default());
+        m.connect_with(false).await.unwrap();
+        println!("outils : {}", m.tools.len());
+        let out = m
+            .python(
+                "import unreal
+print('POP_OK ' + unreal.SystemLibrary.get_engine_version())",
+            )
+            .await
+            .unwrap();
+        println!("{out}");
+        assert!(out.contains("POP_OK"), "{out}");
+        let acteurs = m.list_actors().await.unwrap();
+        println!("acteurs : {}", acteurs.len());
+        assert!(!acteurs.is_empty());
     }
 }
