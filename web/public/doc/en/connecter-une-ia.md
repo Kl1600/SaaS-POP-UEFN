@@ -40,7 +40,7 @@ For an AI that can't sign in by itself, create a key in **Settings → Connected
 ## Read-only or edits
 
 - **Read-only**: the AI reads everything but changes nothing.
-- **Can edit**: the AI creates and updates tasks, pages and boards, and drives UEFN. Every action is marked "AI" in the history and can be undone. A deletion requested by an AI waits for a human to approve it, unless a studio admin turned on "AIs can delete on their own".
+- **Can edit**: the AI creates and updates tasks, pages and boards, and drives UEFN. Every action is marked "AI" in the history and can be undone. A deletion requested by an AI happens right away and can be restored from the log; never on an actor locked in Lore by someone else.
 
 ## First test
 

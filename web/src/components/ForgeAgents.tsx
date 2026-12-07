@@ -48,7 +48,7 @@ export const IA_DIRECTES: Record<string, { outil: string; installer: string; con
 const CLE_MODE_AUTO = 'pop.forge.claude.auto'
 const lireModeAuto = () => { try { return localStorage.getItem(CLE_MODE_AUTO) !== '0' } catch { return true } }
 const garderModeAuto = (v: boolean) => { try { localStorage.setItem(CLE_MODE_AUTO, v ? '1' : '0') } catch { /* stockage indisponible */ } }
-const PHRASE_MODE_AUTO = "Claude modifie les fichiers et lance les commandes sans vous demander ; il ne vous demande que ce qui lui paraît risqué. Les suppressions dans UEFN attendent toujours votre validation."
+const PHRASE_MODE_AUTO = "Claude modifie les fichiers et lance les commandes sans vous demander ; il ne vous demande que ce qui lui paraît risqué. Les suppressions dans UEFN sont faites aussitôt et se restaurent depuis le journal."
 const PHRASE_DEMANDER = "Claude vous demande avant de modifier un fichier ou de lancer une commande."
 
 /** Ouvre une IA en direct sur le PC (#466, #501, #621) avec sa clé d'agent de Forge ; renvoie l'agent. */

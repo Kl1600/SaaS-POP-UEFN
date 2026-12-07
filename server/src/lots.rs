@@ -13,8 +13,8 @@ const FENETRE: Duration = Duration::from_secs(30);
 const SEUIL: usize = 3;
 
 pub const CONSEIL: &str = "Vous enchaînez les appels à un seul acteur : c'est très lent dans UEFN. Passez tous les ids \
-en un seul appel (ids: [\"…\", \"…\"]) ; pour supprimer, un seul delete_actors avec toute la liste (une seule \
-validation humaine). list_actors donne les ids.";
+en un seul appel (ids: [\"…\", \"…\"]) ; pour supprimer, un seul delete_actors avec toute la liste. \
+list_actors donne les ids.";
 
 /// Appels récents à un seul id, par (agent, map).
 static RECENTS: Mutex<Option<HashMap<(i64, i64), VecDeque<Instant>>>> = Mutex::new(None);

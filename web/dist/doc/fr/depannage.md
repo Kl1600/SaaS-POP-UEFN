@@ -45,7 +45,7 @@ Son accès est en lecture seule. Dans **Paramètres → IA connectées**, reconn
 Vérifiez l'adresse `https://pop-uefn.com/mcp`, puis refaites les 3 étapes de [Connecter une IA](/docs/fr/connecter-une-ia). Une clé API révoquée ne marche plus : créez-en une nouvelle.
 
 ### Une suppression demandée par l'IA ne se fait pas
-Elle attend la validation d'un humain. Un admin du studio peut activer « Les IA peuvent supprimer seules » (la suppression reste journalisée et restaurable).
+Une suppression demandée par une IA est faite aussitôt, sans validation. Si elle échoue, l'acteur ou son fichier est sans doute verrouillé dans Lore par quelqu'un d'autre : le message le dit. Une suppression de trop se restaure depuis le journal des actions.
 
 ## Compte
 

@@ -40,7 +40,7 @@ Pour une IA qui ne propose pas de se connecter elle-même, créez une clé dans 
 ## Lecture seule ou modifications
 
 - **Lecture seule** : l'IA lit tout mais ne change rien.
-- **Peut modifier** : l'IA crée et met à jour les tâches, les pages, les tableaux et pilote UEFN. Chaque action est notée « IA » dans l'historique et peut être annulée. Une suppression demandée par une IA attend la validation d'un humain, sauf si un admin du studio a activé « Les IA peuvent supprimer seules ».
+- **Peut modifier** : l'IA crée et met à jour les tâches, les pages, les tableaux et pilote UEFN. Chaque action est notée « IA » dans l'historique et peut être annulée. Une suppression demandée par une IA est faite aussitôt et se restaure depuis le journal ; jamais sur un acteur verrouillé dans Lore par un autre.
 
 ## Premier test
 

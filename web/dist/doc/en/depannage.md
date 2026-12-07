@@ -45,7 +45,7 @@ Its access is read-only. In **Settings → Connected AIs**, reconnect it and cho
 Check the address `https://pop-uefn.com/mcp`, then redo the 3 steps of [Connect an AI](/docs/en/connecter-une-ia). A revoked API key no longer works: create a new one.
 
 ### A deletion requested by the AI doesn't happen
-It's waiting for a human to approve it. A studio admin can turn on "AIs can delete on their own" (the deletion stays logged and restorable).
+A deletion requested by an AI happens right away, without approval. If it fails, the actor or its file is probably locked in Lore by someone else: the message says so. A deletion you didn't want can be restored from the action log.
 
 ## Account
 
