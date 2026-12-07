@@ -3,6 +3,16 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.83 · 07/12/2026
+- UEFN : Forge retrouve les outils d'UEFN, qui ont changé de nom dans la dernière version d'UEFN.
+- UEFN : avant de modifier ou supprimer un acteur, Forge demande à Lore si son fichier est réservé par quelqu'un d'autre et refuse alors, avec le nom de la personne.
+
+## 0.3.82 · 07/12/2026
+- UEFN : Forge retrouve les outils d'UEFN, qui ont changé de nom dans la dernière version d'UEFN.
+
+## 0.3.81 · 07/12/2026
+- UEFN : avant de modifier ou supprimer un acteur, Forge demande à Lore si son fichier est réservé par quelqu'un d'autre et refuse alors, avec le nom de la personne.
+
 ## 0.3.80 · 02/12/2026
 - Blender : les textures cuites ou peintes d'un modèle (T_*.png) restent avec lui dans la galerie, sont importées dans UEFN dans le même dossier que le mesh et publiées avec lui dans la bibliothèque.
 
