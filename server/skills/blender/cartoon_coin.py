@@ -1,5 +1,6 @@
-# Kit cartoon de POP (#1021) : coin arrondi d'île, 128 × 128 × 384 cm : quart de cylindre dont l'arrondi regarde -X et -Y.
-# Il ferme l'angle entre deux bordures (tournez-le de 90° pour chaque angle), à la même hauteur qu'elles.
+# Kit cartoon de POP (#1021) : coin arrondi d'île, 128 × 128 × 384 cm : quart de cylindre dont l'arrondi regarde -X et -Y dans Blender,
+# donc -X et +Y dans UEFN (l'export inverse Y). Il ferme l'angle entre deux bordures, à la même hauteur ; lacet dans UEFN :
+# 90 pour l'angle (-X, -Y), 180 pour (+X, -Y), 270 pour (+X, +Y), 0 pour (-X, +Y) (vérifié dans UEFN le 07/12).
 # Pièce du kit des maps 100 % custom : palette commune, cotes de la grille de Fortnite (compétence studio3d §9).
 # ATTENDU dimensions_cm=128x128x384 triangles_max=150
 import bpy, bmesh, math, random

@@ -1,4 +1,4 @@
-# Kit cartoon de POP (#1021) : tournesol de 76 × 17 × 190 cm, fleur tournée vers -Y : tige, deux feuilles, cœur et douze pétales.
+# Kit cartoon de POP (#1021) : tournesol de 76 × 17 × 190 cm, fleur tournée vers -Y dans Blender (+Y dans UEFN) : tige, deux feuilles, cœur et douze pétales.
 # Collision sur la tige seulement.
 # Pièce du kit des maps 100 % custom : palette commune, cotes de la grille de Fortnite (compétence studio3d §9).
 # ATTENDU dimensions_cm=75.7x17.1x190 triangles_max=400

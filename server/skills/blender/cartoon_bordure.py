@@ -1,4 +1,4 @@
-# Kit cartoon de POP (#1021) : bordure d'île (falaise), 512 × 128 × 384 cm, face extérieure vers -Y : liseré d'herbe et bandes de terre.
+# Kit cartoon de POP (#1021) : bordure d'île (falaise), 512 × 128 × 384 cm, mêmes faces des deux côtés : liseré d'herbe et bandes de terre.
 # Son dessus est au niveau du dessus des dalles : posez-la 360 cm sous la base des dalles (384 - 24).
 # Pièce du kit des maps 100 % custom : palette commune, cotes de la grille de Fortnite (compétence studio3d §9).
 # ATTENDU dimensions_cm=512x128x384 triangles_max=100

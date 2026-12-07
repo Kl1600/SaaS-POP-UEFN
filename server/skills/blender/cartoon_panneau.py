@@ -1,4 +1,5 @@
-# Kit cartoon de POP (#1021) : panneau de boutique, 384 × 21 × 340 cm : deux poteaux, un cadre en bois et un panneau jaune face à -Y.
+# Kit cartoon de POP (#1021) : panneau de boutique, 384 × 21 × 340 cm : deux poteaux, un cadre en bois et un panneau jaune face à -Y dans Blender
+# (+Y dans UEFN).
 # Le nom de la boutique (texte) se pose à part dans UEFN.
 # Pièce du kit des maps 100 % custom : palette commune, cotes de la grille de Fortnite (compétence studio3d §9).
 # ATTENDU dimensions_cm=384x21x340 triangles_max=550

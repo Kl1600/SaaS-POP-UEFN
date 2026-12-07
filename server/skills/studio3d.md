@@ -156,21 +156,26 @@ palette, jamais du gris.
 |---|---|---|
 | `cartoon_sol_herbe`, `cartoon_sol_terre` | 512 × 512 × 24 | sols, sur la grille |
 | `cartoon_chemin` | 512 × 512 × 24 | terre de 256 cm le long de Y, herbe autour ; 90° pour aller le long de X |
-| `cartoon_bordure` | 512 × 128 × 384 | falaise d'île, face extérieure vers -Y |
-| `cartoon_coin` | 128 × 128 × 384 | angle arrondi entre deux bordures (arrondi vers -X et -Y) |
+| `cartoon_bordure` | 512 × 128 × 384 | falaise d'île (mêmes faces des deux côtés) |
+| `cartoon_coin` | 128 × 128 × 384 | angle arrondi entre deux bordures |
 | `cartoon_cloture`, `cartoon_haie` | 512 × 20 × 128, 512 × 96 × 128 | limites de zone, bout à bout |
-| `cartoon_arbre`, `cartoon_buisson`, `cartoon_rocher`, `cartoon_tournesol` | 301 × 280 × 480, 175 × 107 × 94, 160 × 120 × 90, 76 × 17 × 190 | décor (fleur vers -Y) |
+| `cartoon_arbre`, `cartoon_buisson`, `cartoon_rocher`, `cartoon_tournesol` | 301 × 280 × 480, 175 × 107 × 94, 160 × 120 × 90, 76 × 17 × 190 | décor (fleur vers +Y dans UEFN) |
 | `cartoon_pastille` | 256 × 256 × 8 | pastille de prix au sol (le texte et l'appareil se posent à part) |
-| `cartoon_panneau` | 384 × 21 × 340 | enseigne de boutique, panneau vers -Y (texte à part) |
+| `cartoon_panneau` | 384 × 21 × 340 | enseigne de boutique, panneau jaune vers +Y dans UEFN (texte à part) |
 
-**Assembler** (toutes les cotes en cm, pivots au centre de la base) :
+**Axes** : l'export inverse Y. Un point (x, y) de Blender arrive en (x, -y) dans UEFN : ce qui regarde -Y dans le
+script regarde +Y dans le niveau. Les lacets ci-dessous sont ceux d'UEFN (`place_mesh`, `rotation` [tangage, lacet,
+roulis]).
+
+**Assembler** (toutes les cotes en cm, pivots au centre de la base ; vérifié dans UEFN 44.00 le 07/12/2026, île de
+3 × 2 dalles, bordures, coins et décor, sans trou ni chevauchement) :
 - Les dalles se posent tous les 512 cm ; leur dessus est à base + 24.
-- Une bordure se pose à 320 cm du centre de la dalle qu'elle borde (256 + 64), face extérieure vers l'extérieur
-  (lacet 0 pour une bordure au sud, -Y ; 180 au nord ; 90 et 270 pour l'est et l'ouest), sa base 360 cm sous la base
-  des dalles : son dessus est alors au niveau du dessus des dalles.
+- Une bordure se pose à 320 cm du centre de la dalle qu'elle borde (256 + 64), sa base 360 cm sous la base des
+  dalles : son dessus est alors au niveau du dessus des dalles. Lacet 0 le long de X (côtés -Y et +Y), 90 le long
+  de Y (côtés -X et +X).
 - Un coin se pose à l'angle de l'île, centré à 320 cm du centre de la dernière dalle sur chacun des deux axes, à la
-  hauteur des bordures, l'arrondi vers l'extérieur.
-- Clôtures et haies se posent bout à bout tous les 512 cm, sur le bord des dalles.
+  hauteur des bordures. Lacet : 90 pour l'angle (-X, -Y), 180 pour (+X, -Y), 270 pour (+X, +Y), 0 pour (-X, +Y).
+- Clôtures et haies se posent bout à bout tous les 512 cm, sur le bord des dalles, le décor sur le dessus des dalles.
 
 **Variante** : changez une forme (`random.seed`, rayons, hauteurs) en gardant la palette, les cotes de la grille
 pour les pièces de sol et de bordure, et `pop_verifier_kit` ; vérifiez la planche comme au §7.
