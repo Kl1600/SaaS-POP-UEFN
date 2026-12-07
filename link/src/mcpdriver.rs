@@ -659,8 +659,7 @@ ITEMS = json.loads({})
         Ok((id, list))
     }
 
-    /// Photo de l'île depuis une caméra (#306) : rend le PNG. La vue de l'éditeur est toujours remise comme avant,
-    /// même si la capture échoue.
+    /// Photo de l'île depuis une caméra (#306) : rend le PNG. La vue de l'éditeur n'est pas touchée (#1040).
     pub async fn capture(
         &mut self,
         location: &Value,
@@ -683,17 +682,15 @@ ITEMS = json.loads({})
                 PY_CAPTURE
             ))
             .await?;
-        let avant = out
-            .lines()
-            .rev()
-            .find_map(|l| l.trim().strip_prefix("CAPTURE=").map(String::from))
-            .ok_or_else(|| anyhow!("UEFN n'a pas lancé la capture : {}", out.trim()))?;
-        // Attendre le fichier (capture asynchrone), 60 s au plus, et qu'il ne grossisse plus.
+        if !out.lines().any(|l| l.trim().starts_with("CAPTURE=")) {
+            bail!("UEFN n'a pas lancé la capture : {}", out.trim());
+        }
+        // Le fichier est écrit par l'export ; attendre au plus 10 s qu'il soit là et ne grossisse plus.
         let mut taille = 0;
-        let mut png = Err(anyhow!("aucune image produite par UEFN en 60 s"));
-        // La photo de secours (#715) peut recevoir une extension de plus, ajoutée par UEFN à l'export.
+        let mut png = Err(anyhow!("aucune image produite par UEFN en 10 s"));
+        // UEFN peut ajouter une extension de plus à l'export.
         let double = std::path::PathBuf::from(format!("{}.png", file.display()));
-        for _ in 0..120 {
+        for _ in 0..20 {
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
             let vu = if std::fs::metadata(&file).is_ok() {
                 &file
@@ -707,17 +704,9 @@ ITEMS = json.loads({})
             }
             taille = n;
         }
-        let fin = self
-            .python(&format!(
-                "ARGS = {}\n{}",
-                serde_json::to_string(&avant)?,
-                PY_CAPTURE_FIN
-            ))
-            .await;
         let _ = std::fs::remove_file(&file);
         let _ = std::fs::remove_file(&double);
         let png = png?;
-        fin?;
         if !png.starts_with(b"\x89PNG") {
             bail!("le fichier produit par UEFN n'est pas une image PNG");
         }
@@ -1543,58 +1532,34 @@ for root in ('/Fortnite', '/Game'):
 print(json.dumps({'version': unreal.SystemLibrary.get_engine_version(), 'devices': out[:8000]}))
 "#;
 
-/// Photo de l'île (#306), étape 1 : garde la vue de l'éditeur, passe en vue jeu (sans icônes ni aides), place la
-/// caméra et demande la capture haute résolution. La capture est asynchrone : le fichier arrive aux images suivantes.
-/// Sans vue 3D active dans UEFN (#715), `get_level_viewport_camera_info` rend None : photo de secours par une caméra
-/// de capture posée le temps de la photo, rendue dans une texture et exportée en PNG (fichier écrit tout de suite).
+/// Photo de l'île (#306) : une caméra de capture posée le temps de la photo, rendue dans une texture et exportée en
+/// PNG (fichier écrit tout de suite). La vue de l'éditeur n'est jamais touchée. Depuis UEFN 44.00, la capture haute
+/// résolution de la vue (`take_high_res_screenshot`) ne produit plus de fichier (#1040) : la caméra de capture,
+/// d'abord photo de secours sans vue 3D active (#715), sert donc toujours.
 const PY_CAPTURE: &str = r#"import unreal, json
 A = json.loads(ARGS)
 ues = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
-les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 l, r = A['location'], A['rotation']
 rot = unreal.Rotator(roll=r[2], pitch=r[0], yaw=r[1])
-info = ues.get_level_viewport_camera_info()
-if isinstance(info, tuple) and len(info) == 3: info = info[1:]
-if isinstance(info, (tuple, list)) and len(info) == 2 and info[0] is not None and info[1] is not None:
-    loc0, rot0 = info
-    avant = {'loc': [loc0.x, loc0.y, loc0.z], 'rot': [rot0.pitch, rot0.yaw, rot0.roll], 'game': 1 if les.editor_get_game_view() else 0}
-    ues.set_level_viewport_camera_info(unreal.Vector(l[0], l[1], l[2]), rot)
-    les.editor_set_game_view(True)
-    unreal.AutomationLibrary.take_high_res_screenshot(A['width'], A['height'], A['file'], None, False, False)
-    print('CAPTURE=' + json.dumps(avant))
-else:
-    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    cam = None
-    try:
-        monde = ues.get_editor_world()
-        cam = sub.spawn_actor_from_class(unreal.SceneCapture2D, unreal.Vector(l[0], l[1], l[2]), rot)
-        comp = cam.get_editor_property('capture_component2d')
-        rt = unreal.RenderingLibrary.create_render_target2d(monde, A['width'], A['height'], unreal.TextureRenderTargetFormat.RTF_RGBA8)
-        comp.set_editor_property('texture_target', rt)
-        comp.set_editor_property('capture_source', unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR)
-        comp.capture_scene()
-        d, n = A['file'].rsplit('/', 1)
-        unreal.RenderingLibrary.export_render_target(monde, rt, d, n)
-    except Exception as e:
-        raise Exception("Aucune vue 3D du niveau n'est active dans UEFN et la photo de secours a échoué (" + str(e) + "). Dans UEFN : Fenêtre > Viewports > Viewport 1, cliquez une fois dans la vue, puis réessayez.")
-    finally:
-        if cam is not None:
-            try: sub.destroy_actor(cam)
-            except Exception: pass
-    print('CAPTURE=' + json.dumps({'secours': 1}))
-"#;
-
-/// Photo de l'île (#306), étape 2 : remet la vue de l'éditeur comme avant la capture.
-const PY_CAPTURE_FIN: &str = r#"import unreal, json
-A = json.loads(ARGS)
-# Photo de secours (#715) : la vue de l'éditeur n'a pas bougé, rien à remettre.
-if not A.get('secours'):
-    ues = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
-    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-    l, r = A['loc'], A['rot']
-    ues.set_level_viewport_camera_info(unreal.Vector(l[0], l[1], l[2]), unreal.Rotator(roll=r[2], pitch=r[0], yaw=r[1]))
-    les.editor_set_game_view(A['game'] == 1)
-print('RESTORED')
+sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+cam = None
+try:
+    monde = ues.get_editor_world()
+    cam = sub.spawn_actor_from_class(unreal.SceneCapture2D, unreal.Vector(l[0], l[1], l[2]), rot)
+    comp = cam.get_editor_property('capture_component2d')
+    rt = unreal.RenderingLibrary.create_render_target2d(monde, A['width'], A['height'], unreal.TextureRenderTargetFormat.RTF_RGBA8)
+    comp.set_editor_property('texture_target', rt)
+    comp.set_editor_property('capture_source', unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR)
+    comp.capture_scene()
+    d, n = A['file'].rsplit('/', 1)
+    unreal.RenderingLibrary.export_render_target(monde, rt, d, n)
+except Exception as e:
+    raise Exception("UEFN n'a pas pu prendre la photo (" + str(e) + ").")
+finally:
+    if cam is not None:
+        try: sub.destroy_actor(cam)
+        except Exception: pass
+print('CAPTURE=' + json.dumps({'secours': 1}))
 "#;
 
 /// Fiche d'un acteur pour l'Organiseur (#686 : partagée par la liste complète et la liste par identifiants).
@@ -2055,6 +2020,21 @@ mod t {
             assert!(!py.contains(concat!("Rotator", "(*")), "{nom}");
         }
         assert!(super::PY_PATCH.contains("unreal.Rotator(roll=r[2], pitch=r[0], yaw=r[1])"));
+    }
+
+    /// #1040 : la photo passe par une caméra de capture ; la vue de l'éditeur n'est jamais touchée et la capture
+    /// haute résolution d'UEFN 44.00, qui ne produit plus de fichier, n'est plus appelée.
+    #[test]
+    fn capture_sans_toucher_la_vue() {
+        let py = super::PY_CAPTURE;
+        assert!(py.contains("SceneCapture2D") && py.contains("export_render_target"));
+        for interdit in [
+            "take_high_res_screenshot(",
+            "set_level_viewport_camera_info(",
+            "editor_set_game_view(",
+        ] {
+            assert!(!py.contains(interdit), "{interdit}");
+        }
     }
 
     /// Tests qui dépendent du calme global d'un lancement de session (#803) : jamais en même temps (#835).
