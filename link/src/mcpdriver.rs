@@ -1888,23 +1888,36 @@ print(json.dumps([a.get_path_name() for a in new]))
 
 /// Réservations Lore des acteurs `IDS` (#787) : ceux dont le fichier (acteur externe) est réservé par un autre compte.
 /// Rend `VERROUS=null` si UEFN n'a pas de gestion de versions active (rien à vérifier).
+/// Une seule requête groupée (`query_file_states`) : 200 acteurs en 0,5 s sur le vrai UEFN, contre 0,5 s par acteur
+/// une à une (29/11/2026, GrassCutter). Les états sont rapprochés des acteurs par le fichier, pas par leur ordre.
 const PY_VERROUS: &str = r#"import unreal, json
 sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 SC = unreal.SourceControl
 S = set(IDS)
 acts = [a for a in sub.get_all_level_actors() if a.get_path_name() in S]
+def cle(p):
+    p = str(p).replace('\\', '/')
+    i = p.find('__External')
+    if i < 0: return None
+    p = p[i:]
+    return (p[:-7] if p.endswith('.uasset') else p).lower()
 if not acts or not SC.is_enabled():
     print('VERROUS=null')
 else:
-    pris = []
+    par = {}
     for a in acts:
-        pk = a.get_package().get_name()
-        try:
-            st = SC.query_file_state(pk, True)
-        except TypeError:
-            st = SC.query_file_state(pk)
-        if st and st.get_editor_property('is_checked_out_other'):
-            pris.append({'id': a.get_path_name(), 'name': a.get_actor_label(), 'package': pk,
+        k = cle(a.get_package().get_name())
+        if k: par.setdefault(k, []).append(a)
+    pks = [a.get_package().get_name() for l in par.values() for a in l[:1]]
+    try:
+        sts = SC.query_file_states(pks, True) if pks else []
+    except TypeError:
+        sts = SC.query_file_states(pks)
+    pris = []
+    for st in sts:
+        if not st.get_editor_property('is_checked_out_other'): continue
+        for a in par.get(cle(st.get_editor_property('filename')), []):
+            pris.append({'id': a.get_path_name(), 'name': a.get_actor_label(), 'package': a.get_package().get_name(),
                          'by': str(st.get_editor_property('checked_out_other') or '')})
     print('VERROUS=' + json.dumps(pris))
 "#;

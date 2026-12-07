@@ -540,3 +540,22 @@ tenu).
 par map dans `publish_checks`, clé `tenue`, routes `GET/PUT /api/maps/{id}/tenue`) et avertissement dans Rémunérer
 si la map est marquée « tenue personnalisée ». Pas de détection automatique : le nom de l'API Verse n'est pas connu
 avant la sortie de v44.00 (issue à part).
+
+## Réservations Lore d'un acteur (#787, API **vérifiée avec le vrai UEFN le 29/11/2026**, refus par un autre compte **jamais vu**, projet GrassCutter)
+
+- Lore réserve le **fichier** de l'acteur externe, pas l'acteur : `a.get_package().get_name()` donne
+  `/<guid>/__ExternalActors__/GrassCutter/0/AE/F8JD…`, et l'état Lore a `filename` =
+  `…/Content/__ExternalActors__/GrassCutter/0/AE/F8JD….uasset`. On les rapproche par la partie à partir de
+  `__ExternalActors__/`, sans extension. L'identifiant de l'acteur (`…:PersistentLevel.Device_…`) ne correspond jamais.
+- `unreal.SourceControl.is_enabled()` est vrai, `current_provider()` rend `Lore`.
+- États : `is_checked_out` (par soi), `is_checked_out_other`, `checked_out_other` (qui), `is_source_controlled`, `filename`.
+- `query_file_state(paquet, True)` une à une : environ 0,5 s par acteur. `query_file_states([paquets], True)` :
+  200 acteurs en 0,53 s. Le relais (`PY_VERROUS`) fait donc une seule requête groupée avant chaque modification
+  ou suppression, et rapproche les états des acteurs par le fichier.
+- **Test du 04/12/2026 (Forge 0.3.81)** : KL a déplacé « herbe coupe » sans check-in sur son PC ; depuis le PC de
+  benybens, `is_checked_out_other` restait faux et `checked_out_other` vide, et la modification par POP est passée.
+  Dans UEFN, le menu Contrôle de révision d'un acteur n'a que Actualiser, Historique et Rétablir : pas de Check Out
+  ni de Lock. On ne sait pas encore quand Lore pose un verrou visible des autres (peut-être à l'enregistrement,
+  Ctrl+S : le 29/11 un check-in a été bloqué par IslandSettings « verrouillé par Beysir »). À revérifier.
+- Quand le serveur Lore n'est pas joignable (`SourceControl.is_available()` faux, « Revision control server is
+  currently not available »), `query_file_states` rend une liste vide : `PY_VERROUS` ne refuse alors rien.
