@@ -514,3 +514,11 @@ Fait : 13 pièces blender:cartoon_*, palette de 7 couleurs, studio3d §9 ; scèn
 Piège : l'export Blender inverse Y (lacets des coins dans §9) ; l'index des assets met quelques secondes à oublier un acteur supprimé
 Reste : #1028 (build_modular et dress_zone en mode custom)
 ```
+
+```
+FAIT | #1028 Kit cartoon dans build_modular et dress_zone (mode custom) + #1042 | 07/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : import_kit (3 pièces par appel, table kit_cartoon_pieces 0092), build_modular kit cartoon (sols, bordures, coins), dress_zone en custom avec le décor du kit ; #1042 : uefn.rs accepte un mesh importé /…/Nom.Nom en plus des classes _C ; vérifié avec le vrai UEFN (TestPopHub : île de 20 pièces + 8 décors, annulés, assets retirés)
+Piège : annuler l'import d'un mesh est refusé (« encore utilisé dans le niveau ») tant que le niveau n'est pas enregistré après le retrait des acteurs (fichiers __ExternalActors__) ; outil MCP nouveau absent du client Claude après reconnexion : appel direct du serveur MCP possible
+Reste : #1046 (annuler un import ne l'oublie pas dans kit_cartoon_pieces ; les lignes de TestPopHub sont périmées) ; tournesols petits à côté des arbres
+```
