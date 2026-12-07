@@ -2387,5 +2387,35 @@ print('POP_OK ' + unreal.SystemLibrary.get_engine_version())",
         let acteurs = m.list_actors().await.unwrap();
         println!("acteurs : {}", acteurs.len());
         assert!(!acteurs.is_empty());
+        // `POP_FBX` (facultatif) : un FBX importé dans le dossier POP du projet ouvert, puis retiré (projet remis à
+        // l'identique).
+        if let Ok(f) = std::env::var("POP_FBX") {
+            let projet = std::env::var("POP_PROJET").unwrap_or("TestPopHub".into());
+            let importes = m.import(&f, "", &projet).await.unwrap();
+            println!("importés : {importes:?}");
+            assert!(!importes.is_empty());
+            retirer(&mut m, &importes).await;
+        }
+        // `POP_RETIRER` (facultatif) : liste JSON d'assets à retirer (reste d'un essai interrompu).
+        if let Ok(r) = std::env::var("POP_RETIRER") {
+            retirer(&mut m, &serde_json::from_str::<Vec<String>>(&r).unwrap()).await;
+        }
+    }
+
+    /// Retire des assets d'essai ; l'éditeur peut être occupé juste après un import (« slow task ») : on réessaie.
+    async fn retirer(m: &mut Mcp, paths: &[String]) {
+        for _ in 0..30 {
+            match m.delete_assets(paths).await {
+                Ok(()) => {
+                    println!("retirés : {}", paths.len());
+                    return;
+                }
+                Err(e) if format!("{e:#}").contains("slow task") => {
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await
+                }
+                Err(e) => panic!("{e:#}"),
+            }
+        }
+        panic!("éditeur toujours occupé");
     }
 }
