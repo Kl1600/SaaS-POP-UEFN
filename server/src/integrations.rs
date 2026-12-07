@@ -476,11 +476,7 @@ pub async fn github_sync(
         if linked.contains(&n) || i["body"].as_str().unwrap_or("").contains("— Tâche POP #") {
             continue;
         }
-        let number: i64 =
-            sqlx::query_scalar("SELECT COALESCE(MAX(number), 0) + 1 FROM tasks WHERE map_id = ?")
-                .bind(q.map)
-                .fetch_one(&st.db)
-                .await?;
+        let number = crate::taches_supprimees::prochain_numero(&st, q.map).await?;
         let title: String = i["title"]
             .as_str()
             .unwrap_or("Issue")

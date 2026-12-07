@@ -1,6 +1,7 @@
 //! Fil d'avancement de la map (#137) : ce que l'IA et POP font, en direct, avec l'annulation à portée de clic.
 //! Rassemble le journal UEFN (fichiers Verse, acteurs, compilation, check-in…), l'historique des tâches (prise,
-//! changement de statut, check-in) et les suppressions demandées par une IA, qui attendent un humain.
+//! changement de statut, check-in), les suppressions demandées par une IA, qui attendent un humain, et les tâches
+//! supprimées par une IA (#1054), à restaurer d'un clic.
 //! Rien de nouveau n'est enregistré : le fil relit le journal existant. Le site se met à jour sur les messages
 //! WebSocket déjà envoyés (`uefn`, `agent`, `refresh tasks`).
 use crate::{
@@ -20,6 +21,27 @@ const TAILLE: i64 = 60;
 
 pub async fn fil(st: &AppState, mid: i64) -> Result<Value, AppError> {
     let mut items: Vec<(String, Value)> = vec![];
+
+    // Tâches supprimées par une IA (#1054) : « Restaurer » tant qu'elles ne sont pas revenues. Ajoutées en premier :
+    // à égalité de seconde, la suppression reste au-dessus des événements de la tâche qui l'ont précédée.
+    let supprimees: Vec<(i64, i64, String, String, Option<i64>, Option<String>, Option<String>, Option<String>, String)> = sqlx::query_as(
+        "SELECT d.id, d.number, d.title, d.reason, d.replaced_by, t.name, u.name, d.restored_at, d.deleted_at
+         FROM deleted_tasks d LEFT JOIN api_tokens t ON t.id = d.agent_id LEFT JOIN users u ON u.id = d.deleted_by
+         WHERE d.map_id = ? ORDER BY d.id DESC LIMIT ?",
+    )
+    .bind(mid)
+    .bind(TAILLE)
+    .fetch_all(&st.db)
+    .await?;
+    for (id, n, titre, raison, remplacee_par, agent, humain, restauree, at) in supprimees {
+        items.push((
+            at.clone(),
+            json!({
+                "kind": "suppression", "id": id, "task": n, "title": titre, "text": raison, "replaced_by": remplacee_par,
+                "who": agent.clone().or(humain), "ia": agent.is_some(), "restored": restauree.is_some(), "at": at,
+            }),
+        ));
+    }
 
     let actions: Vec<(i64, Option<String>, Option<String>, String, String, String, Option<String>, Option<i64>, bool, String)> = sqlx::query_as(
         "SELECT a.id, u.name, t.name, a.source, a.summary, a.status, a.error, a.task_number, a.undo IS NOT NULL, a.at

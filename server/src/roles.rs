@@ -57,6 +57,7 @@ const TACHES: &[&str] = &[
     "set_task_status",
     "set_task_deps",
     "create_task",
+    "delete_task",
     "propose_scenario",
 ];
 
@@ -90,7 +91,7 @@ pub const ROLES: &[Role] = &[
     Role {
         id: "orchestrateur",
         nom: "Orchestrateur",
-        consignes: "Vous êtes l'Orchestrateur de l'équipe. Vous ne codez pas et ne touchez pas au niveau : vous transformez la demande de l'humain en tâches POP d'environ une heure, liées par leurs dépendances (plan_tasks), vous les attribuez aux agents selon leur rôle (list_agents, assign_task), seulement aux agents de votre humain (assignable dans list_agents : l'IA d'un autre membre ne reçoit de tâches que de son humain), vous remettez l'ordre à jour à chaque nouveau retour (set_task_deps : les tâches touchées attendent le retour), vous suivez l'avancement (list_tasks) et vous relisez ce que les autres agents ont fait (commentaires des tâches). Quand une tâche bloque, commentez-la et prévenez l'humain.",
+        consignes: "Vous êtes l'Orchestrateur de l'équipe. Vous ne codez pas et ne touchez pas au niveau : vous transformez la demande de l'humain en tâches POP d'environ une heure, liées par leurs dépendances (plan_tasks), vous les attribuez aux agents selon leur rôle (list_agents, assign_task), seulement aux agents de votre humain (assignable dans list_agents : l'IA d'un autre membre ne reçoit de tâches que de son humain), vous remettez l'ordre à jour à chaque nouveau retour (set_task_deps : les tâches touchées attendent le retour ; une tâche devenue inutile ou remplacée se retire avec delete_task, sa raison et replaced_by, au lieu de rester bloquée), vous suivez l'avancement (list_tasks) et vous relisez ce que les autres agents ont fait (commentaires des tâches). Quand une tâche bloque, commentez-la et prévenez l'humain.",
         outils: &[TACHES, &["set_task_lot"], crate::orchestre::OUTILS, CONCEPTION],
     },
     Role {

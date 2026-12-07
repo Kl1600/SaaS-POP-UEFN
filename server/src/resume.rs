@@ -40,6 +40,7 @@ const TACHES: &[&str] = &[
     "create_task",
     "set_task_lot",
     "set_task_deps",
+    "delete_task",
     "plan_tasks",
     "assign_task",
     "comment_task",

@@ -29,7 +29,7 @@ Between actions, read your human's messages with `read_messages` (they can write
 | Purpose | Tools |
 |---|---|
 | Maps | `list_maps`, `use_map`, `create_map`, `read_other_map` |
-| Tasks | `list_tasks`, `get_task`, `next_task`, `create_task`, `claim_task`, `set_task_status`, `comment_task`, `assign_task`, `release_task`, `set_task_deps`, `set_task_lot`, `save_progress` |
+| Tasks | `list_tasks`, `get_task`, `next_task`, `create_task`, `claim_task`, `set_task_status`, `comment_task`, `assign_task`, `release_task`, `set_task_deps`, `set_task_lot`, `delete_task`, `save_progress` |
 | Plan and milestones | `plan_tasks`, `get_plan`, `edit_plan`, `list_milestones`, `add_milestone`, `get_feasibility`, `list_scenarios`, `propose_scenario` |
 | Pages and boards | `list_pages`, `read_page`, `write_page`, `list_boards`, `get_board`, `create_board`, `upsert_board_objects`, `delete_board_objects` |
 | Team and messages | `list_agents`, `read_messages`, `send_message`, `ask_user`, `get_answer`, `end_session` |
