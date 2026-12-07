@@ -1,1 +1,1 @@
-{"version": "0.3.85", "date": "2026-12-07", "notes": "· UEFN 44.00 : les photos de l'île (capture_island) marchent de nouveau, en quelques secondes, sans bouger la vue de l'éditeur."}
+{"version": "0.3.86", "date": "2026-12-07", "notes": "· Sécurité : bibliothèque de lecture JSON mise à jour (deux failles corrigées)."}
