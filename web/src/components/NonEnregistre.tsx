@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { AlertTriangle, Archive, X } from '../icons'
+import { useCallback, useEffect, useState } from 'react'
+import { AlertTriangle, Archive, Sparkles, X } from '../icons'
 import { tr } from '../i18n/t'
 import { api } from '../api'
 import { useApp, useLoad } from '../state'
@@ -34,6 +34,38 @@ export function BandeauNonEnregistre({ u }: { u: NonEnregistre }) {
   )
 }
 
+/** Message d'archive Lore suggéré par POP (#1044) : résumé du journal UEFN depuis le dernier check-in réussi. */
+export type SuggestionLore = { message: string; tasks: number[]; uefn_changes: boolean }
+
+export function useSuggestionLore(mapId?: number) {
+  const [s, setS] = useState<SuggestionLore | null>(null)
+  const [busy, setBusy] = useState(false)
+  const charger = useCallback(async (): Promise<SuggestionLore | null> => {
+    if (!mapId) return null
+    setBusy(true)
+    try { const r: SuggestionLore = await api.get(`/api/maps/${mapId}/uefn/checkin-suggestion`); setS(r); return r }
+    catch { return null } finally { setBusy(false) }
+  }, [mapId])
+  return { s, busy, charger }
+}
+
+/** Bouton « Suggérer » : remplace le message par la suggestion à jour. */
+export function BoutonSuggerer({ busy, onClick }: { busy: boolean; onClick: () => void }) {
+  return <button type="button" className="btn" onClick={onClick} disabled={busy} title={tr("Résumer ce qui a changé depuis le dernier check-in")}>
+    <Sparkles size={16} />{tr("Suggérer")}
+  </button>
+}
+
+/** Phrase sous le champ : d'où vient la suggestion, ou pourquoi il n'y en a pas. */
+export function NoteSuggestion({ s }: { s: SuggestionLore | null }) {
+  if (!s) return null
+  if (!s.message) return <span className="small muted">{s.uefn_changes
+    ? tr("Aucune action passée par POP depuis le dernier check-in : les changements ont été faits directement dans UEFN, décrivez-les.")
+    : tr("Rien n'a été fait par POP depuis le dernier check-in : aucun message à suggérer.")}</span>
+  return <span className="small muted">{tr("Suggéré d'après le journal depuis le dernier check-in ; modifiez-le si besoin.")}
+    {s.uefn_changes && <> {tr("Les changements faits directement dans UEFN n'y sont pas.")}</>}</span>
+}
+
 /** Fenêtre d'archivage (#994) : enregistre le niveau s'il reste des changements, puis check-in Lore avec le message
  *  (« #n … » ferme la tâche UEFN en cours citée). Mêmes actions journalisées que l'Organiseur. */
 function ArchiverLore({ nonEnregistres, onClose }: { nonEnregistres: number; onClose: () => void }) {
@@ -43,6 +75,16 @@ function ArchiverLore({ nonEnregistres, onClose }: { nonEnregistres: number; onC
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const uefn = (tasks ?? []).filter(t => t.uefn && t.status !== 'done')
+  const { s, busy: suggere, charger } = useSuggestionLore(map?.id)
+  const suggerer = async (remplacer: boolean) => {
+    const r = await charger()
+    if (r) setMsg(m => remplacer || !m.trim() ? r.message : m)
+  }
+  useEffect(() => { suggerer(false) }, [charger]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Une seule tâche UEFN en cours citée par le journal : elle est présélectionnée.
+  useEffect(() => {
+    if (s?.tasks.length === 1 && uefn.some(t => t.number === s.tasks[0])) setTask(t => t || s.tasks[0])
+  }, [s, tasks]) // eslint-disable-line react-hooks/exhaustive-deps
   const go = async () => {
     if (!map || !msg.trim()) return
     setBusy(true)
@@ -74,7 +116,11 @@ function ArchiverLore({ nonEnregistres, onClose }: { nonEnregistres: number; onC
       </label>
       <label className="stack" style={{ gap: 4 }}>
         <span className="small muted">{tr("Message Lore")}</span>
-        <input className="field" autoFocus value={msg} onChange={e => setMsg(e.target.value)} placeholder={tr("Ce qui a été fait")} />
+        <div className="row" style={{ gap: 8 }}>
+          <input className="field" style={{ flex: 1 }} autoFocus value={msg} maxLength={290} onChange={e => setMsg(e.target.value)} placeholder={tr("Ce qui a été fait")} />
+          <BoutonSuggerer busy={suggere || busy} onClick={() => suggerer(true)} />
+        </div>
+        <NoteSuggestion s={s} />
       </label>
       <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
         <button type="button" className="btn" onClick={onClose} disabled={busy}>{tr("Annuler")}</button>

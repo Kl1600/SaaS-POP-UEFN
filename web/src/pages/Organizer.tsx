@@ -8,6 +8,7 @@ import { CardHead, PageHead, Tabs } from '../components/ui'
 import { STATUS_LABEL, chezQui, type Appareil, type Relais } from '../uefnState'
 import { tr, tx, txAction } from '../i18n/t'
 import { RangementModal } from '../components/Rangement'
+import { BoutonSuggerer, NoteSuggestion, useSuggestionLore } from '../components/NonEnregistre'
 import { Appareils } from '../components/Appareils'
 import { cssRect, uiScale } from '../zoom'
 import { estForge } from '../session'
@@ -430,6 +431,17 @@ function Journal({ st, task, setTask, tasks, act, reload }: { st: any; task: num
   const data = rows
   const [msg, setMsg] = useState('')
   const [ranger, setRanger] = useState(false)
+  // Message Lore suggéré d'après le journal depuis le dernier check-in (#1044), sans écraser ce qui est tapé.
+  const { s: sugg, busy: suggere, charger } = useSuggestionLore(map?.id)
+  const suggerer = async (remplacer: boolean) => {
+    const r = await charger()
+    if (r) setMsg(m => remplacer || !m.trim() ? r.message : m)
+  }
+  useEffect(() => { suggerer(false) }, [charger]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Une seule tâche en cours citée par le journal : elle est présélectionnée (une fois les tâches chargées).
+  useEffect(() => {
+    if (sugg?.tasks.length === 1 && !task && tasks.some(t => t.number === sugg.tasks[0] && t.status !== 'done')) setTask(sugg.tasks[0])
+  }, [sugg, tasks]) // eslint-disable-line react-hooks/exhaustive-deps
   const S: Record<string, [string, string]> = { done: [tr("Fait"), 'b-g'], queued: [tr("En attente"), 'b-o'], sent: [tr("Envoyé"), ''], failed: [tr("Échec"), 'b-r'], undone: [tr("Annulé"), ''] }
   return <div className="stack">
     <div className="tiles" style={{ gridTemplateColumns: tr("repeat(2, minmax(0, 1fr))") }}>
@@ -440,9 +452,11 @@ function Journal({ st, task, setTask, tasks, act, reload }: { st: any; task: num
       <select className="field" value={task} onChange={e => setTask(e.target.value ? Number(e.target.value) : '')} aria-label={tr("Tâche")}><option value="">{tr("Sans tâche")}</option>{tasks.filter(t => t.status !== 'done').map(t => <option key={t.id} value={t.number}>#{t.number} {t.title}</option>)}</select>
       <button className="btn" disabled={!canEdit || !(st.actors?.length)} onClick={() => setRanger(true)}><FolderInput size={16} />{tr("Ranger le niveau")}</button>
       <button className="btn" disabled={!canEdit} onClick={() => act('save_level', {}, tr("Niveau enregistré"))}><Save size={16} />{tr("Enregistrer le niveau")}</button>
-      <input className="field" placeholder={tr("Message Lore")} value={msg} onChange={e => setMsg(e.target.value)} />
-      <button className="btn pri" disabled={!canEdit} onClick={() => act('lore_checkin', { message: `${task ? `#${task} ` : ''}${msg || tr("Organisation du niveau")}` }, tr("Archivé dans Lore"))}><Archive size={16} />{tr("Archiver dans Lore")}</button>
+      <input className="field" style={{ flex: '1 1 260px' }} placeholder={tr("Message Lore")} value={msg} maxLength={290} onChange={e => setMsg(e.target.value)} />
+      <BoutonSuggerer busy={suggere} onClick={() => suggerer(true)} />
+      <button className="btn pri" disabled={!canEdit} onClick={async () => { await act('lore_checkin', { message: `${task ? `#${task} ` : ''}${msg || tr("Organisation du niveau")}` }, tr("Archivé dans Lore")).then(r => { if (r && !r.queued) { setMsg(''); charger() } }) }}><Archive size={16} />{tr("Archiver dans Lore")}</button>
     </div>
+    <NoteSuggestion s={sugg} />
     {ranger && <RangementModal actors={st.actors ?? []} me={me?.user.email ?? ''} onClose={() => setRanger(false)}
       onApply={async patches => { await act('actor_organize', { patches }, tr("Niveau rangé : {0} acteur(s)", [patches.length])); reloadJ() }} />}
     <p className="small muted">{tr("La publication de l’île pour les joueurs (nouvelle version, certification) se fait dans le portail créateur d’Epic. POP prépare la checklist et les notes de version (Lancer et suivre).")}</p>
