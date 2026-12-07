@@ -829,9 +829,14 @@ pub async fn snapshot(st: &AppState, mid: i64) -> Result<Snapshot, AppError> {
             .await?;
     let mut locks: Vec<Value> = serde_json::from_str(&l).unwrap_or_default();
     // Verrous déclarés par le webhook Lore (check-out d'un fichier par un membre).
-    let lore: Vec<(String, Option<String>)> = sqlx::query_as("SELECT l.path, u.email FROM file_locks l LEFT JOIN users u ON u.id = l.user_id WHERE l.map_id = ?").bind(mid).fetch_all(&st.db).await?;
-    for (path, email) in lore {
-        locks.push(json!({ "target": path.replace('\\', "/"), "by": email.unwrap_or_else(|| "un membre".into()) }));
+    let lore: Vec<(String, Option<String>, Option<String>, Option<String>)> = sqlx::query_as("SELECT l.path, u.email, u.name, l.since FROM file_locks l LEFT JOIN users u ON u.id = l.user_id WHERE l.map_id = ?").bind(mid).fetch_all(&st.db).await?;
+    for (path, email, name, since) in lore {
+        locks.push(json!({
+            "target": path.replace('\\', "/"),
+            "by": email.unwrap_or_else(|| "un membre".into()),
+            "who": name.filter(|n| !n.trim().is_empty()),
+            "since": since.as_deref().and_then(heure_de_paris),
+        }));
     }
     Ok(Snapshot {
         actors: serde_json::from_str(&a).unwrap_or_default(),
@@ -839,12 +844,64 @@ pub async fn snapshot(st: &AppState, mid: i64) -> Result<Snapshot, AppError> {
     })
 }
 
+/// Clé d'un fichier d'acteur externe (#787) : la partie après `__ExternalActors__/` (ou `__ExternalObjects__/`), sans
+/// extension. Lore donne `GrassCutter/Content/__ExternalActors__/GrassCutter/A/Q1/7N7….uasset`, UEFN donne le paquet
+/// `/53e6…/__ExternalActors__/GrassCutter/A/Q1/7N7…` : les deux ont la même clé.
+fn cle_externe(p: &str) -> Option<String> {
+    let p = p.replace('\\', "/");
+    let i = ["__ExternalActors__/", "__ExternalObjects__/"]
+        .iter()
+        .find_map(|m| p.find(m))?;
+    let k = &p[i..];
+    let k = k.strip_suffix(".uasset").unwrap_or(k);
+    Some(k.to_ascii_lowercase())
+}
+
 /// Un verrou couvre la cible exacte, ou un chemin dont l'un est la fin de l'autre (chemins Lore vs chemins du projet).
 pub fn lock_matches(lock: &str, target: &str) -> bool {
+    if let (Some(a), Some(b)) = (cle_externe(lock), cle_externe(target)) {
+        return a == b;
+    }
     lock == target
         || (lock.contains('/')
             && target.contains('/')
             && (target.ends_with(&format!("/{lock}")) || lock.ends_with(&format!("/{target}"))))
+}
+
+/// Heure de Paris (« 16:47 ») d'une date SQLite en UTC (« 2026-11-29 15:47:00 »).
+fn heure_de_paris(utc: &str) -> Option<String> {
+    let t = chrono::NaiveDateTime::parse_from_str(utc, "%Y-%m-%d %H:%M:%S").ok()?;
+    Some(
+        t.and_utc()
+            .with_timezone(&chrono_tz::Europe::Paris)
+            .format("%H:%M")
+            .to_string(),
+    )
+}
+
+/// Verrou Lore qui couvre `target` (pour le message : qui et depuis quand).
+fn lock_of<'a>(snap: &'a Snapshot, target: &str) -> Option<&'a Value> {
+    snap.locks.iter().find(|l| {
+        l["target"]
+            .as_str()
+            .map(|t| lock_matches(t, target))
+            .unwrap_or(false)
+    })
+}
+
+/// « Herbe coupe est réservé dans Lore par KL depuis 16:47 » (#787).
+fn message_reserve(name: &str, lock: &Value) -> String {
+    let qui = lock["who"]
+        .as_str()
+        .or(lock["by"].as_str())
+        .unwrap_or("un membre");
+    let depuis = lock["since"]
+        .as_str()
+        .map(|h| format!(" depuis {h}"))
+        .unwrap_or_default();
+    format!(
+        "« {name} » est réservé dans Lore par {qui}{depuis} : demandez-lui d'archiver (check-in) ou de libérer ce fichier. Rien n'a été modifié."
+    )
 }
 
 pub fn locked_by<'a>(snap: &'a Snapshot, target: &str) -> Option<&'a str> {
@@ -971,7 +1028,12 @@ pub async fn state(
             let mut a = a.clone();
             catalog::enrich(&mut a);
             let id = a["id"].as_str().unwrap_or("").to_string();
-            if let Some(by) = locked_by(&snap, &id) {
+            let package = a["package"].as_str().unwrap_or("").to_string();
+            if let Some(by) = locked_by(&snap, &id).or_else(|| {
+                Some(package.as_str())
+                    .filter(|p| !p.is_empty())
+                    .and_then(|p| locked_by(&snap, p))
+            }) {
                 a["locked_by"] = json!(by);
             }
             a
@@ -1251,11 +1313,21 @@ async fn prepare(
             .cloned()
     };
     let check_lock = |target: &str| -> Result<(), AppError> {
-        if let Some(by) = locked_by(&snap, target) {
+        // Lore réserve le fichier de l'acteur (acteur externe), pas son identifiant dans le niveau (#787).
+        let actor = by_id(target);
+        let package = actor
+            .as_ref()
+            .and_then(|a| a["package"].as_str())
+            .filter(|p| !p.is_empty());
+        let lock = lock_of(&snap, target).or_else(|| package.and_then(|p| lock_of(&snap, p)));
+        if let Some(lock) = lock {
+            let by = lock["by"].as_str().unwrap_or("");
             if !by.eq_ignore_ascii_case(me) {
-                return Err(AppError::Conflict(format!(
-                    "« {target} » est verrouillé dans Lore par {by}."
-                )));
+                let name = actor
+                    .as_ref()
+                    .and_then(|a| a["name"].as_str())
+                    .unwrap_or(target);
+                return Err(AppError::Conflict(message_reserve(name, lock)));
             }
         }
         Ok(())
@@ -2784,6 +2856,48 @@ pub async fn delete_filter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #787 : le fichier réservé par Lore et le paquet de l'acteur dans UEFN désignent le même acteur.
+    #[test]
+    fn verrou_d_un_acteur_externe() {
+        let lore =
+            "GrassCutter/Content/__ExternalActors__/GrassCutter/A/Q1/7N7ALGYPTEJGTM2WY2TKDH.uasset";
+        let paquet = "/53e6f2bc-f026-43f3-b002-fd68cb97b9b5/__ExternalActors__/GrassCutter/A/Q1/7N7ALGYPTEJGTM2WY2TKDH";
+        assert!(lock_matches(lore, paquet));
+        assert!(lock_matches(&lore.replace('/', "\\"), paquet));
+        assert!(!lock_matches(
+            lore,
+            "/53e6/__ExternalActors__/GrassCutter/A/Q1/AUTRE"
+        ));
+        // L'identifiant de l'acteur dans le niveau ne ressemble jamais au fichier : c'était le bug.
+        assert!(!lock_matches(
+            lore,
+            "/53e6/GrassCutter.GrassCutter:PersistentLevel.VerseDevice_C_UAID_1"
+        ));
+        let snap = Snapshot {
+            actors: vec![],
+            locks: vec![json!({ "target": lore, "by": "kl@exemple.fr" })],
+        };
+        assert_eq!(locked_by(&snap, paquet), Some("kl@exemple.fr"));
+        // Le message nomme l'appareil, la personne et l'heure (de Paris) de la réservation.
+        assert_eq!(
+            heure_de_paris("2026-11-29 15:47:00").as_deref(),
+            Some("16:47")
+        );
+        let lock = json!({ "target": lore, "by": "kl@exemple.fr", "who": "KL", "since": "16:47" });
+        let m = message_reserve("Herbe coupe", &lock);
+        assert!(
+            m.starts_with("« Herbe coupe » est réservé dans Lore par KL depuis 16:47"),
+            "{m}"
+        );
+        let sans_nom = message_reserve("A", &json!({ "by": "kl@exemple.fr" }));
+        assert!(sans_nom.contains("par kl@exemple.fr :"), "{sans_nom}");
+        // Les chemins ordinaires (fichiers Verse) gardent leur règle.
+        assert!(lock_matches(
+            "Content/herbe_coupe.verse",
+            "Content/herbe_coupe.verse"
+        ));
+    }
 
     /// #686 : l'instantané se met à jour avec les seuls acteurs créés, modifiés ou supprimés.
     #[test]
