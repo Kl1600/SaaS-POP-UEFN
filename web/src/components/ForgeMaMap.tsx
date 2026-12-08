@@ -1,7 +1,9 @@
 // POP Forge simple (#1060, décision du 08/12) : un seul écran au quotidien, « Ma map ». En haut, la sortie de la map
 // (date, jours restants, jalons) ; en dessous, les tâches à faire, avec l'IA qui tient chacune et son état. Les tâches
 // bloquées et celles dont l'IA attend une réponse remontent en premier. Tout se relit seul (WebSocket).
+import { useState } from 'react'
 import { useApp, useLive, useLoad } from '../state'
+import { api } from '../api'
 import { LOCALE, tr } from '../i18n/t'
 import { useQuestionsIA } from './QuestionsIA'
 import { BoutonModeAuto } from './ModeAuto'
@@ -18,8 +20,12 @@ const ORDRE: Etat[] = ['question', 'bloquee', 'cours', 'afaire']
 const LIBELLE: Record<Etat, string> = { question: tr("Question en attente"), bloquee: tr("Bloquée"), cours: tr("En cours"), afaire: tr("À faire") }
 const COULEUR: Record<Etat, string> = { question: 'var(--accent)', bloquee: 'var(--red)', cours: 'var(--tg)', afaire: 'var(--text3)' }
 
-export function ForgeMaMap({ mapId, ouvrirTache, ouvrirPlanning }: { mapId: number; ouvrirTache: (n: number) => void; ouvrirPlanning: () => void }) {
+export function ForgeMaMap({ mapId, ouvrirTache }: { mapId: number; ouvrirTache: (n: number) => void }) {
   const app = useApp()
+  // Date de sortie fixée sur place (#1087) : seuls les admins du studio la changent (règle de PATCH /api/maps/{id}).
+  const admin = ['admin', 'owner'].includes(app.role)
+  const [edition, setEdition] = useState<string | null>(null)
+  const [occupe, setOccupe] = useState(false)
   const { data: tl, reload } = useLoad<any>(`/api/maps/${mapId}/plan/timeline`, [mapId])
   const { data: agents, reload: relireAgents } = useLoad<any[]>(`/api/maps/${mapId}/agents`, [mapId])
   const { enAttente } = useQuestionsIA(mapId)
@@ -50,6 +56,13 @@ export function ForgeMaMap({ mapId, ouvrirTache, ouvrirPlanning }: { mapId: numb
     .sort((a, b) => ORDRE.indexOf(a.e) - ORDRE.indexOf(b.e) || a.t.number - b.t.number)
   const faites = taches.length - liste.length
   const reste = sortie ? joursAvant(sortie, aujourdhui) : null
+  const enregistrer = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!edition) return
+    setOccupe(true)
+    try { await api.patch(`/api/maps/${mapId}`, { release_date: edition }); setEdition(null); await reload() }
+    catch (er: any) { app.toast(String(er?.message ?? er), true) } finally { setOccupe(false) }
+  }
 
   return <div className="stack forge-mamap" style={{ gap: 28 }}>
     <section className="card forge-sortie" aria-label={tr("Sortie de la map")}>
@@ -60,10 +73,19 @@ export function ForgeMaMap({ mapId, ouvrirTache, ouvrirPlanning }: { mapId: numb
             : sortie ? <h1 className="forge-h1" style={{ margin: 0 }}>{dateLongue(sortie)}</h1>
             : <h1 className="forge-h1" style={{ margin: 0 }}>{tr("Date de sortie à fixer")}</h1>}
         </div>
-        {tl && (sortie && reste !== null
-          ? <span className="forge-compte">{reste > 1 ? tr("dans {0} jours", [reste]) : reste === 1 ? tr("demain") : reste === 0 ? tr("aujourd'hui") : tr("sortie passée de {0} jours", [-reste])}</span>
-          : <button className="btn pri" onClick={ouvrirPlanning}>{tr("Fixer la date de sortie")}</button>)}
+        {tl && edition === null && <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+          {sortie && reste !== null && <span className="forge-compte">{reste > 1 ? tr("dans {0} jours", [reste]) : reste === 1 ? tr("demain") : reste === 0 ? tr("aujourd'hui") : tr("sortie passée de {0} jours", [-reste])}</span>}
+          {admin && (sortie
+            ? <button className="btn sm" onClick={() => setEdition(sortie)}>{tr("Changer")}</button>
+            : <button className="btn pri" onClick={() => setEdition(aujourdhui)}>{tr("Fixer la date de sortie")}</button>)}
+        </div>}
       </div>
+      {edition !== null && <form className="row forge-date-sortie" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }} onSubmit={enregistrer}>
+        <label className="small muted" htmlFor="forge-sortie-date">{tr("Date de sortie")}</label>
+        <input id="forge-sortie-date" className="field" type="date" value={edition} min={aujourdhui} required onChange={e => setEdition(e.target.value)} style={{ width: 'auto' }} />
+        <button className="btn pri" disabled={occupe || !edition}>{tr("Enregistrer")}</button>
+        <button type="button" className="btn" disabled={occupe} onClick={() => setEdition(null)}>{tr("Annuler")}</button>
+      </form>}
       {tl && (jalons.length === 0
         ? <p className="small muted" style={{ margin: 0 }}>{tr("Aucun jalon pour l'instant.")}</p>
         : <div className="forge-jalons" aria-label={tr("Jalons")}>{jalons.map(j => <div key={j.id} className={'forge-jalon' + (j === prochain ? ' prochain' : j.date < aujourdhui ? ' passe' : '')}>
