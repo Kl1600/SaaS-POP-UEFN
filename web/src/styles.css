@@ -1424,6 +1424,21 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .forge .forge-jalon{flex:0 0 auto;min-width:150px;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
 .forge .forge-jalon.passe{opacity:.55}
 .forge .forge-jalon.prochain{border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+/* POP Forge simple (#1060) : barre noire en haut à la place de la barre latérale, et l'écran « Ma map ». */
+.app.forge.simple{flex-direction:column}
+.app.forge.simple .main{margin:0 8px 8px 8px;flex:1 1 0;min-height:0}
+.forge .forge-simple-barre{display:flex;align-items:center;gap:12px;padding:8px 14px;background:rgb(0,0,0);color:rgb(245,245,245);flex:none}
+.forge .forge-simple-barre .mapsw{width:240px}
+.forge .forge-simple-barre .badge{background:rgb(23,23,23);border-color:rgb(48,48,48);color:rgb(245,245,245)}
+.forge .forge-simple-barre .iconbtn{color:rgb(245,245,245)}
+.forge .forge-simple-barre .iconbtn:hover{background:rgb(28,28,28)}
+.forge .forge-simple-barre .forge-simple-retour{background:rgb(0,0,0);border-color:rgb(48,48,48);color:rgb(245,245,245)}
+.forge .forge-profil-mini{border:0;background:none;padding:2px;border-radius:50%;cursor:pointer}
+.forge .forge-mamap{max-width:920px;margin:0 auto;width:100%}
+.forge .forge-sortie{display:flex;flex-direction:column;gap:14px}
+.forge .forge-compte{font-size:22px;font-weight:600}
+.forge .forge-mamap-tache{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--border);cursor:pointer;font:inherit;color:inherit;border-radius:0}
+.forge .forge-mamap-tache:hover{background:var(--hover)}
 /* Trois gros boutons d'action de l'Accueil de Forge (#445). */
 .forge .forge-cta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .forge .forge-cta-carte{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;padding:20px;min-height:132px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);font:inherit;cursor:pointer;transition:border-color .15s,transform .15s}
