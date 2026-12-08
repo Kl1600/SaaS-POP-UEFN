@@ -842,3 +842,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : ForgeEquipe : badge hors de Forge, mode, rôle, appels, étape, question, fiche dépliée
 Reste : ForgeAgents traduit mal l'étape (clés ecrit/compile, le serveur envoie « compilé »)
 ```
+
+```
+FAIT | #1110 Forge · Ma map : une tâche qui attend une dépendance s'affichait « Bloquée » en rouge | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : ForgeMaMap.tsx, nouvel état « En attente de #N » (gris clair, après « À faire ») ; rouge seulement pour le statut blocked
+Reste : rien
+```
