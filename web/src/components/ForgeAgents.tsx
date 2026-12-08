@@ -60,6 +60,37 @@ export async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Inv
   catch (e) { await api.del(`/api/tokens/${cle.id}`).catch(() => {}); throw e }
 }
 
+/** Confie une tâche à un agent en direct (#1126). `libre` : il ne tient plus de tâche pas finie ; avec « une session par
+ * tâche » (réglage de l'agent, par défaut), Forge ouvre alors une nouvelle session Claude au contexte vide. Un Forge plus
+ * ancien, sans cette commande, reçoit la consigne dans la conversation en cours. */
+export async function confierDirect(invoke: Invoke, agent: number, texte: string, libre: boolean): Promise<void> {
+  try { await invoke('direct_tache', { agent, texte, libre }) }
+  catch (e: any) {
+    if (!/not allowed|not found|unknown/i.test(String(e?.message ?? e))) throw e
+    await invoke('direct_ecrire', { agent, texte })
+  }
+}
+
+/** Nom d'un agent avec la tâche qu'il tient (#1126) : « Claude · agent 1 · #49 ». */
+export function nomEtTache(a: any): string {
+  return nomAffiche(a) + (a.task?.number && a.task.status !== 'done' ? ` · #${a.task.number}` : '')
+}
+
+/** Une session par tâche, ou garder la même (#1126) : réglage d'un agent Claude en direct, gardé par Forge sur ce PC. */
+function SessionParTache({ a, invoke }: { a: any; invoke: Invoke }) {
+  const app = useApp()
+  const [v, setV] = useState<boolean | undefined>(undefined)
+  useEffect(() => { invoke('direct_par_tache', { agent: a.id }).then((x: any) => setV(x !== false)).catch(() => setV(undefined)) }, [a.id])
+  if (v === undefined) return null
+  const changer = (n: boolean) => invoke('direct_par_tache', { agent: a.id, actif: n }).then((x: any) => setV(x !== false)).catch(() => {})
+  return <div className="term-modes" role="group" aria-label={tr("Sessions de {0}", [a.name])}>
+    {([[true, tr("Session par tâche")], [false, tr("Garder la session")]] as const).map(([x, l]) => <button key={l} className={v === x ? 'on' : ''} aria-pressed={v === x} disabled={!app.canEdit}
+      title={x ? tr("Chaque nouvelle tâche part dans une nouvelle session Claude, au contexte vide : moins de jetons. L’agent reprend à partir de la note save_progress.")
+        : tr("Les tâches suivantes continuent dans la même conversation : utile pour de petites tâches liées, mais le contexte grossit à chaque tâche.")}
+      onClick={() => v !== x && changer(x)}>{l}</button>)}
+  </div>
+}
+
 /** Numéro du nouvel agent d'une IA (#769) : le plus petit libre parmi les agents encore présents (affichés ou en
  *  direct) ; un agent supprimé libère le sien. « Claude · agent 2 » si « Claude · agent 1 » est là, etc. */
 /** Nom affiché d'un agent (#796) : celui donné dans Forge (« Claude · agent 2 » ou renommé), sinon le nom de son IA. */
@@ -234,7 +265,9 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
     }
     if (id && invoke) {
       if (numero) await api.post(`/api/maps/${mapId}/agents/${id}/assign`, { number: numero }).catch(() => {})
-      await invoke('direct_ecrire', { agent: id, texte: consigne })
+      // Une tâche pour un agent qui n'en tient plus (#1126) : nouvelle session ; une consigne sans tâche reste dans le fil.
+      const libre = !!numero && !(enDirect?.task?.number && enDirect.task.status !== 'done')
+      await confierDirect(invoke, id, consigne, libre)
       relireDirects(); montrer(id); reload(); relireTaches()
       return { mode: 'direct', nom }
     }
@@ -316,7 +349,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
       if (!t) { app.toast(tr("Plus aucune tâche à faire sur cette map.")); return }
       const consigne = consigneTache(app.map?.name ?? '', t)
       await api.post(`/api/maps/${mapId}/agents/${a.id}/assign`, { number: t.number }).catch(() => {})
-      if (enDirect) await invoke!('direct_ecrire', { agent: a.id, texte: consigne })
+      if (enDirect) await confierDirect(invoke!, a.id, consigne, true)
       else await api.post(`/api/maps/${mapId}/agents/${a.id}/messages`, { body: consigne })
       reload(); relireTaches()
       app.toast(tr("#{0} confiée à {1}.", [t.number, famille(a)]))
@@ -479,7 +512,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
   return <div id={`agent-${a.id}`} className={'term' + (conversation ? ' bulle fenetre-fil' : '') + (cible ? ' forge-cible' : '')} style={style}>
     <div className="term-barre">
       <span className="forge-point" style={{ background: mode === 'off' ? 'var(--red)' : actif(a.last_used) ? 'var(--tg)' : '#6b6b6b' }} aria-hidden="true" />
-      <b title={a.name}>{nomAffiche(a)}</b>
+      <b title={a.name}>{nomEtTache(a)}</b>
       <span className="term-doux" title={a.forge ? tr("Lancé depuis POP Forge (+ Terminal)") : tr("Connecté depuis l’app de l’IA ou un terminal, hors de POP Forge")}>{a.forge ? tr("POP Forge") : tr("hors de Forge")}</span>
       {direct && <span className="term-direct">{tr("en direct")}</span>}
       {direct && auto !== undefined && <div className="term-modes" role="group" aria-label={tr("Autorisations de {0}", [a.name])}>
@@ -487,6 +520,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
           title={tr(v ? PHRASE_MODE_AUTO : PHRASE_DEMANDER) + (auto === v ? '' : ' ' + tr("Claude redémarre en gardant la conversation."))}
           onClick={() => auto !== v && changerAuto(v)}>{l}</button>)}
       </div>}
+      {direct && auto !== undefined && <SessionParTache a={a} invoke={direct} />}
       <span className="term-doux term-coupe">{[a.orchestrator ? tr("Orchestrateur") : a.role === 'relecteur' ? ROLES.relecteur : null, a.owner].filter(Boolean).join(' · ')}{a.last_used ? ' · ' + tr("dernier appel {0}", [ago(a.last_used)]) : ''}</span>
       <div style={{ flex: 1 }} />
       {mode === 'read' && <span className="term-lecture" title={tr("Il peut lire la map mais pas la modifier.")}>{tr("lecture seule")}</span>}
@@ -664,7 +698,7 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
           <span className="poste-point" style={{ background: point }} aria-hidden="true" />
           {appel && <span className="poste-badge" aria-hidden="true">?</span>}
         </span>
-        <b className="poste-nom" title={a.name}>{nom}</b>
+        <b className="poste-nom" title={a.name}>{nomEtTache(a)}</b>
       </button>
       <span className="poste-etiquette" title={activite}>{travaille && <Loader2 size={13} className="spin" aria-hidden="true" />}<span>{activite}</span></span>
     </div>
@@ -672,7 +706,7 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
       <div className="bulle-haut">
         <span className="bulle-titre">{renomme !== null ? <input className="field" autoFocus value={renomme} maxLength={60} style={{ height: 28, width: 180 }} aria-label={tr("Nouveau nom de {0}", [nom])}
           onChange={e => setRenomme(e.target.value)} onBlur={renommer} onKeyDown={e => { if (e.key === 'Enter') renommer(); if (e.key === 'Escape') setRenomme(null) }} />
-          : <b style={{ fontWeight: 600, color: 'var(--text)' }}>{nom}</b>}
+          : <b style={{ fontWeight: 600, color: 'var(--text)' }}>{nomEtTache(a)}</b>}
         {app.canEdit && renomme === null && <button className="term-bouton" title={tr("Renommer l’agent")} aria-label={tr("Renommer {0}", [nom])} onClick={() => setRenomme(nom)}><Pencil size={13} /></button>} · {a.forge ? tr("POP Forge") : tr("hors de Forge")}{a.orchestrator ? ' · ' + tr("Orchestrateur") : a.role === 'relecteur' ? ' · ' + ROLES.relecteur : ''}</span>
         <div style={{ flex: 1 }} />
         {direct && auto !== undefined && <div className="term-modes" role="group" aria-label={tr("Autorisations de {0}", [a.name])}>
@@ -680,6 +714,7 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
             title={tr(v ? PHRASE_MODE_AUTO : PHRASE_DEMANDER) + (auto === v ? '' : ' ' + tr("Claude redémarre en gardant la conversation."))}
             onClick={() => auto !== v && changerAuto(v)}>{l}</button>)}
         </div>}
+        {direct && auto !== undefined && <SessionParTache a={a} invoke={direct} />}
         <ModeAgent mapId={mapId} a={a} agir={agir} />
         <button className="term-bouton" title={tr("Voir le terminal complet dans une fenêtre à part")} aria-label={tr("Ouvrir le terminal de {0} dans une fenêtre à part", [a.name])} onClick={aPart}><ExternalLink size={14} /></button>
         <button className="term-bouton" title={direct ? tr("Arrêter l’agent") : tr("Retirer de la page (l’agent continue)")} aria-label={direct ? tr("Arrêter {0}", [a.name]) : tr("Retirer {0} de la page", [a.name])} onClick={fermer}><LogOut size={14} /></button>
@@ -879,6 +914,8 @@ function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?:
       {v.images > 0 && <div className="term-vignettes">{(v.vignettes ?? []).map((src: string, j: number) => <img key={j} src={src} alt={tr("Image jointe {0}", [j + 1])} />)}
         <span className="term-doux">{v.images === 1 ? tr("1 image jointe") : tr("{0} images jointes", [v.images])}</span></div>}</div>
     case 'erreur': return <div key={i} className="term-l term-ko">{v.text}</div>
+    // Nouvelle session pour la tâche suivante (#1126) : la conversation d'avant est fermée, le contexte repart de zéro.
+    case 'session': return <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("Nouvelle session pour cette tâche : contexte vide, la conversation précédente est fermée pour économiser les jetons.")}</div>
     case 'fin': return <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} s’est arrêté.", [nom])}</div>
     case 'system': return v.subtype === 'init' ? <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} prêt", [nom])}{v.model ? ` · ${v.model}` : ''}{v.permissionMode === 'auto' ? ' · ' + tr("mode auto") : ''}</div> : null
     // Mode d'autorisation changé, ou mode auto refusé par Claude Code (#663).
