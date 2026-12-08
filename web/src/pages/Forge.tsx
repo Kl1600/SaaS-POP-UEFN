@@ -391,7 +391,7 @@ export default function Forge() {
         {app.map && section !== 'reglages' && !sansIA && <Bandeau mapId={app.map.id} etat={etat} aller={allerForge} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
         {app.map && !sansIA && <BandeauNonEnregistreMap />}
         {sansIA ? <ForgeConnecteIA />
-          : surMaMap ? (app.map ? <ForgeMaMap mapId={app.map.id} ouvrirTache={voirTache} ouvrirPlanning={() => ouvrirPOP(`/map/${app.map!.id}/planifier`)} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
+          : surMaMap ? (app.map ? <ForgeMaMap mapId={app.map.id} ouvrirTache={voirTache} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'tache' ? (app.map && tacheVue ? <ForgeTache mapId={app.map.id} numero={tacheVue} invoke={invoke} etat={etat} retour={() => setSection('accueil')} confier={prendre}
               lancerUefn={projetCourant ? () => { lancerUefn(invoke, projetCourant).then(m => app.toast(m)).catch((e: any) => app.toast(String(e?.message ?? e), true)) } : undefined} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'accueil' ? (vue === 'map' && app.map
