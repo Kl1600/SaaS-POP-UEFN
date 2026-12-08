@@ -31,6 +31,7 @@ mod catalogue_assets;
 mod checks;
 mod construire;
 mod courante;
+mod courrier;
 mod device_configs;
 mod devices;
 mod discord_login;
@@ -813,6 +814,18 @@ fn api() -> Router<AppState> {
         .route(
             "/api/maps/{mid}/agents/messages",
             post(messages::route_equipe),
+        )
+        .route(
+            "/api/maps/{mid}/agents/courrier",
+            get(courrier::route_courrier),
+        )
+        .route(
+            "/api/maps/{mid}/agents/courrier/vu",
+            post(courrier::route_vu),
+        )
+        .route(
+            "/api/maps/{mid}/agents/{aid}/forcer",
+            post(courrier::route_forcer),
         )
         .route(
             "/api/maps/{mid}/agents/{aid}/messages",

@@ -762,6 +762,12 @@ export function Terminal({ mapId, a, phrase, onEnvoi, conversation, onActivite, 
           ? conversation
             ? <div key={l.k} className="term-l term-ia"><TexteRiche texte={l.msg.body} /><span className="term-heure" title={ago(l.msg.at)}>{heure(l.msg.at)}</span></div>
             : <div key={l.k} className="term-l"><span className="term-ia">⏺</span> {l.msg.body}<span className="term-doux"> · {ago(l.msg.at)}</span></div>
+          // #1142 : libération forcée par un autre membre : une ligne de journal, pas une bulle.
+          : l.msg.kind === 'force'
+            ? <div key={l.k} className="term-l term-doux">⚠ {tr("Journal : libération forcée par {0}", [l.msg.author ?? ''])}{l.msg.about ? ` · ${l.msg.about}` : ''}<span> · {ago(l.msg.at)}</span></div>
+          // #1141 : message de l'agent d'un autre membre (ou de son humain).
+          : l.msg.from_agent
+            ? <div key={l.k} className="term-l">✉ <b>{l.msg.kind === 'humain' ? tr("{0} (humain de l'agent « {1} »)", [l.msg.author ?? '', l.msg.from_agent.name ?? '']) : tr("Agent « {0} » de {1}", [l.msg.from_agent.name ?? '', l.msg.author ?? ''])}</b>{l.msg.about ? <span className="term-doux"> · {l.msg.about}</span> : null} : {l.msg.body}<span className="term-doux"> · {ago(l.msg.at)}</span></div>
           : ligneMoi(l.msg))}
       {travaille && <AuTravail texte={activite} />}
       {bas}
