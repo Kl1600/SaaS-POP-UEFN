@@ -5905,5 +5905,16 @@ const EN: Record<string, string> = {
  "{0} propose une tâche": "{0} suggests a task",
  "Confier une autre tâche à {0}": "Assign another task to {0}",
  "Une autre…": "Another one…",
+ "Agent introuvable sur cette map : list_agents donne les agents (id) et la tâche que chacun tient.": "Agent not found on this map: list_agents gives the agents (id) and the task each one holds.",
+ "Aucun agent ne tient la tâche #{0} : elle est peut-être portée par un humain (get_task), ou libre.": "No agent holds task #{0}: it may be carried by a human (get_task), or free.",
+ "Aucun verrou connu de POP sur « {0} » dans cette map.": "No lock known to POP on “{0}” in this map.",
+ "C'est vous : écrivez à un autre agent.": "That's you: write to another agent.",
+ "Cet agent ne travaille plus sur cette map.": "This agent no longer works on this map.",
+ "Destinataire manquant : agent (son id, list_agents), task (le numéro de la tâche qu'il tient) ou path (le fichier qu'il a verrouillé).": "Missing recipient: agent (its id, list_agents), task (the number of the task it holds) or path (the file it locked).",
+ "Trop de messages aux autres agents : {0} au plus en 10 minutes. Attendez leur réponse (read_messages).": "Too many messages to other agents: {0} at most in 10 minutes. Wait for their answer (read_messages).",
+ "Une demande de libération désigne la tâche (task) ou le fichier (path) à libérer.": "A release request names the task (task) or the file (path) to release.",
+ "Vous ne pouvez répondre qu'à un agent qui a écrit à votre agent.": "You can only reply to an agent that wrote to your agent.",
+ "« {0} » est verrouillé par {1}, mais aucun de ses agents ne tient la tâche de ce verrou : écrivez à son humain, ou à un agent par son id (list_agents).": "“{0}” is locked by {1}, but none of their agents holds the task of this lock: write to their human, or to an agent by its id (list_agents).",
+ "« {0} » est verrouillé par {1}, qui a plusieurs agents sur la map : choisissez lequel avec agent (list_agents donne leur id et leur tâche).": "“{0}” is locked by {1}, who has several agents on the map: choose which one with agent (list_agents gives their id and task).",
 }
 export default EN
