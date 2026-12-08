@@ -17,6 +17,7 @@ import { AlertTriangle, Bell, Lock, Bot, Building2, CalendarDays, FileText, Chev
 import LangPicker from '../components/LangPicker'
 import { ForgeAgents, type Mission } from '../components/ForgeAgents'
 import { ForgeMaMap } from '../components/ForgeMaMap'
+import { ForgeTache } from '../components/ForgeTache'
 import { ForgeEquipe } from '../components/ForgeEquipe'
 import { nomAgent } from '../components/StudioScene'
 import { useQuestionsIA, voirQuestion } from '../components/QuestionsIA'
@@ -70,7 +71,7 @@ const forgeInvoke = (): Invoke | null => {
   return invokeTraduit
 }
 type Liaison = { projet: string; map: string; serveur: string; liens?: { projet: string; map: string }[]; ignores?: string[] } | null
-type Section = 'accueil' | 'agents' | 'equipe' | 'documentation' | 'plan' | 'bibliotheque' | 'outils' | 'reglages'
+type Section = 'accueil' | 'agents' | 'equipe' | 'documentation' | 'plan' | 'bibliotheque' | 'outils' | 'reglages' | 'tache'
 /** Écran demandé par un lien de Forge : une section, ou un onglet de Lancer et suivre (anciennes Vérifications, #884). */
 type Cible = Section | 'verifier' | 'tester'
 
@@ -203,8 +204,10 @@ export default function Forge() {
     if (p.startsWith('/')) ouvrirPOP(p); else ouvrirExterne(p)
   }
   const prendre = (n: number) => { setMission(null); setTacheCible(n); setDemande(Date.now()); setSection('agents') }
-  // Forge simple (#1060) : un clic sur une tâche de « Ma map » ouvre Agents sur elle, sans faire démarrer d'IA.
-  const voirTache = (n: number) => { setMission(null); setTacheCible(n); setDemande(0); setSection('agents') }
+  // Forge simple (#1061) : un clic sur une tâche de « Ma map » ouvre sa vue, avec l'IA qui y travaille.
+  const [tacheVue, setTacheVue] = useState<number | null>(null)
+  const voirTache = (n: number) => { setTacheVue(n); setSection('tache') }
+  useEffect(() => { choisirSection(s => s === 'tache' ? 'accueil' : s) }, [app.map?.id])
   // « Faire un retour » (#592) : le retour part à une IA, page Agents, qui le met en forme et crée la tâche.
   const [mission, setMission] = useState<Mission | null>(null)
   const envoyerAIA = (titre: string, consigne: string) => { setTacheCible(null); setMission({ n: Date.now(), titre, consigne }); setSection('agents') }
@@ -299,7 +302,7 @@ export default function Forge() {
     {simple ? <header className="forge-simple-barre">
       <img src="/logo.png" alt="POP" style={{ height: 28 }} />
       <ForgeMapPicker ouvrir={ouvrirPOP} />
-      {!surMaMap && <button className="btn sm forge-simple-retour" onClick={() => { navigate('/forge'); choisirSection('accueil') }}>{tr("← Ma map")}</button>}
+      {!surMaMap && section !== 'tache' && <button className="btn sm forge-simple-retour" onClick={() => { navigate('/forge'); choisirSection('accueil') }}>{tr("← Ma map")}</button>}
       <div style={{ flex: 1 }} />
       {badgeRelais}
       <Cloche />
@@ -345,10 +348,12 @@ export default function Forge() {
         <MajForge invoke={invoke} />
         {(section === 'accueil' || section === 'reglages') && <AdresseRelais invoke={invoke} liaison={liaison} relire={lire} />}
         <ForgeDictee invoke={invoke} />
-        {section !== 'reglages' && !surMaMap && <Didacticiel page={'forge-' + section} />}
+        {section !== 'reglages' && section !== 'tache' && !surMaMap && <Didacticiel page={'forge-' + section} />}
         {app.map && section !== 'reglages' && <Bandeau mapId={app.map.id} etat={etat} aller={allerForge} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
         {app.map && <BandeauNonEnregistreMap />}
         {surMaMap ? (app.map ? <ForgeMaMap mapId={app.map.id} ouvrirTache={voirTache} ouvrirPlanning={() => ouvrirPOP(`/map/${app.map!.id}/planifier`)} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
+          : section === 'tache' ? (app.map && tacheVue ? <ForgeTache mapId={app.map.id} numero={tacheVue} invoke={invoke} etat={etat} retour={() => setSection('accueil')} confier={prendre}
+              lancerUefn={projetCourant ? () => { lancerUefn(invoke, projetCourant).then(m => app.toast(m)).catch((e: any) => app.toast(String(e?.message ?? e), true)) } : undefined} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'accueil' ? (vue === 'map' && app.map
             ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} aller={allerForge} prendre={prendre} envoyerAIA={envoyerAIA} ouvrirPage={id => allerPages(id ? `/pages/${id}` : '/pages')} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />
             : <Accueil invoke={invoke} etat={etat} liaison={liaison} relie={relie} relire={lire} aller={allerForge} prendre={prendre} retour={app.map ? () => setVue('map') : undefined} />)
