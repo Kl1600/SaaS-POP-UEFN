@@ -19,6 +19,7 @@ import { ForgeAgents, type Mission } from '../components/ForgeAgents'
 import { ForgeMaMap } from '../components/ForgeMaMap'
 import { ForgeTache } from '../components/ForgeTache'
 import { ForgeConnecteIA, useAccountAI } from '../components/ConnectAI'
+import { PiloteAuto } from '../components/ModeAuto'
 import { ForgeEquipe } from '../components/ForgeEquipe'
 import { nomAgent } from '../components/StudioScene'
 import { useQuestionsIA, voirQuestion } from '../components/QuestionsIA'
@@ -389,6 +390,8 @@ export default function Forge() {
     {app.map && !leo && <button className="popy-fab" aria-label={tr("Léo, assistant intégré")} data-tip={tr("Léo, votre assistant")} onClick={() => setLeo(true)}><LeoVisage size={56} /></button>}
     {leo && <GuideDrawer forge naviguer={allerLeo} onClose={() => setLeo(false)} />}
     <CreateHost />
+    {/* Mode travail automatique (#1064) : tourne quel que soit l'écran ouvert. */}
+    {app.map && <PiloteAuto mapId={app.map.id} invoke={invoke} etat={etat} />}
   </div>
   </div>
 }
