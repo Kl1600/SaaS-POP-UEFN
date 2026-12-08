@@ -1,1 +1,1 @@
-{"version": "0.3.87", "date": "2026-12-08", "notes": "· UEFN 44.00 : la compilation Verse, les réglages des appareils et de l'île marchent de nouveau.\n· UEFN 44.00 : la recherche d'appareils retrouve tous les appareils (bouton, Day Sequence…)."}
+{"version": "0.3.88", "date": "2026-12-08", "notes": "· UEFN : les options d'un appareil se lisent en entier (valeurs permises, option active ou non), une option qui dépend d'une autre du même changement passe, et annuler remet la vraie valeur d'avant.\n· UEFN 44.00 : les réglages de l'île se lisent par catégorie (ex. ambiance)."}
