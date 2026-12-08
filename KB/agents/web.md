@@ -2,6 +2,12 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-12-08 · #1136 · Agent de Forge sans tâche : « Je prends la tâche #N ? » (Oui / Une autre…)
+- Fait : `ProchaineTache.tsx` : `chercherDisponibles` (conseillées par `/guide` puis les autres `todo` libres ou à moi, par numéro ; jamais une tâche tenue par un de mes agents) ; `chercherProchaine` = la première. Le composant parle à la place de l'agent : « Je prends la tâche #N « titre » ? », Oui, et un `Selecteur` « Une autre… » ; le choix de l'humain vaut attribution (#967), donc l'agent d'un membre peut prendre une tâche créée par un autre.
+- Reste : pas essayé dans l'application Forge installée ; la discussion (ForgeAgents) n'a été vue qu'à la lecture du code (même composant).
+- Piège : la règle #967 fait répondre « aucune tâche » à `next_task` quand toutes les tâches ont été créées par un autre membre : il faut une attribution (ce bouton, ou l'humain). Bug lié : #1137 (`take(5)` avant le filtre).
+- Vérifié : serveur local, Forge simulé, 5 agents de Forge : fiche du studio, liste IA, Oui, Une autre…, « Plus aucune tâche », clair et sombre ; tsc, vite, i18n.
+
 ### 2026-12-08 · #1133 · Agent de Forge sans tâche : il propose la prochaine tâche
 - Fait : `ProchaineTache.tsx` : `chercherProchaine` (suggestion `/guide`, sinon 1re tâche `todo` libre ou à moi ; jamais une tâche tenue par un de mes agents, même hors ligne), `confierTache` (attribution + consigne dans le terminal en direct via `direct_actifs`/`direct_ecrire`, sinon message), composant « Prochaine tâche : #N / Lui confier ». Utilisé par la bulle du studio, la liste « IA », la bulle au-dessus de la tête et la discussion (ForgeAgents) ; « Prendre la tâche suivante » de la carte de fin passe par le même calcul. `consigneTache` y vit maintenant (réexportée par ForgeAgents).
 - Reste : pas essayé dans l'application Forge installée ni avec un vrai Claude.
