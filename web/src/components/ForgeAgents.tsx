@@ -12,6 +12,8 @@ import { TexteRiche } from './TexteRiche'
 import { ConnectAiButton, useAccountAI } from './ConnectAI'
 import { ClientLogo, clientName } from './AiTokens'
 import { ModeAgent, modeAgent } from './ModeAgent'
+import { modeAutoActif } from '../modeAutoEtat'
+import { BoutonModeAuto } from './ModeAuto'
 
 // Écran Agents de Forge (#94) : les IA connectées à la map, leur tâche et son étape, leur résumé en français (#321),
 // leur journal d'appels MCP en direct ; attribuer une tâche, passer en lecture seule ou couper un agent.
@@ -261,7 +263,8 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
       const avant = statuts.current[t.number]
       if (avant && avant !== 'done' && t.status === 'done') {
         const ag = data.find(a => a.task?.number === t.number)?.id ?? liens.current[t.number]
-        if (ag) nouv[ag] = { number: t.number, title: t.title }
+        // Mode travail automatique (#1064) : Forge enchaîne seul, pas de carte de fin à cliquer.
+        if (ag && !modeAutoActif(mapId)) nouv[ag] = { number: t.number, title: t.title }
       }
       statuts.current[t.number] = t.status
     }
@@ -332,6 +335,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
       <h1 className="forge-h1" style={{ margin: 0, fontSize: 20 }}>{tr("Agents")}</h1>
       {res?.equipe?.phrase && <span className="muted small">{txPhrase(res.equipe.phrase)}</span>}
       <div style={{ flex: 1 }} />
+      {app.canEdit && invoke && <BoutonModeAuto mapId={mapId} />}
       {[...affiches, ...horsForge].length > 1 && <Equipe mapId={mapId} agents={[...affiches, ...horsForge].map(a => a.id)} directs={directs} invoke={invoke} />}
     </div>
     {interrompus.filter(i => i.map === (app.map?.name ?? i.map)).length > 0 && app.canEdit && <div className="card stack" role="alert" style={{ padding: '12px 16px', gap: 8 }}>

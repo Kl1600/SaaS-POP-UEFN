@@ -5856,5 +5856,16 @@ const EN: Record<string, string> = {
  "Ce que l'IA a fait dans UEFN": "What the AI did in UEFN",
  "Connectez votre IA": "Connect your AI",
  "Dans POP Forge, c'est votre IA qui travaille sur la map : connectez-la une fois, Forge passe tout seul à votre map dès son premier appel.": "In POP Forge, your AI does the work on the map: connect it once, and Forge switches to your map on its own as soon as it first calls POP.",
+ "{0} démarré sur #{1}.": "{0} started on #{1}.",
+ "Plus aucune tâche à prendre : le travail automatique s'est arrêté.": "No more tasks to take: auto work has stopped.",
+ "Arrêté : plus aucune tâche à prendre.": "Stopped: no more tasks to take.",
+ "Les agents s'arrêtent à la fin de leur tâche.": "Agents stop when their task is done.",
+ "En attente d'UEFN : rien ne démarre tant qu'UEFN n'est pas relié à POP.": "Waiting for UEFN: nothing starts until UEFN is linked to POP.",
+ "Aucune IA installée sur ce PC pour démarrer un agent (Claude, Codex, Cursor ou Gemini).": "No AI installed on this PC to start an agent (Claude, Codex, Cursor or Gemini).",
+ "Erreur : {0}": "Error: {0}",
+ "Travail automatique": "Auto work",
+ "Arrêter le travail automatique": "Stop auto work",
+ "Agents en même temps": "Agents at once",
+ "{0} agent(s) au travail, {1} tâche(s) prenable(s).": "{0} agent(s) working, {1} task(s) available.",
 }
 export default EN

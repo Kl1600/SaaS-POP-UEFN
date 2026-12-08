@@ -4,6 +4,7 @@
 import { useApp, useLive, useLoad } from '../state'
 import { LOCALE, tr } from '../i18n/t'
 import { useQuestionsIA } from './QuestionsIA'
+import { BoutonModeAuto } from './ModeAuto'
 
 type Tache = { id: number; number: number; title: string; status: string; assignee: string | null; deps: number[] }
 type Etat = 'question' | 'bloquee' | 'cours' | 'afaire'
@@ -72,6 +73,7 @@ export function ForgeMaMap({ mapId, ouvrirTache, ouvrirPlanning }: { mapId: numb
     </section>
     <section className="stack" style={{ gap: 6 }} aria-label={tr("Tâches à faire")}>
       <h2 className="forge-h2" style={{ margin: 0 }}>{tr("Tâches à faire")}</h2>
+      {app.canEdit && <BoutonModeAuto mapId={mapId} />}
       {!tl ? <p className="small muted" style={{ margin: 0 }}>{tr("Chargement…")}</p>
         : liste.length === 0 ? <p className="muted" style={{ margin: 0 }}>{tr("Aucune tâche à faire sur cette map.")}</p>
         : liste.map(({ t, e }) => {
