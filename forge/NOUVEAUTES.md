@@ -3,6 +3,11 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.89 · 08/12/2026
+- UEFN fermé : Forge le dit (« UEFN est fermé ») et propose « Ouvrir UEFN », au lieu de rester sur « UEFN démarre… ».
+- Un client Fortnite ouvert, qui empêche UEFN de démarrer, est signalé.
+- « Réessayer » montre « Vérification… » puis le résultat.
+
 ## 0.3.88 · 08/12/2026
 - UEFN : les options d'un appareil se lisent en entier (valeurs permises, option active ou non), une option qui dépend d'une autre du même changement passe, et annuler remet la vraie valeur d'avant.
 - UEFN 44.00 : les réglages de l'île se lisent par catégorie (ex. ambiance).

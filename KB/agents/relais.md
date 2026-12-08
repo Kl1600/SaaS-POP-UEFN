@@ -3,6 +3,14 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #1019 Forge : UEFN ne se lance pas à cause d'un client Fortnite ouvert, « UEFN démarre… » reste bloqué | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : fenêtre d'UEFN suivie (fermée + processus = se_ferme), état fortnite, bandeau « UEFN est fermé » ; Forge 0.3.89
+Reste : test sur le vrai UEFN et un vrai client Fortnite
+Bloque : rien
+```
+
+```
 FAIT | #972 Blender : garder et importer dans UEFN les textures cuites ou peintes avec le modèle | 02/12
 Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : T_*.png gardées (enveloppe, galerie, bibliothèque), importées avec le mesh + consigne ; test bpy 5.2 (cuisson)
