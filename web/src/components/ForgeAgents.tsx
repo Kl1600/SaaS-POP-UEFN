@@ -447,7 +447,9 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
 }
 
 /** Un terminal de la grille : barre (nom, rôle, modes, fenêtre à part, fermer), terminal, attribution. */
-export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, style, direct, fin, finir }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer?: () => void; aPart?: () => void; style?: React.CSSProperties; direct?: Invoke
+export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, style, direct, fin, finir, conversation }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer?: () => void; aPart?: () => void; style?: React.CSSProperties; direct?: Invoke
+  /** Discussion en bulles façon messagerie (#888) au lieu du terminal : l'onglet d'une tâche (#1125). */
+  conversation?: boolean
   /** Tâche que l'agent vient de finir (#591) et le choix de la suite. */
   fin?: { number: number; title: string }; finir?: (choix: 'suivante' | 'discuter' | 'fermer') => void }) {
   const app = useApp()
@@ -474,7 +476,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
   }
   const basFil = questions.length ? questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} fil />) : null
   useEffect(() => { if (questions.length) requestAnimationFrame(() => { const c = document.querySelector(`#agent-${a.id} .term-corps`); if (c) c.scrollTop = c.scrollHeight }) }, [questions.map(q => q.id).join(',')])
-  return <div id={`agent-${a.id}`} className={'term' + (cible ? ' forge-cible' : '')} style={style}>
+  return <div id={`agent-${a.id}`} className={'term' + (conversation ? ' bulle fenetre-fil' : '') + (cible ? ' forge-cible' : '')} style={style}>
     <div className="term-barre">
       <span className="forge-point" style={{ background: mode === 'off' ? 'var(--red)' : actif(a.last_used) ? 'var(--tg)' : '#6b6b6b' }} aria-hidden="true" />
       <b title={a.name}>{nomAffiche(a)}</b>
@@ -515,7 +517,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
         {direct && <button className="btn" onClick={() => finir('fermer')}>{tr("Fermer le terminal")}</button>}
       </div>}
     </div>}
-    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} bas={basFil} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} bas={basFil} />}
+    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} conversation={conversation} bas={basFil} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} conversation={conversation} bas={basFil} />}
     {app.canEdit && <div className="term-pied">
       <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
         options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}

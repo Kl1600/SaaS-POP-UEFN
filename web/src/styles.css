@@ -1776,6 +1776,12 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 @media (prefers-reduced-motion: reduce) { .bulle-points i { animation: none; opacity:.6 } }
 .bulle-pied{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 10px 10px}
 .bulle-pied > :first-child{flex:1;min-width:180px}
+/* Onglet d'une tâche (#1125) : la fenêtre de l'agent prend les bulles de la page Agents ; en-tête aux couleurs du thème, sans pointe. */
+.bulle.fenetre-fil{margin-top:0}
+.bulle.fenetre-fil::before{display:none}
+.fenetre-fil .term-barre,.fenetre-fil .term-identite{background:var(--surface);border-color:var(--border);color:var(--text2);font-family:inherit}
+.fenetre-fil .term-barre b,.fenetre-fil .term-jetons{color:var(--text)}
+.fenetre-fil .term-pied{padding-top:10px}
 @media (prefers-reduced-motion: reduce) { .poste-badge, .bd { animation: none; } }
 
 /* Contenu de Forge (#456) : largeur et marges relatives à la fenêtre ; Agents et Plan 2D prennent toute la page. */
