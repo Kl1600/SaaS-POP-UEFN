@@ -6,6 +6,7 @@ import StudioScene, { activiteAgent, activiteHumaine, iaActive, nomAgent } from 
 import { AiLogo } from './AiLogo'
 import { MODES, ModeAgent, modeAgent } from './ModeAgent'
 import { etape } from './EtapesTache'
+import { ProchaineTache } from './ProchaineTache'
 import type { QuestionIA } from './QuestionsIA'
 
 // Section Équipe de Forge (#609) : qui est connecté à la map, humains (présence du WebSocket) et IA (dernier outil
@@ -100,6 +101,9 @@ export function ForgeEquipe({ mapId, ouvrir, demarrerAgent, voirQuestion }: { ma
               : a.attribuees?.length ? <><span className="small muted">{tr("Attribuée :")}</span> {a.attribuees.map(lienTache)}</>
               : a.question ? <span className="small" title={a.question}>{tr("Attend votre réponse : « {0} »", [a.question])}</span>
               : <span className="small muted">{a.forge ? tr("Aucune tâche réservée") : tr("Aucune tâche réservée : il agit sur demande directe, depuis l’app de l’IA")}</span>}
+            {/* Agent de Forge sans tâche (#1133) : la prochaine tâche disponible, à lui confier d'un clic. */}
+            {a.forge && !passee && !tache && !a.attribuees?.length && !a.question && modeAgent(a.scope) !== 'off'
+              && <ProchaineTache mapId={mapId} agent={a.id} nom={nomAgent(a.owner, a.id)} apres={relireAgents} />}
           </div>
           {ouverte && <div className="equipe-fiche small" onClick={e => e.stopPropagation()}>
             {a.last_tool && <div>{tr("Dernier outil : {0} · {1}", [a.last_tool, ago(a.last_used)])}</div>}

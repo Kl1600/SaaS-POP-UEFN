@@ -15,6 +15,7 @@ import { ModeAgent, modeAgent } from './ModeAgent'
 import { modeAutoActif } from '../modeAutoEtat'
 import { BoutonModeAuto } from './ModeAuto'
 import { etape } from './EtapesTache'
+import { ProchaineTache, chercherProchaine, confierTache, consigneTache } from './ProchaineTache'
 
 // Écran Agents de Forge (#94) : les IA connectées à la map, leur tâche et son étape, leur résumé en français (#321),
 // leur journal d'appels MCP en direct ; attribuer une tâche, passer en lecture seule ou couper un agent.
@@ -33,9 +34,8 @@ const cleOuverts = (mapId: number) => `pop-forge-terminaux-${mapId}`
 const lireOuverts = (mapId: number): number[] | null => { try { const v = JSON.parse(localStorage.getItem(cleOuverts(mapId)) ?? 'null'); return Array.isArray(v) ? v : null } catch { return null } }
 const garderOuverts = (mapId: number, v: number[]) => { try { localStorage.setItem(cleOuverts(mapId), JSON.stringify(v)) } catch { /* stockage indisponible */ } }
 
-/** Consigne envoyée à l'IA quand on clique sur « Prendre » (#570), la même que celle des agents lancés par Forge. */
-export const consigneTache = (map: string, t: { number: number; title: string }) =>
-  tr("Tu travailles sur POP Forge, map {0}. Prends la tâche #{1} ({2}) : lis-la avec get_task, passe-la en cours, avance en notant ta progression avec save_progress, puis termine-la. Une fois finie, résume en deux phrases ce que tu as fait et demande si tu dois continuer : ne prends pas d'autre tâche de toi-même. Réponds en français.", [map, t.number, t.title])
+// La consigne d'une tâche vit avec le calcul de la prochaine tâche (#1133) ; gardée ici pour ses autres utilisateurs.
+export { consigneTache }
 
 /** IA qu'on fait parler en direct sur le PC (#607, #621) : outil de Forge, commandes d'installation et de connexion. */
 export const IA_DIRECTES: Record<string, { outil: string; installer: string; connecter: string; compte: string; kind?: string }> = {
@@ -308,16 +308,12 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
       if (enDirect) invoke!('direct_fermer', { agent: a.id }).finally(() => { relireDirects(); if (a.forge) api.del(`/api/tokens/${a.id}`).then(reload).catch(() => {}) })
       fermer(a.id); return
     }
-    // Tâche suivante : celle que conseille POP, sinon la première tâche à faire que personne ne porte.
+    // Tâche suivante : celle que conseille POP, sinon la première tâche à faire que personne ne porte (calcul partagé
+    // avec la proposition d'un agent sans tâche, #1133).
     try {
-      const guide = await api.get<any>(`/api/maps/${mapId}/guide`).catch(() => null)
-      const libre = (t: any) => t.status === 'todo' && t.number !== fin?.number && !data?.some(x => x.task?.number === t.number || x.attribuees?.some((y: any) => y.number === t.number))
-      const t = (guide?.suggestions ?? []).find((x: any) => x.number !== fin?.number) ?? liste.find(libre)
+      const t = await chercherProchaine(mapId, app.me?.user.id, fin?.number)
       if (!t) { app.toast(tr("Plus aucune tâche à faire sur cette map.")); return }
-      const consigne = consigneTache(app.map?.name ?? '', t)
-      await api.post(`/api/maps/${mapId}/agents/${a.id}/assign`, { number: t.number }).catch(() => {})
-      if (enDirect) await invoke!('direct_ecrire', { agent: a.id, texte: consigne })
-      else await api.post(`/api/maps/${mapId}/agents/${a.id}/messages`, { body: consigne })
+      await confierTache(mapId, app.map?.name ?? '', a.id, t)
       reload(); relireTaches()
       app.toast(tr("#{0} confiée à {1}.", [t.number, famille(a)]))
     } catch (e: any) { app.toast(String(e?.message ?? e), true) }
@@ -627,6 +623,10 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
     : phrase ? txPhrase(phrase)
     : mode === 'off' ? tr("coupé")
     : tr("en attente d’une consigne")
+  // Agent de Forge sans tâche (#1133) : il propose la prochaine tâche disponible, l'humain la lui confie d'un clic.
+  const sansTache = !!a.forge && mode !== 'off' && !appel && !fin && !(direct && !etat.vivant)
+    && !(a.task && a.task.status !== 'done') && !a.attribuees?.length
+  const proposition = sansTache ? <ProchaineTache mapId={mapId} agent={a.id} nom={nom} /> : null
   const bulleBd = questionsBulle.length || demandes.length || fin ? <div className="bd" role="alert" aria-label={tr("{0} vous attend", [nom])}>
       {questionsBulle.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
       {demandes.map(d => <div key={d.id} className="bd-demande">
@@ -649,6 +649,7 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
     </div>
     : derniere && montree === derniere.cle ? <button className="bd bd-phrase" onClick={() => basculer(true)} title={tr("Voir toute la discussion")}>{derniere.texte}</button>
     : travaille ? <div className="bd bd-mini" aria-hidden="true">…</div>
+    : proposition && !ouvert ? <div className="bd">{proposition}</div>
     : null
   return <div id={`agent-${a.id}`} className={'poste' + (ouvert ? ' ouvert' : '') + (appel ? ' appel' : '') + (cible ? ' forge-cible' : '') + (glisse ? ' glisse' : '')}
     onDragOver={e => { if (glisser) e.preventDefault() }} onDrop={e => { e.preventDefault(); deposer?.() }}>
@@ -687,6 +688,7 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
       </div>
       {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} onEtat={setEtat} conversation bas={basFil} />
         : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} onActivite={setActiviteMcp} onPhrase={setPhraseMcp} conversation bas={basFil} />}
+      {proposition && ouvert && <div className="bulle-proposition">{proposition}</div>}
       <div className="bulle-pied">
         {app.canEdit && <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
           options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}

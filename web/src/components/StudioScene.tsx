@@ -10,7 +10,8 @@ import { useApp, useLive, useLoad } from '../state'
 import { tr, txAction } from '../i18n/t'
 import { useNav } from '../routes'
 import { AiLogo, logoSvg } from './AiLogo'
-import { ModeAgent } from './ModeAgent'
+import { ModeAgent, modeAgent } from './ModeAgent'
+import { ProchaineTache } from './ProchaineTache'
 import { useQuestionsIA, type QuestionIA } from './QuestionsIA'
 
 type Activite = 'code' | 'compile' | 'teste' | 'construit' | 'envoie' | 'planifie' | 'dessine' | 'pilote' | 'pause' | 'studio' | 'attend' | 'travaille'
@@ -438,6 +439,9 @@ export function ScenePiece({ tous, resume, nav, signe, enlever, mapId, relire, v
           {choisi.ia.task ? <button className="linkbtn small" onClick={() => nav(`/taches?q=%23${choisi.ia!.task.number}`)}>#{choisi.ia.task.number} {choisi.ia.task.title}</button>
             : choisi.ia.attribuees?.length ? <div className="small"><span className="muted">{tr("Attribuée :")}</span> {choisi.ia.attribuees.map(t => <button key={t.number} className="linkbtn small" onClick={() => nav(`/taches?q=%23${t.number}`)}>#{t.number} {t.title}</button>)}</div>
             : <div className="small muted">{tr("Aucune tâche réservée")}</div>}
+          {/* Agent de Forge sans tâche (#1133) : la prochaine tâche disponible, à lui confier d'un clic. */}
+          {mapId && choisi.ia.forge && !choisi.ia.task && !choisi.ia.attribuees?.length && modeAgent(choisi.ia.scope) !== 'off'
+            && <ProchaineTache mapId={mapId} agent={choisi.ia.id} nom={choisi.nom} apres={relire} />}
           {choisi.ia.last_tool && choisi.ia.last_used && <div className="small">{tr("Dernier outil : {0} · {1}", [choisi.ia.last_tool, ago(choisi.ia.last_used)])}</div>}
           {choisi.ia.last_action && <div className={'small' + (!choisi.ia.last_action_at || ancienne(choisi.ia.last_action_at) ? ' muted' : '')}>
             {choisi.ia.last_action_at ? tr("Dernière action UEFN : {0} · {1}", [txAction(choisi.ia.last_action), ago(choisi.ia.last_action_at)]) : tr("Dernière action UEFN : {0}", [txAction(choisi.ia.last_action)])}</div>}
