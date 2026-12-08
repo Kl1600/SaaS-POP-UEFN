@@ -779,3 +779,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : web/src/components/ForgeMaMap.tsx, mode simple par défaut dans Forge.tsx (ui_prefs.forge_simple, « Interface complète » dans le menu du profil)
 Reste : essai dans le vrai POP Forge (WebView2) ; vue de la tâche (#1061), « Connecte ton IA » seul (#1062)
 ```
+
+```
+FAIT | #1061 Forge simple · clic sur une tâche : voir l'IA au travail, ses questions et ses problèmes | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : web/src/components/ForgeTache.tsx (problèmes + Fenetre de la page Agents + actions UEFN), section tache de Forge.tsx
+Reste : « Annuler » et « Lancer UEFN » à tester avec le vrai UEFN
+```
