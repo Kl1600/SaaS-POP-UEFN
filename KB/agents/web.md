@@ -772,3 +772,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : web/src/components/Tenue.tsx : point « Tenue des joueurs » (Oui/Non, alerte si oui) dans Vérification, même alerte dans Rémunérer ; réponse par map (`GET/PUT /api/maps/{id}/tenue`, publish_checks clé `tenue`). Règle dans KB/UEFN.md.
 Reste : détection automatique (API Verse v44.00, issue à part)
 ```
+
+```
+FAIT | #1060 Forge simple · un seul écran « Ma map » : sortie de la map et tâches à faire | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : web/src/components/ForgeMaMap.tsx, mode simple par défaut dans Forge.tsx (ui_prefs.forge_simple, « Interface complète » dans le menu du profil)
+Reste : essai dans le vrai POP Forge (WebView2) ; vue de la tâche (#1061), « Connecte ton IA » seul (#1062)
+```
