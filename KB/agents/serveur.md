@@ -566,3 +566,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : tasks.rs close_from_checkin garde en cours une tâche dont l'agent attend une réponse ask_user (posée depuis la prise) ; lore_checkin rend tasks_kept_open ; consigne « Étape #n : … » pour archiver sans finir
 Reste : voir tasks_kept_open avec le vrai UEFN ; la #10 de TestPopHub reste fermée (à l'humain de la rouvrir)
 ```
+```
+FAIT | #1141 Agents : messages entre agents, même d'un autre membre, et demande de libération | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0095 (from_agent_id, kind, about) ; outil MCP message_agent (agent, task ou path ; liberation) ; send_message to_agent ; read_messages et fil avec l'agent expéditeur ; réponse du propriétaire par POST /agents/{aid}/messages to_agent ; 10 messages par 10 min
+Piège : un verrou Lore ne se rend que par le check-in de l'agent qui le tient (file_locks n'est qu'un reflet) : à retenir pour #1142 « Forcer »
+Reste : #1142 (pop-up Forge, icône des non lus, réponse, Forcer) ; tester avec deux vrais PC
+```
