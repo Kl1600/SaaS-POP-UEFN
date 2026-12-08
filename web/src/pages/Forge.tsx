@@ -450,9 +450,11 @@ function Onglets({ actif, taches, titreTache, aller, fermer }: {
  * fenêtre, un double-clic l'agrandit ; boutons réduire, agrandir et fermer à droite, comme sous Windows. */
 function TitleBar({ invoke }: { invoke: Invoke }) {
   const fen = (action: string) => { invoke('fenetre', { action }).catch(() => {}) }
+  // #1090 : la version installée, pour voir d'un coup d'œil si une mise à jour est passée.
+  const version = useVersionForge(invoke)
   return <div className="forge-titlebar" onMouseDown={e => { if (e.button === 0 && e.detail === 1 && !(e.target as HTMLElement).closest('button')) fen('deplacer') }}
     onDoubleClick={e => { if (!(e.target as HTMLElement).closest('button')) fen('agrandir') }}>
-    <span className="forge-titlebar-nom">POP Forge</span>
+    <span className="forge-titlebar-nom">POP Forge{version && <span className="forge-titlebar-version">{version}</span>}</span>
     <div style={{ flex: 1 }} />
     <button aria-label={tr("Réduire")} title={tr("Réduire")} onClick={() => fen('reduire')}><Minus size={16} strokeWidth={1.5} /></button>
     <button aria-label={tr("Agrandir")} title={tr("Agrandir")} onClick={() => fen('agrandir')}><Square size={13} strokeWidth={1.5} /></button>
