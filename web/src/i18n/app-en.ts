@@ -3203,6 +3203,8 @@ const EN: Record<string, string> = {
  "Attribuée(s), pas encore prise(s) : {0}": "Assigned, not taken yet: {0}",
  "{0} démarre sur la tâche #{1} dans une nouvelle fenêtre.": "{0} is starting on task #{1} in a new window.",
  "Lancer un agent": "Launch an agent",
+ "Démarrer un agent": "Start an agent",
+ "Aucune IA installée sur ce PC : installez-en une avec « + Agent ».": "No AI installed on this PC: install one with “+ Agent”.",
  "Lancer un agent sur une tâche": "Launch an agent on a task",
  "Outil d'IA": "AI tool",
  "Tâche à faire": "Task to do",

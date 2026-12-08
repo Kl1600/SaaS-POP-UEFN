@@ -34,7 +34,7 @@ export function resumeAction(s: string): string {
   return tr("{0} + {1} autres", [parts[0], parts.length - 1])
 }
 
-export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin: string) => void }) {
+export function ForgeEquipe({ mapId, ouvrir, demarrerAgent }: { mapId: number; ouvrir: (chemin: string) => void; demarrerAgent?: () => void }) {
   const app = useApp()
   const { data: agents, reload: relireAgents } = useLoad<any[]>(`/api/maps/${mapId}/agents`, [mapId])
   const { data: taches, reload: relireTaches } = useLoad<any[]>(`/api/maps/${mapId}/tasks`, [mapId])
@@ -114,7 +114,7 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
   const nH = humains.length, nIA = ias.length
   return (
     <div className="stack" style={{ gap: 18 }}>
-      <StudioScene mapId={mapId} ouvrir={ouvrir} />
+      <StudioScene mapId={mapId} ouvrir={ouvrir} demarrerAgent={demarrerAgent} />
       <section className="card equipe">
         <h3 className="equipe-titre">{tr("Membres")}</h3>
         {humains.map(h => {

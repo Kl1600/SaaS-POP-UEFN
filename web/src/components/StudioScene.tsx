@@ -4,7 +4,7 @@
 // poste, un « +N » regroupe les autres. Un clic ouvre une bulle (tâche, dernière action, « Faire signe »). Aucune donnée
 // inventée : seulement les vraies présences et les vrais agents de la map.
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, LogOut } from '../icons'
+import { ChevronDown, ChevronRight, LogOut, Play } from '../icons'
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { tr, txAction } from '../i18n/t'
@@ -295,9 +295,10 @@ function Figure({ p, choisi }: { p: Pose; choisi: boolean }) {
   </g>
 }
 
-/** `ouvrir` : dans Forge, ouvre une page de POP comme le reste de Forge (#624) ; sur le site, navigation normale. */
-export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?: (chemin: string) => void }) {
-  const { presence, me, toast } = useApp() as any
+/** `ouvrir` : dans Forge, ouvre une page de POP comme le reste de Forge (#624) ; sur le site, navigation normale.
+ * `demarrerAgent` (#1114) : dans Forge, gros bouton « Démarrer un agent » posé dans la salle. */
+export default function StudioScene({ mapId, ouvrir, demarrerAgent }: { mapId: number; ouvrir?: (chemin: string) => void; demarrerAgent?: () => void }) {
+  const { presence, me, toast, canEdit } = useApp() as any
   const navSite = useNav()
   const nav = (chemin: string) => ouvrir ? ouvrir(chemin) : navSite(chemin)
   const { data: agents, reload } = useLoad<any[]>(`/api/maps/${mapId}/agents`, [mapId])
@@ -340,7 +341,10 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
         <span className="small muted">{resume}</span>
       </button>
       {!replie && <>
-        <ScenePiece tous={tous} resume={resume} nav={nav} signe={signe} enlever={enlever} mapId={mapId} relire={reload} />
+        <div className="scene-zone">
+          <ScenePiece tous={tous} resume={resume} nav={nav} signe={signe} enlever={enlever} mapId={mapId} relire={reload} />
+          {demarrerAgent && canEdit && <button className="btn pri scene-demarrer" onClick={demarrerAgent}><Play size={20} strokeWidth={2} aria-hidden="true" />{tr("Démarrer un agent")}</button>}
+        </div>
         {tous.length === 1 && <p className="small muted" style={{ margin: '8px 0 0' }}>{tr("Vous êtes seul sur la map pour l'instant. Connectez une IA pour la voir travailler ici.")} <button className="linkbtn small" onClick={() => nav('/parametres?onglet=ia')}>{tr("Connecter une IA")}</button></p>}
       </>}
     </section>
