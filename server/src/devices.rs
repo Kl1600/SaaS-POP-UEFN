@@ -57,6 +57,11 @@ pub fn termes(q: &str) -> Vec<String> {
         return vec![];
     }
     let mut out = vec![q.replace(' ', "_")];
+    // #1095 : depuis UEFN 44.00 les noms sont collés (« PID_DaySequence_Device ») : « day sequence » cherche aussi
+    // « daysequence ».
+    if q.contains(' ') {
+        out.push(q.split_whitespace().collect::<String>());
+    }
     for mot in q.split_whitespace() {
         for (fr, en) in ALIAS {
             if mot == *fr {
@@ -374,6 +379,15 @@ mod tests {
         }
         let r = chercher(&st, mid, 1, "bouton").await.unwrap();
         assert_eq!(r["devices"][0]["name"], "Device Button");
+        // #1095 : une requête en deux mots trouve un nom collé.
+        sqlx::query("INSERT INTO device_catalog (version, name, path, folder) VALUES ('44.00', 'PID_DaySequence_Device', '/CRD_SkydomeDevice/SetupAssets/PID_DaySequence_Device.PID_DaySequence_Device', '/All/Fortnite/Devices/Environment')")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        for q in ["day sequence", "Day Sequence"] {
+            let r = chercher(&st, mid, 1, q).await.unwrap();
+            assert_eq!(r["devices"][0]["name"], "Day Sequence Device", "{q} : {r}");
+        }
         assert_eq!(r["devices"][0]["category"], "Logic");
         assert_eq!(
             r["devices"][0]["asset"],
