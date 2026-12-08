@@ -828,3 +828,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : TitleBar (Forge.tsx) affiche la version lue par forge_version
 Reste : rien
 ```
+
+```
+FAIT | #1113 Forge : bouton « Mettre à jour » à côté de la version dans la barre de titre | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : MajForge (Forge.tsx) devient un bouton de la barre de titre (notes en infobulle, erreur à côté) ; le bandeau de mise à jour est retiré
+Reste : rien (installation réelle non testée avec le vrai Forge, maj_installer inchangé)
+```
