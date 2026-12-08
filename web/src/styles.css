@@ -1452,6 +1452,7 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .forge .forge-probleme-detail{margin:6px 0 0;padding:8px 10px;border-radius:8px;background:var(--hover);font-size:12.5px;white-space:pre-wrap;max-height:160px;overflow:auto}
 /* Trois gros boutons d'action de l'Accueil de Forge (#445). */
 .forge .forge-cta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.forge .forge-cta.deux{grid-template-columns:repeat(2,minmax(0,1fr));max-width:640px;margin:0 auto;width:100%}
 .forge .forge-cta-carte{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;padding:20px;min-height:132px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);font:inherit;cursor:pointer;transition:border-color .15s,transform .15s}
 .forge .forge-cta-carte:first-child{background:var(--text);color:var(--surface);border-color:var(--text)}
 .forge .forge-cta-carte:first-child .forge-cta-texte,.forge.dark .forge-cta-carte:first-child .forge-cta-texte{color:var(--surface) !important;opacity:.8}
