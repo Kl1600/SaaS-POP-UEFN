@@ -545,3 +545,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : server/src/tasks.rs insert_task vérifie les dépendances avant l'INSERT ; test creation_refusee_pour_dependance_inconnue_ne_cree_rien
 Piège : les deps de NewTask sont des numéros de tâche, pas des id
 ```
+
+```
+FAIT | #1085 Appareils : un catalogue incomplet lu par un ancien relais bloque la recherche un jour | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : server/src/devices.rs MIN_APPAREILS = 20 (catalogue plus petit ni gardé ni utilisé) ; un catalogue relu remplace celui de sa version
+Reste : vérifier avec Forge 0.3.87 installée après déploiement
+```

@@ -814,3 +814,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : composant Onglets (Forge.tsx), sections studio (ForgeEquipe) et docs (Pages, Plan2D, Board) ; onglets de tâches fermables
 Reste : glisser/réordonner les onglets (hors périmètre)
 ```
+
+```
+FAIT | #1087 Forge simple · Ma map : fixer ou changer la date de sortie sur place | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : ForgeMaMap.tsx, sélecteur de date sur place (PATCH /api/maps/{id}), admins seulement
+Reste : rien
+```
