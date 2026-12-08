@@ -24,6 +24,7 @@ import { ForgeEquipe } from '../components/ForgeEquipe'
 import { nomAgent } from '../components/StudioScene'
 import { useQuestionsIA, voirQuestion } from '../components/QuestionsIA'
 import { BoutonRetour } from '../components/Retour'
+import { CourrierAgents } from '../components/CourrierAgents'
 import { ForgeOutils } from '../components/ForgeMiniature'
 import { ForgeDictee, RACCOURCIS, raccourci, choisirRaccourci, type Raccourci } from '../components/ForgeDictee'
 import { Selecteur } from '../components/Selecteur'
@@ -374,6 +375,7 @@ export default function Forge() {
       {!!site && <button className="btn sm forge-simple-retour" onClick={() => { navigate('/forge'); choisirSection('accueil') }}>{tr("← Ma map")}</button>}
       <div style={{ flex: 1 }} />
       {badgeRelais}
+      {app.map && <CourrierAgents mapId={app.map.id} />}
       <Cloche />
       <button className="iconbtn" aria-label={app.dark ? tr("Thème clair") : tr("Thème sombre")} onClick={app.toggleDark}>{app.dark ? <Sun size={20} strokeWidth={1.5} /> : <Moon size={20} strokeWidth={1.5} />}</button>
       <ProfileMenu invoke={invoke} onReglages={() => setSection('reglages')} actif={section === 'reglages'} simple changerInterface={changerInterface} />
@@ -408,6 +410,7 @@ export default function Forge() {
         <div className="forge-crumb" style={{ display: 'flex', gap: 8 }}><span className="muted">Forge</span><span className="muted">/</span><span>{titre}</span></div>
         {badgeRelais}
         <div style={{ flex: 1 }} />
+        {app.map && <CourrierAgents mapId={app.map.id} />}
         <Cloche />
         <button className="iconbtn" aria-label={app.dark ? tr("Thème clair") : tr("Thème sombre")} onClick={app.toggleDark}>{app.dark ? <Sun size={20} strokeWidth={1.5} /> : <Moon size={20} strokeWidth={1.5} />}</button>
       </div>}

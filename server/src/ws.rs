@@ -71,6 +71,28 @@ impl Hub {
         }
         json!({ "t": "presence", "users": seen.into_values().collect::<Vec<_>>() })
     }
+    /// Ce membre est-il connecté (Forge ou site), sur n'importe quelle map (#1142) ?
+    pub fn en_ligne(&self, uid: i64) -> bool {
+        self.presence
+            .lock()
+            .unwrap()
+            .values()
+            .any(|m| m.values().any(|p| p.uid == uid))
+    }
+    /// Tests : un membre connecté sur une map (connexion `conn`), ou déconnecté.
+    #[cfg(test)]
+    pub fn presence_test(&self, map_id: i64, conn: u64, uid: Option<i64>) {
+        self.set_presence(
+            map_id,
+            conn,
+            uid.map(|uid| Presence {
+                uid,
+                name: String::new(),
+                place: String::new(),
+                page: String::new(),
+            }),
+        );
+    }
     fn set_presence(&self, map_id: i64, conn: u64, p: Option<Presence>) {
         let mut all = self.presence.lock().unwrap();
         let m = all.entry(map_id).or_default();
