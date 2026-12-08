@@ -961,7 +961,7 @@ pub async fn lore_hook(
                     .bind(format!("Archivage Lore : {}", msg.trim().chars().take(280).collect::<String>()))
                     .execute(&st.db)
                     .await?;
-                crate::tasks::close_from_checkin(&st, b.map_id, uid, msg.trim()).await;
+                let _ = crate::tasks::close_from_checkin(&st, b.map_id, uid, msg.trim()).await;
             }
             if let Some(n) = num {
                 let tid: Option<(i64,)> =

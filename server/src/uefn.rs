@@ -2198,6 +2198,7 @@ async fn run_action(
         30
     };
     let res = relay_call(st, mid, uid, action, args, secs).await;
+    let mut gardees: Vec<String> = vec![];
     match &res {
         Ok(data) => {
             // Relais récent (#686) : seulement les acteurs créés ou modifiés et les identifiants supprimés ; on les
@@ -2308,7 +2309,7 @@ async fn run_action(
                     None => None,
                 };
                 if let (Some(Some(uid)), Some(m)) = (who, args["message"].as_str()) {
-                    crate::tasks::close_from_checkin(st, mid, uid, m.trim()).await;
+                    gardees = crate::tasks::close_from_checkin(st, mid, uid, m.trim()).await;
                 }
             }
         }
@@ -2369,6 +2370,10 @@ async fn run_action(
         if let Some(o) = d.as_object_mut() {
             o.remove("actors");
             o.remove("saved");
+            // Tâches citées gardées en cours (#1099) : l'agent doit le lire dans la réponse du check-in.
+            if !gardees.is_empty() {
+                o.insert("tasks_kept_open".into(), json!(gardees));
+            }
         }
         d
     })

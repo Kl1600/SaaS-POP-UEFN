@@ -641,7 +641,12 @@ async fn checkin_for_done(
 
 /// Après un check-in Lore archivé (#161) : chaque tâche UEFN en cours citée au début du message (« #3 #5 … »)
 /// passe à « Faite », sans autre check-in. Une tâche qui ne peut pas être fermée reste telle quelle.
-pub async fn close_from_checkin(st: &AppState, map_id: i64, uid: i64, msg: &str) {
+///
+/// Une tâche dont l'agent attend encore la réponse de l'humain à une question posée depuis sa prise (`ask_user`)
+/// reste « En cours » (#1099) : le check-in est archivé, la tâche n'est pas finie. Rend une phrase par tâche gardée
+/// ouverte, pour l'agent.
+pub async fn close_from_checkin(st: &AppState, map_id: i64, uid: i64, msg: &str) -> Vec<String> {
+    let mut gardees = vec![];
     for n in checkin_numbers(msg) {
         let tid: Option<i64> = sqlx::query_scalar(
             "SELECT id FROM tasks WHERE map_id = ? AND number = ? AND uefn = 1 AND status = 'doing'",
@@ -652,6 +657,19 @@ pub async fn close_from_checkin(st: &AppState, map_id: i64, uid: i64, msg: &str)
         .await
         .unwrap_or(None);
         let Some(tid) = tid else { continue };
+        if let Some(q) = question_en_attente(st, map_id, tid).await {
+            let texte =
+                format!("Check-in archivé, reste en cours : question n° {q} en attente de réponse");
+            sqlx::query("INSERT INTO task_events (task_id, user_id, what, via) VALUES (?, ?, ?, 'Check-in Lore')")
+                .bind(tid)
+                .bind(uid)
+                .bind(&texte)
+                .execute(&st.db)
+                .await
+                .ok();
+            gardees.push(format!("#{n} reste en cours : ta question n° {q} attend la réponse de l’humain. Lis-la avec get_answer, finis le travail, puis refais un check-in « #{n} … »."));
+            continue;
+        }
         if let Err(e) = set_status_checked(
             st,
             map_id,
@@ -667,6 +685,26 @@ pub async fn close_from_checkin(st: &AppState, map_id: i64, uid: i64, msg: &str)
             tracing::warn!("#{n} pas fermée par le check-in : {e:?}");
         }
     }
+    gardees
+}
+
+/// Question d'IA sans réponse posée, depuis la dernière prise de la tâche, par l'agent qui l'a réservée (#1099).
+async fn question_en_attente(st: &AppState, map_id: i64, tid: i64) -> Option<i64> {
+    sqlx::query_scalar(
+        "SELECT q.id FROM map_questions q
+         WHERE q.map_id = ? AND q.auteur = 'ia' AND q.reponse IS NULL
+           AND (q.agent_id = (SELECT agent_id FROM tasks WHERE id = ?)
+                OR q.agent_id IN (SELECT id FROM api_tokens WHERE task_id = ?))
+           AND q.created_at >= COALESCE((SELECT at FROM task_events WHERE task_id = ? AND what LIKE '% → En cours' ORDER BY id DESC LIMIT 1), '')
+         ORDER BY q.id LIMIT 1",
+    )
+    .bind(map_id)
+    .bind(tid)
+    .bind(tid)
+    .bind(tid)
+    .fetch_optional(&st.db)
+    .await
+    .unwrap_or(None)
 }
 
 /// Change le statut d'une tâche en appliquant les règles : « En cours » seulement si les dépendances sont faites ;
@@ -1314,6 +1352,74 @@ mod tests_uefn {
         archive(&st, mid, u.id, "#1 rien").await;
         close_from_checkin(&st, mid, u.id, "#1 rien").await;
         assert_eq!(etat(&st, t1).await, "todo");
+    }
+
+    /// #1099 : l'agent qui a réservé la tâche attend la réponse à une question posée depuis la prise → le check-in
+    /// « #1 … » la laisse en cours et le dit ; une fois la question répondue, il la ferme. Une question d'un autre
+    /// agent ou posée avant la prise ne bloque rien ; « Étape #1 : … » ne ferme rien.
+    #[tokio::test]
+    async fn checkin_avec_question_en_attente() {
+        let (st, u, mid, t1, t2) = monde().await;
+        let uid = u.id;
+        let agent = |nom: &'static str| {
+            let st = st.clone();
+            async move {
+                sqlx::query_scalar::<_, i64>("INSERT INTO api_tokens (user_id, map_id, name, token_hash) VALUES (?, ?, ?, ?) RETURNING id")
+                    .bind(uid).bind(mid).bind(nom).bind(nom).fetch_one(&st.db).await.unwrap()
+            }
+        };
+        let (a1, a2) = (agent("A1").await, agent("A2").await);
+        let question = |ag: i64, quand: &'static str| {
+            let st = st.clone();
+            async move {
+                sqlx::query_scalar::<_, i64>("INSERT INTO map_questions (map_id, auteur, agent_id, question, choix, created_at) VALUES (?, 'ia', ?, 'Q ?', '[\"a\",\"b\"]', datetime('now', ?)) RETURNING id")
+                    .bind(mid).bind(ag).bind(quand).fetch_one(&st.db).await.unwrap()
+            }
+        };
+        for (t, ag) in [(t1, a1), (t2, a2)] {
+            uefn(&st, t, "doing").await;
+            sqlx::query("UPDATE tasks SET agent_id = ? WHERE id = ?")
+                .bind(ag)
+                .bind(t)
+                .execute(&st.db)
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO task_events (task_id, user_id, what, via, at) VALUES (?, ?, 'À faire → En cours', 'IA', datetime('now', '-1 hours'))")
+                .bind(t).bind(u.id).execute(&st.db).await.unwrap();
+        }
+        // Critère 3 : un check-in d'étape ne cite aucune tâche.
+        assert!(checkin_numbers("Étape #1 : herbe à moitié").is_empty());
+        assert!(
+            close_from_checkin(&st, mid, u.id, "Étape #1 : herbe à moitié")
+                .await
+                .is_empty()
+        );
+        assert_eq!(etat(&st, t1).await, "doing");
+        // Critère 2 : question de A1 en attente → #1 reste en cours, et la réponse le dit.
+        let q = question(a1, "-1 minutes").await;
+        // Une question de A1 d'avant la prise et une de A2 pour une autre tâche ne bloquent pas #2.
+        question(a1, "-2 hours").await;
+        archive(&st, mid, u.id, "#1 #2 herbe").await;
+        let gardees = close_from_checkin(&st, mid, u.id, "#1 #2 herbe").await;
+        assert_eq!(gardees.len(), 1, "{gardees:?}");
+        assert!(
+            gardees[0].starts_with("#1 reste en cours") && gardees[0].contains(&format!("n° {q}"))
+        );
+        assert_eq!(etat(&st, t1).await, "doing");
+        assert_eq!(etat(&st, t2).await, "done");
+        assert!(historique(&st, t1).await.contains(&format!(
+            "Check-in archivé, reste en cours : question n° {q} en attente de réponse"
+        )));
+        // Critère 1 : question répondue → le même check-in ferme la tâche.
+        sqlx::query("UPDATE map_questions SET reponse = 'a' WHERE id = ?")
+            .bind(q)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        assert!(close_from_checkin(&st, mid, u.id, "#1 #2 herbe")
+            .await
+            .is_empty());
+        assert_eq!(etat(&st, t1).await, "done");
     }
 
     /// #161, critère 3 : le travail de #2 est parti dans le check-in de #1 ; #2 se ferme en désignant ce check-in,
