@@ -17,6 +17,9 @@ use serde_json::{json, Value};
 
 /// Délai avant de pouvoir forcer : une demande de libération sans réponse depuis 15 minutes.
 pub const DELAI_FORCER_MIN: i64 = 15;
+/// Sans délai quand personne ne peut répondre (#1142) : l'humain de l'agent n'est connecté nulle part (Forge ou site)
+/// et son agent n'a fait aucun appel depuis 5 minutes.
+const AGENT_INACTIF: &str = "-5 minutes";
 
 /// Messages reçus par les agents de `uid` sur la map, écrits par un autre (agent ou humain d'un autre membre).
 macro_rules! recus {
@@ -40,13 +43,16 @@ async fn demandes(st: &AppState, mid: i64, uid: i64) -> Result<Vec<Value>, AppEr
         f64,
         bool,
         bool,
+        i64,
+        bool,
     );
     let rows: Vec<Ligne> = sqlx::query_as(
         "SELECT m.id, m.agent_id, c.name, cu.name, m.about, m.created_at,
                 (julianday('now') - julianday(m.created_at)) * 1440,
                 EXISTS (SELECT 1 FROM agent_messages r JOIN api_tokens ra ON ra.id = r.agent_id
                         WHERE r.from_agent_id = m.agent_id AND ra.user_id = ? AND r.id > m.id),
-                c.task_id IS NOT NULL AND c.fini_at IS NULL
+                c.task_id IS NOT NULL AND c.fini_at IS NULL,
+                c.user_id, COALESCE(c.last_used > datetime('now', ?), 0)
          FROM agent_messages m JOIN api_tokens fa ON fa.id = m.from_agent_id
          JOIN api_tokens c ON c.id = m.agent_id JOIN users cu ON cu.id = c.user_id
          WHERE m.map_id = ? AND fa.user_id = ? AND m.kind = 'liberation' AND c.user_id <> ?
@@ -56,6 +62,7 @@ async fn demandes(st: &AppState, mid: i64, uid: i64) -> Result<Vec<Value>, AppEr
          ORDER BY m.id DESC LIMIT 20",
     )
     .bind(uid)
+    .bind(AGENT_INACTIF)
     .bind(mid)
     .bind(uid)
     .bind(uid)
@@ -64,10 +71,16 @@ async fn demandes(st: &AppState, mid: i64, uid: i64) -> Result<Vec<Value>, AppEr
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, aid, nom, humain, about, at, minutes, repondu, tient)| {
-            let attente = (DELAI_FORCER_MIN - minutes.floor() as i64).max(0);
+        .map(|(id, aid, nom, humain, about, at, minutes, repondu, tient, proprio, agent_actif)| {
+            // Hors ligne : personne ne peut répondre, inutile d'attendre les 15 minutes.
+            let hors_ligne = !agent_actif && !st.hub.en_ligne(proprio);
+            let attente = if hors_ligne {
+                0
+            } else {
+                (DELAI_FORCER_MIN - minutes.floor() as i64).max(0)
+            };
             json!({
-                "id": id, "agent": { "id": aid, "name": nom, "owner": humain }, "about": about, "at": at,
+                "id": id, "agent": { "id": aid, "name": nom, "owner": humain }, "about": about, "at": at, "offline": hors_ligne,
                 "minutes": minutes.floor() as i64, "answered": repondu, "holds": tient,
                 "can_force": tient && !repondu && attente == 0, "wait_min": attente,
             })
@@ -165,7 +178,8 @@ pub async fn route_vu(
 }
 
 /// `POST /api/maps/{mid}/agents/{aid}/forcer` : un membre force la libération de la tâche de l'agent `aid` d'un autre
-/// membre, quand la demande de libération d'un de ses agents est restée 15 minutes sans réponse. La tâche est
+/// membre, quand la demande de libération d'un de ses agents est restée 15 minutes sans réponse, ou tout de suite
+/// quand son humain est hors ligne et son agent inactif. La tâche est
 /// libérée avec une note de reprise, l'agent sort de la salle et reçoit l'ordre de s'arrêter. Le verrou Lore d'un
 /// fichier reste à son propriétaire (POP n'en a que le reflet). Son humain n'a qu'une ligne de journal.
 pub async fn route_forcer(
@@ -203,17 +217,22 @@ pub async fn route_forcer(
         ))),
         _ => {}
     }
+    let pourquoi = if demande.is_some_and(|x| x["offline"] == json!(true)) {
+        "son humain était hors ligne et son agent inactif".to_string()
+    } else {
+        format!("demande de libération sans réponse depuis {DELAI_FORCER_MIN} minutes")
+    };
     let about = demande
         .and_then(|x| x["about"].as_str())
         .unwrap_or("")
         .to_string();
     sqlx::query(
         "INSERT INTO task_progress (task_id, agent_id, agent_name, todo, auto)
-         SELECT task_id, id, name, 'Libération forcée par ' || ? || ' : demande de libération sans réponse depuis ' || ? || ' minutes. Relisez la note précédente et le journal avant de reprendre.', 1
+         SELECT task_id, id, name, 'Libération forcée par ' || ? || ' : ' || ? || '. Relisez la note précédente et le journal avant de reprendre.', 1
          FROM api_tokens WHERE id = ? AND task_id IS NOT NULL",
     )
     .bind(&u.name)
-    .bind(DELAI_FORCER_MIN)
+    .bind(&pourquoi)
     .bind(aid)
     .execute(&st.db)
     .await?;
@@ -223,7 +242,7 @@ pub async fn route_forcer(
         .bind(aid)
         .bind(u.id)
         .bind(format!(
-            "{} a forcé la libération de ta tâche #{n} : sa demande de libération était sans réponse depuis {DELAI_FORCER_MIN} minutes. Arrête-toi : ne reprends pas la tâche #{n} sans l'accord de ton humain. Si tu tiens encore un fichier dans Lore, archive-le avec lore_checkin « Étape #{n} : … » dès que ton humain est là.",
+            "{} a forcé la libération de ta tâche #{n}  ({pourquoi}). Arrête-toi : ne reprends pas la tâche #{n} sans l'accord de ton humain. Si tu tiens encore un fichier dans Lore, archive-le avec lore_checkin « Étape #{n} : … » dès que ton humain est là.",
             u.name
         ))
         .bind(format!("tâche #{n}"))
@@ -314,6 +333,8 @@ mod tests {
             ag.push(id);
         }
         let (a, b, v) = (ag[0], ag[1], ag[2]);
+        // Ben est connecté (Forge) : son agent peut répondre, le délai de 15 minutes s'applique.
+        st.hub.presence_test(mid, 1, Some(us[1].id));
         let s = || State(st.clone());
         let courrier = |i: usize| route_courrier(s(), us[i].clone(), Path(mid));
 
@@ -445,5 +466,64 @@ mod tests {
             .unwrap()
             .iter()
             .any(|m| m["kind"] == json!("force")));
+
+        // Hors ligne : Ben se déconnecte ; son nouvel agent tient la #8. Agent encore actif : on attend ;
+        // agent inactif depuis plus de 5 minutes : on peut forcer tout de suite.
+        let t8: i64 = sqlx::query_scalar("INSERT INTO tasks (map_id, number, title, status, assignee_id) VALUES (?, 8, 'Port', 'doing', ?) RETURNING id")
+            .bind(mid).bind(us[1].id).fetch_one(&st.db).await.unwrap();
+        let b2: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, map_id, name, token_hash, task_id, task_since, last_used) VALUES (?, ?, 'B2', 'B2', ?, datetime('now'), datetime('now')) RETURNING id")
+            .bind(us[1].id).bind(mid).bind(t8).fetch_one(&st.db).await.unwrap();
+        ecrire_a_agent(
+            &st,
+            a,
+            mid,
+            &json!({ "task": 8, "liberation": true, "body": "Tu peux libérer la #8 ?" }),
+        )
+        .await
+        .unwrap();
+        let demande_b2 = |c: &Value| {
+            c["requests"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|d| d["agent"]["id"] == json!(b2))
+                .cloned()
+                .unwrap()
+        };
+        let Json(c0) = courrier(0).await.unwrap();
+        assert_eq!(demande_b2(&c0)["can_force"], json!(false), "Ben connecté");
+        st.hub.presence_test(mid, 1, None);
+        let Json(c0) = courrier(0).await.unwrap();
+        assert_eq!(
+            demande_b2(&c0)["can_force"],
+            json!(false),
+            "agent encore actif"
+        );
+        sqlx::query("UPDATE api_tokens SET last_used = datetime('now', '-6 minutes') WHERE id = ?")
+            .bind(b2)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let Json(c0) = courrier(0).await.unwrap();
+        let d = demande_b2(&c0);
+        assert_eq!(
+            (
+                d["offline"].clone(),
+                d["can_force"].clone(),
+                d["wait_min"].clone()
+            ),
+            (json!(true), json!(true), json!(0))
+        );
+        route_forcer(s(), us[0].clone(), Path((mid, b2)))
+            .await
+            .unwrap();
+        let note: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM task_progress WHERE task_id = ? AND todo LIKE '%hors ligne%'",
+        )
+        .bind(t8)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        assert_eq!(note, 1);
     }
 }

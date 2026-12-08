@@ -5950,5 +5950,6 @@ const EN: Record<string, string> = {
  "Cet agent a répondu à votre demande : lisez sa réponse avant de forcer.": "This agent answered your request: read its answer before forcing.",
  "Cet agent ne tient plus de tâche : rien à forcer.": "This agent no longer holds a task: nothing to force.",
  "Demandez d'abord la libération : un de vos agents écrit à cet agent avec message_agent (liberation: true).": "Ask for the release first: one of your agents writes to this agent with message_agent (liberation: true).",
+ "{0} est hors ligne et son agent ne répond plus : vous pouvez forcer tout de suite.": "{0} is offline and their agent no longer responds: you can force right away.",
 }
 export default EN

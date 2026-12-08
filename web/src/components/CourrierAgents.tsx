@@ -12,7 +12,7 @@ type Recu = {
 /** Demande de libération envoyée par un de mes agents à l'agent d'un autre membre. */
 type Demande = {
   id: number; agent: { id: number; name: string; owner: string }; about: string | null; at: string
-  minutes: number; answered: boolean; holds: boolean; can_force: boolean; wait_min: number
+  minutes: number; answered: boolean; holds: boolean; can_force: boolean; wait_min: number; offline: boolean
 }
 type Courrier = { unread: number; items: Recu[]; requests: Demande[]; force_after_min: number }
 
@@ -63,7 +63,7 @@ export function CourrierAgents({ mapId }: { mapId: number }) {
         {demandes.map(d => <div key={d.id} className="forge-notif">
           <span style={{ flex: 1, minWidth: 0 }}>
             <span>{tr("À l'agent « {0} » de {1}", [d.agent.name, d.agent.owner])}{d.about ? ` · ${d.about}` : ''}</span>
-            <span className="small muted" style={{ display: 'block' }}>{d.answered ? tr("Il a répondu : lisez sa réponse.") : d.can_force ? tr("Sans réponse depuis {0} min.", [d.minutes]) : tr("Sans réponse : « Forcer » possible dans {0} min.", [d.wait_min])}</span>
+            <span className="small muted" style={{ display: 'block' }}>{d.answered ? tr("Il a répondu : lisez sa réponse.") : d.offline ? tr("{0} est hors ligne et son agent ne répond plus : vous pouvez forcer tout de suite.", [d.agent.owner]) : d.can_force ? tr("Sans réponse depuis {0} min.", [d.minutes]) : tr("Sans réponse : « Forcer » possible dans {0} min.", [d.wait_min])}</span>
             {!d.answered && <button className="btn sm" style={{ marginTop: 6 }} disabled={!d.can_force} onClick={() => forcer(d)}>{tr("Forcer la libération")}</button>}
           </span>
         </div>)}
