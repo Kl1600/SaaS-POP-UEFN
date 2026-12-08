@@ -5881,5 +5881,12 @@ const EN: Record<string, string> = {
  "Assets Fortnite": "Fortnite assets",
  "Fermé : 100 % custom, tout en 3D Blender. Ouvert : le brief peut choisir le style Fortnite.": "Off: 100% custom, everything in Blender 3D. On: the brief can choose the Fortnite style.",
  "Seul un admin du studio change ce réglage. Fermé : 100 % custom, tout en 3D Blender.": "Only a studio admin can change this setting. Off: 100% custom, everything in Blender 3D.",
+ "{0} : {1} réglages": "{0}: {1} settings",
+ "{0} + {1} autres": "{0} + {1} more",
+ "Ouvrir la fiche de l’agent": "Open the agent’s details",
+ "{0} appels": "{0} calls",
+ "Attend votre réponse : « {0} »": "Waiting for your answer: “{0}”",
+ "Aucune tâche réservée : il agit sur demande directe, depuis l’app de l’IA": "No task reserved: it acts on direct requests, from the AI’s app",
+ "Dernière action UEFN en détail": "Last UEFN action in detail",
 }
 export default EN

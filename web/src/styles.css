@@ -2068,3 +2068,8 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .forge-perso .perso-retablir:hover{color:#f5f5f5;background:#1c1c1c}
 @media (prefers-reduced-motion:reduce){.forge-perso .perso-switch,.forge-perso .perso-switch span{transition:none}}
 }
+/* Carte d'un agent dans Équipe (#1109) : cliquable, badge « hors de Forge », fiche dépliée. */
+.equipe-ia{cursor:pointer}
+.equipe-ia:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:8px}
+.equipe-pastille.externe{border-color:var(--text)}
+.equipe-fiche{display:grid;gap:6px;margin-top:6px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;cursor:default}

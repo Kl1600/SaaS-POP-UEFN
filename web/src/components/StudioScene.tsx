@@ -34,7 +34,8 @@ const OUTILS: [Activite, string[]][] = [
   ['code', ['write_verse_file', 'read_verse_file', 'list_verse_files', 'create_widget']],
   ['compile', ['compile_verse']],
   ['teste', ['start_session', 'push_to_session', 'session_output', 'stop_session']],
-  ['construit', ['place_device', 'place_mesh', 'update_actors', 'duplicate_actors', 'delete_actors', 'import_asset', 'check_level', 'save_level', 'list_actors', 'get_actor', 'set_island_settings', 'get_island_settings', 'uefn_status', 'undo_action']],
+  ['construit', ['place_device', 'place_mesh', 'update_actors', 'duplicate_actors', 'delete_actors', 'import_asset', 'check_level', 'save_level', 'list_actors', 'get_actor', 'set_island_settings', 'get_island_settings', 'uefn_status', 'undo_action',
+    'get_device_options', 'search_devices', 'device_graph', 'place_configured_device', 'apply_device_config', 'blockout', 'blockout_from_plan', 'build_modular', 'dress_zone', 'scatter_props', 'paint_terrain', 'audit_level']],
   ['envoie', ['lore_checkin']],
   ['planifie', ['list_tasks', 'next_task', 'get_task', 'claim_task', 'create_task', 'set_task_status', 'set_task_lot', 'comment_task', 'list_skills', 'get_skill', 'search_library', 'get_library_module', 'plan_tasks', 'assign_task', 'list_agents', 'save_progress', 'release_task', 'ask_user', 'get_answer', 'get_feasibility']],
   ['dessine', ['list_boards', 'get_board', 'create_board', 'upsert_board_objects', 'delete_board_objects', 'list_pages', 'read_page', 'write_page', 'list_milestones', 'add_milestone']],
@@ -57,6 +58,16 @@ export function activiteIA(outil: string | null | undefined, dernier: string | n
   if (!outil) return 'attend'
   for (const [a, l] of OUTILS) if (l.includes(outil)) return a
   return 'travaille'
+}
+
+/** Activité d'un agent (#1109) : celle de son dernier outil, sauf si ce n'est qu'une lecture ou une note (planifie, au
+ *  travail…) juste après une action UEFN (moins de 2 min avant son dernier appel) : il construit le niveau, et la
+ *  carte ne contredit plus sa dernière action. */
+export function activiteAgent(a: { last_tool?: string | null; last_used?: string | null; last_action_at?: string | null }, maintenant = Date.now()): Activite {
+  const act = activiteIA(a.last_tool, a.last_used, maintenant)
+  if (!['planifie', 'travaille', 'attend'].includes(act) || !a.last_action_at || !a.last_used) return act
+  const ecart = Date.parse(a.last_used.replace(' ', 'T') + 'Z') - Date.parse(a.last_action_at.replace(' ', 'T') + 'Z')
+  return ecart >= 0 && ecart <= 2 * 60_000 ? 'construit' : act
 }
 
 /** Plus de 24 h : une action ancienne, affichée en discret (#701). */
@@ -312,7 +323,7 @@ export default function StudioScene({ mapId, ouvrir }: { mapId: number; ouvrir?:
   // Seulement les IA actives (#645) : une session d'il y a une heure n'est pas « connectée ».
   const ias: Perso[] = (agents ?? [])
     .filter(a => iaActive(a.last_used, a.fini))
-    .map(a => ({ key: 'a' + a.id, nom: nomAgent(a.owner, a.id), activite: activiteIA(a.last_tool, a.last_used), ia: { id: a.id, type: a.kind, jeton: a.name, owner: a.owner, task: a.task && a.task.status !== 'done' ? a.task : null, attribuees: a.attribuees, last_action: a.last_action, last_action_at: a.last_action_at, last_used: a.last_used, last_tool: a.last_tool, forge: !!a.forge, scope: a.scope } }))
+    .map(a => ({ key: 'a' + a.id, nom: nomAgent(a.owner, a.id), activite: activiteAgent(a), ia: { id: a.id, type: a.kind, jeton: a.name, owner: a.owner, task: a.task && a.task.status !== 'done' ? a.task : null, attribuees: a.attribuees, last_action: a.last_action, last_action_at: a.last_action_at, last_used: a.last_used, last_tool: a.last_tool, forge: !!a.forge, scope: a.scope } }))
   const tous = [...humains, ...ias]
   const nH = humains.length, nIA = ias.length
   const resume = tr("{0} {1} et {2} {3} connectées", [nH, nH > 1 ? tr("personnes") : tr("personne"), nIA, nIA > 1 ? tr("IA") : tr("IA")])

@@ -63,10 +63,18 @@ pub async fn list(
         .bind(r.12)
         .fetch_all(&st.db)
         .await?;
+        // Question posée par l'agent et pas encore répondue (#1109) : dit pourquoi il attend, même sans tâche.
+        let question: Option<String> = sqlx::query_scalar(
+            "SELECT question FROM map_questions WHERE map_id = ? AND agent_id = ? AND reponse IS NULL ORDER BY id DESC LIMIT 1",
+        )
+        .bind(mid)
+        .bind(r.0)
+        .fetch_optional(&st.db)
+        .await?;
         out.push(json!({
             "id": r.0, "name": r.1, "kind": r.2, "owner": r.3, "scope": r.4, "last_used": r.5, "calls": r.6,
             "task": r.7.map(|n| json!({ "number": n, "title": r.8, "status": r.9, "since": r.10, "step": step })),
-            "last_action": action.as_ref().map(|a| &a.0), "last_action_at": action.as_ref().map(|a| &a.1), "role": r.13, "orchestrator": Some(r.0) == orch, "last_tool": r.14, "forge": r.15, "fini": finis.contains(&r.0),
+            "last_action": action.as_ref().map(|a| &a.0), "last_action_at": action.as_ref().map(|a| &a.1), "role": r.13, "orchestrator": Some(r.0) == orch, "last_tool": r.14, "forge": r.15, "fini": finis.contains(&r.0), "question": question,
             "attribuees": attribuees.into_iter().map(|(n, ti)| json!({ "number": n, "title": ti })).collect::<Vec<_>>(),
         }));
     }
@@ -1019,6 +1027,47 @@ mod tests {
             sid: String::new(),
         };
         assert!(list(State(m.st.clone()), x, Path(m.mid)).await.is_err());
+    }
+
+    /// #1109 : la fiche d'un agent porte sa dernière question sans réponse (null une fois répondue ou sans question).
+    #[tokio::test]
+    async fn question_en_attente() {
+        let m = monde().await;
+        let ajoute = |q: &'static str, rep: Option<&'static str>| {
+            sqlx::query("INSERT INTO map_questions (map_id, auteur, agent_id, question, choix, reponse) VALUES (?, 'ia', ?, ?, '[]', ?)")
+                .bind(m.mid).bind(m.a).bind(q).bind(rep).execute(&m.st.db)
+        };
+        ajoute("Ancienne ?", Some("oui")).await.unwrap();
+        ajoute("Quel ciel pour le désert ?", None).await.unwrap();
+        let Json(l) = list(State(m.st.clone()), m.humain.clone(), Path(m.mid))
+            .await
+            .unwrap();
+        let fiche = |id: i64| {
+            l.as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["id"] == id)
+                .cloned()
+                .unwrap()
+        };
+        assert_eq!(fiche(m.a)["question"], "Quel ciel pour le désert ?");
+        assert!(fiche(m.b)["question"].is_null());
+        sqlx::query("UPDATE map_questions SET reponse = 'clair' WHERE agent_id = ?")
+            .bind(m.a)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let Json(l) = list(State(m.st.clone()), m.humain.clone(), Path(m.mid))
+            .await
+            .unwrap();
+        let a = l
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["id"] == m.a)
+            .cloned()
+            .unwrap();
+        assert!(a["question"].is_null());
     }
 
     /// #693 : « Retirer de la salle » libère la tâche avec une note et sort l'agent du studio ; « Couper » le passe en

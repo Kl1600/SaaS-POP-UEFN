@@ -1,9 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { tr, txAction } from '../i18n/t'
-import StudioScene, { activiteHumaine, activiteIA, iaActive, nomAgent } from './StudioScene'
+import StudioScene, { activiteAgent, activiteHumaine, iaActive, nomAgent } from './StudioScene'
 import { AiLogo } from './AiLogo'
+import { MODES, ModeAgent, modeAgent } from './ModeAgent'
 
 // Section Équipe de Forge (#609) : qui est connecté à la map, humains (présence du WebSocket) et IA (dernier outil
 // MCP), sur quelle tâche chacun travaille et ce qu'il fait. Même correspondance d'activités que la scène du studio
@@ -20,6 +21,18 @@ const JOUR = 24 * 3600_000
 
 type Tache = { number: number; title: string }
 
+const ETAPES: Record<string, string> = { ecrit: tr("écrit"), compile: tr("compilé"), teste: tr("testé"), relu: tr("relu") }
+
+/** Résumé du journal en une ligne (#1109) : « Acteur · option X : a → b ; Acteur · option Y : … » devient
+ *  « Acteur : 2 réglages » ; des actions sur plusieurs acteurs, « la première + N autres ». */
+export function resumeAction(s: string): string {
+  const parts = txAction(s).split(' ; ')
+  if (parts.length < 2) return parts[0]
+  const acteurs = parts.map(p => p.includes(' · ') ? p.split(' · ')[0] : null)
+  if (acteurs[0] && acteurs.every(x => x === acteurs[0])) return tr("{0} : {1} réglages", [acteurs[0], parts.length])
+  return tr("{0} + {1} autres", [parts[0], parts.length - 1])
+}
+
 export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin: string) => void }) {
   const app = useApp()
   const { data: agents, reload: relireAgents } = useLoad<any[]>(`/api/maps/${mapId}/agents`, [mapId])
@@ -29,6 +42,8 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
   // Le dernier outil d'une IA n'est pas poussé en direct : on relit les agents toutes les 10 s (comme #176).
   useEffect(() => { const i = setInterval(relireAgents, 10_000); return () => clearInterval(i) }, [relireAgents])
 
+  // Fiche dépliée d'un agent (#1109) : un clic sur sa carte.
+  const [fiche, setFiche] = useState<number | null>(null)
   const moi = app.me?.user.id
   const enCours = (uid: number): Tache[] => (taches ?? []).filter(t => t.status === 'doing' && t.assignee_id === uid)
   const vus = new Set<number>()
@@ -55,23 +70,40 @@ export function ForgeEquipe({ mapId, ouvrir }: { mapId: number; ouvrir: (chemin:
   )
 
   const ligneIA = (a: any, passee: boolean) => {
-    const act = activiteIA(a.last_tool, a.last_used)
+    const act = activiteAgent(a)
+    const ouverte = fiche === a.id
+    const basculer = () => setFiche(f => f === a.id ? null : a.id)
+    const mode = MODES.find(m => m[0] === modeAgent(a.scope))?.[1]
+    const role = a.orchestrator ? tr("Orchestrateur") : a.role === 'relecteur' ? tr("Relecteur") : null
+    const tache = reservee(a) as (Tache & { step?: string }) | null
+    // Dernière action : résumée en une ligne, le détail complet en infobulle et dans la fiche (#1109).
+    const action = a.last_action ? <span title={txAction(a.last_action)}>{resumeAction(a.last_action)}{a.last_action_at ? ' ' + tr("({0})", [ago(a.last_action_at)]) : ''}</span> : null
     return (
-      <div key={'a' + a.id} className={'equipe-ligne' + (passee ? ' passee' : '')}>
+      <div key={'a' + a.id} className={'equipe-ligne equipe-ia' + (passee ? ' passee' : '') + (ouverte ? ' ouverte' : '')}
+        role="button" tabIndex={0} aria-expanded={ouverte} title={tr("Ouvrir la fiche de l’agent")}
+        onClick={basculer} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); basculer() } }}>
         <span className={'equipe-avatar' + (passee ? ' pause' : '')}><AiLogo kind={a.kind} size={20} />{!passee && <i className="equipe-point" title={tr("en ligne")} />}</span>
         <div className="equipe-corps">
           <div>
-            <b style={{ fontWeight: 500 }}>{nomAgent(a.owner, a.id)}</b> <span className="equipe-pastille">{tr("IA")}</span>
-            <span className="small muted"> · {a.name}</span>
+            <b style={{ fontWeight: 500 }}>{nomAgent(a.owner, a.id)}</b> <span className="equipe-pastille">{tr("IA")}</span>{' '}
+            <span className={'equipe-pastille' + (a.forge ? '' : ' externe')} title={a.forge ? tr("Lancé depuis POP Forge (+ Terminal)") : tr("Connecté depuis l’app de l’IA ou un terminal, hors de POP Forge")}>{a.forge ? tr("POP Forge") : tr("hors de Forge")}</span>
+            <span className="small muted"> · {[a.name, mode, role, tr("{0} appels", [a.calls ?? 0])].filter(Boolean).join(' · ')}</span>
           </div>
           <div className="small muted">
-            {passee ? (a.last_action ? txAction(a.last_action) : tr("Aucune action UEFN")) : LIBELLE[act] + (a.last_action ? ` · ${txAction(a.last_action)}` : '')} · {tr("dernier appel {0}", [ago(a.last_used)])}
+            {passee ? (action ?? tr("Aucune action UEFN")) : <>{LIBELLE[act]}{action && <> · {action}</>}</>} · {tr("dernier appel {0}", [ago(a.last_used)])}
           </div>
-          <div className="equipe-taches">
-            {reservee(a) ? lienTache(reservee(a)!)
+          <div className="equipe-taches" onClick={e => e.stopPropagation()}>
+            {tache ? <>{lienTache(tache)}{tache.step && <span className="small muted">{ETAPES[tache.step] ?? tache.step}</span>}</>
               : a.attribuees?.length ? <><span className="small muted">{tr("Attribuée :")}</span> {a.attribuees.map(lienTache)}</>
-              : <span className="small muted">{tr("Aucune tâche réservée")}</span>}
+              : a.question ? <span className="small" title={a.question}>{tr("Attend votre réponse : « {0} »", [a.question])}</span>
+              : <span className="small muted">{a.forge ? tr("Aucune tâche réservée") : tr("Aucune tâche réservée : il agit sur demande directe, depuis l’app de l’IA")}</span>}
           </div>
+          {ouverte && <div className="equipe-fiche small" onClick={e => e.stopPropagation()}>
+            {a.last_tool && <div>{tr("Dernier outil : {0} · {1}", [a.last_tool, ago(a.last_used)])}</div>}
+            {a.last_action && <div><span className="muted">{tr("Dernière action UEFN en détail")}</span>{txAction(a.last_action).split(' ; ').map((p, i) => <div key={i}>{p}</div>)}</div>}
+            {tache && a.question && <div>{tr("Attend votre réponse : « {0} »", [a.question])}</div>}
+            <ModeAgent mapId={mapId} a={{ id: a.id, name: nomAgent(a.owner, a.id), scope: a.scope }} apres={relireAgents} />
+          </div>}
         </div>
       </div>
     )
