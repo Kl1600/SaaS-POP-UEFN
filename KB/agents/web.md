@@ -899,3 +899,12 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : Fenetre (ForgeAgents.tsx) accepte `conversation` → classe `bulle fenetre-fil` + Terminal/TerminalDirect en mode conversation ; ForgeTache l'active. CSS : .fenetre-fil (en-tête aux couleurs du thème, sans pointe). ForgeTerminal (fenêtre à part) garde le terminal. Testé en local : faux pont Tauri dont direct_actifs/direct_lire rendent un fil, agent MCP réel (claim_task, ask_user), clair et sombre.
 Reste : rien
 ```
+
+```
+FAIT | #1142 Forge · Messages d'agents : pop-up, icône des non lus, réponse, « Forcer la libération » | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0096 (vu_at) ; courrier.rs (GET /agents/courrier, POST /agents/courrier/vu, POST /agents/{aid}/forcer) ; CourrierAgents.tsx à côté de la cloche ; forçage après 15 min sans réponse, ou tout de suite si l'humain est hors ligne (Hub::en_ligne) et l'agent inactif depuis 5 min
+Piège : le verrou Lore n'est pas rendu (POP n'en a que le reflet) : #1152 (test deux PC, lore lock query/release) puis #1153
+Piège : un rebase avec GIT_EDITOR=true efface les lignes « #N : … » des messages de commit ; utiliser git -c core.commentChar=';' rebase
+Reste : #1152, #1153 ; la ligne grise « Journal : libération forcée » dans la discussion n'a été vérifiée qu'en lisant le code
+```
