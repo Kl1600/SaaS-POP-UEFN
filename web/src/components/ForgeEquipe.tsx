@@ -21,7 +21,8 @@ const JOUR = 24 * 3600_000
 
 type Tache = { number: number; title: string }
 
-const ETAPES: Record<string, string> = { ecrit: tr("écrit"), compile: tr("compilé"), teste: tr("testé"), relu: tr("relu") }
+// Étape renvoyée par le serveur (`agents::etape`, en français) → texte affiché.
+const ETAPES: Record<string, string> = { 'écrit': tr("écrit"), 'compilé': tr("compilé"), 'testé': tr("testé"), relu: tr("relu") }
 
 /** Résumé du journal en une ligne (#1109) : « Acteur · option X : a → b ; Acteur · option Y : … » devient
  *  « Acteur : 2 réglages » ; des actions sur plusieurs acteurs, « la première + N autres ». */
