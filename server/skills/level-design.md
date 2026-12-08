@@ -27,18 +27,22 @@ Règles qui ne se discutent pas :
 - **Ne déclarez jamais un level design fini sans `audit_level` conforme** et sans captures regardées.
 - On ne construit jamais pendant que l'humain joue ; on n'envoie en session qu'une fois par lot (environ 2 minutes).
 
-## Les deux modes de direction (étape 1, décision du 07/12)
+## Les deux modes de direction (étape 1, décisions du 07/12 et du 08/12)
 
-Demandez à votre humain, dès le brief, si la map est **style Fortnite** ou **100 % custom**, et notez-le
-(`set_style_brief` avec `mode`). C'est lui qui décide ; dans le doute, demandez avec `ask_user`.
+**POP Forge travaille en 100 % custom** (décision du 08/12, #1103) : tout se fait en 3D Blender, sans assets Fortnite.
+C'est le mode de toute map. Le style Fortnite n'existe que si **votre humain** a ouvert l'option « Assets Fortnite »
+de la map (POP Forge → Réglages → Map) ; vous ne l'ouvrez jamais et ne la proposez pas de vous-même. Option fermée,
+`set_style_brief` refuse le mode `fortnite`, et `build_modular` (kit Fortnite), `dress_zone` (props Fortnite),
+`scatter_props` et `place_mesh` (mesh Fortnite) refusent. Les formes de base du blockout, les appareils et les
+meshes importés dans le projet restent permis.
 
-| | `fortnite` (par défaut) | `custom` |
+| | `custom` (par défaut) | `fortnite` (option ouverte par l'humain) |
 |---|---|---|
-| Quand | la map doit ressembler à Fortnite | la map a son propre univers (ex. Grasscutter : jeu cartoon simple et efficace) |
-| Étape 1 | un kit Fortnite principal, des kits de props | **pas de kit Fortnite** : palette, ambiance et formes du style cartoon |
-| Étape 5 | `build_modular` avec le kit du brief ; de la 3D Blender en complément quand rien du kit ne convient | **kit cartoon** (compétence `studio3d` §9) : `import_kit` une fois par projet (rappelez-le tant que `missing` n'est pas vide), puis `build_modular` avec `kit: "cartoon"` (`style` herbe, terre ou chemin) : dalles, bordures et coins d'île posés seuls, clôtures sur les sols en hauteur ; le reste en Blender (`blender_build`, `import_asset`) |
-| Étape 6 | `dress_zone`, puis les détails à la main | `dress_zone` avec le décor du kit cartoon importé (arbre, buisson, rocher, tournesol, panneau), puis les objets propres au jeu, modélisés dans Blender et posés à la main |
-| Étape 7 | `audit_level` compte les catégories du kit de chaque zone | `audit_level` ne garde que les constats de pose (prop qui flotte, passage bloqué…) |
+| Quand | la map a son propre univers (ex. Grasscutter : jeu cartoon simple et efficace) | la map doit ressembler à Fortnite |
+| Étape 1 | **pas de kit Fortnite** : palette, ambiance et formes du style cartoon | un kit Fortnite principal, des kits de props |
+| Étape 5 | **kit cartoon** (compétence `studio3d` §9) : `import_kit` une fois par projet (rappelez-le tant que `missing` n'est pas vide), puis `build_modular` avec `kit: "cartoon"` (`style` herbe, terre ou chemin) : dalles, bordures et coins d'île posés seuls, clôtures sur les sols en hauteur ; le reste en Blender (`blender_build`, `import_asset`) | `build_modular` avec le kit du brief ; de la 3D Blender en complément quand rien du kit ne convient |
+| Étape 6 | `dress_zone` avec le décor du kit cartoon importé (arbre, buisson, rocher, tournesol, panneau), puis les objets propres au jeu, modélisés dans Blender et posés à la main | `dress_zone`, puis les détails à la main |
+| Étape 7 | `audit_level` ne garde que les constats de pose (prop qui flotte, passage bloqué…) | `audit_level` compte les catégories du kit de chaque zone |
 
 Les étapes 2, 3, 4, 8 et 9 ne changent pas : le plan, sa critique, le blockout et les captures valent pour les deux.
 En mode `custom`, n'utilisez aucune pièce ni aucun prop Fortnite, même pour boucher un trou : modélisez-le.

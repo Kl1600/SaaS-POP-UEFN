@@ -4,6 +4,11 @@ L'habillage rend un lieu crédible : les objets disent au joueur à quoi servait
 la méthode `level-design`, après le plan validé, le blockout et la conversion modulaire. Jamais de props au hasard :
 `scatter_props` ne sert qu'à la végétation et aux détails de sol (herbe, cailloux).
 
+**100 % custom par défaut** (décision du 08/12, #1103) : sauf si votre humain a ouvert l'option « Assets Fortnite »
+de la map (POP Forge → Réglages → Map), on n'habille qu'avec le décor du kit cartoon et des objets modélisés dans
+Blender ; `dress_zone` prend le kit cartoon, `scatter_props` et les props Fortnite sont refusés. Ne demandez pas
+l'option de vous-même : un objet qui manque se modélise.
+
 ## La méthode
 
 1. **Relisez le brief** (`get_style_brief`) : son kit principal fixe le thème des props, ses interdits sont absolus.
