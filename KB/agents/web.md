@@ -835,3 +835,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : MajForge (Forge.tsx) devient un bouton de la barre de titre (notes en infobulle, erreur à côté) ; le bandeau de mise à jour est retiré
 Reste : rien (installation réelle non testée avec le vrai Forge, maj_installer inchangé)
 ```
+
+```
+FAIT | #1109 Forge · Équipe : la carte d'un agent externe dit d'où il vient, ce qu'il peut faire et pourquoi il agit | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : ForgeEquipe : badge hors de Forge, mode, rôle, appels, étape, question, fiche dépliée
+Reste : ForgeAgents traduit mal l'étape (clés ecrit/compile, le serveur envoie « compilé »)
+```
