@@ -11,7 +11,9 @@ import { useApp } from '../state'
 import { tr } from '../i18n/t'
 import { CLIENTS, ClientLogo, ConnectTabs, clientName } from './AiTokens'
 
-export type AccountAI = { tokens: any[] | null; live: any[]; pending: any[]; reload: () => void; agentsForge: (t: any) => number }
+export type AccountAI = { tokens: any[] | null; live: any[]; pending: any[]; reload: () => void; agentsForge: (t: any) => number
+  /** Une IA du compte a déjà appelé POP, agents de Forge compris (#1062) ; null tant que la liste n'est pas lue. */
+  connectee: boolean | null }
 
 /** IA du compte, relues toutes les 3 s tant qu'on attend une connexion, toutes les 30 s sinon, et au retour sur l'onglet. */
 // La pastille et la section « Mes IA » partagent la dernière lecture : elles changent ensemble.
@@ -44,7 +46,20 @@ export function useAccountAI(waiting: boolean): AccountAI {
     const h = setInterval(reload, fast ? 3000 : 30000)
     return () => clearInterval(h)
   }, [fast])
-  return { tokens, live, pending, reload, agentsForge }
+  const connectee = toutes ? toutes.some(t => t.last_used) : null
+  return { tokens, live, pending, reload, agentsForge, connectee }
+}
+
+/** POP Forge simple (#1062) : tant qu'aucune IA du compte n'a appelé POP, Forge n'affiche que cet écran. Il disparaît
+ * seul au premier appel MCP (liste des IA relue toutes les 3 s). */
+export function ForgeConnecteIA() {
+  const ai = useAccountAI(true)
+  if (!ai.tokens) return null
+  return <div className="stack forge-connecte" style={{ gap: 14 }}>
+    <h1 className="forge-h1" style={{ margin: 0 }}>{tr("Connectez votre IA")}</h1>
+    <p className="muted" style={{ margin: 0 }}>{tr("Dans POP Forge, c'est votre IA qui travaille sur la map : connectez-la une fois, Forge passe tout seul à votre map dès son premier appel.")}</p>
+    <div className="card myai-connect"><ConnectPanel ai={ai} /></div>
+  </div>
 }
 
 /** Pastille d'état de l'IA, à côté de celle de POP Forge. Sans IA connectée, elle mène à « Mes IA » sur l'accueil. */

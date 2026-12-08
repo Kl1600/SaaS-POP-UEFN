@@ -5854,5 +5854,7 @@ const EN: Record<string, string> = {
  "Confier à une IA": "Give to an AI",
  "Actions dans UEFN": "Actions in UEFN",
  "Ce que l'IA a fait dans UEFN": "What the AI did in UEFN",
+ "Connectez votre IA": "Connect your AI",
+ "Dans POP Forge, c'est votre IA qui travaille sur la map : connectez-la une fois, Forge passe tout seul à votre map dès son premier appel.": "In POP Forge, your AI does the work on the map: connect it once, and Forge switches to your map on its own as soon as it first calls POP.",
 }
 export default EN

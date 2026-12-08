@@ -18,6 +18,7 @@ import LangPicker from '../components/LangPicker'
 import { ForgeAgents, type Mission } from '../components/ForgeAgents'
 import { ForgeMaMap } from '../components/ForgeMaMap'
 import { ForgeTache } from '../components/ForgeTache'
+import { ForgeConnecteIA, useAccountAI } from '../components/ConnectAI'
 import { ForgeEquipe } from '../components/ForgeEquipe'
 import { nomAgent } from '../components/StudioScene'
 import { useQuestionsIA, voirQuestion } from '../components/QuestionsIA'
@@ -253,6 +254,19 @@ export default function Forge() {
   // « Interface complète » (menu du profil) rend tout ; le choix est gardé sur le compte (ui_prefs.forge_simple).
   const simple = app.me?.ui_prefs?.forge_simple !== false
   useEffect(() => { if (ouverture === null && app.me) setOuverture(app.me.ui_prefs?.forge_simple !== false ? false : app.me.ui_prefs?.forge_ouverture !== false) }, [app.me, ouverture])
+  // Forge simple (#1062) : sans IA connectée au compte, seul « Connectez votre IA » s'affiche.
+  const iaCompte = useAccountAI(false)
+  // Forge simple (#1062) : au lancement et au choix d'une map, UEFN s'ouvre seul sur son projet s'il est fermé (une fois
+  // par map ; un lancement qui échoue n'est pas répété, le bandeau propose de recommencer).
+  const lanceePour = useRef<number | null>(null)
+  useEffect(() => {
+    if (!invoke || !simple || !app.map || !liaison || codeEtat(etat) !== 'ferme' || lancementUefn !== 'libre' || lanceePour.current === app.map.id) return
+    if (!memeServeur(liaison.serveur, location.origin)) return
+    const projet = (liaison.liens ?? []).find(l => l.map.toLowerCase() === app.map!.name.toLowerCase())?.projet
+    if (!projet) return
+    lanceePour.current = app.map.id
+    lancerUefn(invoke, projet).then(m => app.toast(m)).catch((e: any) => app.toast(String(e?.message ?? e), true))
+  }, [simple, app.map?.id, etat, liaison])
   const changerInterface = async (s: boolean) => {
     try { await api.put('/api/me/ui-prefs', { ...(app.me?.ui_prefs ?? {}), forge_simple: s }); await app.reload() } catch (e: any) { app.toast(String(e?.message ?? e), true); return }
     if (s) { navigate('/forge'); choisirSection('accueil') }
@@ -296,6 +310,7 @@ export default function Forge() {
 
   const badgeRelais = <span className="badge" title={tr("État du relais")}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: ailleurs ? 'var(--accent)' : relie ? 'var(--tg)' : 'var(--red)' }} />{ailleurs ? nomDossier(projetCourant!) + ' · ' + tr("UEFN ouvert sur {0}", [ailleurs.nom]) : relie && projetCourant ? nomDossier(projetCourant) + ' · ' + libelleEtat(etat) : libelleEtat(etat)}</span>
   const surMaMap = simple && !site && section === 'accueil'
+  const sansIA = surMaMap && iaCompte.connectee === false
   return <div className="forge-shell">
   <TitleBar invoke={invoke} />
   <div className={'app forge' + (simple ? ' simple' : '') + (app.dark ? ' dark' : '')}>
@@ -349,9 +364,10 @@ export default function Forge() {
         {(section === 'accueil' || section === 'reglages') && <AdresseRelais invoke={invoke} liaison={liaison} relire={lire} />}
         <ForgeDictee invoke={invoke} />
         {section !== 'reglages' && section !== 'tache' && !surMaMap && <Didacticiel page={'forge-' + section} />}
-        {app.map && section !== 'reglages' && <Bandeau mapId={app.map.id} etat={etat} aller={allerForge} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
-        {app.map && <BandeauNonEnregistreMap />}
-        {surMaMap ? (app.map ? <ForgeMaMap mapId={app.map.id} ouvrirTache={voirTache} ouvrirPlanning={() => ouvrirPOP(`/map/${app.map!.id}/planifier`)} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
+        {app.map && section !== 'reglages' && !sansIA && <Bandeau mapId={app.map.id} etat={etat} aller={allerForge} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
+        {app.map && !sansIA && <BandeauNonEnregistreMap />}
+        {sansIA ? <ForgeConnecteIA />
+          : surMaMap ? (app.map ? <ForgeMaMap mapId={app.map.id} ouvrirTache={voirTache} ouvrirPlanning={() => ouvrirPOP(`/map/${app.map!.id}/planifier`)} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'tache' ? (app.map && tacheVue ? <ForgeTache mapId={app.map.id} numero={tacheVue} invoke={invoke} etat={etat} retour={() => setSection('accueil')} confier={prendre}
               lancerUefn={projetCourant ? () => { lancerUefn(invoke, projetCourant).then(m => app.toast(m)).catch((e: any) => app.toast(String(e?.message ?? e), true)) } : undefined} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'accueil' ? (vue === 'map' && app.map
