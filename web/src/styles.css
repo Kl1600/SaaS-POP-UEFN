@@ -1320,6 +1320,16 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .sc-logo{color:var(--text);pointer-events:none}
 .sc-pastille{fill:var(--sc-accent)}
 .sc-pastille-t{font-size:7px;fill:#fff;text-anchor:middle;font-weight:700}
+/* Question en attente au-dessus d'un agent (#1124) */
+.sc-question{cursor:pointer;outline:none}
+.sc-question-fond{fill:var(--surface);stroke:var(--text);stroke-width:1}
+.sc-question:hover .sc-question-fond,.sc-question:focus-visible .sc-question-fond{stroke-width:1.8}
+.sc-question-pastille{fill:var(--sc-accent)}
+.sc-question-point{font-size:11px;fill:#fff;text-anchor:middle;font-weight:700;pointer-events:none}
+.sc-question-t{font-size:11.5px;fill:var(--text);pointer-events:none}
+@media (prefers-reduced-motion:no-preference){.sc-question{animation:sc-question-pop 2.4s ease-in-out infinite}}
+@keyframes sc-question-pop{0%,100%{translate:0 0}50%{translate:0 -2px}}
+.scene-question{display:flex;flex-direction:column;gap:2px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin:4px 0}
 .sc-plus{fill:var(--sc-tete);stroke:var(--sc-corps);stroke-width:1.5;stroke-dasharray:3 2.5}
 .sc-plus.choisi,.scene-perso:hover .sc-plus{stroke:var(--sc-accent)}
 .sc-plus-t{font-size:11px;font-weight:600;fill:var(--text);text-anchor:middle;pointer-events:none}
