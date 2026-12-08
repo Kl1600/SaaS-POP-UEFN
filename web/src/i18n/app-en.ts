@@ -5867,5 +5867,10 @@ const EN: Record<string, string> = {
  "Arrêter le travail automatique": "Stop auto work",
  "Agents en même temps": "Agents at once",
  "{0} agent(s) au travail, {1} tâche(s) prenable(s).": "{0} agent(s) working, {1} task(s) available.",
+ "Ma map": "My map",
+ "Studio en direct": "Live studio",
+ "Documents": "Documents",
+ "Onglets": "Tabs",
+ "Fermer l'onglet #{0}": "Close tab #{0}",
 }
 export default EN
