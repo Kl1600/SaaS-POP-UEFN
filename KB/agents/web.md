@@ -2,6 +2,12 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-12-08 · #1133 · Agent de Forge sans tâche : il propose la prochaine tâche
+- Fait : `ProchaineTache.tsx` : `chercherProchaine` (suggestion `/guide`, sinon 1re tâche `todo` libre ou à moi ; jamais une tâche tenue par un de mes agents, même hors ligne), `confierTache` (attribution + consigne dans le terminal en direct via `direct_actifs`/`direct_ecrire`, sinon message), composant « Prochaine tâche : #N / Lui confier ». Utilisé par la bulle du studio, la liste « IA », la bulle au-dessus de la tête et la discussion (ForgeAgents) ; « Prendre la tâche suivante » de la carte de fin passe par le même calcul. `consigneTache` y vit maintenant (réexportée par ForgeAgents).
+- Reste : pas essayé dans l'application Forge installée ni avec un vrai Claude.
+- Piège : Forge simulé dans le navigateur : ouvrir `/api/me`, définir `window.__TAURI__` puis `document.write` du HTML de `/forge` (les modules ne se rejouent pas sur une page déjà chargée) ; `etat_relais` doit rendre une chaîne, sinon écran noir. `Forge.tsx` garde l'`invoke` du chargement : changer le faux pont ensuite ne sert à rien. Écrire un fichier en Python sous Windows sans `newline=''` passe un fichier LF en CRLF.
+- Vérifié : serveur local, 3 agents de Forge (jeton + appel MCP), proposition aux quatre endroits, « Lui confier », « Plus aucune tâche », mise à jour en direct, clair et sombre ; tsc, vite, i18n.
+
 ### 2026-12-08 · #1124 · Studio en direct : la question d'un agent au-dessus de sa tête
 - Fait : `StudioScene.tsx` lit `useQuestionsIA` ; un agent avec une question `ask_user` sans réponse a une bulle SVG (`BulleQuestion`, dessinée par-dessus la scène comme les noms) ; sa fiche montre la question et « Ouvrir la conversation » (`voirQuestion` passé par `ForgeEquipe` depuis `Forge.tsx` : section Agents + `voirQuestion`). Un « ? » sur le « +N » qui contient un agent en attente.
 - Reste : vu seulement dans le navigateur (Forge simulé), pas dans l'application installée ni en thème sombre.
