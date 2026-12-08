@@ -260,6 +260,19 @@ pub async fn insert_task(st: &AppState, ctx: &MapCtx, b: &NewTask) -> Result<(i6
         return Err(bad("Statut inconnu."));
     }
     check_assignee(st, ctx, b.assignee_id).await?;
+    // #1073 : dépendances vérifiées avant d'écrire, sinon un refus laisse la tâche créée (et une IA la recrée).
+    // Une tâche neuve ne peut ni dépendre d'elle-même ni former une boucle : seule une tâche inconnue est refusée.
+    for n in b.deps.as_deref().unwrap_or_default() {
+        let existe: Option<i64> =
+            sqlx::query_scalar("SELECT id FROM tasks WHERE map_id = ? AND number = ?")
+                .bind(ctx.map_id)
+                .bind(n)
+                .fetch_optional(&st.db)
+                .await?;
+        if existe.is_none() {
+            return Err(bad(format!("La tâche #{n} n’existe pas.")));
+        }
+    }
     // #1054 : jamais le numéro d'une tâche supprimée par une IA (elle peut être restaurée).
     let number = crate::taches_supprimees::prochain_numero(st, ctx.map_id).await?;
     let id: i64 = sqlx::query_scalar(
@@ -1342,6 +1355,46 @@ mod tests_uefn {
         )
         .await
         .is_err());
+    }
+
+    /// #1073 : une dépendance inconnue refuse la création sans rien écrire ; des dépendances valides passent.
+    #[tokio::test]
+    async fn creation_refusee_pour_dependance_inconnue_ne_cree_rien() {
+        let (st, u, mid, _, _) = monde().await;
+        let ctx = map_ctx(&st, &u, mid).await.unwrap();
+        let nt = |deps: Vec<i64>| NewTask {
+            title: "Boutique".into(),
+            tag: None,
+            description: None,
+            assignee_id: None,
+            deps: Some(deps),
+            planned_day: None,
+            lot: None,
+            status: None,
+            ai: None,
+            origin: None,
+            uefn: None,
+        };
+        let nb = |st: AppState| async move {
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM tasks WHERE map_id = ?")
+                .bind(mid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap()
+        };
+        match insert_task(&st, &ctx, &nt(vec![1, 9])).await {
+            Err(AppError::BadRequest(m)) => assert!(m.contains("#9"), "{m}"),
+            _ => panic!("la dépendance #9 devait être refusée"),
+        }
+        assert_eq!(nb(st.clone()).await, 2, "aucune tâche ne doit être créée");
+        let (tid, numero) = insert_task(&st, &ctx, &nt(vec![1, 2])).await.unwrap();
+        assert_eq!(numero, 3, "le numéro refusé reste libre");
+        let deps: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM task_deps WHERE task_id = ?")
+            .bind(tid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(deps, 2);
     }
 }
 
