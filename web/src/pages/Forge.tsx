@@ -254,7 +254,8 @@ export default function Forge() {
   // Forge simple (#1060, décision du 08/12) : par défaut, ni écran d'ouverture ni barre latérale, seulement « Ma map ».
   // « Interface complète » (menu du profil) rend tout ; le choix est gardé sur le compte (ui_prefs.forge_simple).
   const simple = app.me?.ui_prefs?.forge_simple !== false
-  useEffect(() => { if (ouverture === null && app.me) setOuverture(app.me.ui_prefs?.forge_simple !== false ? false : app.me.ui_prefs?.forge_ouverture !== false) }, [app.me, ouverture])
+  // #1076 : en mode simple aussi, ouvrir une map ou en créer une (sauf réglage « ne plus afficher »).
+  useEffect(() => { if (ouverture === null && app.me) setOuverture(app.me.ui_prefs?.forge_ouverture !== false) }, [app.me, ouverture])
   // Forge simple (#1062) : sans IA connectée au compte, seul « Connectez votre IA » s'affiche.
   const iaCompte = useAccountAI(false)
   // Forge simple (#1062) : au lancement et au choix d'une map, UEFN s'ouvre seul sur son projet s'il est fermé (une fois
@@ -298,6 +299,7 @@ export default function Forge() {
     app.setMapId(mapId); setVue('map'); setSection('accueil'); setOuverture(false)
     const projet = (liaison?.liens ?? []).find(l => l.map.toLowerCase() === nom.toLowerCase())?.projet
     if (projet && codeEtat(etat) !== 'connecte') {
+      lanceePour.current = mapId
       try { app.toast(await lancerUefn(invoke, projet)) } catch (e: any) { app.toast(String(e?.message ?? e), true) }
     }
   }
@@ -305,7 +307,7 @@ export default function Forge() {
   if (ouverture) return <div className="forge-shell">
     <TitleBar invoke={invoke} />
     <div className={'app forge forge-ouverture-app' + (app.dark ? ' dark' : '')}>
-      <Ouverture invoke={invoke} liaison={liaison} choisir={choisirMap} gerer={() => { setVue('gerer'); setSection('accueil'); setOuverture(false) }} />
+      <Ouverture invoke={invoke} liaison={liaison} choisir={choisirMap} gerer={simple ? undefined : () => { setVue('gerer'); setSection('accueil'); setOuverture(false) }} />
     </div>
   </div>
 
@@ -869,8 +871,12 @@ function ActionsContexte({ etat, ouvert, projetsLus, maps, projetDe, ouvrirUefn,
 
 /** Écran d'ouverture de Forge (#537) : une seule question, plein écran, sans tableau de bord derrière. */
 function Ouverture({ invoke, liaison, choisir, gerer }: {
-  invoke: Invoke; liaison: Liaison; choisir: (mapId: number, nom: string) => void; gerer: () => void
+  invoke: Invoke; liaison: Liaison; choisir: (mapId: number, nom: string) => void
+  /** Absent en mode simple (#1076) : seulement « Ouvrir une map » et « Nouvelle map ». */
+  gerer?: () => void
 }) {
+  const T_OUVRIR = gerer ? tr("Choisir un projet") : tr("Ouvrir une map")
+  const T_CREER = gerer ? tr("Créer un nouveau projet") : tr("Nouvelle map")
   const app = useApp()
   const [etape, setEtape] = useState<'choix' | 'projets' | 'creer'>('choix')
   const [nom, setNom] = useState('')
@@ -905,15 +911,15 @@ function Ouverture({ invoke, liaison, choisir, gerer }: {
     <img src="/logo.png" alt="POP" style={{ height: 52, filter: app.dark ? 'none' : 'invert(1)' }} />
     {etape === 'choix' && <>
       <h1 className="forge-h1" style={{ margin: 0, textAlign: 'center' }}>{tr("Bonjour {0}, que voulez-vous faire ?", [prenom])}</h1>
-      <div className="forge-cta">
-        {carte(tr("Choisir un projet"), maps.length ? tr("Reprendre une de vos {0} maps.", [maps.length]) : tr("Aucune map pour l'instant."), FolderOpen, () => setEtape('projets'), true)}
-        {carte(tr("Créer un nouveau projet"), tr("Une nouvelle map, reliée à UEFN."), Plus, () => setEtape('creer'))}
-        {carte(tr("Gérer mes maps et mon studio"), tr("Le tableau de bord complet de Forge."), Building2, gerer)}
+      <div className={'forge-cta' + (gerer ? '' : ' deux')}>
+        {carte(T_OUVRIR, maps.length ? tr("Reprendre une de vos {0} maps.", [maps.length]) : tr("Aucune map pour l'instant."), FolderOpen, () => setEtape('projets'), true)}
+        {carte(T_CREER, tr("Une nouvelle map, reliée à UEFN."), Plus, () => setEtape('creer'))}
+        {gerer && carte(tr("Gérer mes maps et mon studio"), tr("Le tableau de bord complet de Forge."), Building2, gerer)}
       </div>
       <MajForge invoke={invoke} />
     </>}
     {etape === 'projets' && <section className="forge-ouverture-liste stack" style={{ gap: 8 }}>
-      <h1 className="forge-h1" style={{ margin: 0 }}>{tr("Choisir un projet")}</h1>
+      <h1 className="forge-h1" style={{ margin: 0 }}>{T_OUVRIR}</h1>
       {maps.length === 0 && <p className="muted">{tr("Aucune map pour l'instant : créez-en une.")}</p>}
       {maps.map(m => <button key={m.id} className="forge-map-ligne forge-ouverture-map" onClick={() => choisir(m.id, m.nom)}>
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
@@ -925,7 +931,7 @@ function Ouverture({ invoke, liaison, choisir, gerer }: {
       <button className="linkbtn" style={{ alignSelf: 'flex-start' }} onClick={() => setEtape('choix')}>← {tr("Retour")}</button>
     </section>}
     {etape === 'creer' && <section className="forge-ouverture-liste stack" style={{ gap: 12 }}>
-      <h1 className="forge-h1" style={{ margin: 0 }}>{tr("Créer un nouveau projet")}</h1>
+      <h1 className="forge-h1" style={{ margin: 0 }}>{T_CREER}</h1>
       {cree ? <>
         <p style={{ margin: 0 }}>{tr("La map « {0} » est créée. Dans UEFN, créez un projet nommé « {0} » : Forge le reliera tout seul.", [cree.nom])}</p>
         <button className="btn pri" style={{ alignSelf: 'flex-start' }} onClick={() => choisir(cree.id, cree.nom)}>{tr("Continuer sur {0}", [cree.nom])}</button>
