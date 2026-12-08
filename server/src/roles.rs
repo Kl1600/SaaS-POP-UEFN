@@ -46,6 +46,7 @@ const COMMUNS: &[&str] = &[
     "device_graph",
     "read_messages",
     "send_message",
+    "message_agent",
     "forge_help",
     "end_session",
 ];

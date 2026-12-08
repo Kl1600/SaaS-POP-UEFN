@@ -45,16 +45,23 @@ pub async fn fil(st: &AppState, aid: i64, canal: Option<&str>) -> Result<Value, 
         Option<String>,
         bool,
         Option<String>,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
     );
     let rows: Vec<Ligne> = sqlx::query_as(
-        "SELECT m.id, m.map_id, u.name, m.de_ia, m.equipe, m.body, m.created_at, m.read_at, m.image_key IS NOT NULL, m.schema_mermaid
-         FROM agent_messages m LEFT JOIN users u ON u.id = m.user_id
+        "SELECT m.id, m.map_id, u.name, m.de_ia, m.equipe, m.body, m.created_at, m.read_at, m.image_key IS NOT NULL, m.schema_mermaid,
+                m.from_agent_id, fa.name, m.kind, m.about
+         FROM agent_messages m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN api_tokens fa ON fa.id = m.from_agent_id
          WHERE m.agent_id = ? AND m.canal IS ? ORDER BY m.id DESC LIMIT 100",
     )
     .bind(aid).bind(canal).fetch_all(&st.db).await?;
-    Ok(json!(rows.into_iter().rev().map(|(id, mid, qui, ia, eq, b, at, lu, img, schema)| json!({
+    // #1141 : `from_agent` : l'autre agent qui a écrit (et `author` son humain), ou celui dont l'humain répond (kind « humain »).
+    Ok(json!(rows.into_iter().rev().map(|(id, mid, qui, ia, eq, b, at, lu, img, schema, fa, fa_nom, kind, about)| json!({
         "id": id, "from": if ia { "ia" } else { "humain" }, "author": qui, "team": eq, "body": b, "at": at, "read": lu.is_some(),
         "image": img.then(|| format!("/api/maps/{mid}/agents/{aid}/messages/{id}/image")), "schema": schema,
+        "from_agent": fa.map(|i| json!({ "id": i, "name": fa_nom })), "kind": kind, "about": about,
     })).collect::<Vec<_>>()))
 }
 
@@ -99,6 +106,9 @@ pub struct MessageIn {
     /// « Envoyer à toutes » (#801) : seulement les agents affichés sur la page (toujours parmi les siens).
     #[serde(default)]
     agents: Option<Vec<i64>>,
+    /// Répondre à l'agent d'un autre membre qui a écrit à cet agent (#1141).
+    #[serde(default)]
+    to_agent: Option<i64>,
 }
 
 fn texte(b: &str) -> Result<String, AppError> {
@@ -134,7 +144,11 @@ pub async fn route_ecrire(
     crate::billing::require_forge(&st, u.id).await?;
     map_ctx(&st, &u, mid).await?;
     mon_agent(&st, mid, aid, u.id).await?;
+    let vers = b.to_agent;
     let b = texte(&b.body)?;
+    if let Some(t) = vers {
+        return Ok(Json(repondre_humain(&st, mid, aid, t, u.id, &b).await?));
+    }
     sqlx::query("INSERT INTO agent_messages (map_id, agent_id, user_id, body) VALUES (?, ?, ?, ?)")
         .bind(mid)
         .bind(aid)
@@ -180,8 +194,21 @@ pub async fn route_equipe(
 
 /// MCP `read_messages` : messages non lus de l'humain pour cet agent (marqués lus).
 pub async fn lire_pour_agent(st: &AppState, agent: i64) -> Result<Value, AppError> {
-    let rows: Vec<(i64, Option<String>, bool, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT m.id, u.name, m.equipe, m.body, m.created_at, m.canal FROM agent_messages m LEFT JOIN users u ON u.id = m.user_id
+    type Ligne = (
+        i64,
+        Option<String>,
+        bool,
+        String,
+        String,
+        Option<String>,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let rows: Vec<Ligne> = sqlx::query_as(
+        "SELECT m.id, u.name, m.equipe, m.body, m.created_at, m.canal, m.from_agent_id, fa.name, m.kind, m.about
+         FROM agent_messages m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN api_tokens fa ON fa.id = m.from_agent_id
          WHERE m.agent_id = ? AND m.de_ia = 0 AND m.read_at IS NULL ORDER BY m.id",
     )
     .bind(agent).fetch_all(&st.db).await?;
@@ -194,9 +221,26 @@ pub async fn lire_pour_agent(st: &AppState, agent: i64) -> Result<Value, AppErro
     if let (Some(m), false) = (mid, rows.is_empty()) {
         notify(st, m, json!({ "t": "refresh", "what": "messages" }));
     }
+    let d_agents = rows.iter().any(|r| r.6.is_some());
+    let liberation = rows.iter().any(|r| r.8.as_deref() == Some("liberation"));
+    let mut consigne = "Répondez avec send_message dans le même fil que le message (canal : terminal, miniature ou studio3d), puis faites ce qui est demandé (en créant ou en prenant une tâche si besoin).".to_string();
+    if d_agents {
+        consigne.push_str(" Un message d'un autre agent (from_agent) : répondez-lui avec message_agent (agent : son id), pas avec send_message.");
+    }
+    if liberation {
+        consigne.push(' ');
+        consigne.push_str(CONSIGNE_LIBERATION);
+    }
     Ok(json!({
-        "messages": rows.into_iter().map(|(id, qui, eq, b, at, canal)| json!({ "id": id, "from": qui, "to": if eq { "toute l'équipe" } else { "vous" }, "body": b, "at": at, "canal": canal.unwrap_or_else(|| "terminal".into()) })).collect::<Vec<_>>(),
-        "consigne": "Répondez avec send_message dans le même fil que le message (canal : terminal, miniature ou studio3d), puis faites ce qui est demandé (en créant ou en prenant une tâche si besoin).",
+        "messages": rows.into_iter().map(|(id, qui, eq, b, at, canal, fa, fa_nom, kind, about)| {
+            let de = match (&fa, kind.as_deref()) {
+                (Some(_), Some("humain")) => format!("{} (humain de l'agent « {} »)", qui.clone().unwrap_or_default(), fa_nom.clone().unwrap_or_default()),
+                (Some(_), _) => format!("agent « {} » de {}", fa_nom.clone().unwrap_or_default(), qui.clone().unwrap_or_default()),
+                _ => qui.clone().unwrap_or_default(),
+            };
+            json!({ "id": id, "from": de, "from_agent": fa, "kind": kind, "about": about, "to": if eq { "toute l'équipe" } else { "vous" }, "body": b, "at": at, "canal": canal.unwrap_or_else(|| "terminal".into()) })
+        }).collect::<Vec<_>>(),
+        "consigne": consigne,
     }))
 }
 
@@ -312,6 +356,12 @@ pub async fn ecrire_par_agent(
     mid: i64,
     a: &Value,
 ) -> Result<Value, AppError> {
+    // #1141 : `to_agent` répond à un autre agent, comme message_agent.
+    if let Some(t) = a["to_agent"].as_i64() {
+        let mut a = a.clone();
+        a["agent"] = json!(t);
+        return ecrire_a_agent(st, agent, mid, &a).await;
+    }
     ecrire(st, agent, mid, a, || {
         crate::s3::requis("images des messages")
     })
@@ -413,6 +463,217 @@ async fn ecrire(
     )
 }
 
+/// Consigne d'une demande de libération (#1141).
+pub const CONSIGNE_LIBERATION: &str = "Demande de libération (kind « liberation ») : si vous pouvez, libérez proprement. Pour un fichier, archivez-le avec lore_checkin « Étape #n : … » (le check-in rend son verrou Lore ; POP ne peut pas le rendre à votre place). Pour la tâche, notez où vous en êtes avec save_progress puis rendez-la avec release_task. Si vous ne pouvez pas (travail en cours à ne pas casser, décision de votre humain à attendre), répondez pourquoi et dans combien de temps avec message_agent.";
+
+/// Au plus 10 messages d'un agent vers les autres agents par tranche de 10 minutes (#1141).
+const DEBIT_AGENT: i64 = 10;
+
+/// Un agent destinataire (#1141) : id, nom, id et nom de son humain.
+type Agent = (i64, String, i64, String);
+
+/// Agent de la map `mid`, actif (pas coupé), dont l'humain est membre du studio de la map.
+async fn agent_de_la_map(st: &AppState, mid: i64, aid: i64) -> Result<Option<Agent>, AppError> {
+    Ok(sqlx::query_as(
+        "SELECT a.id, a.name, a.user_id, u.name FROM api_tokens a JOIN users u ON u.id = a.user_id
+         JOIN maps mp ON mp.id = a.map_id JOIN memberships ms ON ms.studio_id = mp.studio_id AND ms.user_id = a.user_id
+         WHERE a.id = ? AND a.map_id = ? AND a.scope <> 'off'",
+    )
+    .bind(aid)
+    .bind(mid)
+    .fetch_optional(&st.db)
+    .await?)
+}
+
+/// Le destinataire d'un `message_agent` : `agent` (id), `task` (numéro de la tâche qu'il tient) ou `path` (fichier
+/// verrouillé). Rend l'agent et ce dont il s'agit (« tâche #n » ou le chemin).
+async fn destinataire(
+    st: &AppState,
+    mid: i64,
+    a: &Value,
+) -> Result<(Agent, Option<String>), AppError> {
+    let introuvable = || {
+        bad("Agent introuvable sur cette map : list_agents donne les agents (id) et la tâche que chacun tient.")
+    };
+    if let Some(id) = a["agent"].as_i64() {
+        let about = a["task"]
+            .as_i64()
+            .map(|n| format!("tâche #{n}"))
+            .or_else(|| a["path"].as_str().map(|p| p.trim().to_string()));
+        let ag = agent_de_la_map(st, mid, id)
+            .await?
+            .ok_or_else(introuvable)?;
+        return Ok((ag, about));
+    }
+    if let Some(n) = a["task"].as_i64() {
+        let id: Option<i64> = sqlx::query_scalar(
+            "SELECT a.id FROM api_tokens a JOIN tasks t ON t.id = a.task_id WHERE t.map_id = ? AND t.number = ? AND a.map_id = ?",
+        )
+        .bind(mid)
+        .bind(n)
+        .bind(mid)
+        .fetch_optional(&st.db)
+        .await?;
+        let id = id.ok_or_else(|| {
+            bad(format!("Aucun agent ne tient la tâche #{n} : elle est peut-être portée par un humain (get_task), ou libre."))
+        })?;
+        let ag = agent_de_la_map(st, mid, id)
+            .await?
+            .ok_or_else(introuvable)?;
+        return Ok((ag, Some(format!("tâche #{n}"))));
+    }
+    if let Some(p) = a["path"].as_str().map(str::trim).filter(|p| !p.is_empty()) {
+        let verrou: Option<(Option<i64>, Option<i64>, Option<String>)> = sqlx::query_as(
+            "SELECT l.user_id, l.task_number, u.name FROM file_locks l LEFT JOIN users u ON u.id = l.user_id WHERE l.map_id = ? AND l.path = ?",
+        )
+        .bind(mid)
+        .bind(p)
+        .fetch_optional(&st.db)
+        .await?;
+        let (uid, n, qui) = verrou.ok_or_else(|| {
+            bad(format!(
+                "Aucun verrou connu de POP sur « {p} » dans cette map."
+            ))
+        })?;
+        // L'agent de ce membre qui tient la tâche du verrou ; sinon son seul agent actif sur la map.
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT a.id FROM api_tokens a LEFT JOIN tasks t ON t.id = a.task_id
+             WHERE a.map_id = ? AND a.user_id IS ? AND a.scope <> 'off' AND (? IS NULL OR t.number = ?)",
+        )
+        .bind(mid)
+        .bind(uid)
+        .bind(n)
+        .bind(n)
+        .fetch_all(&st.db)
+        .await?;
+        let qui = qui.unwrap_or_else(|| "un membre".into());
+        let id = match ids.as_slice() {
+            [id] => *id,
+            [] => return Err(bad(format!("« {p} » est verrouillé par {qui}, mais aucun de ses agents ne tient la tâche de ce verrou : écrivez à son humain, ou à un agent par son id (list_agents)."))),
+            _ => return Err(bad(format!("« {p} » est verrouillé par {qui}, qui a plusieurs agents sur la map : choisissez lequel avec agent (list_agents donne leur id et leur tâche)."))),
+        };
+        let ag = agent_de_la_map(st, mid, id)
+            .await?
+            .ok_or_else(introuvable)?;
+        return Ok((ag, Some(p.to_string())));
+    }
+    Err(bad(
+        "Destinataire manquant : agent (son id, list_agents), task (le numéro de la tâche qu'il tient) ou path (le fichier qu'il a verrouillé).",
+    ))
+}
+
+/// MCP `message_agent` (#1141) : écrire à un autre agent du studio sur la même map, même celui d'un autre membre.
+/// `liberation` : demande de libérer la tâche ou le fichier. Le message arrive dans `read_messages` du destinataire
+/// et dans son fil (vu par son humain) ; une copie reste dans le fil de l'expéditeur pour son humain.
+pub async fn ecrire_a_agent(
+    st: &AppState,
+    agent: i64,
+    mid: i64,
+    a: &Value,
+) -> Result<Value, AppError> {
+    let b = texte(a["body"].as_str().unwrap_or(""))?;
+    let ((cible, cible_nom, _, cible_humain), about) = destinataire(st, mid, a).await?;
+    if cible == agent {
+        return Err(bad("C'est vous : écrivez à un autre agent."));
+    }
+    let liberation = a["liberation"].as_bool().unwrap_or(false);
+    if liberation && about.is_none() {
+        return Err(bad(
+            "Une demande de libération désigne la tâche (task) ou le fichier (path) à libérer.",
+        ));
+    }
+    let (moi, mon_humain): (String, i64) =
+        sqlx::query_as("SELECT name, user_id FROM api_tokens WHERE id = ?")
+            .bind(agent)
+            .fetch_one(&st.db)
+            .await?;
+    let recents: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM agent_messages WHERE from_agent_id = ? AND kind IS NOT 'humain' AND de_ia = 0 AND created_at > datetime('now', '-10 minutes')",
+    )
+    .bind(agent)
+    .fetch_one(&st.db)
+    .await?;
+    if recents >= DEBIT_AGENT {
+        return Err(bad(format!(
+            "Trop de messages aux autres agents : {DEBIT_AGENT} au plus en 10 minutes. Attendez leur réponse (read_messages)."
+        )));
+    }
+    let kind = liberation.then_some("liberation");
+    sqlx::query(
+        "INSERT INTO agent_messages (map_id, agent_id, user_id, body, from_agent_id, kind, about) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(mid)
+    .bind(cible)
+    .bind(mon_humain)
+    .bind(&b)
+    .bind(agent)
+    .bind(kind)
+    .bind(&about)
+    .execute(&st.db)
+    .await?;
+    // Copie dans le fil de l'expéditeur : son humain voit ce que son agent a demandé, et à qui.
+    let quoi = if liberation {
+        "Demande de libération"
+    } else {
+        "Message"
+    };
+    let sur = about
+        .as_deref()
+        .map(|x| format!(" ({x})"))
+        .unwrap_or_default();
+    sqlx::query("INSERT INTO agent_messages (map_id, agent_id, de_ia, body, kind, about) VALUES (?, ?, 1, ?, ?, ?)")
+        .bind(mid)
+        .bind(agent)
+        .bind(format!("{quoi}{sur} à l'agent « {cible_nom} » de {cible_humain} : {b}"))
+        .bind(kind)
+        .bind(&about)
+        .execute(&st.db)
+        .await?;
+    notify(st, mid, json!({ "t": "refresh", "what": "messages" }));
+    Ok(json!({
+        "ok": true,
+        "message": format!("{quoi}{sur} envoyé à l'agent « {cible_nom} » de {cible_humain} ; sa réponse arrivera dans read_messages. Vous êtes « {moi} »."),
+    }))
+}
+
+/// Le propriétaire de l'agent `aid` répond à l'agent `vers` (d'un autre membre) qui lui a écrit (#1141).
+async fn repondre_humain(
+    st: &AppState,
+    mid: i64,
+    aid: i64,
+    vers: i64,
+    uid: i64,
+    b: &str,
+) -> Result<Value, AppError> {
+    let a_ecrit: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM agent_messages WHERE agent_id = ? AND from_agent_id = ? AND de_ia = 0 AND kind IS NOT 'humain' LIMIT 1",
+    )
+    .bind(aid)
+    .bind(vers)
+    .fetch_optional(&st.db)
+    .await?;
+    if a_ecrit.is_none() || vers == aid {
+        return Err(bad(
+            "Vous ne pouvez répondre qu'à un agent qui a écrit à votre agent.",
+        ));
+    }
+    agent_de_la_map(st, mid, vers)
+        .await?
+        .ok_or_else(|| bad("Cet agent ne travaille plus sur cette map."))?;
+    sqlx::query(
+        "INSERT INTO agent_messages (map_id, agent_id, user_id, body, from_agent_id, kind) VALUES (?, ?, ?, ?, ?, 'humain')",
+    )
+    .bind(mid)
+    .bind(vers)
+    .bind(uid)
+    .bind(b)
+    .bind(aid)
+    .execute(&st.db)
+    .await?;
+    notify(st, mid, json!({ "t": "refresh", "what": "messages" }));
+    Ok(json!({ "ok": true }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,6 +726,7 @@ mod tests {
             Json(MessageIn {
                 body: t.into(),
                 agents: None,
+                to_agent: None,
             })
         };
         let _ = route_ecrire(
@@ -540,6 +802,7 @@ mod tests {
         let choix = Json(MessageIn {
             body: "Seulement toi".into(),
             agents: Some(vec![ag[1], ag[2]]),
+            to_agent: None,
         });
         let Json(e) = route_equipe(s(), us[0].clone(), Path(mid), choix)
             .await
@@ -802,5 +1065,232 @@ mod tests {
             image_de(&st, &us[2], (autre_map, ag_eve, ids[0]), faux).await,
             Err(AppError::NotFound)
         ));
+    }
+
+    /// #1141 : messages entre agents de deux membres, demande de libération, réponses et refus hors studio.
+    #[tokio::test]
+    async fn entre_agents() {
+        let st = crate::test_state().await;
+        let studio = |n: &'static str| {
+            let st = st.clone();
+            async move {
+                let sid: i64 =
+                    sqlx::query_scalar("INSERT INTO studios (name) VALUES (?) RETURNING id")
+                        .bind(n)
+                        .fetch_one(&st.db)
+                        .await
+                        .unwrap();
+                let mid: i64 = sqlx::query_scalar(
+                    "INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id",
+                )
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+                (sid, mid)
+            }
+        };
+        let (sid, mid) = studio("S").await;
+        let (sid2, mid2) = studio("Autre").await;
+        let mut us = vec![];
+        // u0, u1 : membres du studio S ; u2 : membre d'un autre studio seulement.
+        for (e, s) in [("kl@a.fr", sid), ("ben@a.fr", sid), ("x@a.fr", sid2)] {
+            let id: i64 = sqlx::query_scalar(
+                "INSERT INTO users (email, name, password_hash, plan) VALUES (?, ?, 'x', 'pro') RETURNING id",
+            )
+            .bind(e)
+            .bind(e)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')",
+            )
+            .bind(s)
+            .bind(id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+            us.push(AuthUser {
+                id,
+                email: e.into(),
+                name: e.into(),
+                sid: String::new(),
+            });
+        }
+        let tid: i64 = sqlx::query_scalar(
+            "INSERT INTO tasks (map_id, number, title, status, assignee_id) VALUES (?, 1, 'Décor', 'doing', ?) RETURNING id",
+        )
+        .bind(mid)
+        .bind(us[1].id)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        let mut ag = vec![];
+        // A (de u0), B (de u1, tient la tâche #1), C (de u2, autre map), D (de u2, sur la map mais hors studio).
+        for (u, m, n, t) in [
+            (0, mid, "A", None),
+            (1, mid, "B", Some(tid)),
+            (2, mid2, "C", None),
+            (2, mid, "D", None),
+        ] {
+            let id: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, map_id, name, token_hash, task_id, task_since) VALUES (?, ?, ?, ?, ?, datetime('now')) RETURNING id")
+                .bind(us[u].id).bind(m).bind(n).bind(n).bind(t).fetch_one(&st.db).await.unwrap();
+            ag.push(id);
+        }
+        let (a, b, c, d) = (ag[0], ag[1], ag[2], ag[3]);
+
+        // Critère 1 : A écrit à l'agent qui tient la tâche #1 (B, d'un autre membre) ; signalé puis lu.
+        let r = ecrire_a_agent(
+            &st,
+            a,
+            mid,
+            &json!({ "task": 1, "body": "Tu as fini avec le décor ?" }),
+        )
+        .await
+        .unwrap();
+        assert!(r["message"].as_str().unwrap().contains("« B »"), "{r}");
+        assert_eq!(non_lus(&st, b).await.unwrap(), 1);
+        let lu = lire_pour_agent(&st, b).await.unwrap();
+        let m = &lu["messages"][0];
+        assert_eq!(m["from_agent"], json!(a));
+        assert_eq!(m["about"], json!("tâche #1"));
+        assert!(
+            m["from"]
+                .as_str()
+                .unwrap()
+                .contains("agent « A » de kl@a.fr"),
+            "{m}"
+        );
+        assert!(lu["consigne"].as_str().unwrap().contains("message_agent"));
+        assert_eq!(non_lus(&st, b).await.unwrap(), 0);
+        // L'humain de A voit la copie dans le fil de A.
+        let fa = fil(&st, a, None).await.unwrap();
+        assert!(
+            fa[0]["body"]
+                .as_str()
+                .unwrap()
+                .contains("à l'agent « B » de ben@a.fr"),
+            "{fa}"
+        );
+
+        // Critère 2 : demande de libération par le fichier verrouillé, puis save_progress et release_task.
+        sqlx::query("INSERT INTO file_locks (map_id, path, user_id, task_number) VALUES (?, 'Content/Decor.umap', ?, 1)")
+            .bind(mid).bind(us[1].id).execute(&st.db).await.unwrap();
+        ecrire_a_agent(&st, a, mid, &json!({ "path": "Content/Decor.umap", "liberation": true, "body": "Peux-tu libérer Decor.umap ?" })).await.unwrap();
+        let lu = lire_pour_agent(&st, b).await.unwrap();
+        assert_eq!(lu["messages"][0]["kind"], json!("liberation"));
+        assert_eq!(lu["messages"][0]["about"], json!("Content/Decor.umap"));
+        let consigne = lu["consigne"].as_str().unwrap();
+        assert!(
+            consigne.contains("release_task") && consigne.contains("lore_checkin"),
+            "{consigne}"
+        );
+        crate::agents::save_progress(&st, b, &json!({ "done": "Sol posé", "todo": "Arbres" }))
+            .await
+            .unwrap();
+        crate::agents::release(&st, b).await.unwrap();
+        let tenue: Option<i64> = sqlx::query_scalar("SELECT task_id FROM api_tokens WHERE id = ?")
+            .bind(b)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(tenue, None);
+        let notes: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM task_progress WHERE task_id = ? AND todo LIKE '%Arbres%'",
+        )
+        .bind(tid)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        assert_eq!(notes, 1);
+        // Libération sans tâche ni fichier : refusée.
+        assert!(ecrire_a_agent(
+            &st,
+            a,
+            mid,
+            &json!({ "agent": b, "liberation": true, "body": "Libère" })
+        )
+        .await
+        .is_err());
+
+        // Critère 3 : B répond (send_message to_agent) ; la réponse arrive chez A.
+        ecrire_par_agent(
+            &st,
+            b,
+            mid,
+            &json!({ "to_agent": a, "body": "C'est libéré." }),
+        )
+        .await
+        .unwrap();
+        let lu = lire_pour_agent(&st, a).await.unwrap();
+        assert_eq!(lu["messages"][0]["from_agent"], json!(b));
+        assert_eq!(lu["messages"][0]["body"], json!("C'est libéré."));
+
+        // Critère 4 : refus vers une autre map, vers un agent hors studio, vers soi-même, sans destinataire.
+        for cible in [
+            json!({ "agent": c }),
+            json!({ "agent": d }),
+            json!({ "agent": a }),
+            json!({}),
+        ] {
+            let mut x = cible.clone();
+            x["body"] = json!("Salut");
+            assert!(ecrire_a_agent(&st, a, mid, &x).await.is_err(), "{x}");
+        }
+        assert!(
+            ecrire_a_agent(&st, c, mid2, &json!({ "agent": a, "body": "Salut" }))
+                .await
+                .is_err()
+        );
+
+        // Critère 5 : le fil de B montre l'expéditeur ; son humain (u1) répond à A depuis l'API.
+        let fb = fil(&st, b, None).await.unwrap();
+        let recu = fb
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["from_agent"]["id"] == json!(a))
+            .unwrap();
+        assert_eq!(recu["from_agent"]["name"], json!("A"));
+        assert_eq!(recu["author"], json!("kl@a.fr"));
+        let s = || State(st.clone());
+        let rep = |vers: i64| {
+            Json(MessageIn {
+                body: "Mon agent a rendu la tâche.".into(),
+                agents: None,
+                to_agent: Some(vers),
+            })
+        };
+        route_ecrire(s(), us[1].clone(), Path((mid, b)), rep(a))
+            .await
+            .unwrap();
+        let lu = lire_pour_agent(&st, a).await.unwrap();
+        assert_eq!(lu["messages"][0]["kind"], json!("humain"));
+        assert!(lu["messages"][0]["from"]
+            .as_str()
+            .unwrap()
+            .contains("ben@a.fr (humain de l'agent « B »)"));
+        // Pas de réponse à un agent qui n'a pas écrit, ni au nom de l'agent d'un autre.
+        assert!(route_ecrire(s(), us[1].clone(), Path((mid, b)), rep(d))
+            .await
+            .is_err());
+        assert!(route_ecrire(s(), us[0].clone(), Path((mid, b)), rep(a))
+            .await
+            .is_err());
+
+        // Débit : 10 messages au plus en 10 minutes vers les autres agents.
+        let deja: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM agent_messages WHERE from_agent_id = ? AND de_ia = 0 AND kind IS NOT 'humain'")
+            .bind(a).fetch_one(&st.db).await.unwrap();
+        for _ in deja..DEBIT_AGENT {
+            ecrire_a_agent(&st, a, mid, &json!({ "agent": b, "body": "Relance" }))
+                .await
+                .unwrap();
+        }
+        assert!(
+            ecrire_a_agent(&st, a, mid, &json!({ "agent": b, "body": "Encore" }))
+                .await
+                .is_err()
+        );
     }
 }
