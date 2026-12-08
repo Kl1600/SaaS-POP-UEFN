@@ -129,6 +129,87 @@ pub fn uefn_ouvert() -> bool {
     false
 }
 
+/// Client Fortnite : tant qu'il tourne, UEFN ne démarre pas (constaté le 04/12/2026, #1019).
+const FORTNITE: &str = "FortniteClient-Win64-Shipping.exe";
+
+/// Ce que Windows montre d'UEFN et de Fortnite à un instant (#1019).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Vue {
+    /// Processus d'UEFN présent.
+    pub uefn: bool,
+    /// UEFN a une fenêtre visible (un UEFN fermé par l'utilisateur garde son processus un moment, sans fenêtre).
+    pub fenetre: bool,
+    /// Client Fortnite ouvert.
+    pub fortnite: bool,
+}
+
+/// Processus de la sortie CSV de `tasklist /NH /FO CSV` : nom et identifiant.
+fn processus(csv: &str) -> Vec<(String, u32)> {
+    csv.lines()
+        .filter_map(|l| {
+            let mut champs = l.trim().trim_matches('"').split("\",\"");
+            let nom = champs.next()?.to_string();
+            let pid = champs.next()?.parse().ok()?;
+            Some((nom, pid))
+        })
+        .collect()
+}
+
+/// Une fenêtre visible appartient-elle à l'un de ces processus ?
+#[cfg(windows)]
+fn fenetre_visible(pids: &[u32]) -> bool {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
+    };
+    struct Cherche<'a> {
+        pids: &'a [u32],
+        trouve: bool,
+    }
+    unsafe extern "system" fn rappel(h: HWND, l: LPARAM) -> i32 {
+        // SAFETY : `l` pointe sur le `Cherche` de l'appel d'EnumWindows ci-dessous, vivant pendant tout l'appel.
+        let c = unsafe { &mut *(l as *mut Cherche) };
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(h, &mut pid) };
+        if c.pids.contains(&pid) && unsafe { IsWindowVisible(h) } != 0 {
+            c.trouve = true;
+            return 0;
+        }
+        1
+    }
+    let mut c = Cherche {
+        pids,
+        trouve: false,
+    };
+    unsafe { EnumWindows(Some(rappel), &mut c as *mut Cherche as LPARAM) };
+    c.trouve
+}
+
+/// Regarde les processus d'UEFN et de Fortnite, et la fenêtre d'UEFN (#1019).
+pub fn vue_poste() -> Vue {
+    #[cfg(windows)]
+    {
+        let sortie = crate::commande("tasklist")
+            .args(["/NH", "/FO", "CSV"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+            .unwrap_or_default();
+        let liste = processus(&sortie);
+        let pids: Vec<u32> = liste
+            .iter()
+            .filter(|(n, _)| n.eq_ignore_ascii_case(EXE))
+            .map(|p| p.1)
+            .collect();
+        Vue {
+            uefn: !pids.is_empty(),
+            fenetre: !pids.is_empty() && fenetre_visible(&pids),
+            fortnite: liste.iter().any(|(n, _)| n.eq_ignore_ascii_case(FORTNITE)),
+        }
+    }
+    #[cfg(not(windows))]
+    Vue::default()
+}
+
 /// Après la disparition du processus d'UEFN, un nouveau lancement part dans le vide pendant quelques secondes : UEFN
 /// finit de se fermer (Epic, Lore) et le nouveau s'arrête sans rien écrire (#881, constaté le 30/11/2026).
 pub const DELAI_FERMETURE: Duration = Duration::from_secs(15);
@@ -150,6 +231,8 @@ pub enum Lancement {
     SeFerme,
     /// UEFN lancé par Forge mais jamais apparu, ou fermé avant la fin du démarrage : on peut recommencer.
     Echoue,
+    /// UEFN fermé, mais un client Fortnite ouvert l'empêche de démarrer (#1019).
+    Fortnite,
 }
 
 impl Lancement {
@@ -160,17 +243,22 @@ impl Lancement {
             Lancement::Ouvert => "ouvert",
             Lancement::SeFerme => "se_ferme",
             Lancement::Echoue => "echoue",
+            Lancement::Fortnite => "fortnite",
         }
     }
 }
 
-/// Suivi du processus d'UEFN entre deux observations (#881).
+/// Suivi du processus d'UEFN entre deux observations (#881, #1019).
 #[derive(Debug, Default)]
 pub struct Suivi {
     present: bool,
     disparu: Option<Instant>,
     lance: Option<Instant>,
     vu: bool,
+    /// Fenêtre d'UEFN visible maintenant, et déjà vue depuis l'apparition du processus.
+    fenetre: bool,
+    fenetre_vue: bool,
+    fortnite: bool,
 }
 
 impl Suivi {
@@ -180,11 +268,15 @@ impl Suivi {
             disparu: None,
             lance: None,
             vu: false,
+            fenetre: false,
+            fenetre_vue: false,
+            fortnite: false,
         }
     }
 
-    /// Note si le processus d'UEFN est là à l'instant `t`.
-    pub fn observer(&mut self, present: bool, t: Instant) {
+    /// Note ce que Windows montre d'UEFN et de Fortnite à l'instant `t`.
+    pub fn observer(&mut self, v: Vue, t: Instant) {
+        let present = v.uefn;
         if self.present && !present {
             self.disparu = Some(t);
         }
@@ -195,6 +287,9 @@ impl Suivi {
             }
         }
         self.present = present;
+        self.fenetre = present && v.fenetre;
+        self.fenetre_vue = present && (self.fenetre_vue || v.fenetre);
+        self.fortnite = v.fortnite;
     }
 
     /// Forge vient de lancer UEFN.
@@ -208,6 +303,10 @@ impl Suivi {
         let depuis = |i: Instant| t.saturating_duration_since(i);
         let lance = self.lance.filter(|&l| depuis(l) < DELAI_DEMARRAGE);
         if self.present {
+            // Fenêtre fermée par l'utilisateur, processus qui finit de se fermer (#1019) : il ne « démarre » pas.
+            if self.fenetre_vue && !self.fenetre {
+                return Lancement::SeFerme;
+            }
             return if lance.is_some() {
                 Lancement::Demarre
             } else {
@@ -222,6 +321,9 @@ impl Suivi {
         if self.disparu.is_some_and(|d| depuis(d) < DELAI_FERMETURE) {
             return Lancement::SeFerme;
         }
+        if self.fortnite {
+            return Lancement::Fortnite;
+        }
         if lance.is_some() {
             return Lancement::Echoue;
         }
@@ -234,10 +336,10 @@ static SUIVI: Mutex<Suivi> = Mutex::new(Suivi::new());
 /// Où en est le lancement d'UEFN maintenant (regarde le processus, #881). À appeler souvent (toutes les 2 s dans
 /// Forge) pour voir UEFN disparaître.
 pub fn lancement() -> Lancement {
-    let present = uefn_ouvert();
+    let v = vue_poste();
     let t = Instant::now();
     let mut s = SUIVI.lock().unwrap_or_else(|e| e.into_inner());
-    s.observer(present, t);
+    s.observer(v, t);
     s.etat(t)
 }
 
@@ -437,6 +539,9 @@ pub fn ouvrir_uefn(projet: &Path) -> Result<String> {
         Lancement::SeFerme => {
             bail!("UEFN finit de se fermer : réessayez dans quelques secondes.")
         }
+        Lancement::Fortnite => {
+            bail!("Fortnite est ouvert : fermez-le, puis ouvrez UEFN (UEFN ne démarre pas tant que Fortnite tourne).")
+        }
         Lancement::Demarre | Lancement::Ouvert => {
             bail!("UEFN est déjà ouvert : rien n'a été lancé.")
         }
@@ -518,9 +623,9 @@ mod tests {
         let s = |n: u64| t0 + Duration::from_secs(n);
         let mut suivi = Suivi::new();
         assert_eq!(suivi.etat(t0), Lancement::Libre);
-        suivi.observer(true, s(0));
+        suivi.observer(ouvert(), s(0));
         assert_eq!(suivi.etat(s(0)), Lancement::Ouvert);
-        suivi.observer(false, s(10));
+        suivi.observer(ferme(), s(10));
         assert_eq!(suivi.etat(s(12)), Lancement::SeFerme);
         assert_eq!(suivi.etat(s(24)), Lancement::SeFerme);
         assert_eq!(suivi.etat(s(26)), Lancement::Libre);
@@ -534,23 +639,104 @@ mod tests {
         let mut suivi = Suivi::new();
         suivi.lancer(s(0));
         assert_eq!(suivi.etat(s(1)), Lancement::Demarre);
-        suivi.observer(true, s(5));
+        suivi.observer(ouvert(), s(5));
         assert_eq!(suivi.etat(s(60)), Lancement::Demarre);
         assert_eq!(suivi.etat(s(200)), Lancement::Ouvert);
         // Lancé mais jamais apparu : échec après 30 s.
         let mut suivi = Suivi::new();
         suivi.lancer(s(0));
-        suivi.observer(false, s(20));
+        suivi.observer(ferme(), s(20));
         assert_eq!(suivi.etat(s(20)), Lancement::Demarre);
         assert_eq!(suivi.etat(s(31)), Lancement::Echoue);
         assert_eq!(suivi.etat(s(200)), Lancement::Libre);
         // Apparu puis fermé pendant le démarrage : « se ferme », puis échec (on peut relancer).
         let mut suivi = Suivi::new();
         suivi.lancer(s(0));
-        suivi.observer(true, s(3));
-        suivi.observer(false, s(8));
+        suivi.observer(ouvert(), s(3));
+        suivi.observer(ferme(), s(8));
         assert_eq!(suivi.etat(s(9)), Lancement::SeFerme);
         assert_eq!(suivi.etat(s(24)), Lancement::Echoue);
+    }
+
+    #[test]
+    fn uefn_ferme_mais_processus_encore_la() {
+        // #1019 : lancé par Forge, ouvert sur le mauvais projet puis fermé par l'utilisateur. Le processus reste un
+        // moment sans fenêtre : ce n'est plus « UEFN démarre », mais « se ferme », puis UEFN fermé, relançable.
+        let t0 = Instant::now();
+        let s = |n: u64| t0 + Duration::from_secs(n);
+        let mut suivi = Suivi::new();
+        suivi.lancer(s(0));
+        // Avant sa première fenêtre, UEFN démarre.
+        suivi.observer(sans_fenetre(), s(2));
+        assert_eq!(suivi.etat(s(2)), Lancement::Demarre);
+        suivi.observer(ouvert(), s(10));
+        assert_eq!(suivi.etat(s(10)), Lancement::Demarre);
+        // Fenêtre fermée, processus encore là.
+        suivi.observer(sans_fenetre(), s(40));
+        assert_eq!(suivi.etat(s(40)), Lancement::SeFerme);
+        suivi.observer(sans_fenetre(), s(90));
+        assert_eq!(suivi.etat(s(90)), Lancement::SeFerme);
+        // Processus parti : on peut relancer après le délai de fermeture.
+        suivi.observer(ferme(), s(100));
+        assert_eq!(suivi.etat(s(110)), Lancement::SeFerme);
+        assert_eq!(suivi.etat(s(116)), Lancement::Echoue);
+        // Un nouvel UEFN repart de zéro : sans fenêtre au début, il démarre.
+        suivi.lancer(s(120));
+        suivi.observer(sans_fenetre(), s(122));
+        assert_eq!(suivi.etat(s(122)), Lancement::Demarre);
+    }
+
+    #[test]
+    fn fortnite_empeche_uefn() {
+        // #1019 : un client Fortnite ouvert empêche UEFN de démarrer ; Forge le dit, puis UEFN redevient lançable.
+        let t0 = Instant::now();
+        let s = |n: u64| t0 + Duration::from_secs(n);
+        let mut suivi = Suivi::new();
+        suivi.observer(
+            Vue {
+                fortnite: true,
+                ..ferme()
+            },
+            s(0),
+        );
+        assert_eq!(suivi.etat(s(0)), Lancement::Fortnite);
+        suivi.observer(ferme(), s(5));
+        assert_eq!(suivi.etat(s(5)), Lancement::Libre);
+        // Pendant une session de test, Fortnite tourne à côté d'UEFN : rien ne change.
+        suivi.observer(
+            Vue {
+                fortnite: true,
+                ..ouvert()
+            },
+            s(10),
+        );
+        assert_eq!(suivi.etat(s(10)), Lancement::Ouvert);
+    }
+
+    #[test]
+    fn lecture_de_tasklist() {
+        let csv = "\"System Idle Process\",\"0\",\"Services\",\"0\",\"8 K\"\r\n\"UnrealEditorFortnite-Win64-Shipping.exe\",\"4242\",\"Console\",\"1\",\"3 512 000 K\"\r\nINFO: rien\r\n";
+        let p = processus(csv);
+        assert_eq!(p.len(), 2);
+        assert_eq!(p[1], (EXE.to_string(), 4242));
+    }
+
+    fn ouvert() -> Vue {
+        Vue {
+            uefn: true,
+            fenetre: true,
+            fortnite: false,
+        }
+    }
+    fn sans_fenetre() -> Vue {
+        Vue {
+            uefn: true,
+            fenetre: false,
+            fortnite: false,
+        }
+    }
+    fn ferme() -> Vue {
+        Vue::default()
     }
 
     #[test]
