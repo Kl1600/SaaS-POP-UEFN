@@ -800,3 +800,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : web/src/components/ModeAuto.tsx (pilote + bouton), web/src/modeAutoEtat.ts ; carte de fin #591 masquée en mode auto
 Reste : essai avec de vrais terminaux Claude Code et le vrai UEFN ; démarrage/arrêt du mode pas dans le fil (serveur)
 ```
+
+```
+FAIT | #1076 Forge simple · écran de départ : ouvrir une map ou créer une nouvelle map | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : Ouverture (Forge.tsx) en mode simple, sans « Gérer » (prop gerer absente) ; réglage forge_ouverture respecté
+Reste : rien
+```
