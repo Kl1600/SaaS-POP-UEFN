@@ -821,3 +821,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : ForgeMaMap.tsx, sélecteur de date sur place (PATCH /api/maps/{id}), admins seulement
 Reste : rien
 ```
+
+```
+FAIT | #1090 Forge : afficher la version de POP Forge dans la barre de titre | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : TitleBar (Forge.tsx) affiche la version lue par forge_version
+Reste : rien
+```
