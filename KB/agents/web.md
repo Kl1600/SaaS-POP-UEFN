@@ -2,6 +2,12 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-12-08 · #1143 · Proposition d'un agent : menu dans la bulle, discussion fermée jusqu'au lancement
+- Fait : CSS `.prochaine-tache .sel/.sel-btn` (le `Selecteur` fait 240 px au moins ailleurs) ; `creerAgent` et « + Agent » (ForgeAgents) n'appellent plus `basculer(id, true)` ; `ProchaineTache` reçoit `apres={() => basculer(true)}` : la discussion s'ouvre quand on confie la tâche.
+- Reste : thème clair et vraie application Forge pas regardés.
+- Piège : vérifier que `git status` montre `web/dist` modifié après `npx vite build` : un build lancé trop tôt laisse l'ancien `web/dist` et le test regarde l'ancienne version. Une base de test créée par une version plus ancienne du serveur peut refuser de démarrer (« migration 1 … modified ») : prendre une base neuve.
+- Vérifié : Forge simulé (sombre, 1120 px) : création sans discussion, menu dans la bulle, choix d'une autre tâche → consigne envoyée et discussion ouverte ; tsc, vite, i18n.
+
 ### 2026-12-08 · #1136 · Agent de Forge sans tâche : « Je prends la tâche #N ? » (Oui / Une autre…)
 - Fait : `ProchaineTache.tsx` : `chercherDisponibles` (conseillées par `/guide` puis les autres `todo` libres ou à moi, par numéro ; jamais une tâche tenue par un de mes agents) ; `chercherProchaine` = la première. Le composant parle à la place de l'agent : « Je prends la tâche #N « titre » ? », Oui, et un `Selecteur` « Une autre… » ; le choix de l'humain vaut attribution (#967), donc l'agent d'un membre peut prendre une tâche créée par un autre.
 - Reste : pas essayé dans l'application Forge installée ; la discussion (ForgeAgents) n'a été vue qu'à la lecture du code (même composant).
