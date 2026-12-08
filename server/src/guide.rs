@@ -99,7 +99,19 @@ pub async fn guide(
     Path(mid): Path<i64>,
     Query(lq): Query<LangQ>,
 ) -> ApiResult<Value> {
-    let en = is_en(&lq.lang);
+    guide_pour(&st, &u, mid, is_en(&lq.lang), None).await
+}
+
+/// Le guide de Léo. `garder` (#1137) : seulement ces numéros dans les suggestions (les tâches qu'un agent peut prendre,
+/// #967), filtrés avant de garder les 5 meilleures : sinon 5 tâches d'un autre membre cachaient les siennes.
+pub async fn guide_pour(
+    st: &AppState,
+    u: &AuthUser,
+    mid: i64,
+    en: bool,
+    garder: Option<&std::collections::HashSet<i64>>,
+) -> ApiResult<Value> {
+    let (st, u) = (st.clone(), u.clone());
     let ctx = map_ctx(&st, &u, mid).await?;
     let me = ctx.user.id;
     let now = chrono::Utc::now().with_timezone(&chrono_tz::Europe::Paris);
@@ -350,7 +362,9 @@ pub async fn guide(
     let cl = Classement::new(&tasks, &deps, today, md, en);
     let mut cands: Vec<(i64, Value)> = vec![];
     for t in &tasks {
-        if !prenable(t, me, waiting.contains_key(&t.id)) {
+        if !prenable(t, me, waiting.contains_key(&t.id))
+            || garder.is_some_and(|g| !g.contains(&t.number))
+        {
             continue;
         }
         let (score, why) = cl.noter(t, Some(me));

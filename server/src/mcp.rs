@@ -1365,31 +1365,21 @@ async fn call_outil(
         "read_messages" => crate::messages::lire_pour_agent(st, agent_requis()?).await,
         "send_message" => crate::messages::ecrire_par_agent(st, agent_requis()?, mid, &a).await,
         "next_task" => {
-            let crate::Json(v) = crate::guide::guide(
-                State(st.clone()),
-                user.clone(),
-                axum::extract::Path(mid),
-                axum::extract::Query(Default::default()),
-            )
-            .await?;
+            // #967 : seulement les tâches que l'agent peut prendre seul (de son humain, ou attribuées à lui), filtrées
+            // avant de garder les 5 meilleures (#1137).
+            let ok = match agent {
+                Some(ag) => Some(crate::agents::prenables(st, ag, mid).await?),
+                None => None,
+            };
+            let v = crate::guide::guide_pour(st, user, mid, false, ok.as_ref()).await?;
             let mut r = json!({ "résumé": v["points"], "suggestions": v["suggestions"] });
             // #114 : la tâche réservée par l'agent et les tâches interrompues à reprendre, avec leur note.
             if let Some(ag) = agent {
                 let p = crate::agents::pour_next_task(st, ag, mid).await?;
-                // #967 : seulement les tâches que l'agent peut prendre seul (de son humain, ou attribuées à lui).
-                let ok = crate::agents::prenables(st, ag, mid).await?;
-                let sugg: Vec<Value> = v["suggestions"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|s| s["number"].as_i64().is_some_and(|n| ok.contains(&n)))
-                    .cloned()
-                    .collect();
-                let rien = sugg.is_empty()
+                let rien = v["suggestions"].as_array().is_none_or(|a| a.is_empty())
                     && p["ta_tache"].is_null()
                     && p["a_reprendre"].as_array().is_none_or(|a| a.is_empty())
                     && p["attribuees"].as_array().is_none_or(|a| a.is_empty());
-                r["suggestions"] = json!(sugg);
                 if rien {
                     r["message"] = json!(crate::agents::RIEN_A_PRENDRE);
                 }
@@ -3583,6 +3573,75 @@ mod tests_compte {
             .await
             .0
         );
+    }
+
+    /// #1137 : six tâches d'un autre membre, mieux classées (en retard), ne cachent plus la tâche de l'humain de l'agent :
+    /// next_task filtre les tâches prenables avant de garder les 5 meilleures.
+    #[tokio::test]
+    async fn next_task_filtre_avant_les_5_meilleures() {
+        let m = monde().await;
+        sqlx::query("DELETE FROM tasks WHERE map_id = ?")
+            .bind(m.equipe)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        // A crée six tâches en retard (classées devant).
+        let ta = jeton(&m, Some(m.equipe), "write").await;
+        for i in 0..6 {
+            let (err, txt) = mcp_call(
+                &m.st,
+                &ta,
+                "create_task",
+                json!({ "title": format!("Tâche de A {i}"), "planned_day": "2020-01-01" }),
+            )
+            .await;
+            assert!(!err, "{txt}");
+        }
+        // B, autre membre, crée une tâche sans date ; son agent doit la voir.
+        let b = q(&m.st, "INSERT INTO users (email, name, password_hash, plan) VALUES ('b3@a.fr', 'Bea', 'x', 'pro') RETURNING id").await;
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')")
+            .bind(m.sid_equipe)
+            .bind(b)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let tb = format!("pop_test_{}", random_token());
+        sqlx::query("INSERT INTO api_tokens (user_id, map_id, name, token_hash, scope) VALUES (?, ?, 'IA de Bea', ?, 'write')")
+            .bind(b)
+            .bind(m.equipe)
+            .bind(sha256_hex(&tb))
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let (err, txt) = mcp_call(
+            &m.st,
+            &tb,
+            "create_task",
+            json!({ "title": "Tâche de Bea" }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+        let n: i64 = serde_json::from_str::<Value>(&txt).unwrap()["number"]
+            .as_i64()
+            .unwrap();
+        // L'agent de B : seulement sa tâche, pas « aucune tâche ».
+        let (err, txt) = mcp_call(&m.st, &tb, "next_task", json!({})).await;
+        assert!(!err, "{txt}");
+        let v: Value = serde_json::from_str(&txt).unwrap();
+        let nums: Vec<i64> = v["suggestions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|s| s["number"].as_i64())
+            .collect();
+        assert_eq!(nums, vec![n], "{txt}");
+        assert!(v["message"].is_null(), "{txt}");
+        // L'agent de A : toujours 5 suggestions, toutes à A.
+        let (_, txt) = mcp_call(&m.st, &ta, "next_task", json!({})).await;
+        let v: Value = serde_json::from_str(&txt).unwrap();
+        let s = v["suggestions"].as_array().unwrap();
+        assert_eq!(s.len(), 5, "{txt}");
+        assert!(s.iter().all(|x| x["number"] != json!(n)), "{txt}");
     }
 
     /// #967 : deux membres d'un studio. L'agent de B ne prend pas seul la tâche créée par A (next_task ne la propose
