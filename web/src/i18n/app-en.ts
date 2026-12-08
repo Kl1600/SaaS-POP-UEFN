@@ -3334,6 +3334,7 @@ const EN: Record<string, string> = {
  "Diagnostic et journal copiés": "Diagnostics and log copied",
  "Réessayer": "Retry",
  "Mettre à jour": "Update",
+ "Mettre à jour vers {0}": "Update to {0}",
  "Voir les erreurs": "See errors",
  "Voir l'agent": "See agent",
  "Cette map n'est pas reliée à UEFN": "This map is not linked to UEFN",

@@ -384,7 +384,6 @@ export default function Forge() {
         {app.map && site.startsWith('/map/') && <BandeauNonEnregistreMap />}
         <Routes location={{ ...loc, pathname: site }}>{siteRoutes()}</Routes>
       </> : <main className={'content forge-contenu' + ((section === 'agents' || section === 'plan' || (section === 'docs' && docVue !== 'pages')) ? ' plein' : '')}>
-        <MajForge invoke={invoke} />
         {(section === 'accueil' || section === 'reglages') && <AdresseRelais invoke={invoke} liaison={liaison} relire={lire} />}
         <ForgeDictee invoke={invoke} />
         {section !== 'reglages' && section !== 'tache' && !surMaMap && <Didacticiel page={'forge-' + section} />}
@@ -455,6 +454,7 @@ function TitleBar({ invoke }: { invoke: Invoke }) {
   return <div className="forge-titlebar" onMouseDown={e => { if (e.button === 0 && e.detail === 1 && !(e.target as HTMLElement).closest('button')) fen('deplacer') }}
     onDoubleClick={e => { if (!(e.target as HTMLElement).closest('button')) fen('agrandir') }}>
     <span className="forge-titlebar-nom">POP Forge{version && <span className="forge-titlebar-version">{version}</span>}</span>
+    <MajForge invoke={invoke} />
     <div style={{ flex: 1 }} />
     <button aria-label={tr("Réduire")} title={tr("Réduire")} onClick={() => fen('reduire')}><Minus size={16} strokeWidth={1.5} /></button>
     <button aria-label={tr("Agrandir")} title={tr("Agrandir")} onClick={() => fen('agrandir')}><Square size={13} strokeWidth={1.5} /></button>
@@ -986,7 +986,6 @@ function Ouverture({ invoke, liaison, choisir, gerer }: {
         {carte(T_CREER, tr("Une nouvelle map, reliée à UEFN."), Plus, () => setEtape('creer'))}
         {gerer && carte(tr("Gérer mes maps et mon studio"), tr("Le tableau de bord complet de Forge."), Building2, gerer)}
       </div>
-      <MajForge invoke={invoke} />
     </>}
     {etape === 'projets' && <section className="forge-ouverture-liste stack" style={{ gap: 8 }}>
       <h1 className="forge-h1" style={{ margin: 0 }}>{T_OUVRIR}</h1>
@@ -1162,31 +1161,34 @@ function AdresseRelais({ invoke, liaison, relire }: { invoke: Invoke; liaison: L
 }
 
 /** Mise à jour de Forge (#79) : vérifiée au lancement puis toutes les 6 h ; installée en un clic, signature vérifiée
- * par Forge. Une Forge d'avant #79 n'a pas la commande : rien ne s'affiche. */
+ * par Forge. Depuis #1113, le bouton est dans la barre de titre, à côté de la version installée (il remplace le
+ * bandeau). Une Forge d'avant #79 n'a pas la commande : rien ne s'affiche. */
 function MajForge({ invoke }: { invoke: Invoke }) {
   const [maj, setMaj] = useState<{ version: string; notes?: string } | null>(null)
-  const [plusTard, setPlusTard] = useState(false)
   const [occupe, setOccupe] = useState(false)
   const [erreur, setErreur] = useState('')
   useEffect(() => {
     const verifier = () => invoke<{ version: string; notes?: string } | null>('maj_verifier').then(setMaj).catch(() => {})
     verifier(); const t = setInterval(verifier, 6 * 3600 * 1000)
     // « Vérifier les mises à jour » des Réglages (#437).
-    const f = (e: Event) => { setMaj((e as CustomEvent).detail); setPlusTard(false) }
+    const f = (e: Event) => { setMaj((e as CustomEvent).detail); setErreur('') }
     window.addEventListener('pop-forge-maj', f)
     return () => { clearInterval(t); window.removeEventListener('pop-forge-maj', f) }
   }, [invoke])
-  if (!maj || plusTard) return null
+  if (!maj) return null
   const installer = async () => {
     setOccupe(true); setErreur('')
     try { await invoke('maj_installer') } catch (e: any) { setErreur(String(e)); setOccupe(false) }
   }
-  return <div className="warn" role="status" style={{ marginBottom: 18, flexWrap: 'wrap' }}>
-    <RefreshCw size={18} strokeWidth={1.5} />
-    <span style={{ flex: 1 }}>{tr("Nouvelle version de Forge : {0}. Elle s’installe en un clic, puis Forge redémarre.", [maj.version])}{maj.notes && maj.notes !== 'Nouvelle version de POP Forge.' && <span className="small" style={{ display: 'block', whiteSpace: 'pre-line', marginTop: 4 }}>{maj.notes}</span>}{erreur && <span className="err small" style={{ display: 'block' }}>{erreur}</span>}</span>
-    <button className="btn pri" disabled={occupe} onClick={installer}>{occupe ? tr("Mise à jour…") : tr("Mettre à jour")}</button>
-    {!occupe && <button className="btn" onClick={() => setPlusTard(true)}>{tr("Plus tard")}</button>}
-  </div>
+  const notes = maj.notes && maj.notes !== 'Nouvelle version de POP Forge.' ? '\n\n' + maj.notes : ''
+  return <span className="forge-titlebar-maj" role="status">
+    <button className="forge-titlebar-maj-btn" disabled={occupe} onClick={installer}
+      title={tr("Nouvelle version de Forge : {0}. Elle s’installe en un clic, puis Forge redémarre.", [maj.version]) + notes}>
+      <RefreshCw size={12} strokeWidth={2} className={occupe ? 'spin' : undefined} aria-hidden="true" />
+      {occupe ? tr("Mise à jour…") : tr("Mettre à jour vers {0}", [maj.version])}
+    </button>
+    {erreur && <span className="forge-titlebar-maj-err" title={erreur}>{erreur}</span>}
+  </span>
 }
 
 /** États et dépannage (#300) : chaque problème de la map avec son action et l'aide en un clic. */
