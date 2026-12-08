@@ -53,11 +53,15 @@ fn uefn_tombe(e: &anyhow::Error) -> bool {
 }
 
 /// Toolsets décrits à chaque connexion (les autres ne le sont que par `pop-link diagnostic`).
+/// UEFN 44.00 (#999) : la compilation Verse est passée dans `SolarisEditor.VerseSourceEditorSubsystem` et les options
+/// d'appareils dans `CreativeDeviceTools.CreativeDeviceSubsystem` ; les anciens noms restent pour les versions d'avant.
 const USEFUL_TOOLSETS: &[&str] = &[
     "python_scripting",
     "VerseToolset.VerseToolset",
+    "VerseSourceEditorSubsystem",
     "SessionToolset",
     "DeviceToolset",
+    "CreativeDeviceSubsystem",
     "RevisionControl",
     "LevelToolset",
     "ActorToolset",
@@ -74,6 +78,8 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("session_output", "session", "GetVerseOutput"),
     ("props_get", "device", "ListClassicDeviceOptions"),
     ("props_set", "device", "SetClassicDeviceOption"),
+    // UEFN 44.00 (#999) : catalogue des appareils posables (classiques et Verse).
+    ("device_assets", "device", "ListDeviceAssets"),
     ("verse_props_list", "device", "ListDeviceProperties"),
     ("verse_props_get", "device", "GetDeviceProperties"),
     ("verse_props_set", "device", "SetDeviceProperty"),
@@ -385,8 +391,15 @@ impl Mcp {
         self.known("props_set").is_some() || self.known("verse_props_set").is_some()
     }
 
-    /// Catalogue des appareils de la version d'UEFN ouverte (#119).
+    /// Catalogue des appareils de la version d'UEFN ouverte (#119). Depuis UEFN 44.00 (#999), les appareils sont des
+    /// assets « PID_… » rangés dans des plugins, que le script de l'Asset Registry ne voit plus : on demande la liste à
+    /// `ListDeviceAssets` quand UEFN l'a, et le script ne sert plus qu'aux versions d'avant.
     pub async fn device_catalog(&mut self) -> Result<Value> {
+        if let Some(t) = self.known("device_assets") {
+            let liste = self.call_tool(&t, json!({ "nameFilter": "" })).await?;
+            let version = self.python(PY_VERSION).await?;
+            return catalogue_des_assets(&liste, version.trim());
+        }
         let out = self.python(PY_CATALOG).await?;
         let line = out
             .lines()
@@ -1514,6 +1527,44 @@ for a in sub.get_all_level_actors():
 print(json.dumps(out[:6000]))
 "#;
 
+/// Version d'UEFN, clé du catalogue des appareils (#119).
+const PY_VERSION: &str = r#"import unreal
+print(unreal.SystemLibrary.get_engine_version())
+"#;
+
+/// Réponse de `ListDeviceAssets` (#999) → catalogue { version, devices: [{ name, path, folder }] } comme le script.
+fn catalogue_des_assets(liste: &str, version: &str) -> Result<Value> {
+    let v: Value = serde_json::from_str(liste.trim())
+        .map_err(|e| anyhow!("liste des appareils d'UEFN illisible ({e})"))?;
+    let v = if v.get("returnValue").is_some() {
+        v["returnValue"].clone()
+    } else {
+        v
+    };
+    let devices: Vec<Value> = v
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|d| {
+            let path = d["assetPath"]["refPath"].as_str()?;
+            let name = d["displayName"]
+                .as_str()
+                .unwrap_or(path.rsplit('.').next().unwrap_or(path));
+            // Dossier du Content Browser (« /All/Fortnite/Devices/Logic »), dont la fin sert de catégorie.
+            let cb = d["contentBrowserPath"].as_str().unwrap_or("");
+            let folder = cb.rsplit_once('/').map(|(a, _)| a).unwrap_or("");
+            Some(json!({ "name": name, "path": path, "folder": folder }))
+        })
+        .take(8000)
+        .collect();
+    let version = version.lines().last().unwrap_or("").trim();
+    if version.is_empty() {
+        bail!("version d'UEFN illisible");
+    }
+    Ok(json!({ "version": version, "devices": devices }))
+}
+
 /// Catalogue des appareils créatifs (#119) : Blueprints dont le nom contient « Device » sous /Fortnite et /Game,
 /// lus dans l'Asset Registry, avec la version du moteur pour ne relire qu'à chaque nouvelle version d'UEFN.
 const PY_CATALOG: &str = r#"import unreal, json
@@ -2006,6 +2057,75 @@ fn ids_des(patches: &Value) -> Vec<String> {
 mod t {
     use serde_json::{json, Value};
     use std::sync::{Arc, Mutex};
+
+    /// #999 : la réponse de ListDeviceAssets (UEFN 44.00) devient le catalogue habituel.
+    #[test]
+    fn catalogue_des_assets_uefn_44() {
+        let r = r#"{"returnValue":[{"displayName":"PID_Device_Button","assetPath":{"refPath":"/CreativeCoreDevices/SetupAssets/PID_Device_Button.PID_Device_Button"},"contentBrowserPath":"/All/Fortnite/Devices/Logic/PID_Device_Button_D050B336.PID_Device_Button_D050B336","category":"Devices","bIsVerseDevice":false},{"displayName":"pop_test_device","assetPath":{"refPath":"/44f0/_Verse.pop_test_device"},"contentBrowserPath":"/All/x/TestPopHub/_Verse.pop_test_device","category":"","bIsVerseDevice":true}]}"#;
+        let c = super::catalogue_des_assets(
+            r,
+            "6.0.0-61084164+++Fortnite+Release-44.00
+",
+        )
+        .unwrap();
+        assert_eq!(c["version"], "6.0.0-61084164+++Fortnite+Release-44.00");
+        assert_eq!(c["devices"].as_array().unwrap().len(), 2);
+        assert_eq!(c["devices"][0]["name"], "PID_Device_Button");
+        assert_eq!(
+            c["devices"][0]["path"],
+            "/CreativeCoreDevices/SetupAssets/PID_Device_Button.PID_Device_Button"
+        );
+        assert_eq!(c["devices"][0]["folder"], "/All/Fortnite/Devices/Logic");
+        // Liste déjà sortie de son enveloppe (call_tool l'enlève) : même résultat.
+        let nu = serde_json::to_string(&serde_json::from_str::<Value>(r).unwrap()["returnValue"])
+            .unwrap();
+        assert_eq!(
+            super::catalogue_des_assets(&nu, "44.00").unwrap()["devices"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+
+    /// #999 : connexion normale (celle de Forge) au vrai UEFN ouvert sur ce PC : chaque rôle doit trouver son outil.
+    /// À lancer à la main, UEFN ouvert avec son serveur MCP : `cargo test uefn_reel_roles -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore]
+    async fn uefn_reel_roles() {
+        let mut m = super::Mcp::new("http://127.0.0.1:8000/mcp".into(), Default::default());
+        m.connect().await.expect("UEFN injoignable");
+        for role in [
+            "python",
+            "compile",
+            "push",
+            "session_status",
+            "session_start",
+            "session_stop",
+            "session_output",
+            "props_get",
+            "props_set",
+            "checkin",
+            "lore_status",
+        ] {
+            let t = m.known(role);
+            println!(
+                "{role} → {}",
+                t.as_ref()
+                    .and_then(|t| t["name"].as_str())
+                    .unwrap_or("INTROUVABLE")
+            );
+            assert!(t.is_some(), "rôle {role} sans outil");
+        }
+        let c = m.device_catalog().await.expect("catalogue des appareils");
+        let n = c["devices"].as_array().map(|l| l.len()).unwrap_or(0);
+        println!("catalogue {} : {n} appareils", c["version"]);
+        assert!(c["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["name"].as_str().unwrap_or("").contains("Button")));
+    }
 
     /// #1039 : chaque rotation construite à partir d'une liste lit [tangage, lacet, roulis], par arguments nommés ;
     /// par position, UEFN lirait [roulis, tangage, lacet] et coucherait l'acteur.

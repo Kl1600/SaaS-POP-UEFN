@@ -69,7 +69,8 @@ pub fn termes(q: &str) -> Vec<String> {
 
 /// Relit le catalogue dans UEFN si le dernier date de plus d'un jour (ou n'existe pas) et si le relais est là.
 async fn rafraichir(st: &AppState, mid: i64, uid: i64) -> Result<(), AppError> {
-    let recent: Option<String> = sqlx::query_scalar("SELECT version FROM device_catalog_versions WHERE fetched_at > datetime('now', '-1 day') LIMIT 1")
+    // #999 : un catalogue vide (UEFN 44.00 avec un ancien relais) ne compte pas : on le relit au lieu de le garder un jour.
+    let recent: Option<String> = sqlx::query_scalar("SELECT v.version FROM device_catalog_versions v WHERE v.fetched_at > datetime('now', '-1 day') AND EXISTS (SELECT 1 FROM device_catalog c WHERE c.version = v.version) LIMIT 1")
         .fetch_optional(&st.db)
         .await?;
     if recent.is_some() || st.relays.status(mid, uid) != "connected" {
@@ -83,7 +84,11 @@ async fn rafraichir(st: &AppState, mid: i64, uid: i64) -> Result<(), AppError> {
         .chars()
         .take(80)
         .collect::<String>();
-    if version.is_empty() {
+    let vide = c["devices"]
+        .as_array()
+        .map(|l| l.is_empty())
+        .unwrap_or(true);
+    if version.is_empty() || vide {
         return Ok(());
     }
     let mut tx = st.db.begin().await?;
@@ -116,7 +121,8 @@ async fn rafraichir(st: &AppState, mid: i64, uid: i64) -> Result<(), AppError> {
 /// Nom lisible : « PBWA_BP_ButtonDevice_C » → « Button Device ».
 fn lisible(n: &str) -> String {
     let mut s = n.trim_end_matches("_C").to_string();
-    for p in ["PBWA_", "BP_", "B_"] {
+    // « PID_Device_Button » (UEFN 44.00, #999) → « Device Button ».
+    for p in ["PID_", "PBWA_", "BP_", "B_"] {
         if let Some(r) = s.strip_prefix(p) {
             s = r.to_string();
         }
@@ -138,7 +144,7 @@ pub async fn chercher(st: &AppState, mid: i64, uid: i64, q: &str) -> Result<Valu
         tracing::warn!("catalogue des appareils : {e:?}");
     }
     let version: Option<String> = sqlx::query_scalar(
-        "SELECT version FROM device_catalog_versions ORDER BY fetched_at DESC LIMIT 1",
+        "SELECT v.version FROM device_catalog_versions v WHERE EXISTS (SELECT 1 FROM device_catalog c WHERE c.version = v.version) ORDER BY v.fetched_at DESC LIMIT 1",
     )
     .fetch_optional(&st.db)
     .await?;
@@ -299,6 +305,47 @@ pub async fn route_graphe(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #999 : un catalogue vide (UEFN 44.00 lu par un ancien relais) est ignoré ; les noms « PID_ » se lisent.
+    #[tokio::test]
+    async fn catalogue_vide_ignore_et_noms_pid() {
+        let st = crate::test_state().await;
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        sqlx::query("INSERT INTO device_catalog_versions (version) VALUES ('44.00')")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let r = chercher(&st, mid, 1, "button").await.unwrap();
+        assert_eq!(
+            r["version"],
+            Value::Null,
+            "catalogue vide : comme pas encore lu ({r})"
+        );
+        assert!(r["message"]
+            .as_str()
+            .unwrap_or("")
+            .contains("pas encore lu"));
+        sqlx::query("INSERT INTO device_catalog (version, name, path, folder) VALUES ('44.00', 'PID_Device_Button', '/CreativeCoreDevices/SetupAssets/PID_Device_Button.PID_Device_Button', '/All/Fortnite/Devices/Logic')")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let r = chercher(&st, mid, 1, "bouton").await.unwrap();
+        assert_eq!(r["devices"][0]["name"], "Device Button");
+        assert_eq!(r["devices"][0]["category"], "Logic");
+        assert_eq!(
+            r["devices"][0]["asset"],
+            "/CreativeCoreDevices/SetupAssets/PID_Device_Button.PID_Device_Button"
+        );
+    }
 
     #[tokio::test]
     async fn catalogue_en_francais() {

@@ -17,6 +17,27 @@ concernée ; corrigez une ligne fausse en le disant.
   `import` hors du premier niveau, `time.sleep`, `subprocess.run` et `urllib.request.urlopen` sont refusés avant
   exécution. Le relais accepte les deux formes et enveloppe ses scripts (`envelopper_python`) : sortie capturée,
   rendue comme dernière expression.
+- **UEFN 44.00, toolsets déplacés (vérifié avec le vrai UEFN le 08/12/2026, version 6.0.0-61084164, #999)** :
+  - la compilation Verse `BuildAll` est dans `SolarisEditor.VerseSourceEditorSubsystem` (sans arguments ; rend
+    `{returnValue: [{severity, code, message, filePath, span}]}`), plus dans `VerseToolset.VerseToolset` ;
+  - les options d'appareils classiques `ListClassicDeviceOptions`, `SetClassicDeviceOption`,
+    `GetClassicDeviceOptionValues` (mêmes arguments, `devicePath: { refPath }`) sont dans
+    `CreativeDeviceTools.CreativeDeviceSubsystem` ; `ValkyrieFortniteToolset.DeviceToolset` n'existe plus ;
+  - le relais ne décrit à la connexion que les toolsets de `USEFUL_TOOLSETS` (`link/src/mcpdriver.rs`) : un toolset
+    renommé y est invisible, même s'il apparaît dans `pop-link diagnostic` (qui décrit tout). Vérifier avec
+    `cargo test uefn_reel_roles -- --ignored --nocapture` dans `link/`, UEFN ouvert ;
+  - **catalogue des appareils** : les appareils sont des assets « PID_… » (`FortPlaysetItemDefinition`) rangés dans
+    des plugins (`/CreativeCoreDevices/SetupAssets/PID_Device_Button.PID_Device_Button`,
+    `/CRD_SkydomeDevice/SetupAssets/PID_DaySequence_Device…`), invisibles pour l'ancien script de l'Asset Registry
+    (Blueprints sous /Fortnite et /Game). `CreativeDeviceSubsystem.ListDeviceAssets { nameFilter }` les rend tous
+    (228 sur TestPopHub, 0,1 s) : `displayName`, `assetPath.refPath`, `contentBrowserPath`
+    (`/All/Fortnite/Devices/Logic/…`), `category`, `bIsVerseDevice` ;
+  - un `PID_…` se pose toujours avec `EditorAssetLibrary.load_asset` + `spawn_actor_from_object` (Day Sequence →
+    `BP_DaySequenceModifier_Device_C`), puis se règle avec `ListClassicDeviceOptions` (62 options : `DayNightCycleTime`,
+    `SunlightIntensity`, `SunlightColor`, `SunlightRotationX/Z`, `FogDensity`, `FogColor`, `SkylightColor`,
+    `SkyGradient…`) ;
+  - les réglages `@editable` des appareils Verse (`ListDeviceProperties`, `GetDeviceProperties`, `SetDeviceProperty`)
+    n'ont plus d'outil : passer par `ObjectToolset` sur le sous-objet `Script` (#1082).
 - Avant UEFN 44.00 : `tools/list` ne renvoyait que 3 outils méta : `list_toolsets`, `describe_toolset`, `call_tool`. Les vrais outils
   sont dans 62 toolsets (854 outils) et s'appellent par
   `call_tool { toolset_name, tool_name (nom court), arguments }`. Le nom complet en `tool_name` est refusé.
