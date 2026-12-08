@@ -786,3 +786,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : web/src/components/ForgeTache.tsx (problèmes + Fenetre de la page Agents + actions UEFN), section tache de Forge.tsx
 Reste : « Annuler » et « Lancer UEFN » à tester avec le vrai UEFN
 ```
+
+```
+FAIT | #1062 Forge simple · « Connecte ton IA » seul écran tant qu'aucune IA n'est connectée | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : ForgeConnecteIA (ConnectAI.tsx, champ connectee de useAccountAI) ; lancement auto d'UEFN au choix de la map (Forge.tsx)
+Reste : lancement auto à tester avec le vrai UEFN
+```
