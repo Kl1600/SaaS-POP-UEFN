@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.88 · 08/12/2026
+- UEFN : les options d'un appareil se lisent en entier (valeurs permises, option active ou non), une option qui dépend d'une autre du même changement passe, et annuler remet la vraie valeur d'avant.
+- UEFN 44.00 : les réglages de l'île se lisent par catégorie (ex. ambiance).
+
 ## 0.3.87 · 08/12/2026
 - UEFN 44.00 : la compilation Verse, les réglages des appareils et de l'île marchent de nouveau.
 - UEFN 44.00 : la recherche d'appareils retrouve tous les appareils (bouton, Day Sequence…).

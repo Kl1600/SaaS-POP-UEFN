@@ -468,10 +468,13 @@ impl Mcp {
         Ok(())
     }
 
-    pub async fn patch(&mut self, patches: &Value) -> Result<()> {
+    /// Modifie des acteurs. Rend, pour les options classiques d'appareils changées, leur valeur d'avant
+    /// (`{id: {option: valeur}}`, #1093) : POP s'en sert pour annuler.
+    pub async fn patch(&mut self, patches: &Value) -> Result<Value> {
         self.check_verrous(&ids_des(patches)).await?;
         // Options d'appareils : DeviceToolset d'UEFN quand il existe, sinon outil trouvé par mots-clés, sinon Python.
         let mut patches = patches.clone();
+        let mut avant = serde_json::Map::new();
         if self.device_tools() {
             let mut classes: HashMap<String, String> = HashMap::new();
             // Classes des seuls acteurs modifiés (#686), pas de tout le niveau.
@@ -494,6 +497,8 @@ impl Mcp {
                             .get(&id)
                             .map(|c| c.contains("verse") || c.contains("scriptdevice"))
                             .unwrap_or(false);
+                    // Options classiques à écrire, avec l'erreur du réglage Verse tenté d'abord.
+                    let mut classiques: Vec<(String, String, Option<anyhow::Error>)> = vec![];
                     for (k, v) in &m {
                         // Un appareil Verse a ses réglages @editable et aussi des options classiques
                         // (« Enabled at Game Start »…) : on tente le réglage Verse, puis l'option classique.
@@ -506,16 +511,50 @@ impl Mcp {
                                 }
                             }
                         }
-                        let t = self
-                            .known("props_set")
-                            .ok_or_else(|| anyhow!("UEFN n'expose pas SetClassicDeviceOption."))?;
                         let val = v
                             .as_str()
                             .map(String::from)
                             .unwrap_or_else(|| v.to_string());
-                        if let Err(e) = self.call_tool(&t, json!({ "devicePath": { "refPath": id }, "optionName": k, "value": val })).await {
-                            bail!("option {k} : {}", err.map(|x| format!("{x} ; {e}")).unwrap_or_else(|| e.to_string()));
+                        classiques.push((k.clone(), val, err));
+                    }
+                    if classiques.is_empty() {
+                        p["changes"].as_object_mut().unwrap().remove(key);
+                        continue;
+                    }
+                    // Valeurs d'avant (#1093), relevées avant d'écrire : l'annulation les remet.
+                    let noms: Vec<String> = classiques.iter().map(|c| c.0.clone()).collect();
+                    let anciennes = self.valeurs_options(&id, &noms).await;
+                    if !anciennes.is_empty() {
+                        avant.insert(id.clone(), Value::Object(anciennes));
+                    }
+                    let t = self
+                        .known("props_set")
+                        .ok_or_else(|| anyhow!("UEFN n'expose pas SetClassicDeviceOption."))?;
+                    // Une option peut dépendre d'une autre du même appel (FogDensity n'est active qu'avec
+                    // OverrideFog, #1093) : celles refusées comme inactives sont reprises après les autres,
+                    // tant qu'un tour fait avancer quelque chose.
+                    let mut reste = classiques;
+                    loop {
+                        let mut inactives = vec![];
+                        let mut avance = false;
+                        for (k, val, err) in reste {
+                            match self.call_tool(&t, json!({ "devicePath": { "refPath": id }, "optionName": k, "value": val })).await {
+                                Ok(_) => avance = true,
+                                Err(e) if option_inactive(&e.to_string()) => inactives.push((k, val, Some(e))),
+                                Err(e) => bail!("option {k} : {}", err.map(|x| format!("{x} ; {e}")).unwrap_or_else(|| e.to_string())),
+                            }
                         }
+                        if inactives.is_empty() {
+                            break;
+                        }
+                        if !avance {
+                            let (k, _, e) = inactives.remove(0);
+                            bail!(
+                                "option {k} : inactive avec les réglages actuels de l'appareil ; changez d'abord l'option dont elle dépend (voir get_device_options). {}",
+                                e.map(|x| x.to_string()).unwrap_or_default()
+                            );
+                        }
+                        reste = inactives;
                     }
                     p["changes"].as_object_mut().unwrap().remove(key);
                 }
@@ -561,7 +600,59 @@ impl Mcp {
         if let Some(f) = out.lines().find_map(|l| l.strip_prefix("FAILED=")) {
             bail!("UEFN a refusé ces options : {}", f.replace('|', " ; "));
         }
-        Ok(())
+        Ok(Value::Object(avant))
+    }
+
+    /// Valeur actuelle des options `noms` d'un appareil classique (#1093). Toute la liste d'un coup ; pour un
+    /// appareil qui en a trop (Réglages de l'île, 286 options), une lecture filtrée par option. Ce qui ne se lit
+    /// pas est laissé de côté.
+    async fn valeurs_options(
+        &mut self,
+        id: &str,
+        noms: &[String],
+    ) -> serde_json::Map<String, Value> {
+        let mut out = serde_json::Map::new();
+        let garder = |liste: &Value, out: &mut serde_json::Map<String, Value>| {
+            for o in liste.as_array().into_iter().flatten() {
+                if let Some(n) = o["name"].as_str().filter(|n| noms.iter().any(|x| x == n)) {
+                    out.insert(n.to_string(), o["currentValue"].clone());
+                }
+            }
+        };
+        match self.device_options(id, "", "").await {
+            Ok(liste) => garder(&liste, &mut out),
+            Err(_) => {
+                for n in noms {
+                    if let Ok(liste) = self.device_options(id, n, "").await {
+                        garder(&liste, &mut out);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Options d'un appareil classique telles qu'UEFN les montre (#1093) : nom, libellé, catégorie, valeur actuelle,
+    /// valeurs permises ou bornes, et `bIsActive` (une option inactive dépend d'une autre). Filtres de nom et de
+    /// catégorie transmis à UEFN ; sans filtre, un appareil qui a trop d'options est refusé avec ses catégories.
+    pub async fn device_options(&mut self, id: &str, nom: &str, categorie: &str) -> Result<Value> {
+        let t = self.known("props_get").ok_or_else(|| {
+            anyhow!("UEFN n'expose pas l'outil des options d'appareils (ListClassicDeviceOptions).")
+        })?;
+        let txt = self
+            .call_tool(
+                &t,
+                json!({ "devicePath": { "refPath": id }, "nameFilter": nom, "categoryFilter": categorie }),
+            )
+            .await
+            .map_err(|e| trop_d_options(&e.to_string()).unwrap_or(e))?;
+        let list: Value = serde_json::from_str(txt.trim()).map_err(|_| {
+            anyhow!(
+                "réponse illisible : {}",
+                txt.chars().take(200).collect::<String>()
+            )
+        })?;
+        Ok(list)
     }
 
     /// Pose un appareil et rend l'identifiant de l'acteur créé.
@@ -650,25 +741,15 @@ ITEMS = json.loads({})
     }
 
     /// Réglages de l'île (#148) : l'appareil « Réglages de l'île » du niveau et ses options (valeurs permises comprises).
-    pub async fn island_settings(&mut self) -> Result<(String, Value)> {
+    /// Depuis UEFN 44.00 (286 options), il faut un filtre de nom ou de catégorie, ex. `World.Ambiance` (#1093).
+    pub async fn island_settings(&mut self, nom: &str, categorie: &str) -> Result<(String, Value)> {
         let out = self.python(PY_ISLAND).await?;
         let id = out
             .lines()
             .rev()
             .find_map(|l| l.trim().strip_prefix("ISLAND=").map(String::from))
             .ok_or_else(|| anyhow!("Aucun appareil « Réglages de l'île » dans le niveau."))?;
-        let t = self.known("props_get").ok_or_else(|| {
-            anyhow!("UEFN n'expose pas l'outil des options d'appareils (ListClassicDeviceOptions).")
-        })?;
-        let txt = self
-            .call_tool(&t, json!({ "devicePath": { "refPath": id } }))
-            .await?;
-        let list: Value = serde_json::from_str(txt.trim()).map_err(|_| {
-            anyhow!(
-                "réponse illisible : {}",
-                txt.chars().take(200).collect::<String>()
-            )
-        })?;
+        let list = self.device_options(&id, nom, categorie).await?;
         Ok((id, list))
     }
 
@@ -1402,6 +1483,27 @@ fn parse_toolsets(txt: &str) -> Vec<(String, String)> {
 }
 
 /// `{"returnValue": x}` → x (texte brut si c'est une chaîne, JSON sinon).
+/// UEFN refuse une option que les autres réglages de l'appareil désactivent (#1093) : « Option 'Fog Density' is not
+/// active with the device's current settings ».
+fn option_inactive(err: &str) -> bool {
+    err.contains("is not active")
+}
+
+/// Appareil qui a trop d'options pour les rendre sans filtre (Réglages de l'île, 286 options dans UEFN 44.00, #1093) :
+/// le refus d'UEFN, en français, avec ses catégories.
+fn trop_d_options(err: &str) -> Option<anyhow::Error> {
+    if !err.contains("too many to return at once") {
+        return None;
+    }
+    let categories = err
+        .split_once("Categories:")
+        .map(|(_, c)| c.trim().trim_end_matches('.').to_string())
+        .unwrap_or_default();
+    Some(anyhow!(
+        "Cet appareil a trop d'options pour les lire d'un coup : donnez un filtre de nom ou une catégorie. Catégories : {categories}"
+    ))
+}
+
 fn unwrap_return(txt: &str) -> String {
     match serde_json::from_str::<Value>(txt.trim()) {
         Ok(Value::Object(m)) if m.len() == 1 && m.contains_key("returnValue") => {
@@ -2058,6 +2160,22 @@ mod t {
     use serde_json::{json, Value};
     use std::sync::{Arc, Mutex};
 
+    /// #1093 : les refus d'UEFN 44.00 sur les options d'appareils (textes relevés le 08/12 sur TestPopHub).
+    #[test]
+    fn refus_des_options() {
+        assert!(super::option_inactive("Option 'Fog Density' is not active with the device's current settings (the Details panel disables or hides it). Change the setting it depends on first."));
+        assert!(!super::option_inactive(
+            "Device '/x' has no option named 'Time of Day'."
+        ));
+        let e = super::trop_d_options("Device '/x/IslandSettings_0' has 286 options, too many to return at once. Pass a NameFilter or CategoryFilter. Categories: Advanced (1), World.Ambiance (7), 4 without a category.").unwrap();
+        let t = e.to_string();
+        assert!(
+            t.contains("filtre") && t.contains("World.Ambiance (7)"),
+            "{t}"
+        );
+        assert!(super::trop_d_options("option FogDensity : valeur invalide").is_none());
+    }
+
     /// #999 : la réponse de ListDeviceAssets (UEFN 44.00) devient le catalogue habituel.
     #[test]
     fn catalogue_des_assets_uefn_44() {
@@ -2086,6 +2204,68 @@ mod t {
                 .len(),
             2
         );
+    }
+
+    /// #1093 : options d'un vrai appareil classique (`POP_APPAREIL`, ex. un Day Sequence) : lecture complète, deux
+    /// options dépendantes dans un même appel, puis retour aux valeurs d'avant rendues par `patch` (appareil remis à
+    /// l'identique), et Réglages de l'île lus par catégorie. À lancer à la main, UEFN ouvert :
+    /// `POP_APPAREIL=… cargo test options_vrai_uefn -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore]
+    async fn options_vrai_uefn() {
+        let id =
+            std::env::var("POP_APPAREIL").expect("POP_APPAREIL : chemin d'un appareil classique");
+        let mut m = super::Mcp::new("http://127.0.0.1:8000/mcp".into(), Default::default());
+        m.connect().await.expect("UEFN injoignable");
+        let toutes = m.device_options(&id, "", "").await.unwrap();
+        let toutes = toutes.as_array().unwrap();
+        println!("{} options", toutes.len());
+        let mode = toutes
+            .iter()
+            .find(|o| o["name"] == "DayNightCycleMode")
+            .expect("DayNightCycleMode");
+        assert!(mode["allowedValues"]
+            .as_array()
+            .is_some_and(|v| !v.is_empty()));
+        assert!(mode.get("bIsActive").is_some());
+        let lire = |l: &Value, n: &str| {
+            l.as_array()
+                .unwrap()
+                .iter()
+                .find(|o| o["name"] == n)
+                .map(|o| o["currentValue"].clone())
+                .unwrap()
+        };
+        let d0 = m.device_options(&id, "Fog", "").await.unwrap();
+        let (fog0, dens0) = (lire(&d0, "OverrideFog"), lire(&d0, "FogDensity"));
+        println!("avant : OverrideFog {fog0} · FogDensity {dens0}");
+        // FogDensity avant OverrideFog dans l'ordre alphabétique : refusée seule, elle passe au second tour.
+        let avant = m
+            .patch(&json!([{ "id": id, "changes": { "options": { "OverrideFog": "True", "FogDensity": "0.02" } } }]))
+            .await
+            .unwrap();
+        println!("valeurs d'avant : {avant}");
+        assert_eq!(avant[&id]["OverrideFog"], fog0);
+        assert_eq!(avant[&id]["FogDensity"], dens0);
+        let d1 = m.device_options(&id, "Fog", "").await.unwrap();
+        assert_eq!(lire(&d1, "OverrideFog"), "True");
+        assert!(lire(&d1, "FogDensity")
+            .as_str()
+            .unwrap()
+            .starts_with("0.02"));
+        // Annulation : les valeurs d'avant, rendues telles quelles.
+        m.patch(&json!([{ "id": id, "changes": { "options": avant[&id] } }]))
+            .await
+            .unwrap();
+        let d2 = m.device_options(&id, "Fog", "").await.unwrap();
+        assert_eq!(lire(&d2, "OverrideFog"), fog0);
+        assert_eq!(lire(&d2, "FogDensity"), dens0);
+        let (_, ile) = m.island_settings("", "World.Ambiance").await.unwrap();
+        println!("World.Ambiance : {} options", ile.as_array().unwrap().len());
+        assert!(!ile.as_array().unwrap().is_empty());
+        let e = m.island_settings("", "").await.unwrap_err().to_string();
+        println!("sans filtre : {e}");
+        assert!(e.contains("Catégories"));
     }
 
     /// #999 : connexion normale (celle de Forge) au vrai UEFN ouvert sur ce PC : chaque rôle doit trouver son outil.
