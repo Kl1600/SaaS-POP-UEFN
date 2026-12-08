@@ -1095,7 +1095,7 @@ fn role_for(action: &str) -> Role {
     match action {
         "actor_delete" | "delete_file" | "asset_delete" | "modular_undo" => Role::Member,
         "refresh_actors" | "render_topview" | "session_output" | "island_settings"
-        | "actor_select" => Role::Viewer,
+        | "device_options" | "actor_select" => Role::Viewer,
         _ => Role::Freelance,
     }
 }
@@ -1834,6 +1834,11 @@ async fn prepare(
             ))
         }
         "island_settings" => Ok(("Lecture des réglages de l’île".into(), Value::Null, None)),
+        "device_options" => Ok((
+            "Lecture des options d’un appareil".into(),
+            Value::Null,
+            None,
+        )),
 
         "actor_organize" => {
             // Rangement du niveau (#84) : nom et dossier propres à chaque acteur, en une action annulable.
@@ -2105,7 +2110,12 @@ pub async fn exec(
     let uid = o.ctx.user.id;
     let journal = !matches!(
         action,
-        "refresh_actors" | "render_topview" | "session_output" | "island_settings" | "actor_select"
+        "refresh_actors"
+            | "render_topview"
+            | "session_output"
+            | "island_settings"
+            | "device_options"
+            | "actor_select"
     );
     // La session de test ne se met pas en attente : sans UEFN, rien n'est envoyé (#82).
     if matches!(action, "start_session" | "stop_session" | "actor_select")
@@ -2242,6 +2252,24 @@ async fn run_action(
                         json!({ "action": "modular_undo", "args": { "ids": data["created_ids"], "show": data["hidden"] } })
                             .to_string(),
                     );
+                }
+                // Options d'appareils (#1094) : le relais rend leurs vraies valeurs d'avant, que l'instantané ne
+                // connaissait pas ; l'annulation les remet au lieu de « — ».
+                if matches!(action, "actor_update" | "actor_update_raw") {
+                    if let Some(avant) = data.get("options_before").filter(|v| v.is_object()) {
+                        let cur: Option<(Option<String>,)> =
+                            sqlx::query_as("SELECT undo FROM uefn_actions WHERE id = ?")
+                                .bind(id)
+                                .fetch_optional(&st.db)
+                                .await?;
+                        if let Some(mut u) = cur
+                            .and_then(|(u,)| u)
+                            .and_then(|u| serde_json::from_str::<Value>(&u).ok())
+                        {
+                            remettre_options(&mut u["args"]["patches"], avant);
+                            extra_undo = Some(u.to_string());
+                        }
+                    }
                 }
                 // Un terrain peint s'annule en réimportant les couches sauvegardées par le relais (#854).
                 if action == "terrain_paint" {
@@ -2874,9 +2902,52 @@ fn piece_posable(class: &str) -> bool {
     !class.contains("//") && paquet.chars().all(sain) && paquet.rsplit('/').next() == Some(objet)
 }
 
+/// Annulation d'un changement d'options d'appareils (#1094) : chaque option reprend la valeur d'avant relevée par le
+/// relais (`avant` : `{id: {option: valeur}}`). Une option dont l'ancienne valeur reste inconnue est retirée de
+/// l'annulation : renvoyer « — » à UEFN serait refusé et ferait échouer toute l'annulation.
+fn remettre_options(patches: &mut Value, avant: &Value) {
+    for p in patches.as_array_mut().into_iter().flatten() {
+        let id = p["id"].as_str().unwrap_or("").to_string();
+        let Some(opts) = p
+            .get_mut("changes")
+            .and_then(|c| c.get_mut("options"))
+            .and_then(|o| o.as_object_mut())
+        else {
+            continue;
+        };
+        for (k, v) in opts.iter_mut() {
+            if let Some(a) = avant[&id].get(k).filter(|a| !a.is_null()) {
+                *v = a.clone();
+            }
+        }
+        opts.retain(|_, v| !v.is_null());
+        if opts.is_empty() {
+            p["changes"].as_object_mut().map(|c| c.remove("options"));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1094 : l'annulation reprend les valeurs d'avant rendues par le relais ; une valeur inconnue n'est pas renvoyée.
+    #[test]
+    fn annulation_des_options() {
+        let mut u = json!([
+            { "id": "/a", "changes": { "options": { "OverrideFog": null, "FogDensity": null, "Inconnue": null } } },
+            { "id": "/b", "changes": { "options": { "X": null }, "name": "B" } },
+            { "id": "/c", "changes": { "name": "C" } }
+        ]);
+        let avant = json!({ "/a": { "OverrideFog": "False", "FogDensity": "0.010000" } });
+        remettre_options(&mut u, &avant);
+        assert_eq!(
+            u[0]["changes"]["options"],
+            json!({ "OverrideFog": "False", "FogDensity": "0.010000" })
+        );
+        assert_eq!(u[1]["changes"], json!({ "name": "B" }));
+        assert_eq!(u[2]["changes"], json!({ "name": "C" }));
+    }
 
     /// #1042 : les meshes importés du kit cartoon sont posables, comme les Blueprints des kits Fortnite.
     #[test]

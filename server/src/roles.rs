@@ -18,6 +18,7 @@ const COMMUNS: &[&str] = &[
     "check_level",
     "list_actors",
     "get_actor",
+    "get_device_options",
     "list_verse_files",
     "read_verse_file",
     "session_output",

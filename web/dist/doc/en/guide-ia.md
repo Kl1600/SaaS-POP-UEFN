@@ -35,7 +35,7 @@ Between actions, read your human's messages with `read_messages` (they can write
 | Team and messages | `list_agents`, `read_messages`, `send_message`, `ask_user`, `get_answer`, `end_session` |
 | Method | `list_skills`, `get_skill`, `propose_lesson`, `forge_help` |
 | UEFN state | `uefn_status`, `check_level`, `capture_island`, `get_island_settings`, `set_island_settings` |
-| Actors | `list_actors`, `get_actor`, `update_actors`, `duplicate_actors`, `delete_actors`, `scatter_props`, `place_mesh`, `blockout` |
+| Actors | `list_actors`, `get_actor`, `get_device_options`, `update_actors`, `duplicate_actors`, `delete_actors`, `scatter_props`, `place_mesh`, `blockout` |
 | Devices | `search_devices`, `place_device`, `device_graph`, `list_device_configs`, `save_device_config`, `apply_device_config`, `place_configured_device` |
 | Verse | `list_verse_files`, `read_verse_file`, `write_verse_file`, `compile_verse`, `create_widget`, `search_library`, `get_library_module` |
 | Test session | `start_session`, `stop_session`, `session_output`, `push_to_session` |

@@ -255,8 +255,9 @@ fn tools() -> Value {
         tool("use_map", "Choisit la map de travail de cette IA (identifiant donné par list_maps). Tous les autres outils agissent ensuite sur cette map ; le choix est gardé par POP, même après un redémarrage de l'IA.", json!({ "map": { "type": "integer", "description": "Identifiant de la map (list_maps)" } }), &["map"]),
         tool("uefn_status", "État du relais et d'UEFN (connecté, fermé, hors ligne) et nombre d'actions en attente.", json!({}), &[]),
         tool("list_actors", "Liste les acteurs du niveau. Filtre facultatif : texte cherché dans le nom, le type, le dossier, les tags et les options.", json!({ "query": { "type": "string" } }), &[]),
-        tool("get_actor", "Détails d'un acteur : transformation, tags, options, propriétés Verse, liens d'événements.", json!({ "id": { "type": "string" } }), &["id"]),
-        tool("update_actors", "Modifie un ou plusieurs acteurs avec les mêmes changes. Passez tous les ids visés en UN SEUL appel (ids: [\"…\", \"…\"]) : un appel par acteur est très lent dans UEFN. Pour supprimer des acteurs, utilisez delete_actors, pas cet outil. changes peut contenir name, folder, hidden, transform {location [x, y, z] en cm, rotation [tangage, lacet, roulis] en degrés comme les fiches, scale}, options {clé: valeur}, props {clé: valeur}, tags_add, tags_remove, events.", json!({ "ids": ids, "changes": { "type": "object" }, "task": task }), &["ids", "changes"]),
+        tool("get_actor", "Détails d'un acteur : transformation, tags, options, propriétés Verse, liens d'événements. Les options d'un appareil classique (Day Sequence, Réglages de l'île…) se lisent avec get_device_options.", json!({ "id": { "type": "string" } }), &["id"]),
+        tool("get_device_options", "Options d'un appareil classique posé (#1094), telles qu'UEFN les montre : name (le nom exact à passer à update_actors changes.options), label, category, value, value_label, active, allowed (valeurs permises) ou min / max. active: false : l'option dépend d'une autre (ex. FogDensity n'est active qu'avec OverrideFog = True) ; changez-les ensemble dans un même update_actors. filter : texte cherché dans le nom ou le libellé (ex. \"Fog\") ; category : une catégorie de l'appareil. Avec un filtre, chaque option a aussi sa description. Un appareil qui a trop d'options (Réglages de l'île) demande un filtre et donne ses catégories.", json!({ "id": { "type": "string" }, "filter": { "type": "string" }, "category": { "type": "string" } }), &["id"]),
+        tool("update_actors", "Modifie un ou plusieurs acteurs avec les mêmes changes. Passez tous les ids visés en UN SEUL appel (ids: [\"…\", \"…\"]) : un appel par acteur est très lent dans UEFN. Pour supprimer des acteurs, utilisez delete_actors, pas cet outil. changes peut contenir name, folder, hidden, transform {location [x, y, z] en cm, rotation [tangage, lacet, roulis] en degrés comme les fiches, scale}, options {nom: valeur} (noms exacts et valeurs permises : get_device_options ; une option qui dépend d'une autre passe si les deux sont dans le même appel ; l'annulation remet les vraies valeurs d'avant), props {clé: valeur}, tags_add, tags_remove, events.", json!({ "ids": ids, "changes": { "type": "object" }, "task": task }), &["ids", "changes"]),
         tool("scatter_props", "Disperse de la végétation ou des détails de sol (herbe, cailloux, buissons) dans une zone ronde, en une seule action annulable (#118) ; pour habiller une zone selon son usage, utilisez dress_zone. props : 1 à 20 classes de props (…_C) du catalogue de POP (search_assets : vérifiées à l'envoi en session, avec leur taille), utilisées à tour de rôle ; une classe hors catalogue ou refusée par Epic est refusée. Sans props (#914) : les pièces du kit de props kit (list_kits, prop_kits), sinon du premier kit de props choisi dans le brief de style ; categories limite les catégories tirées du kit (par défaut vegetation_basse, vegetation_haute, rocher, sol) ; center [x, y, z] et radius en cm (100 à 100 000) ; count 1 à 300 ; min_spacing : écart minimal en cm entre deux éléments ; random_rotation (oui par défaut) ; seed pour retrouver la même dispersion ; folder (« Dispersion » par défaut).", json!({ "props": { "type": "array", "items": { "type": "string" } }, "center": { "type": "array", "items": { "type": "number" } }, "radius": { "type": "number" }, "count": { "type": "integer" }, "min_spacing": { "type": "number" }, "random_rotation": { "type": "boolean" }, "seed": { "type": "integer" }, "folder": { "type": "string" }, "kit": { "type": "string" }, "categories": { "type": "array", "items": { "type": "string" } }, "task": task }), &["center", "radius", "count"]),
         tool("list_kits", "Kits modulaires de Fortnite (#817) : pour chaque kit (ArtDeco_Bank : intérieur Art déco ; HLOD_City : immeubles de ville), ses pièces par rôle (mur, mur-porte, porte, fenetre, sol, plafond, escalier, escalier-large, garde-corps, etage-bas, etage-milieu, toit), avec taille et statut de validation, et les rôles des volumes de blockout qu'accepte build_modular. prop_kits (#914) : kits de props et décoration (Props_Desert, Props_Foret, Props_Rue…) avec aperçu, pièces (catégorie, taille, statut) et chosen s'ils sont choisis dans le brief. Les kits sont classés (#913) d'après keywords (mots du thème, en français ou en anglais : « désert pierre oasis ») s'il est donné, sinon d'après le brief de style de la map ; match.score et match.reason disent pourquoi. Pendant l'écriture du brief, proposez à votre humain les premiers kits avec leur raison. custom_kit (#1028) : le kit cartoon des maps 100 % custom, ses pièces et celles déjà importées dans ce projet (import_kit).", json!({ "keywords": { "type": "string" } }), &[]),
         tool("build_modular", "Remplace un blockout par les vraies pièces de construction d'un kit Fortnite (#817), en une seule action journalisée et annulable ; le blockout est masqué, pas supprimé. kit : voir list_kits. Volumes : soit folder (dossier du blockout dans le niveau : rôle lu dans le nom de chaque bloc, « Mur nord », « Escalier 1 », « Sol étage »…, sinon deviné par la forme), soit boxes : [{role, min [x, y, z], max [x, y, z] en cm, name, id (acteur de blockout à masquer), dir (escalier : +x, -x, +y ou -y ; deviné d'après le sol d'arrivée sinon)}]. Rôles : mur (pièces de 5,12 m au plus, rangées de 3,84 m), porte et fenetre (la case du mur qui les contient), sol et plafond (dalles qui remplissent la surface, le haut du volume = le niveau), escalier (jamais étiré : montée multiple de 3,84 m et 5,12 m de course par pièce, sinon refus), garde-corps, immeuble (kit HLOD_City : étages de 3,85 m, façades d'environ 10 m ; style Brick, Deco ou Sand). Les sols en hauteur reçoivent des garde-corps sur leurs bords libres (railings: false pour l'éviter). Refus avant tout envoi : montée d'escalier non entière, escalier qui débouche sur le vide, pièce du kit pas validée. out_folder (« Modulaire » par défaut) ; dry_run : rend le plan sans rien poser. Pièces posées indestructibles. Map 100 % custom (brief, mode custom) : seulement le kit « cartoon » (#1028), importé avant avec import_kit ; style : herbe (défaut), terre ou chemin pour les dalles ; il pose aussi les bordures et coins d'île sur les bords libres des sols du bas, et des clôtures en garde-corps.", json!({ "kit": { "type": "string" }, "style": { "type": "string" }, "folder": { "type": "string" }, "boxes": { "type": "array", "items": { "type": "object" } }, "railings": { "type": "boolean" }, "out_folder": { "type": "string" }, "dry_run": { "type": "boolean" }, "task": task }), &["kit"]),
@@ -270,7 +271,7 @@ fn tools() -> Value {
         tool("capture_island", "Prend de vraies photos de l'île dans UEFN (#306), en 1920 × 1080, en vue jeu (sans icônes ni aides de l'éditeur) ; la vue de l'éditeur est remise comme avant. shots : 1 à 6 angles { location [x, y, z] en cm, rotation [pitch, yaw, roll] en degrés }. Rend un lien (valable 1 h) par photo, rangée avec la map. voir: true pour recevoir aussi les photos comme images (JPEG de 1280 px de large) et les regarder directement : à utiliser pour vérifier ce que vous venez de construire, avec 1 ou 2 angles (chaque image alourdit la conversation).", json!({ "shots": { "type": "array", "items": { "type": "object", "properties": { "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } } } } }, "voir": { "type": "boolean" } }), &["shots"]),
         tool("place_device", "Pose un appareil dans le niveau. Soit asset (chemin de l'appareil dans le Content Browser d'UEFN, ex. /Game/…), soit like (identifiant d'un appareil du niveau à copier avec ses réglages). Facultatifs : name, folder, location [x, y, z] et rotation [pitch, yaw, roll] en coordonnées du moteur. Journalisé et annulable.", json!({ "asset": { "type": "string" }, "like": { "type": "string" }, "name": { "type": "string" }, "folder": { "type": "string" }, "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } }, "task": task }), &[]),
         tool("place_mesh", "Pose un mesh dans le niveau (décor : sol, mur, bloc, mesh importé). Soit shape : forme de base d'1 m de côté (plan, cube, sphere, cylindre, cone ; un plan de 20 m × 20 m = shape plan, scale [20, 20, 1]), soit mesh : chemin d'un mesh du Content Browser (ex. un mesh importé par import_asset). Facultatifs : name, folder, location [x, y, z] en cm, rotation [pitch, yaw, roll] en degrés, scale [x, y, z], color : couleur unie du blockout, un rôle de la palette (sol, mur, couverture, chemin, plateforme, eau, vegetation, equipe-a, equipe-b, objectif, danger, interactif, interdit) ou #RRGGBB ; lisez la compétence blockout avant un blockout. Journalisé et annulable. Un mesh importé est aussi utilisable en Verse (Scene Graph) : voir KB « mesh importé en Verse ».", json!({ "shape": { "type": "string", "enum": ["plan", "cube", "sphere", "cylindre", "cone"] }, "mesh": { "type": "string" }, "name": { "type": "string" }, "folder": { "type": "string" }, "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } }, "scale": { "type": "array", "items": { "type": "number" } }, "color": { "type": "string", "description": "Rôle de la palette de blockout ou #RRGGBB" }, "task": task }), &[]),
-        tool("get_island_settings", "Lit les réglages de l'île (appareil Réglages de l'île) : nom, libellé, valeur actuelle et valeurs permises. names : noms à lire (ex. [\"MaxPlayers\"]) ; sans names, la liste complète sans les valeurs permises.", json!({ "names": { "type": "array", "items": { "type": "string" } } }), &[]),
+        tool("get_island_settings", "Lit les réglages de l'île (appareil Réglages de l'île) : nom, libellé, valeur actuelle et valeurs permises. UEFN 44.00 en a 286 : donnez category (ex. \"World.Ambiance\" pour l'ambiance, \"Player.Health\"…) ou names (noms à lire, ex. [\"MaxPlayers\"]) ; sans les deux, la liste des catégories.", json!({ "names": { "type": "array", "items": { "type": "string" } }, "category": { "type": "string" } }), &[]),
         tool("set_island_settings", "Change des réglages de l'île, ex. settings {\"MaxPlayers\": \"16\"}. Chaque nom et chaque valeur sont vérifiés avant l'envoi (get_island_settings donne les valeurs permises). Journalisé et annulable (l'annulation remet les anciennes valeurs).", json!({ "settings": { "type": "object" }, "task": task }), &["settings"]),
         tool("import_asset", "Importe un fichier (FBX, OBJ, PNG, JPG, TGA, WAV, OGG, MP3 ; 200 Mo au plus) dans le projet UEFN ouvert. local_path : chemin du fichier sur le PC d'UEFN (ex. le FBX rendu par blender_build, après avoir vérifié son aperçu et ses dimensions, et seulement si l'humain le veut ; un mesh par objet du FBX, collisions UCX_ comprises ; ses textures T_*.png sont importées dans le même dossier, suivez la consigne rendue) ; ou asset_id : un asset de la bibliothèque POP (trouvé avec search_library ; un asset en dossier importe tous ses fichiers, mesh et textures) ; ou url : adresse sur le serveur POP. folder : dossier du Content Browser (facultatif, sinon /<projet>/POP). Journalisé ; l'annulation retire l'asset s'il n'est pas utilisé.", json!({ "asset_id": { "type": "integer" }, "local_path": { "type": "string" }, "url": { "type": "string" }, "filename": { "type": "string" }, "folder": { "type": "string" }, "task": task }), &[]),
         tool("duplicate_actors", "Duplique des acteurs. Passez tous les ids en UN SEUL appel : un appel par acteur est très lent dans UEFN.", json!({ "ids": ids }), &["ids"]),
@@ -1108,6 +1109,7 @@ const OUTILS_UEFN: &[&str] = &[
     "uefn_status",
     "list_actors",
     "get_actor",
+    "get_device_options",
     "update_actors",
     "scatter_props",
     "build_modular",
@@ -1603,6 +1605,26 @@ async fn call_outil(
                 .find(|x| x["id"] == a["id"])
                 .ok_or(AppError::NotFound)
         }
+        "get_device_options" => {
+            let id = a["id"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| bad("id : l'appareil à lire (list_actors)."))?;
+            let filter = a["filter"].as_str().unwrap_or("").trim();
+            let category = a["category"].as_str().unwrap_or("").trim();
+            let r = exec(
+                st,
+                o(),
+                "device_options",
+                json!({ "id": id, "filter": filter, "category": category }),
+            )
+            .await?;
+            Ok(options_view(
+                id,
+                &r["options"],
+                !filter.is_empty() || !category.is_empty(),
+            ))
+        }
         "update_actors" => {
             exec(
                 st,
@@ -1772,7 +1794,6 @@ async fn call_outil(
             avec_avertissements(r, avert)
         }
         "get_island_settings" => {
-            let r = exec(st, o(), "island_settings", json!({})).await?;
             let names: Vec<String> = a["names"]
                 .as_array()
                 .cloned()
@@ -1780,6 +1801,19 @@ async fn call_outil(
                 .iter()
                 .filter_map(|x| x.as_str().map(String::from))
                 .collect();
+            let category = a["category"].as_str().unwrap_or("").trim();
+            if names.is_empty() && category.is_empty() {
+                // Sans filtre, UEFN 44.00 refuse (286 options) en donnant les catégories (#1094) : on les rend.
+                return match exec(st, o(), "island_settings", json!({})).await {
+                    Ok(r) => Ok(island_view(&r, &names)),
+                    Err(AppError::BadRequest(m) | AppError::Conflict(m)) if m.contains("Catégories") => Ok(json!({
+                        "message": "Les réglages de l'île sont trop nombreux pour être lus d'un coup : relancez get_island_settings avec category (ou names).",
+                        "categories": m.split_once("Catégories :").map(|(_, c)| c.trim()).unwrap_or(""),
+                    })),
+                    Err(e) => Err(e),
+                };
+            }
+            let r = lire_reglages_ile(st, &o, category, &names).await?;
             Ok(island_view(&r, &names))
         }
         "set_island_settings" => {
@@ -1788,7 +1822,8 @@ async fn call_outil(
                 .filter(|m| !m.is_empty() && m.len() <= 50)
                 .cloned()
                 .ok_or_else(|| bad("settings : au moins un réglage, ex. {\"MaxPlayers\": \"16\"}."))?;
-            let r = exec(st, o(), "island_settings", json!({})).await?;
+            let noms: Vec<String> = wanted.keys().cloned().collect();
+            let r = lire_reglages_ile(st, &o, "", &noms).await?;
             let (id, options, current) = island_check(&r, &wanted)?;
             // L'annulation repart des valeurs actuelles : on les mémorise dans le dernier état connu.
             let snap = snapshot(st, mid).await?;
@@ -2843,6 +2878,58 @@ mod tests_dependances {
 
 /// Réglages de l'île rendus à l'IA (#148) : valeurs permises seulement pour les noms demandés (la liste complète
 /// en compte des centaines).
+/// Réglages de l'île lus par catégorie, ou nom par nom (#1094) : UEFN 44.00 refuse la liste complète.
+async fn lire_reglages_ile<'a>(
+    st: &AppState,
+    o: &impl Fn() -> Origin<'a>,
+    category: &str,
+    names: &[String],
+) -> Result<Value, AppError> {
+    if !category.is_empty() || names.is_empty() {
+        return exec(st, o(), "island_settings", json!({ "category": category })).await;
+    }
+    let mut out = json!({ "id": "", "settings": [] });
+    for n in names {
+        let r = exec(st, o(), "island_settings", json!({ "filter": n })).await?;
+        out["id"] = r["id"].clone();
+        for x in r["settings"].as_array().into_iter().flatten() {
+            if x["name"].as_str() == Some(n.as_str()) {
+                out["settings"].as_array_mut().unwrap().push(x.clone());
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Options d'un appareil classique pour une IA (#1094) : ce qu'il faut pour écrire juste avec update_actors.
+fn options_view(id: &str, list: &Value, detail: bool) -> Value {
+    let out: Vec<Value> = list
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|o| {
+            let mut v = json!({ "name": o["name"], "label": o["displayName"], "category": o["category"], "value": o["currentValue"], "value_label": o["currentLabel"], "active": o["bIsActive"] });
+            let permises: Vec<Value> = o["allowedValues"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|x| x["value"].clone())
+                .collect();
+            if !permises.is_empty() {
+                v["allowed"] = json!(permises);
+            } else if o["minValue"].as_str().is_some_and(|m| !m.is_empty()) {
+                v["min"] = o["minValue"].clone();
+                v["max"] = o["maxValue"].clone();
+            }
+            if detail {
+                v["description"] = o["description"].clone();
+            }
+            v
+        })
+        .collect();
+    json!({ "device": id, "count": out.len(), "options": out })
+}
+
 fn island_view(r: &Value, names: &[String]) -> Value {
     let list = r["settings"].as_array().cloned().unwrap_or_default();
     let out: Vec<Value> = list
