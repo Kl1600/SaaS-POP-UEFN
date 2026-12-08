@@ -190,7 +190,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
     demarrer(cible, data)
   }, [demande, data, cible?.id])
   // « Démarrer un agent » du studio (#1114) : Forge ouvre un nouvel agent avec la première IA installée sur ce PC (comme
-  // « + Agent ») et ouvre sa discussion ; sans IA installée, on propose d'en connecter une.
+  // « + Agent ») ; sans IA installée, on propose d'en connecter une.
   const creerAgent = async (agents: any[]) => {
     if (!invoke) { setConnecter(true); return }
     try {
@@ -201,9 +201,10 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
       const vivants: number[] = await invoke('direct_actifs').catch(() => []) ?? []
       const id = await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke, tr("{0} · agent {1}", [n, numeroLibre(agents, n, vivants)]), c.outil, c.kind ?? c.outil)
       const v = [...(choisis ?? idsParDefaut(agents)).filter(x => x !== id), id]
-      setChoisis(v); garderOuverts(mapId, v); basculer(id, true)
+      // Sa discussion reste fermée tant qu'il n'est pas lancé sur une tâche (#1143) : on voit sa proposition au-dessus
+      // de sa tête ; elle s'ouvre quand on lui confie la tâche (ou d'un clic sur lui).
+      setChoisis(v); garderOuverts(mapId, v)
       relireDirects(); reload()
-      setTimeout(() => document.querySelector<HTMLInputElement>(`#agent-${id} .term-invite input`)?.focus(), 400)
     } catch (e: any) { app.toast(String(e?.message ?? e), true) }
   }
   useEffect(() => {
@@ -352,7 +353,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
   const sansTerminal = questions.filter(q => !affiches.some(a => a.id === q.agent_id))
   return <div className="term-page">
     <div className="term-haut">
-      {app.canEdit && <PlusTerminal mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.map(a => a.id), id]); basculer(id, true); reload() }} iaCompte={ia.live} numeros={Object.fromEntries(Object.keys(IA_DIRECTES).map(n => [n, numeroLibre(data, n, [...directs, ...affiches.map(a => a.id)])]))} demanderConnexion={() => setConnecter(true)} />}
+      {app.canEdit && <PlusTerminal mapId={mapId} invoke={invoke} lance={id => { relireDirects(); changer([...affiches.map(a => a.id), id]); reload() }} iaCompte={ia.live} numeros={Object.fromEntries(Object.keys(IA_DIRECTES).map(n => [n, numeroLibre(data, n, [...directs, ...affiches.map(a => a.id)])]))} demanderConnexion={() => setConnecter(true)} />}
       <h1 className="forge-h1" style={{ margin: 0, fontSize: 20 }}>{tr("Agents")}</h1>
       {res?.equipe?.phrase && <span className="muted small">{txPhrase(res.equipe.phrase)}</span>}
       <div style={{ flex: 1 }} />
@@ -626,7 +627,8 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
   // Agent de Forge sans tâche (#1133) : il propose la prochaine tâche disponible, l'humain la lui confie d'un clic.
   const sansTache = !!a.forge && mode !== 'off' && !appel && !fin && !(direct && !etat.vivant)
     && !(a.task && a.task.status !== 'done') && !a.attribuees?.length
-  const proposition = sansTache ? <ProchaineTache mapId={mapId} agent={a.id} nom={nom} /> : null
+  // Lancé sur une tâche, sa discussion s'ouvre (#1143).
+  const proposition = sansTache ? <ProchaineTache mapId={mapId} agent={a.id} nom={nom} apres={() => basculer(true)} /> : null
   const bulleBd = questionsBulle.length || demandes.length || fin ? <div className="bd" role="alert" aria-label={tr("{0} vous attend", [nom])}>
       {questionsBulle.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
       {demandes.map(d => <div key={d.id} className="bd-demande">

@@ -1778,6 +1778,12 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 /* Prochaine tâche d'un agent sans tâche (#1133) */
 .prochaine-tache{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .prochaine-tache .btn{height:28px;padding:0 10px}
+/* Menu « Une autre… » à la largeur de la bulle (#1143) : le bouton du Selecteur fait 240 px au moins ailleurs. */
+.prochaine-tache .row{flex-wrap:nowrap!important;width:100%;min-width:0}
+.prochaine-tache .btn{flex:none}
+.prochaine-tache .sel{flex:1;min-width:0}
+.prochaine-tache .sel-btn{min-width:0;width:100%;height:28px;font-size:13px}
+.prochaine-tache .sel-menu{max-width:min(360px,90vw)}
 .bulle-proposition{padding:8px 10px;border-top:1px solid var(--border)}
 .bulle-pied > :first-child{flex:1;min-width:180px}
 /* Onglet d'une tâche (#1125) : la fenêtre de l'agent prend les bulles de la page Agents ; en-tête aux couleurs du thème, sans pointe. */
