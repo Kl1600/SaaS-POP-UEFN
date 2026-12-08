@@ -1368,6 +1368,12 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .forge-titlebar button:hover{background:rgb(28,28,28);color:rgb(245,245,245)}
 .forge-titlebar button.fermer:hover{background:rgb(196,43,28);color:#fff}
 .forge-titlebar button:focus-visible{outline:2px solid #ED753E;outline-offset:-2px}
+/* #1113 : la mise à jour de Forge, à côté de la version installée. */
+.forge-titlebar-maj{display:flex;align-items:center;gap:8px;margin-left:10px;min-width:0}
+.forge-titlebar button.forge-titlebar-maj-btn{width:auto;height:22px;align-self:center;gap:5px;padding:0 10px;border-radius:999px;background:rgb(245,245,245);color:rgb(0,0,0);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+.forge-titlebar button.forge-titlebar-maj-btn:hover{background:#fff;color:rgb(0,0,0)}
+.forge-titlebar button.forge-titlebar-maj-btn:disabled{opacity:.7;cursor:default}
+.forge-titlebar-maj-err{color:rgb(248,113,113);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40vw}
 .forge-shell .app{height:calc(100vh / var(--ui-zoom) - 34px);min-height:0}
 .forge-shell .side{height:calc(100vh / var(--ui-zoom) - 34px);padding-top:8px}
 /* #880 : pied de la barre (Discord + profil) collé en bas de la fenêtre ; le fond noir masque les onglets qui défilent dessous. */
