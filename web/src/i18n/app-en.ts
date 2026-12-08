@@ -5901,5 +5901,7 @@ const EN: Record<string, string> = {
  "Attend votre réponse : « {0} »": "Waiting for your answer: “{0}”",
  "Aucune tâche réservée : il agit sur demande directe, depuis l’app de l’IA": "No task reserved: it acts on direct requests, from the AI’s app",
  "Dernière action UEFN en détail": "Last UEFN action in detail",
+ "Prochaine tâche :": "Next task:",
+ "Lui confier": "Assign it",
 }
 export default EN
