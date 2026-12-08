@@ -67,10 +67,15 @@ pub fn termes(q: &str) -> Vec<String> {
     out
 }
 
+/// En dessous, un catalogue est incomplet (#1085) : un ancien relais avec UEFN 44.00 ne trouve que quelques
+/// « macros » ; un vrai catalogue compte des centaines d'appareils. Il n'est ni gardé ni utilisé pour chercher.
+const MIN_APPAREILS: i64 = 20;
+
 /// Relit le catalogue dans UEFN si le dernier date de plus d'un jour (ou n'existe pas) et si le relais est là.
 async fn rafraichir(st: &AppState, mid: i64, uid: i64) -> Result<(), AppError> {
     // #999 : un catalogue vide (UEFN 44.00 avec un ancien relais) ne compte pas : on le relit au lieu de le garder un jour.
-    let recent: Option<String> = sqlx::query_scalar("SELECT v.version FROM device_catalog_versions v WHERE v.fetched_at > datetime('now', '-1 day') AND EXISTS (SELECT 1 FROM device_catalog c WHERE c.version = v.version) LIMIT 1")
+    let recent: Option<String> = sqlx::query_scalar("SELECT v.version FROM device_catalog_versions v WHERE v.fetched_at > datetime('now', '-1 day') AND (SELECT COUNT(*) FROM device_catalog c WHERE c.version = v.version) >= ? LIMIT 1")
+        .bind(MIN_APPAREILS)
         .fetch_optional(&st.db)
         .await?;
     if recent.is_some() || st.relays.status(mid, uid) != "connected" {
@@ -84,14 +89,19 @@ async fn rafraichir(st: &AppState, mid: i64, uid: i64) -> Result<(), AppError> {
         .chars()
         .take(80)
         .collect::<String>();
-    let vide = c["devices"]
+    let incomplet = c["devices"]
         .as_array()
-        .map(|l| l.is_empty())
+        .map(|l| (l.len() as i64) < MIN_APPAREILS)
         .unwrap_or(true);
-    if version.is_empty() || vide {
+    if version.is_empty() || incomplet {
         return Ok(());
     }
     let mut tx = st.db.begin().await?;
+    // Le catalogue relu remplace celui de la même version (un ancien catalogue incomplet ne reste pas mêlé).
+    sqlx::query("DELETE FROM device_catalog WHERE version = ?")
+        .bind(&version)
+        .execute(&mut *tx)
+        .await?;
     for d in c["devices"]
         .as_array()
         .cloned()
@@ -144,8 +154,9 @@ pub async fn chercher(st: &AppState, mid: i64, uid: i64, q: &str) -> Result<Valu
         tracing::warn!("catalogue des appareils : {e:?}");
     }
     let version: Option<String> = sqlx::query_scalar(
-        "SELECT v.version FROM device_catalog_versions v WHERE EXISTS (SELECT 1 FROM device_catalog c WHERE c.version = v.version) ORDER BY v.fetched_at DESC LIMIT 1",
+        "SELECT v.version FROM device_catalog_versions v WHERE (SELECT COUNT(*) FROM device_catalog c WHERE c.version = v.version) >= ? ORDER BY v.fetched_at DESC LIMIT 1",
     )
+    .bind(MIN_APPAREILS)
     .fetch_optional(&st.db)
     .await?;
     let Some(version) = version else {
@@ -334,10 +345,33 @@ mod tests {
             .as_str()
             .unwrap_or("")
             .contains("pas encore lu"));
+        // #1085 : trois « macros » seulement (ancien relais) : catalogue incomplet, toujours ignoré.
+        for i in 0..3 {
+            sqlx::query("INSERT INTO device_catalog (version, name, path, folder) VALUES ('44.00', ?, ?, '/Game/Creative/Devices/Common')")
+                .bind(format!("Creative_CommonDeviceMacros{i}"))
+                .bind(format!("/Game/Creative/Devices/Common/M{i}.M{i}"))
+                .execute(&st.db)
+                .await
+                .unwrap();
+        }
+        let r = chercher(&st, mid, 1, "").await.unwrap();
+        assert_eq!(
+            r["version"],
+            Value::Null,
+            "catalogue de 3 entrées ignoré ({r})"
+        );
         sqlx::query("INSERT INTO device_catalog (version, name, path, folder) VALUES ('44.00', 'PID_Device_Button', '/CreativeCoreDevices/SetupAssets/PID_Device_Button.PID_Device_Button', '/All/Fortnite/Devices/Logic')")
             .execute(&st.db)
             .await
             .unwrap();
+        for i in 0..20 {
+            sqlx::query("INSERT INTO device_catalog (version, name, path, folder) VALUES ('44.00', ?, ?, '/All/Fortnite/Devices/Logic')")
+                .bind(format!("PID_Autre_{i}"))
+                .bind(format!("/X/PID_Autre_{i}.PID_Autre_{i}"))
+                .execute(&st.db)
+                .await
+                .unwrap();
+        }
         let r = chercher(&st, mid, 1, "bouton").await.unwrap();
         assert_eq!(r["devices"][0]["name"], "Device Button");
         assert_eq!(r["devices"][0]["category"], "Logic");
@@ -385,6 +419,15 @@ mod tests {
         ] {
             sqlx::query("INSERT INTO device_catalog (version, name, path, folder) VALUES ('5.6.0-Fortnite', ?, ?, ?)").bind(n).bind(p).bind(p.rsplit_once('/').unwrap().0).execute(&st.db).await.unwrap();
         }
+        // #1085 : un catalogue complet compte au moins MIN_APPAREILS entrées.
+        for i in 0..17 {
+            sqlx::query("INSERT INTO device_catalog (version, name, path, folder) VALUES ('5.6.0-Fortnite', ?, ?, '/Fortnite/Devices/Decor')")
+                .bind(format!("BP_Decor{i}Device_C"))
+                .bind(format!("/Fortnite/Devices/Decor/BP_Decor{i}Device.BP_Decor{i}Device_C"))
+                .execute(&st.db)
+                .await
+                .unwrap();
+        }
         let r = chercher(&st, mid, 1, "bouton").await.unwrap();
         assert_eq!(r["devices"][0]["name"], "Button Device", "{r}");
         assert!(r["devices"][0]["asset"]
@@ -407,7 +450,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
-            3
+            20
         );
     }
 
