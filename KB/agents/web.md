@@ -2,6 +2,12 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-12-08 · #1124 · Studio en direct : la question d'un agent au-dessus de sa tête
+- Fait : `StudioScene.tsx` lit `useQuestionsIA` ; un agent avec une question `ask_user` sans réponse a une bulle SVG (`BulleQuestion`, dessinée par-dessus la scène comme les noms) ; sa fiche montre la question et « Ouvrir la conversation » (`voirQuestion` passé par `ForgeEquipe` depuis `Forge.tsx` : section Agents + `voirQuestion`). Un « ? » sur le « +N » qui contient un agent en attente.
+- Reste : vu seulement dans le navigateur (Forge simulé), pas dans l'application installée ni en thème sombre.
+- Piège : le texte SVG de la scène est réduit d'environ 0,8 ; en dessous de 11 px il devient illisible. `StudioScene.tsx` est en CRLF : un `sed -i` le passe en LF et tout le fichier apparaît modifié. Un message de commit qui commence par « #N » perd son titre dans `git rebase` (ligne prise pour un commentaire) : `--cleanup=verbatim`.
+- Vérifié : serveur local + agent de test (ask_user par MCP), bulle, fiche, ouverture de la discussion, disparition en direct après réponse ; tsc, vite, i18n.
+
 ### 2026-12-01 · #916 · Offre gratuite : écrans de POP Forge (le site est fait par #918)
 - Fait : profil de Forge « Version gratuite · 1 map » (d'après `me.analyse`) ; `refusGratuit` + `PasserForgePro` (Billing.tsx) : à la 2e map, message du serveur et bouton « Mon abonnement » (ouvre /abonnement dans le navigateur) dans l'écran d'ouverture, la fenêtre Nouvelle map (MapSwitcher) et « Créer les maps et relier » (reconnu au message, le relais perd le code) ; `pricing.p` des 16 langues sans essai ; docs forge fr/en ; Nouveautés.
 - Reste : « Créer les maps et relier » avec plusieurs projets en gratuit pas testé (relais réel) ; Paywall de Billing.tsx inutile (le serveur ne renvoie plus « expired »).
