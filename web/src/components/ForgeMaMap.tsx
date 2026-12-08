@@ -1,6 +1,7 @@
 // POP Forge simple (#1060, décision du 08/12) : un seul écran au quotidien, « Ma map ». En haut, la sortie de la map
 // (date, jours restants, jalons) ; en dessous, les tâches à faire, avec l'IA qui tient chacune et son état. Les tâches
-// bloquées et celles dont l'IA attend une réponse remontent en premier. Tout se relit seul (WebSocket).
+// bloquées et celles dont l'IA attend une réponse remontent en premier ; celles qui attendent une autre tâche (#1110)
+// passent en gris, après celles qu'on peut prendre. Tout se relit seul (WebSocket).
 import { useState } from 'react'
 import { useApp, useLive, useLoad } from '../state'
 import { api } from '../api'
@@ -9,16 +10,16 @@ import { useQuestionsIA } from './QuestionsIA'
 import { BoutonModeAuto } from './ModeAuto'
 
 type Tache = { id: number; number: number; title: string; status: string; assignee: string | null; deps: number[] }
-type Etat = 'question' | 'bloquee' | 'cours' | 'afaire'
+type Etat = 'question' | 'bloquee' | 'cours' | 'afaire' | 'attente'
 
 const jour = (d: Date) => d.toISOString().slice(0, 10)
 /** Jours entiers entre aujourd'hui et `date` (AAAA-MM-JJ), à minuit UTC des deux côtés. */
 const joursAvant = (date: string, aujourdhui: string) => Math.round((Date.parse(date) - Date.parse(aujourdhui)) / 86400000)
 const dateLongue = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' })
 
-const ORDRE: Etat[] = ['question', 'bloquee', 'cours', 'afaire']
-const LIBELLE: Record<Etat, string> = { question: tr("Question en attente"), bloquee: tr("Bloquée"), cours: tr("En cours"), afaire: tr("À faire") }
-const COULEUR: Record<Etat, string> = { question: 'var(--accent)', bloquee: 'var(--red)', cours: 'var(--tg)', afaire: 'var(--text3)' }
+const ORDRE: Etat[] = ['question', 'bloquee', 'cours', 'afaire', 'attente']
+const LIBELLE: Record<Etat, string> = { question: tr("Question en attente"), bloquee: tr("Bloquée"), cours: tr("En cours"), afaire: tr("À faire"), attente: tr("En attente") }
+const COULEUR: Record<Etat, string> = { question: 'var(--accent)', bloquee: 'var(--red)', cours: 'var(--tg)', afaire: 'var(--text2)', attente: 'var(--text3)' }
 
 export function ForgeMaMap({ mapId, ouvrirTache }: { mapId: number; ouvrirTache: (n: number) => void }) {
   const app = useApp()
@@ -49,9 +50,12 @@ export function ForgeMaMap({ mapId, ouvrirTache }: { mapId: number; ouvrirTache:
     const n = (agents ?? []).find(a => a.id === q.agent_id)?.task?.number
     if (n) questionDe.add(n)
   }
+  // Dépendances encore ouvertes : la tâche les attend (#1110), elle n'est pas bloquée pour autant
+  const attendues = (t: Tache) => taches.filter(d => t.deps.includes(d.id) && ouvertes.has(d.id)).map(d => d.number)
   const etatDe = (t: Tache): Etat => questionDe.has(t.number) ? 'question'
-    : t.status === 'blocked' || t.deps.some(d => ouvertes.has(d)) ? 'bloquee'
-    : t.status === 'doing' ? 'cours' : 'afaire'
+    : t.status === 'blocked' ? 'bloquee'
+    : t.status === 'doing' ? 'cours'
+    : attendues(t).length > 0 ? 'attente' : 'afaire'
   const liste = taches.filter(t => t.status !== 'done').map(t => ({ t, e: etatDe(t) }))
     .sort((a, b) => ORDRE.indexOf(a.e) - ORDRE.indexOf(b.e) || a.t.number - b.t.number)
   const faites = taches.length - liste.length
@@ -104,7 +108,7 @@ export function ForgeMaMap({ mapId, ouvrirTache }: { mapId: number; ouvrirTache:
             <span aria-hidden="true" className="forge-point" style={{ background: COULEUR[e] }} />
             <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.35 }}>
               <span>#{t.number} {t.title}</span>
-              <span className="small muted">{LIBELLE[e]} · {ia ? ia.name : t.assignee ? t.assignee : tr("Aucune IA")}</span>
+              <span className="small muted">{e === 'attente' ? tr("En attente de {0}", [attendues(t).map(n => '#' + n).join(', ')]) : LIBELLE[e]} · {ia ? ia.name : t.assignee ? t.assignee : tr("Aucune IA")}</span>
             </span>
           </button>
         })}

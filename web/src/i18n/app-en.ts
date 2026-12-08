@@ -5837,6 +5837,7 @@ const EN: Record<string, string> = {
  "Tâches à faire": "Tasks to do",
  "Aucune tâche à faire sur cette map.": "No tasks to do on this map.",
  "Aucune IA": "No AI",
+ "En attente de {0}": "Waiting for {0}",
  "← Ma map": "← My map",
  "Interface complète": "Full interface",
  "Interface simple": "Simple interface",
