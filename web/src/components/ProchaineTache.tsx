@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useApp, useLive } from '../state'
 import { tr } from '../i18n/t'
+import { X } from '../icons'
 import { Selecteur } from './Selecteur'
 
 // Prochaine tâche d'un agent (#1133, #1136) : un agent lancé par Forge sans tâche propose lui-même la prochaine tâche
@@ -40,47 +41,66 @@ export async function chercherProchaine(mapId: number, moi?: number, exclure?: n
   return (await chercherDisponibles(mapId, moi, exclure))[0] ?? null
 }
 
-/** Confie `t` à l'agent : attribution, puis la consigne dans son terminal en direct s'il en a un, sinon en message
- *  (lu à sa prochaine action). */
-export async function confierTache(mapId: number, map: string, agent: number, t: { number: number; title: string }) {
-  await api.post(`/api/maps/${mapId}/agents/${agent}/assign`, { number: t.number })
+/** Envoie `texte` à l'agent : dans son terminal en direct s'il en a un, sinon en message (lu à sa prochaine action). */
+async function envoyerAgent(mapId: number, agent: number, texte: string) {
   const invoke = (window as any).__TAURI__?.core?.invoke
   const vivants: number[] = invoke ? await invoke('direct_actifs').catch(() => []) ?? [] : []
-  const texte = consigneTache(map, t)
   if (vivants.includes(agent)) await invoke('direct_ecrire', { agent, texte })
   else await api.post(`/api/maps/${mapId}/agents/${agent}/messages`, { body: texte })
 }
 
-/** Proposition d'un agent sans tâche (#1133, #1136) : « Je prends la tâche #N « titre » ? », Oui ou une autre tâche
- *  disponible. Le choix de l'humain vaut attribution (#967). */
-export function ProchaineTache({ mapId, agent, nom, apres }: { mapId: number; agent: number; nom: string; apres?: () => void }) {
+/** Confie `t` à l'agent : attribution, puis la consigne (#570). */
+export async function confierTache(mapId: number, map: string, agent: number, t: { number: number; title: string }) {
+  await api.post(`/api/maps/${mapId}/agents/${agent}/assign`, { number: t.number })
+  await envoyerAgent(mapId, agent, consigneTache(map, t))
+}
+
+/** Consigne d'un retour de l'humain (#1148) : l'agent le découpe en tâches de la map, sans les commencer. */
+export const consigneRetour = (map: string, retour: string) =>
+  tr("Tu travailles sur POP Forge, map {0}. Découpe le retour de ton humain ci-dessous en tâches de la map avec create_task (ou plan_tasks s'il en faut plusieurs), sans les commencer. Puis résume en deux phrases les tâches créées et demande laquelle tu dois prendre. Réponds en français. Retour : {1}", [map, retour])
+
+/** Proposition d'un agent sans tâche (#1133, #1136, #1148) : « Je prends la tâche #N « titre » ? », avec Oui, Faire un
+ *  retour (l'agent en tire des tâches) ou Assigner une tâche. Le choix de l'humain vaut attribution (#967).
+ *  `annuler` : icône en haut à droite qui arrête l'agent en création. */
+export function ProchaineTache({ mapId, agent, nom, apres, annuler }: { mapId: number; agent: number; nom: string; apres?: () => void; annuler?: () => void }) {
   const app = useApp()
   const [dispo, setDispo] = useState<Tache[] | undefined>(undefined)
   const [occupe, setOccupe] = useState(false)
+  const [retour, setRetour] = useState<string | null>(null)
   const charger = () => { chercherDisponibles(mapId, app.me?.user.id).then(setDispo).catch(() => setDispo(undefined)) }
   useEffect(charger, [mapId, agent])
   useLive(['tasks', 'agents'], charger)
   if (!app.canEdit || dispo === undefined) return null
   const t = dispo[0]
-  if (!t) return <div className="small muted">{tr("Plus aucune tâche à faire sur cette map.")}</div>
-  const confier = async (x: Tache) => {
+  const agirSur = async (f: () => Promise<any>, ok: string) => {
     setOccupe(true)
-    try {
-      await confierTache(mapId, app.map?.name ?? '', agent, x)
-      app.toast(tr("#{0} confiée à {1}.", [x.number, nom]))
-      apres?.()
-    } catch (e: any) { app.toast(String(e?.message ?? e), true) } finally { setOccupe(false) }
+    try { await f(); app.toast(ok); apres?.() } catch (e: any) { app.toast(String(e?.message ?? e), true) } finally { setOccupe(false) }
   }
-  const autres = dispo.slice(1)
+  const confier = (x: Tache) => agirSur(() => confierTache(mapId, app.map?.name ?? '', agent, x), tr("#{0} confiée à {1}.", [x.number, nom]))
+  const envoyerRetour = () => {
+    const texte = (retour ?? '').trim()
+    if (!texte) return
+    agirSur(() => envoyerAgent(mapId, agent, consigneRetour(app.map?.name ?? '', texte)), tr("Retour envoyé à {0}.", [nom])).then(() => setRetour(null))
+  }
   return (
-    <div className="prochaine-tache" onClick={e => e.stopPropagation()} role="group" aria-label={tr("{0} propose une tâche", [nom])}>
-      <span className="small">{tr("Je prends la tâche #{0} « {1} » ?", [t.number, t.title])}</span>
-      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-        <button className="btn pri" disabled={occupe} onClick={() => confier(t)}>{tr("Oui")}</button>
-        {autres.length > 0 && <Selecteur label={tr("Confier une autre tâche à {0}", [nom])} placeholder={tr("Une autre…")} disabled={occupe}
-          options={autres.map(x => ({ value: String(x.number), label: `#${x.number} ${x.title}` }))}
-          onChange={v => { const x = autres.find(y => String(y.number) === v); if (x) confier(x) }} />}
-      </div>
+    <div className={'prochaine-tache' + (annuler ? ' avec-annuler' : '')} onClick={e => e.stopPropagation()} role="group" aria-label={tr("{0} propose une tâche", [nom])}>
+      {annuler && <button className="iconbtn prochaine-annuler" title={tr("Annuler l’agent")} aria-label={tr("Annuler {0}", [nom])} disabled={occupe} onClick={annuler}><X size={14} /></button>}
+      <span className="small">{t ? tr("Je prends la tâche #{0} « {1} » ?", [t.number, t.title]) : tr("Plus aucune tâche à faire sur cette map.")}</span>
+      {retour === null ? <div className="prochaine-choix">
+        {t && <button className="btn pri" disabled={occupe} onClick={() => confier(t)}>{tr("Oui")}</button>}
+        <button className="btn" disabled={occupe} onClick={() => setRetour('')} title={tr("Critiquer et demander à {0} de créer des tâches", [nom])}>{tr("Faire un retour")}</button>
+        {dispo.length > 0 && <Selecteur label={tr("Assigner une tâche à {0}", [nom])} placeholder={tr("Assigner une tâche…")} disabled={occupe}
+          options={dispo.map(x => ({ value: String(x.number), label: `#${x.number} ${x.title}` }))}
+          onChange={v => { const x = dispo.find(y => String(y.number) === v); if (x) confier(x) }} />}
+      </div> : <div className="stack" style={{ gap: 6, width: '100%' }}>
+        <textarea className="field" autoFocus rows={3} value={retour} maxLength={4000} disabled={occupe} aria-label={tr("Votre retour pour {0}", [nom])}
+          placeholder={tr("Ce qui ne va pas, ce qu’il faut changer ou ajouter : {0} en fera des tâches.", [nom])}
+          onChange={e => setRetour(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) envoyerRetour(); if (e.key === 'Escape') setRetour(null) }} />
+        <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+          <button className="btn" disabled={occupe} onClick={() => setRetour(null)}>{tr("Annuler")}</button>
+          <button className="btn pri" disabled={occupe || !retour.trim()} onClick={envoyerRetour}>{tr("Envoyer")}</button>
+        </div>
+      </div>}
     </div>
   )
 }

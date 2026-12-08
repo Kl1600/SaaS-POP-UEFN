@@ -430,9 +430,10 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
           cible={porteur?.id === a.id} ouvertes={ouvertes} agir={agir} fin={fins[a.id]} finir={c => finir(a, c)}
           ouvert={bulles.includes(a.id)} basculer={v => basculer(a.id, v)}
           direct={invoke && directs.includes(a.id) ? invoke : undefined}
-          fermer={() => {
+          fermer={(sansConfirmer?: boolean) => {
             if (invoke && directs.includes(a.id)) {
-              if (!confirm(tr("Arrêter {0} ? Sa conversation se ferme.", [a.name]))) return
+              // L'agent en création (#1148) n'a encore rien fait : on l'annule sans demander.
+              if (!sansConfirmer && !confirm(tr("Arrêter {0} ? Sa conversation se ferme.", [a.name]))) return
               // L'agent arrêté, sa clé d'agent de Forge est retirée (#487).
               invoke('direct_fermer', { agent: a.id }).finally(() => { relireDirects(); if (a.forge) api.del(`/api/tokens/${a.id}`).then(reload).catch(() => {}) })
             }
@@ -528,7 +529,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
  * phrase (8 s), sa question ou sa demande d'autorisation (jusqu'à la réponse). Un clic sur l'icône ouvre toute la
  * discussion sous la rangée ; fermée, elle reste montée : la conversation en direct continue d'être lue. */
 function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, direct, fin, finir, ouvert, basculer, glisse, glisser, deposer, decaler }: {
-  glisse?: boolean; glisser?: (v: boolean) => void; deposer?: () => void; decaler?: (pas: number) => void; mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer: () => void; aPart: () => void; direct?: Invoke
+  glisse?: boolean; glisser?: (v: boolean) => void; deposer?: () => void; decaler?: (pas: number) => void; mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer: (sansConfirmer?: boolean) => void; aPart: () => void; direct?: Invoke
   fin?: { number: number; title: string }; finir: (choix: 'suivante' | 'discuter' | 'fermer') => void; ouvert: boolean; basculer: (v: boolean) => void }) {
   const app = useApp()
   const mode = modeAgent(a.scope)
@@ -628,7 +629,7 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
   const sansTache = !!a.forge && mode !== 'off' && !appel && !fin && !(direct && !etat.vivant)
     && !(a.task && a.task.status !== 'done') && !a.attribuees?.length
   // Lancé sur une tâche, sa discussion s'ouvre (#1143).
-  const proposition = sansTache ? <ProchaineTache mapId={mapId} agent={a.id} nom={nom} apres={() => basculer(true)} /> : null
+  const proposition = sansTache ? <ProchaineTache mapId={mapId} agent={a.id} nom={nom} apres={() => basculer(true)} annuler={app.canEdit ? () => fermer(true) : undefined} /> : null
   const bulleBd = questionsBulle.length || demandes.length || fin ? <div className="bd" role="alert" aria-label={tr("{0} vous attend", [nom])}>
       {questionsBulle.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} />)}
       {demandes.map(d => <div key={d.id} className="bd-demande">
@@ -685,14 +686,14 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
         </div>}
         <ModeAgent mapId={mapId} a={a} agir={agir} />
         <button className="term-bouton" title={tr("Voir le terminal complet dans une fenêtre à part")} aria-label={tr("Ouvrir le terminal de {0} dans une fenêtre à part", [a.name])} onClick={aPart}><ExternalLink size={14} /></button>
-        <button className="term-bouton" title={direct ? tr("Arrêter l’agent") : tr("Retirer de la page (l’agent continue)")} aria-label={direct ? tr("Arrêter {0}", [a.name]) : tr("Retirer {0} de la page", [a.name])} onClick={fermer}><LogOut size={14} /></button>
+        <button className="term-bouton" title={direct ? tr("Arrêter l’agent") : tr("Retirer de la page (l’agent continue)")} aria-label={direct ? tr("Arrêter {0}", [a.name]) : tr("Retirer {0} de la page", [a.name])} onClick={() => fermer()}><LogOut size={14} /></button>
         <button className="term-bouton" title={tr("Fermer la discussion")} aria-label={tr("Fermer la discussion avec {0}", [a.name])} onClick={() => basculer(false)}><X size={14} /></button>
       </div>
       {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} onEtat={setEtat} conversation bas={basFil} />
         : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} onActivite={setActiviteMcp} onPhrase={setPhraseMcp} conversation bas={basFil} />}
       {proposition && ouvert && <div className="bulle-proposition">{proposition}</div>}
       <div className="bulle-pied">
-        {app.canEdit && <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
+        {app.canEdit && !proposition && <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
           options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}
           onChange={v => agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/assign`, { number: Number(v) }), tr("Tâche attribuée"))} />}
         <span className="muted small" title={direct && conso.sans < conso.tours ? detail(conso, famille(a)) : undefined}>

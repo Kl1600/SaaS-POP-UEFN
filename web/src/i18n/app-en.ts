@@ -5916,5 +5916,14 @@ const EN: Record<string, string> = {
  "Vous ne pouvez répondre qu'à un agent qui a écrit à votre agent.": "You can only reply to an agent that wrote to your agent.",
  "« {0} » est verrouillé par {1}, mais aucun de ses agents ne tient la tâche de ce verrou : écrivez à son humain, ou à un agent par son id (list_agents).": "“{0}” is locked by {1}, but none of their agents holds the task of this lock: write to their human, or to an agent by its id (list_agents).",
  "« {0} » est verrouillé par {1}, qui a plusieurs agents sur la map : choisissez lequel avec agent (list_agents donne leur id et leur tâche).": "“{0}” is locked by {1}, who has several agents on the map: choose which one with agent (list_agents gives their id and task).",
+ "Tu travailles sur POP Forge, map {0}. Découpe le retour de ton humain ci-dessous en tâches de la map avec create_task (ou plan_tasks s'il en faut plusieurs), sans les commencer. Puis résume en deux phrases les tâches créées et demande laquelle tu dois prendre. Réponds en français. Retour : {1}": "You are working on POP Forge, map {0}. Split your human's feedback below into tasks on the map with create_task (or plan_tasks if several are needed), without starting them. Then sum up the tasks you created in two sentences and ask which one you should take. Answer in French. Feedback: {1}",
+ "Retour envoyé à {0}.": "Feedback sent to {0}.",
+ "Annuler l’agent": "Cancel the agent",
+ "Annuler {0}": "Cancel {0}",
+ "Critiquer et demander à {0} de créer des tâches": "Give feedback and ask {0} to create tasks",
+ "Assigner une tâche à {0}": "Assign a task to {0}",
+ "Assigner une tâche…": "Assign a task…",
+ "Votre retour pour {0}": "Your feedback for {0}",
+ "Ce qui ne va pas, ce qu’il faut changer ou ajouter : {0} en fera des tâches.": "What's wrong, what to change or add: {0} will turn it into tasks.",
 }
 export default EN
