@@ -287,3 +287,11 @@ Fait : outils_decrits (describe_toolsets, un appel) et outils_du_toolset (ancien
 Piège : UEFN 44.00 refuse import hors premier niveau, time.sleep, subprocess.run ; capture_island n'y produit plus d'image
 Reste : capture_island et ordre de rotation d'update_actors à corriger (issues à créer)
 ```
+
+```
+FAIT | #999 UEFN v44.00 : vérifier que le relais POP–UEFN marche toujours | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : USEFUL_TOOLSETS + VerseSourceEditorSubsystem et CreativeDeviceSubsystem ; catalogue par ListDeviceAssets ; test manuel uefn_reel_roles ; Forge 0.3.87
+Piège : un toolset renommé est invisible pour Forge s'il manque à USEFUL_TOOLSETS, même si pop-link diagnostic le liste
+Reste : réglages @editable des appareils Verse (#1082)
+```
