@@ -505,7 +505,11 @@ impl Link {
             // (`removed`) : POP met son instantané à jour sans relire tout le niveau (#686).
             "actor_update" | "actor_update_raw" | "actor_organize" => {
                 self.need_uefn()?;
-                self.mcp.patch(&a["patches"]).await?;
+                let avant = self.mcp.patch(&a["patches"]).await?;
+                // Valeurs d'avant des options d'appareils changées (#1093), pour une annulation qui les remet.
+                if avant.as_object().is_some_and(|m| !m.is_empty()) {
+                    out["options_before"] = avant;
+                }
                 let vises: Vec<String> = a["patches"]
                     .as_array()
                     .into_iter()
@@ -559,9 +563,27 @@ impl Link {
             }
             "island_settings" => {
                 self.need_uefn()?;
-                let (id, list) = self.mcp.island_settings().await?;
+                let (id, list) = self
+                    .mcp
+                    .island_settings(
+                        a["filter"].as_str().unwrap_or(""),
+                        a["category"].as_str().unwrap_or(""),
+                    )
+                    .await?;
                 out["id"] = json!(id);
                 out["settings"] = list;
+            }
+            // Options d'un appareil classique avec leurs valeurs permises et leur état actif (#1093).
+            "device_options" => {
+                self.need_uefn()?;
+                out["options"] = self
+                    .mcp
+                    .device_options(
+                        a["id"].as_str().unwrap_or(""),
+                        a["filter"].as_str().unwrap_or(""),
+                        a["category"].as_str().unwrap_or(""),
+                    )
+                    .await?;
             }
             // Bibliothèque (#955) : POP lit en morceaux un modèle de la galerie importé dans UEFN, puis note sa publication.
             "blender_galerie_lire" => {

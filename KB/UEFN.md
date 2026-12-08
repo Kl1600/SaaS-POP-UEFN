@@ -597,3 +597,16 @@ avant la sortie de v44.00 (issue à part).
   Ctrl+S : le 29/11 un check-in a été bloqué par IslandSettings « verrouillé par Beysir »). À revérifier.
 - Quand le serveur Lore n'est pas joignable (`SourceControl.is_available()` faux, « Revision control server is
   currently not available »), `query_file_states` rend une liste vide : `PY_VERROUS` ne refuse alors rien.
+
+## Options des appareils classiques dans UEFN 44.00 (#1093, **vérifié avec le vrai UEFN le 08/12/2026**, TestPopHub)
+
+- `CreativeDeviceTools.CreativeDeviceSubsystem.ListClassicDeviceOptions {devicePath, nameFilter, categoryFilter}` rend
+  chaque option : `name`, `displayName`, `category`, `currentValue`, `allowedValues` (ou `minValue` / `maxValue`),
+  `bIsActive`. Les Réglages de l'île (286 options) sont refusés sans filtre, avec la liste des catégories
+  (`World.Ambiance` : 7 options).
+- `SetClassicDeviceOption` refuse une option inactive (« is not active with the device's current settings ») : le
+  Day Sequence n'accepte `FogDensity` qu'après `OverrideFog = True`, `DayNightCycleTime` qu'après
+  `DayNightCycleMode = FixedTime`. Le relais reprend les options inactives après les autres.
+- Day Sequence (`BP_DaySequenceModifier_Device_C`) : 62 options, dont heure (`DayNightCycleTime`, 0 à 24), soleil
+  (`OverrideSunlight`, `SunlightIntensity`, `SunlightColor`), brouillard (`OverrideFog`, `FogDensity`, `FogColor`), ciel
+  (`OverrideSky`, `SkyGradient*Color`) et nuages (`OverrideClouds`, `CloudCoverage`). Couleurs au format `(R=,G=,B=,A=)`.
