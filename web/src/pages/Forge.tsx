@@ -16,6 +16,7 @@ import { TelechargerForge } from './EspaceSite'
 import { AlertTriangle, Bell, Lock, Bot, Building2, CalendarDays, FileText, ChevronDown, ChevronsUpDown, ClipboardCheck, ExternalLink, FolderOpen, Grid3x3, GripVertical, History, Home, LayoutList, Pin, Pinned, Settings, Library, Lightbulb, ListChecks, Minus, Moon, Play, Plus, RefreshCw, Rocket, ShieldCheck, Square, Sun, Users, Wrench, X } from '../icons'
 import LangPicker from '../components/LangPicker'
 import { ForgeAgents, type Mission } from '../components/ForgeAgents'
+import { ForgeMaMap } from '../components/ForgeMaMap'
 import { ForgeEquipe } from '../components/ForgeEquipe'
 import { nomAgent } from '../components/StudioScene'
 import { useQuestionsIA, voirQuestion } from '../components/QuestionsIA'
@@ -202,6 +203,8 @@ export default function Forge() {
     if (p.startsWith('/')) ouvrirPOP(p); else ouvrirExterne(p)
   }
   const prendre = (n: number) => { setMission(null); setTacheCible(n); setDemande(Date.now()); setSection('agents') }
+  // Forge simple (#1060) : un clic sur une tâche de « Ma map » ouvre Agents sur elle, sans faire démarrer d'IA.
+  const voirTache = (n: number) => { setMission(null); setTacheCible(n); setDemande(0); setSection('agents') }
   // « Faire un retour » (#592) : le retour part à une IA, page Agents, qui le met en forme et crée la tâche.
   const [mission, setMission] = useState<Mission | null>(null)
   const envoyerAIA = (titre: string, consigne: string) => { setTacheCible(null); setMission({ n: Date.now(), titre, consigne }); setSection('agents') }
@@ -243,7 +246,14 @@ export default function Forge() {
   // Écran d'ouverture (#537) : « Que voulez-vous faire ? » à chaque lancement, sauf lien d'ouverture du site (#297) ou
   // réglage « ne plus afficher » (préférence du compte). Ensuite, l'Accueil montre la map choisie, ou tout (« Gérer »).
   const [ouverture, setOuverture] = useState<boolean | null>(lien.map || site ? false : null)
-  useEffect(() => { if (ouverture === null && app.me) setOuverture(app.me.ui_prefs?.forge_ouverture !== false) }, [app.me, ouverture])
+  // Forge simple (#1060, décision du 08/12) : par défaut, ni écran d'ouverture ni barre latérale, seulement « Ma map ».
+  // « Interface complète » (menu du profil) rend tout ; le choix est gardé sur le compte (ui_prefs.forge_simple).
+  const simple = app.me?.ui_prefs?.forge_simple !== false
+  useEffect(() => { if (ouverture === null && app.me) setOuverture(app.me.ui_prefs?.forge_simple !== false ? false : app.me.ui_prefs?.forge_ouverture !== false) }, [app.me, ouverture])
+  const changerInterface = async (s: boolean) => {
+    try { await api.put('/api/me/ui-prefs', { ...(app.me?.ui_prefs ?? {}), forge_simple: s }); await app.reload() } catch (e: any) { app.toast(String(e?.message ?? e), true); return }
+    if (s) { navigate('/forge'); choisirSection('accueil') }
+  }
   const [vue, setVue] = useState<'map' | 'gerer'>('map')
   // F5 recharge Forge, comme l'ancien menu de Windows.
   useEffect(() => {
@@ -281,10 +291,22 @@ export default function Forge() {
     </div>
   </div>
 
+  const badgeRelais = <span className="badge" title={tr("État du relais")}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: ailleurs ? 'var(--accent)' : relie ? 'var(--tg)' : 'var(--red)' }} />{ailleurs ? nomDossier(projetCourant!) + ' · ' + tr("UEFN ouvert sur {0}", [ailleurs.nom]) : relie && projetCourant ? nomDossier(projetCourant) + ' · ' + libelleEtat(etat) : libelleEtat(etat)}</span>
+  const surMaMap = simple && !site && section === 'accueil'
   return <div className="forge-shell">
   <TitleBar invoke={invoke} />
-  <div className={'app forge' + (app.dark ? ' dark' : '')}>
-    <aside className="side">
+  <div className={'app forge' + (simple ? ' simple' : '') + (app.dark ? ' dark' : '')}>
+    {simple ? <header className="forge-simple-barre">
+      <img src="/logo.png" alt="POP" style={{ height: 28 }} />
+      <ForgeMapPicker ouvrir={ouvrirPOP} />
+      {!surMaMap && <button className="btn sm forge-simple-retour" onClick={() => { navigate('/forge'); choisirSection('accueil') }}>{tr("← Ma map")}</button>}
+      <div style={{ flex: 1 }} />
+      {badgeRelais}
+      <Cloche />
+      <button className="iconbtn" aria-label={app.dark ? tr("Thème clair") : tr("Thème sombre")} onClick={app.toggleDark}>{app.dark ? <Sun size={20} strokeWidth={1.5} /> : <Moon size={20} strokeWidth={1.5} />}</button>
+      <ProfileMenu invoke={invoke} onReglages={() => setSection('reglages')} actif={section === 'reglages'} simple changerInterface={changerInterface} />
+    </header>
+    : <aside className="side">
       <div className="brand" style={{ flexDirection: 'column', alignItems: 'center', gap: 4, position: 'relative' }}>
         <img src="/logo.png" alt="POP" style={{ height: 40 }} />
         <span style={{ fontSize: 12, letterSpacing: '.14em', textTransform: 'uppercase', color: 'rgb(163,163,163)' }}>Forge</span>
@@ -302,17 +324,17 @@ export default function Forge() {
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#5865F2" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.23 1.99a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z"/></svg>
         <span className="lbl">Discord</span>
       </a>
-      <ProfileMenu invoke={invoke} onReglages={() => setSection('reglages')} actif={section === 'reglages'} />
+      <ProfileMenu invoke={invoke} onReglages={() => setSection('reglages')} actif={section === 'reglages'} changerInterface={changerInterface} />
       </div>
-    </aside>
+    </aside>}
     <div className="main">
-      <div className="top" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
+      {!simple && <div className="top" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' }}>
         <div className="forge-crumb" style={{ display: 'flex', gap: 8 }}><span className="muted">Forge</span><span className="muted">/</span><span>{titre}</span></div>
-        <span className="badge" title={tr("État du relais")}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: ailleurs ? 'var(--accent)' : relie ? 'var(--tg)' : 'var(--red)' }} />{ailleurs ? nomDossier(projetCourant!) + ' · ' + tr("UEFN ouvert sur {0}", [ailleurs.nom]) : relie && projetCourant ? nomDossier(projetCourant) + ' · ' + libelleEtat(etat) : libelleEtat(etat)}</span>
+        {badgeRelais}
         <div style={{ flex: 1 }} />
         <Cloche />
         <button className="iconbtn" aria-label={app.dark ? tr("Thème clair") : tr("Thème sombre")} onClick={app.toggleDark}>{app.dark ? <Sun size={20} strokeWidth={1.5} /> : <Moon size={20} strokeWidth={1.5} />}</button>
-      </div>
+      </div>}
       <div className="scroll" id="contenu" tabIndex={-1}>
       {site ? <>
         <ForgeDictee invoke={invoke} />
@@ -323,10 +345,11 @@ export default function Forge() {
         <MajForge invoke={invoke} />
         {(section === 'accueil' || section === 'reglages') && <AdresseRelais invoke={invoke} liaison={liaison} relire={lire} />}
         <ForgeDictee invoke={invoke} />
-        {section !== 'reglages' && <Didacticiel page={'forge-' + section} />}
+        {section !== 'reglages' && !surMaMap && <Didacticiel page={'forge-' + section} />}
         {app.map && section !== 'reglages' && <Bandeau mapId={app.map.id} etat={etat} aller={allerForge} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
         {app.map && <BandeauNonEnregistreMap />}
-        {section === 'accueil' ? (vue === 'map' && app.map
+        {surMaMap ? (app.map ? <ForgeMaMap mapId={app.map.id} ouvrirTache={voirTache} ouvrirPlanning={() => ouvrirPOP(`/map/${app.map!.id}/planifier`)} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
+          : section === 'accueil' ? (vue === 'map' && app.map
             ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} aller={allerForge} prendre={prendre} envoyerAIA={envoyerAIA} ouvrirPage={id => allerPages(id ? `/pages/${id}` : '/pages')} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />
             : <Accueil invoke={invoke} etat={etat} liaison={liaison} relie={relie} relire={lire} aller={allerForge} prendre={prendre} retour={app.map ? () => setVue('map') : undefined} />)
           : section === 'reglages' ? <Reglages invoke={invoke} />
@@ -364,7 +387,7 @@ function TitleBar({ invoke }: { invoke: Invoke }) {
 }
 
 /** Profil en bas de la barre latérale, avec son menu (comme sur le site) : Réglages y est rangé. */
-function ProfileMenu({ invoke, onReglages, actif }: { invoke: Invoke; onReglages: () => void; actif: boolean }) {
+function ProfileMenu({ invoke, onReglages, actif, simple, changerInterface }: { invoke: Invoke; onReglages: () => void; actif: boolean; simple?: boolean; changerInterface: (simple: boolean) => void }) {
   const version = useVersionForge(invoke)
   const app = useApp()
   const [ouvert, setOuvert] = useState(false)
@@ -376,6 +399,8 @@ function ProfileMenu({ invoke, onReglages, actif }: { invoke: Invoke; onReglages
   useLayoutEffect(() => {
     if (!ouvert || !bouton.current || !menu.current) { setPlace(undefined); return }
     const r = cssRect(bouton.current)
+    // Forge simple (#1060) : bouton dans la barre du haut, le menu s'ouvre dessous, aligné à droite.
+    if (simple) { setPlace({ top: r.bottom + 8, right: Math.max(8, window.innerWidth / r.k - r.right), left: 'auto', bottom: 'auto' }); return }
     const side = bouton.current.closest('.side')
     const sr = side ? cssRect(side) : null
     const h = menu.current.offsetHeight, w = menu.current.offsetWidth
@@ -393,6 +418,7 @@ function ProfileMenu({ invoke, onReglages, actif }: { invoke: Invoke; onReglages
   return <div ref={ref} style={{ position: 'relative' }}>
     {ouvert && <div ref={menu} role="menu" className="forge-menu" style={place}>
       {version && <div className="small muted" style={{ padding: '6px 12px 4px' }}>POP Forge {version}</div>}
+      <button role="menuitem" onClick={choisir(() => changerInterface(!simple))}>{simple ? tr("Interface complète") : tr("Interface simple")}</button>
       <button role="menuitem" onClick={choisir(onReglages)}>{tr("Réglages")}</button>
       <button role="menuitem" onClick={choisir(() => ouvrirPOP('/parametres?onglet=ia'))}>{tr("IA connectées")}</button>
       <button role="menuitem" onClick={choisir(() => ouvrirPOP('/nouveautes'))}>{tr("Nouveautés")}</button>
@@ -407,14 +433,17 @@ function ProfileMenu({ invoke, onReglages, actif }: { invoke: Invoke; onReglages
       <button role="menuitem" title={tr("S'ouvre dans le navigateur")} onClick={choisir(() => ouvrirSite('/abonnement'))}>{tr("Mon abonnement")}<ExternalLink size={14} /></button>
       <button role="menuitem" onClick={choisir(async () => { await deconnecter(); location.reload() })}>{tr("Se déconnecter")}</button>
     </div>}
-    <button ref={bouton} className={'forge-profil' + (ouvert || actif ? ' on' : '')} aria-haspopup="menu" aria-expanded={ouvert} onClick={() => setOuvert(o => !o)}>
+    {simple ? <button ref={bouton} className="forge-profil-mini" aria-haspopup="menu" aria-expanded={ouvert} aria-label={tr("Menu du profil")} title={app.me?.user.name} onClick={() => setOuvert(o => !o)}>
+      <span aria-hidden="true" className="forge-avatar">{(app.me?.user.name ?? '?').slice(0, 1).toUpperCase()}</span>
+    </button>
+    : <button ref={bouton} className={'forge-profil' + (ouvert || actif ? ' on' : '')} aria-haspopup="menu" aria-expanded={ouvert} onClick={() => setOuvert(o => !o)}>
       <span aria-hidden="true" className="forge-avatar">{(app.me?.user.name ?? '?').slice(0, 1).toUpperCase()}</span>
       <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.25, textAlign: 'left' }}>
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{app.me?.user.name}</span>
         <span style={{ fontSize: 12, color: 'rgb(163,163,163)' }}>{app.me?.analyse ? 'Forge Pro' : app.me?.beta ? tr("Accès bêta · maps illimitées") : tr("Version gratuite · 1 map")}</span>
       </span>
       <ChevronsUpDown size={16} color="rgb(163,163,163)" />
-    </button>
+    </button>}
   </div>
 }
 
