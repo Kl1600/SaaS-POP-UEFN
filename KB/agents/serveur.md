@@ -559,3 +559,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : devices.rs termes cherche aussi les mots collés
 Reste : rien
 ```
+
+```
+FAIT | #1099 Tâches : un check-in Lore « #n » ferme la tâche alors que l'agent attend une réponse de l'humain | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : tasks.rs close_from_checkin garde en cours une tâche dont l'agent attend une réponse ask_user (posée depuis la prise) ; lore_checkin rend tasks_kept_open ; consigne « Étape #n : … » pour archiver sans finir
+Reste : voir tasks_kept_open avec le vrai UEFN ; la #10 de TestPopHub reste fermée (à l'humain de la rouvrir)
+```
