@@ -855,3 +855,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : StudioScene (bouton scene-demarrer) → Forge.demarrerAgent → ForgeAgents nouvelAgent (première IA installée, comme « + Agent », discussion ouverte) ; mode simple : « Studio en direct » premier onglet et écran d'ouverture (accueilSimple), « Connecte ton IA » aussi devant le studio ; décision ajoutée dans KB/DECISIONS.md
 Reste : rien
 ```
+
+```
+FAIT | #1120 Forge · Agents : l'étape de la tâche (écrit, compilé, testé) reste en français dans l'interface anglaise | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : EtapesTache.ts, une table indexée par les valeurs du serveur, partagée par Agents et Équipe
+Reste : rien
+```
