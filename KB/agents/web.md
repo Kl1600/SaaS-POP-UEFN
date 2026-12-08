@@ -793,3 +793,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : ForgeConnecteIA (ConnectAI.tsx, champ connectee de useAccountAI) ; lancement auto d'UEFN au choix de la map (Forge.tsx)
 Reste : lancement auto à tester avec le vrai UEFN
 ```
+
+```
+FAIT | #1064 Forge · Agents : mode travail automatique | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : web/src/components/ModeAuto.tsx (pilote + bouton), web/src/modeAutoEtat.ts ; carte de fin #591 masquée en mode auto
+Reste : essai avec de vrais terminaux Claude Code et le vrai UEFN ; démarrage/arrêt du mode pas dans le fil (serveur)
+```
