@@ -14,10 +14,10 @@ import { ClientLogo, clientName } from './AiTokens'
 import { ModeAgent, modeAgent } from './ModeAgent'
 import { modeAutoActif } from '../modeAutoEtat'
 import { BoutonModeAuto } from './ModeAuto'
+import { etape } from './EtapesTache'
 
 // Écran Agents de Forge (#94) : les IA connectées à la map, leur tâche et son étape, leur résumé en français (#321),
 // leur journal d'appels MCP en direct ; attribuer une tâche, passer en lecture seule ou couper un agent.
-const ETAPES: Record<string, string> = { ecrit: tr("écrit"), compile: tr("compilé"), teste: tr("testé"), relu: tr("relu") }
 const ROLES: Record<string, string> = { orchestrateur: tr("Orchestrateur"), codeur_verse: tr("Codeur Verse"), level_designer: tr("Level designer"), ui: tr("Interface"), testeur: tr("Testeur"), relecteur: tr("Relecteur"), analyste: tr("Analyste") }
 /** Nom de l'IA, sans le nom technique de sa clé (#481) : Claude, Codex, ChatGPT, Cursor. */
 export function famille(a: { kind?: string; name?: string }): string {
@@ -741,7 +741,7 @@ export function Terminal({ mapId, a, phrase, onEnvoi, conversation, onActivite, 
   return <>
     <div className="term-corps" ref={corps} role="log" aria-label={conversation ? tr("Conversation avec {0}", [a.name]) : tr("Terminal de {0}", [a.name])}>
       {!conversation && <><div className="term-l"><span className="term-etoile">✻</span> {a.task
-        ? <>{tr("Tâche #{0}", [a.task.number])} · {a.task.title}{a.task.step ? <span className="term-doux"> · {ETAPES[a.task.step] ?? a.task.step}</span> : null}</>
+        ? <>{tr("Tâche #{0}", [a.task.number])} · {a.task.title}{a.task.step ? <span className="term-doux"> · {etape(a.task.step)}</span> : null}</>
         : <span className="term-doux">{tr("Pas de tâche réservée")}</span>}</div>
       {a.attribuees?.length > 0 && <div className="term-l term-doux">  {tr("Attribuée(s), pas encore prise(s) : {0}", [a.attribuees.map((x: any) => `#${x.number} ${x.title}`).join(', ')])}</div>}
       {phrase && <div className="term-l term-doux">  {txPhrase(phrase)}</div>}</>}

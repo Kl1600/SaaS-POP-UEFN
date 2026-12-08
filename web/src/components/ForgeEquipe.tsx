@@ -5,6 +5,7 @@ import { tr, txAction } from '../i18n/t'
 import StudioScene, { activiteAgent, activiteHumaine, iaActive, nomAgent } from './StudioScene'
 import { AiLogo } from './AiLogo'
 import { MODES, ModeAgent, modeAgent } from './ModeAgent'
+import { etape } from './EtapesTache'
 
 // Section Équipe de Forge (#609) : qui est connecté à la map, humains (présence du WebSocket) et IA (dernier outil
 // MCP), sur quelle tâche chacun travaille et ce qu'il fait. Même correspondance d'activités que la scène du studio
@@ -21,8 +22,6 @@ const JOUR = 24 * 3600_000
 
 type Tache = { number: number; title: string }
 
-// Étape renvoyée par le serveur (`agents::etape`, en français) → texte affiché.
-const ETAPES: Record<string, string> = { 'écrit': tr("écrit"), 'compilé': tr("compilé"), 'testé': tr("testé"), relu: tr("relu") }
 
 /** Résumé du journal en une ligne (#1109) : « Acteur · option X : a → b ; Acteur · option Y : … » devient
  *  « Acteur : 2 réglages » ; des actions sur plusieurs acteurs, « la première + N autres ». */
@@ -94,7 +93,7 @@ export function ForgeEquipe({ mapId, ouvrir, demarrerAgent }: { mapId: number; o
             {passee ? (action ?? tr("Aucune action UEFN")) : <>{LIBELLE[act]}{action && <> · {action}</>}</>} · {tr("dernier appel {0}", [ago(a.last_used)])}
           </div>
           <div className="equipe-taches" onClick={e => e.stopPropagation()}>
-            {tache ? <>{lienTache(tache)}{tache.step && <span className="small muted">{ETAPES[tache.step] ?? tache.step}</span>}</>
+            {tache ? <>{lienTache(tache)}{tache.step && <span className="small muted">{etape(tache.step)}</span>}</>
               : a.attribuees?.length ? <><span className="small muted">{tr("Attribuée :")}</span> {a.attribuees.map(lienTache)}</>
               : a.question ? <span className="small" title={a.question}>{tr("Attend votre réponse : « {0} »", [a.question])}</span>
               : <span className="small muted">{a.forge ? tr("Aucune tâche réservée") : tr("Aucune tâche réservée : il agit sur demande directe, depuis l’app de l’IA")}</span>}
