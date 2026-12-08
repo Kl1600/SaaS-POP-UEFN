@@ -40,6 +40,7 @@ fn sans_effet(action: &str) -> bool {
             | "render_topview"
             | "actor_select"
             | "island_settings"
+            | "device_options"
             | "actor_restore"
             | "actor_update_raw"
             | "modular_undo"
