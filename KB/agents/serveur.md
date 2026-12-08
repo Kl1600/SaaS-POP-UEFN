@@ -552,3 +552,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : server/src/devices.rs MIN_APPAREILS = 20 (catalogue plus petit ni gardé ni utilisé) ; un catalogue relu remplace celui de sa version
 Reste : vérifier avec Forge 0.3.87 installée après déploiement
 ```
+
+```
+FAIT | #1095 Appareils : « day sequence » ne trouve pas le Day Sequence Device (noms collés depuis UEFN 44.00) | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : devices.rs termes cherche aussi les mots collés
+Reste : rien
+```
