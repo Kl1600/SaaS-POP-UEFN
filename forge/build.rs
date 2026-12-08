@@ -28,6 +28,8 @@ fn main() {
             "direct_relancer",
             "direct_autoriser",
             "direct_mode",
+            "direct_tache",
+            "direct_par_tache",
             "connexion_claude",
             "claude_installer",
             "codex_installer",

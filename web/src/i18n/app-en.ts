@@ -5901,5 +5901,11 @@ const EN: Record<string, string> = {
  "Attend votre réponse : « {0} »": "Waiting for your answer: “{0}”",
  "Aucune tâche réservée : il agit sur demande directe, depuis l’app de l’IA": "No task reserved: it acts on direct requests, from the AI’s app",
  "Dernière action UEFN en détail": "Last UEFN action in detail",
+ "Sessions de {0}": "Sessions of {0}",
+ "Session par tâche": "Session per task",
+ "Garder la session": "Keep the session",
+ "Chaque nouvelle tâche part dans une nouvelle session Claude, au contexte vide : moins de jetons. L’agent reprend à partir de la note save_progress.": "Each new task starts in a new Claude session with an empty context: fewer tokens. The agent picks up from the save_progress note.",
+ "Les tâches suivantes continuent dans la même conversation : utile pour de petites tâches liées, mais le contexte grossit à chaque tâche.": "Following tasks continue in the same conversation: useful for small linked tasks, but the context grows with every task.",
+ "Nouvelle session pour cette tâche : contexte vide, la conversation précédente est fermée pour économiser les jetons.": "New session for this task: empty context, the previous conversation is closed to save tokens.",
 }
 export default EN

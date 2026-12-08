@@ -504,6 +504,46 @@ pub fn changer_mode(d: &Directs, agent: i64, auto: bool) -> Result<(), String> {
     ouvrir(d, agent, &r.0, &r.1, &r.2, &r.3)
 }
 
+/// Ligne affichée quand Forge ouvre une nouvelle session pour la tâche suivante (#1126).
+fn ligne_nouvelle_session() -> String {
+    serde_json::json!({ "type": "session", "neuve": true }).to_string()
+}
+
+/// Nouvelle session Claude pour la tâche suivante (#1126) : Forge relance Claude Code dans le même mode, sans
+/// `--resume`, donc avec un contexte vide. Rien à faire si sa conversation n'a pas encore commencé (pas de session),
+/// ni pour les IA par tours (Codex, Cursor, Gemini : hors de #1126). Rend `true` si une session neuve a été ouverte.
+/// La tâche de l'agent ne bouge pas : c'est la même clé, donc le même agent pour POP.
+pub fn nouvelle_session(d: &Directs, agent: i64) -> Result<bool, String> {
+    if d.1.lock().unwrap().contains_key(&agent) {
+        return Ok(false);
+    }
+    let (r, lignes) = {
+        let mut sessions = d.0.lock().unwrap();
+        let s = sessions
+            .get_mut(&agent)
+            .ok_or("Ce terminal n'est plus ouvert : rouvrez-le avec « + Terminal ».")?;
+        if s.etat.lock().unwrap().session.is_none() {
+            return Ok(false);
+        }
+        let _ = s.process.kill();
+        let _ = s.process.wait();
+        let mut r = s.relance.clone();
+        r.1 = avec_mode(&r.1, auto_demande(&r.1), None);
+        (r, s.lignes.clone())
+    };
+    pop_link::journal::info(
+        "terminal",
+        &format!("agent {agent} · nouvelle session pour la tâche suivante"),
+    );
+    ajouter(&lignes, ligne_nouvelle_session());
+    ouvrir(d, agent, &r.0, &r.1, &r.2, &r.3)?;
+    Ok(true)
+}
+
+/// Début du premier message d'une session neuve (#1126) : ce qu'elle doit relire, puisqu'elle ne sait rien des tâches
+/// d'avant. Il passe par l'entrée de Claude Code (JSON), pas par la ligne de commande : les accents ne gênent pas.
+pub const REPRISE_SESSION: &str = "Nouvelle session pour cette tâche : la conversation précédente est fermée pour économiser les jetons, tu repars d'un contexte vide. Avant de travailler : réserve la tâche avec claim_task (il rend la dernière note save_progress : reprends à partir d'elle), lis-la avec get_task, lis le brief de style avec get_style_brief et tes messages non lus avec read_messages.";
+
 /// Écrit à l'agent : du texte et, au besoin, des images collées (#613) ; `vignettes` (data URL réduites) ne servent
 /// qu'à l'affichage dans le fil.
 pub fn ecrire(
@@ -1517,6 +1557,67 @@ mod tests {
         let l = attendre_ligne(&d, 9, "--permission-mode auto --resume s1");
         assert_eq!(l.auto, Some(true));
         fermer(&d, 9);
+    }
+
+    /// #1126 : une nouvelle session relance Claude Code sans `--resume`, dans le même mode, et garde le fil affiché ;
+    /// avant que sa conversation ait commencé (pas de session), rien n'est relancé.
+    #[cfg(unix)]
+    #[test]
+    fn nouvelle_session_sans_reprise() {
+        let d = Directs::default();
+        // Pas encore de ligne init : pas de session à fermer.
+        let muet: Vec<String> = ["-c", "sleep 5", "x"].map(String::from).to_vec();
+        ouvrir(
+            &d,
+            12,
+            Path::new("/bin/sh"),
+            &muet,
+            Path::new("/tmp"),
+            "pop_x",
+        )
+        .unwrap();
+        assert!(!nouvelle_session(&d, 12).unwrap());
+        fermer(&d, 12);
+        let script = r#"echo "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s1\",\"permissionMode\":\"auto\"}"; echo "ARGS $*"; sleep 5"#;
+        let args: Vec<String> = [
+            "-c",
+            script,
+            "x",
+            "--permission-mode",
+            "auto",
+            "--resume",
+            "s0",
+        ]
+        .map(String::from)
+        .to_vec();
+        ouvrir(
+            &d,
+            13,
+            Path::new("/bin/sh"),
+            &args,
+            Path::new("/tmp"),
+            "pop_x",
+        )
+        .unwrap();
+        attendre_ligne(&d, 13, "ARGS");
+        assert!(nouvelle_session(&d, 13).unwrap());
+        attendre_ligne(&d, 13, "\"neuve\":true");
+        // Le fil d'avant reste affiché : la première ligne ARGS (avec --resume s0), puis celle de la session neuve.
+        let l = (0..200)
+            .find_map(|_| {
+                let l = lire(&d, 13, 0).unwrap();
+                if l.lignes.iter().filter(|x| x.starts_with("ARGS")).count() >= 2 {
+                    return Some(l);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                None
+            })
+            .expect("pas de relance");
+        let args: Vec<&String> = l.lignes.iter().filter(|x| x.starts_with("ARGS")).collect();
+        assert!(args[0].contains("--resume s0"), "{}", args[0]);
+        assert_eq!(args[1], "ARGS --permission-mode auto");
+        assert_eq!(l.auto, Some(true));
+        fermer(&d, 13);
     }
 
     /// #663 : Claude Code qui refuse le mode auto, soit en s'arrêtant tout de suite, soit en démarrant dans un autre

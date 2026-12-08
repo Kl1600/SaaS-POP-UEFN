@@ -813,6 +813,13 @@ struct Interrompu {
     map: String,
     session: Option<String>,
     auto: bool,
+    /// Une nouvelle session Claude pour chaque tâche (#1126), sinon la même session garde le fil (petites tâches liées).
+    #[serde(default = "vrai")]
+    par_tache: bool,
+}
+
+fn vrai() -> bool {
+    true
 }
 
 #[derive(Default)]
@@ -882,6 +889,7 @@ async fn direct_ouvrir(
                 map: map.clone(),
                 session: None,
                 auto: auto.unwrap_or(false),
+                par_tache: true,
             },
         );
     });
@@ -1093,6 +1101,52 @@ fn direct_lire(
         });
     }
     direct::lire(&d, agent, depuis)
+}
+
+/// Confie une tâche à un agent en direct (#1126) : `libre` dit qu'il ne tient plus de tâche pas finie. Avec « une
+/// session par tâche » (par défaut), Forge ouvre alors une nouvelle session Claude, au contexte vide, et lui dit quoi
+/// relire ; sinon la consigne part dans la conversation en cours. Rend `true` si une session neuve a été ouverte.
+#[tauri::command]
+fn direct_tache(
+    app: AppHandle,
+    d: tauri::State<'_, direct::Directs>,
+    agent: i64,
+    texte: String,
+    libre: bool,
+) -> Result<bool, String> {
+    let t = texte.trim();
+    if t.is_empty() || t.len() > 8000 {
+        return Err("Message vide ou trop long.".into());
+    }
+    let par_tache = reprises(&app, |l| l.get(&agent).is_none_or(|i| i.par_tache));
+    let neuve = libre && par_tache && direct::nouvelle_session(&d, agent)?;
+    if neuve {
+        // La session d'avant n'est plus à reprendre après un plantage : la neuve la remplace dès son init.
+        reprises(&app, |l| {
+            if let Some(i) = l.get_mut(&agent) {
+                i.session = None;
+            }
+        });
+        let texte = format!("{}\n\n{t}", direct::REPRISE_SESSION);
+        direct::ecrire(&d, agent, &texte, &[], &[])?;
+    } else {
+        direct::ecrire(&d, agent, t, &[], &[])?;
+    }
+    Ok(neuve)
+}
+
+/// Réglage « une session par tâche » d'un agent en direct (#1126) : le lit, ou le change avec `actif`.
+#[tauri::command]
+fn direct_par_tache(app: AppHandle, agent: i64, actif: Option<bool>) -> bool {
+    reprises(&app, |l| match l.get_mut(&agent) {
+        Some(i) => {
+            if let Some(v) = actif {
+                i.par_tache = v;
+            }
+            i.par_tache
+        }
+        None => true,
+    })
 }
 
 #[tauri::command]
@@ -1806,6 +1860,8 @@ fn main() {
             direct_oublier,
             direct_relancer,
             direct_mode,
+            direct_tache,
+            direct_par_tache,
             direct_autoriser,
             connexion_claude,
             claude_installer,

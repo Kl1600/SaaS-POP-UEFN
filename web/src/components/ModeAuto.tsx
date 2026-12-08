@@ -8,7 +8,7 @@ import { useApp } from '../state'
 import { api } from '../api'
 import { tr } from '../i18n/t'
 import { codeEtat } from '../forgeEtat'
-import { IA_DIRECTES, consigneTache, numeroLibre, ouvrirClaudeDirect } from './ForgeAgents'
+import { IA_DIRECTES, confierDirect, consigneTache, numeroLibre, ouvrirClaudeDirect } from './ForgeAgents'
 import { LIMITE_MAX, LIMITE_MIN, activerModeAuto, changerLimite, changerStatutAuto, lireLimite, modeAutoActif, useModeAuto } from '../modeAutoEtat'
 
 type Invoke = <T = any>(cmd: string, args?: Record<string, unknown>) => Promise<T>
@@ -55,7 +55,8 @@ export function PiloteAuto({ mapId, invoke, etat }: { mapId: number; invoke: Inv
       const auTravail = enDirect.filter(occupe)
       const confier = async (agent: number, t: any) => {
         await api.post(`/api/maps/${mapId}/agents/${agent}/assign`, { number: t.number })
-        await invoke('direct_ecrire', { agent, texte: consigneTache(app.map?.name ?? '', t) })
+        // L'agent n'a plus de tâche (#1126) : nouvelle session Claude, sauf s'il garde la même.
+        await confierDirect(invoke, agent, consigneTache(app.map?.name ?? '', t), true)
       }
       // 1. Les agents qui ont fini reçoivent la tâche suivante.
       let i = 0

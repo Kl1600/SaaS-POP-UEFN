@@ -3,6 +3,11 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.90 · 08/12/2026
+- Agents Claude en direct : chaque nouvelle tâche part dans une nouvelle session, au contexte vide (moins de jetons) ; l'agent reprend à partir de sa note de progression.
+- Réglage par agent : « Session par tâche » (par défaut) ou « Garder la session » pour de petites tâches liées.
+- Le nom d'un agent montre la tâche qu'il tient (« Claude · agent 1 · #49 ») ; le total « Session » des jetons repart de zéro à chaque tâche.
+
 ## 0.3.89 · 08/12/2026
 - UEFN fermé : Forge le dit (« UEFN est fermé ») et propose « Ouvrir UEFN », au lieu de rester sur « UEFN démarre… ».
 - Un client Fortnite ouvert, qui empêche UEFN de démarrer, est signalé.

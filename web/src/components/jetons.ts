@@ -31,6 +31,8 @@ export function suivreConso() {
     // Claude Code envoie une ligne `system` / `init` à chaque tour : le vrai redémarrage, ce sont les lignes de Forge
     // `fin` (processus arrêté, puis « Relancer ») et `mode` (mode changé : Claude est relancé).
     if (ligne.includes('"type":"fin"') || ligne.includes('"type":"mode"')) { cumul = 0; return [ligne, total] }
+    // Nouvelle session pour la tâche suivante (#1126) : le total « Session » repart de zéro, pour comparer les tâches.
+    if (ligne.includes('"type":"session"')) { cumul = 0; return [ligne, CONSO_VIDE] }
     if (!ligne.includes('"type":"result"')) return [ligne, total]
     let v: any
     try { v = JSON.parse(ligne) } catch { return [ligne, total] }

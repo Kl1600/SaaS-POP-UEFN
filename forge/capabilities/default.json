@@ -32,6 +32,8 @@
     "allow-direct-relancer",
     "allow-direct-autoriser",
     "allow-direct-mode",
+    "allow-direct-tache",
+    "allow-direct-par-tache",
     "allow-connexion-claude",
     "allow-claude-installer",
     "allow-codex-installer",
