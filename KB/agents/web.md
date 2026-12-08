@@ -807,3 +807,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : Ouverture (Forge.tsx) en mode simple, sans « Gérer » (prop gerer absente) ; réglage forge_ouverture respecté
 Reste : rien
 ```
+
+```
+FAIT | #1079 Forge simple · onglets en haut (façon Chrome) : Ma map, Studio en direct, Documents, une tâche par onglet | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : composant Onglets (Forge.tsx), sections studio (ForgeEquipe) et docs (Pages, Plan2D, Board) ; onglets de tâches fermables
+Reste : glisser/réordonner les onglets (hors périmètre)
+```
