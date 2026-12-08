@@ -5872,5 +5872,14 @@ const EN: Record<string, string> = {
  "Documents": "Documents",
  "Onglets": "Tabs",
  "Fermer l'onglet #{0}": "Close tab #{0}",
+ "Fermé : ouvrez l’option « Assets Fortnite » dans Réglages → Map.": "Closed: turn on the “Fortnite assets” option in Settings → Map.",
+ "Assets Fortnite ouverts : choisissez le style Fortnite dans le brief de style si vous le voulez.": "Fortnite assets on: choose the Fortnite style in the style brief if you want it.",
+ "Map en 100 % custom : les IA ne posent plus d’assets Fortnite.": "Map in 100% custom: AIs no longer place Fortnite assets.",
+ "Votre compte, la map, l’apparence, la dictée, les mises à jour et l’aide de POP Forge.": "Your account, the map, appearance, dictation, updates and help for POP Forge.",
+ "Les réglages de {0}, pour toutes les IA qui y travaillent.": "Settings of {0}, for every AI working on it.",
+ "Choisissez une map pour voir ses réglages.": "Choose a map to see its settings.",
+ "Assets Fortnite": "Fortnite assets",
+ "Fermé : 100 % custom, tout en 3D Blender. Ouvert : le brief peut choisir le style Fortnite.": "Off: 100% custom, everything in Blender 3D. On: the brief can choose the Fortnite style.",
+ "Seul un admin du studio change ce réglage. Fermé : 100 % custom, tout en 3D Blender.": "Only a studio admin can change this setting. Off: 100% custom, everything in Blender 3D.",
 }
 export default EN

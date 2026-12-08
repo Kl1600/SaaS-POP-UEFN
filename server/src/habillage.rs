@@ -1380,7 +1380,9 @@ mod tests {
             "INSERT INTO users (id, email, name, password_hash, email_verified_at) VALUES (1, 'a@a.fr', 'Ben', 'x', datetime('now'))",
             "INSERT INTO studios (id, name) VALUES (1, 'S')",
             "INSERT INTO memberships (studio_id, user_id, role) VALUES (1, 1, 'owner')",
-            "INSERT INTO maps (id, studio_id, name) VALUES (7, 1, 'M')",
+            // Props Fortnite : option « Assets Fortnite » ouverte et brief en style Fortnite (#1103).
+            "INSERT INTO maps (id, studio_id, name, fortnite_assets) VALUES (7, 1, 'M', 1)",
+            "INSERT INTO style_briefs (map_id, mode) VALUES (7, 'fortnite')",
         ] {
             sqlx::query(q).execute(&st.db).await.unwrap();
         }

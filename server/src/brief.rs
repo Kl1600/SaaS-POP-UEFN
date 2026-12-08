@@ -17,19 +17,36 @@ use serde_json::{json, Value};
 pub const MAX_REFS: i64 = 6;
 
 /// Modes de direction de la map (#1020) : `fortnite` (assets Fortnite, complétés par de la 3D Blender) ou `custom`
-/// (tout en 3D Blender, sans assets Fortnite).
+/// (tout en 3D Blender, sans assets Fortnite). Depuis #1103, `custom` est le mode par défaut, et `fortnite` n'existe
+/// que si un humain a ouvert l'option « Assets Fortnite » de la map.
 pub const MODES: [&str; 2] = ["fortnite", "custom"];
 
 /// Refus des outils qui posent des pièces Fortnite sur une map 100 % custom.
-pub const REFUS_CUSTOM: &str = "Map 100 % custom (brief de style, mode custom) : pas de pièces Fortnite. Utilisez le kit cartoon (import_kit, puis build_modular avec kit « cartoon ») ou modélisez avec Blender (blender_build, compétence studio3d) et importez avec import_asset.";
+pub const REFUS_CUSTOM: &str = "Map 100 % custom : pas de pièces Fortnite. Utilisez le kit cartoon (import_kit, puis build_modular avec kit « cartoon ») ou modélisez avec Blender (blender_build, compétence studio3d) et importez avec import_asset. Les assets Fortnite sont une option fermée par défaut : seul un humain l'ouvre, dans POP Forge → Réglages → Map, puis choisit le style Fortnite dans le brief.";
 
-/// Le mode de direction de la map (`fortnite` sans brief).
+/// Refus du mode `fortnite` dans le brief tant que l'option est fermée (#1103).
+pub const REFUS_OPTION: &str = "Le style Fortnite est fermé sur cette map : POP Forge travaille en 100 % custom. Seul un humain peut ouvrir l'option, dans POP Forge → Réglages → Map → Assets Fortnite. Ne l'ouvrez pas vous-même et ne le demandez que si votre humain veut des assets Fortnite.";
+
+/// L'option « Assets Fortnite » de la map (#1103), fermée par défaut ; seul un humain la change (PATCH /api/maps/{id}).
+pub async fn fortnite_autorise(st: &AppState, mid: i64) -> Result<bool, AppError> {
+    let v: Option<i64> = sqlx::query_scalar("SELECT fortnite_assets FROM maps WHERE id = ?")
+        .bind(mid)
+        .fetch_optional(&st.db)
+        .await?;
+    Ok(v.unwrap_or(0) != 0)
+}
+
+/// Le mode de direction de la map : `custom` sans brief, et toujours `custom` tant que l'option « Assets Fortnite »
+/// est fermée (#1103), même si le brief disait `fortnite` avant qu'elle se ferme.
 pub async fn mode(st: &AppState, mid: i64) -> Result<String, AppError> {
+    if !fortnite_autorise(st, mid).await? {
+        return Ok("custom".into());
+    }
     let m: Option<String> = sqlx::query_scalar("SELECT mode FROM style_briefs WHERE map_id = ?")
         .bind(mid)
         .fetch_optional(&st.db)
         .await?;
-    Ok(m.unwrap_or_else(|| "fortnite".into()))
+    Ok(m.unwrap_or_else(|| "custom".into()))
 }
 
 /// Refuse si la map est en mode 100 % custom.
@@ -78,17 +95,18 @@ pub async fn lire(st: &AppState, mid: i64) -> Result<Value, AppError> {
         })
         .collect();
     let lj = |s: &str| serde_json::from_str::<Value>(s).unwrap_or(json!([]));
+    let (mode, fortnite) = (mode(st, mid).await?, fortnite_autorise(st, mid).await?);
     Ok(match b {
         Some(b) => json!({
             "written": true,
             "experience": b.0, "theme": b.1, "kit_main": b.2, "kit_second": b.3, "palette": lj(&b.4),
             "ambiance": b.5, "forbidden": lj(&b.6), "updated_by": b.7, "updated_at": b.8, "props_kits": lj(&b.9),
-            "mode": b.10, "refs": refs,
+            "mode": mode, "fortnite_assets": fortnite, "refs": refs,
         }),
         None => json!({
             "written": false,
             "experience": "", "theme": "", "kit_main": "", "kit_second": "", "palette": [], "ambiance": "",
-            "forbidden": [], "props_kits": [], "mode": "fortnite", "refs": refs,
+            "forbidden": [], "props_kits": [], "mode": mode, "fortnite_assets": fortnite, "refs": refs,
             "help": "Pas encore de brief : écrivez-le avec votre humain (set_style_brief) avant de dessiner le plan.",
         }),
     })
@@ -123,6 +141,9 @@ pub async fn ecrire(st: &AppState, ctx: &MapCtx, b: &Value) -> Result<Value, App
             return Err(bad(
                 "Mode : « fortnite » (assets Fortnite, complétés par de la 3D Blender) ou « custom » (tout en 3D Blender).",
             ));
+        }
+        if m == "fortnite" && !fortnite_autorise(st, ctx.map_id).await? {
+            return Err(bad(REFUS_OPTION));
         }
     }
     let palette = match b.get("palette").filter(|v| !v.is_null()) {
@@ -161,7 +182,7 @@ pub async fn ecrire(st: &AppState, ctx: &MapCtx, b: &Value) -> Result<Value, App
         None => None,
         Some(v) => Some(json!(crate::kits_props::valider_choix(v)?).to_string()),
     };
-    sqlx::query("INSERT OR IGNORE INTO style_briefs (map_id) VALUES (?)")
+    sqlx::query("INSERT OR IGNORE INTO style_briefs (map_id, mode) VALUES (?, 'custom')")
         .bind(ctx.map_id)
         .execute(&st.db)
         .await?;
@@ -276,7 +297,9 @@ mod tests {
     use super::*;
     use crate::access::Role;
 
-    /// #1020 : le mode de direction est rendu, validé, gardé ; en mode custom, build_modular et dress_zone refusent.
+    /// #1020, #1103 : le mode de direction est rendu, validé, gardé ; `custom` par défaut, et `fortnite` seulement avec
+    /// l'option « Assets Fortnite » ouverte par un humain ; en mode custom, build_modular, dress_zone, scatter_props
+    /// et place_mesh (mesh Fortnite) refusent.
     #[tokio::test]
     async fn mode_de_direction() {
         let st = crate::test_state().await;
@@ -286,7 +309,7 @@ mod tests {
             "INSERT INTO memberships (studio_id, user_id, role) VALUES (1, 1, 'owner')",
             "INSERT INTO maps (id, studio_id, name) VALUES (7, 1, 'GrassCutter')",
             "INSERT INTO maps (id, studio_id, name) VALUES (8, 1, 'Ancienne')",
-            "INSERT INTO style_briefs (map_id, theme, kit_main) VALUES (8, 'ville', 'HLOD_City')",
+            "INSERT INTO style_briefs (map_id, theme, kit_main, mode) VALUES (8, 'ville', 'HLOD_City', 'fortnite')",
         ] {
             sqlx::query(q).execute(&st.db).await.unwrap();
         }
@@ -301,41 +324,58 @@ mod tests {
                 sid: String::new(),
             },
         };
-        // Sans brief, et pour un brief écrit avant #1020 : mode fortnite.
-        assert_eq!(lire(&st, 7).await.unwrap()["mode"], "fortnite");
-        assert_eq!(lire(&st, 8).await.unwrap()["mode"], "fortnite");
-        assert_eq!(mode(&st, 8).await.unwrap(), "fortnite");
+        // Nouvelle map : mode custom, option fermée.
+        let b = lire(&st, 7).await.unwrap();
+        assert_eq!(b["mode"], "custom");
+        assert_eq!(b["fortnite_assets"], false);
+        // Brief en mode fortnite mais option fermée : custom quand même.
+        assert_eq!(lire(&st, 8).await.unwrap()["mode"], "custom");
+        assert_eq!(mode(&st, 8).await.unwrap(), "custom");
         // Un mode inconnu est refusé.
         assert!(ecrire(&st, &ctx, &json!({ "mode": "lego" })).await.is_err());
-        // Écrire le mode ne touche pas au reste, et réciproquement.
-        ecrire(&st, &ctx, &json!({ "theme": "jardin cartoon" }))
+        // Option fermée : le style Fortnite est refusé, avec le chemin du réglage.
+        let e = ecrire(&st, &ctx, &json!({ "mode": "fortnite" }))
             .await
-            .unwrap();
-        let b = ecrire(&st, &ctx, &json!({ "mode": "custom" }))
+            .unwrap_err();
+        assert!(format!("{e:?}").contains("Réglages → Map"), "{e:?}");
+        // Écrire le brief sans mode : custom par défaut, et le reste est gardé.
+        let b = ecrire(&st, &ctx, &json!({ "theme": "jardin cartoon" }))
             .await
             .unwrap();
         assert_eq!(b["mode"], "custom");
         assert_eq!(b["theme"], "jardin cartoon");
-        let b = ecrire(&st, &ctx, &json!({ "ambiance": "midi" }))
-            .await
-            .unwrap();
-        assert_eq!(b["mode"], "custom");
         // Mode custom : pas de pièces Fortnite.
         let e = crate::modulaire::construire(&st, 7, &json!({ "kit": "HLOD_City" }))
             .await
             .unwrap_err();
         assert!(format!("{e:?}").contains("100 % custom"), "{e:?}");
+        assert!(format!("{e:?}").contains("Réglages → Map"), "{e:?}");
         let e = crate::habillage::preparer(&st, 7, &json!({ "zone_id": 1 }))
             .await
             .unwrap_err();
         assert!(format!("{e:?}").contains("100 % custom"), "{e:?}");
-        // Retour en mode fortnite : build_modular ne refuse plus pour le mode (kit inconnu ici, faute de graine).
-        ecrire(&st, &ctx, &json!({ "mode": "fortnite" }))
+        // L'humain ouvre l'option (PATCH /api/maps/7, seule route qui l'écrit) : le style Fortnite s'accepte.
+        sqlx::query("UPDATE maps SET fortnite_assets = 1 WHERE id IN (7, 8)")
+            .execute(&st.db)
             .await
             .unwrap();
+        assert_eq!(mode(&st, 7).await.unwrap(), "custom");
+        assert_eq!(mode(&st, 8).await.unwrap(), "fortnite");
+        let b = ecrire(&st, &ctx, &json!({ "mode": "fortnite" }))
+            .await
+            .unwrap();
+        assert_eq!(b["mode"], "fortnite");
+        assert_eq!(b["fortnite_assets"], true);
+        // build_modular ne refuse plus pour le mode (kit inconnu ici, faute de graine).
         let e = crate::modulaire::construire(&st, 7, &json!({ "kit": "HLOD_City" }))
             .await
             .unwrap_err();
         assert!(!format!("{e:?}").contains("100 % custom"), "{e:?}");
+        // L'option refermée : retour au 100 % custom, sans toucher au brief.
+        sqlx::query("UPDATE maps SET fortnite_assets = 0 WHERE id = 7")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(lire(&st, 7).await.unwrap()["mode"], "custom");
     }
 }

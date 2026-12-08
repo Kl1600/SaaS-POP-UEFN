@@ -141,7 +141,8 @@ pour POP Forge et UEFN.
 
 ## 9. Le kit cartoon des maps 100 % custom (#1021)
 
-Une map en mode `custom` (brief de style, décision du 07/12) n'utilise aucune pièce Fortnite : tout vient de Blender.
+Une map en mode `custom` (le mode par défaut de POP Forge depuis la décision du 08/12, #1103) n'utilise aucune pièce
+Fortnite : tout vient de Blender.
 Pour que ses pièces aillent ensemble, partez du **kit cartoon** : 13 scripts vérifiés qui partagent la même palette, les
 mêmes outils (`kit_mat`, `colorier`, `dalle`, `pop_verifier_kit`) et les cotes de la grille de Fortnite. Style visé :
 un jeu cartoon simple et efficace (maps tycoon, Grasscutter) : couleurs saturées, formes rondes et épaisses, pas de

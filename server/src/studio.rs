@@ -225,6 +225,9 @@ pub struct MapPatch {
     genre: Option<String>,
     release_date: Option<String>,
     status: Option<String>,
+    /// Option « Assets Fortnite » (#1103) : fermée par défaut ; seule cette route (session d'un humain, admin du
+    /// studio) la change, aucun outil MCP.
+    fortnite_assets: Option<bool>,
 }
 
 pub async fn update_map(
@@ -263,6 +266,14 @@ pub async fn update_map(
             .bind(mid)
             .execute(&st.db)
             .await?;
+    }
+    if let Some(f) = b.fortnite_assets {
+        sqlx::query("UPDATE maps SET fortnite_assets = ? WHERE id = ?")
+            .bind(f as i64)
+            .bind(mid)
+            .execute(&st.db)
+            .await?;
+        crate::access::notify(&st, mid, json!({ "t": "refresh", "what": "brief" }));
     }
     Ok(Json(json!({ "ok": true })))
 }

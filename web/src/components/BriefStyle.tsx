@@ -1,7 +1,9 @@
 // Brief de style de la map (#816) : ce que l'IA lit avant de dessiner le plan ou de construire. L'expérience en
 // entrant, le thème, le kit Fortnite principal (et un secondaire), un ou deux kits de props et décoration (#914), la
 // palette, l'ambiance, les interdits et 2 à 6 images de référence fournies par l'humain. Le mode de direction (#1020)
-// dit si la map part des assets Fortnite ou se fait tout en 3D Blender : en mode custom, pas de kit Fortnite.
+// dit si la map part des assets Fortnite ou se fait tout en 3D Blender : en mode custom, pas de kit Fortnite. Depuis
+// #1103, le 100 % custom est le défaut, et le style Fortnite ne se choisit que si l'option « Assets Fortnite » de la
+// map est ouverte (POP Forge → Réglages → Map).
 import { useEffect, useRef, useState } from 'react'
 import { LayoutGrid, Paintbrush, Pencil, Plus, Trash2 } from '../icons'
 import { api } from '../api'
@@ -13,7 +15,7 @@ type Ref = { id: number; name: string; url: string | null }
 type Brief = {
   written: boolean; experience: string; theme: string; kit_main: string; kit_second: string; palette: string[]
   ambiance: string; forbidden: string[]; refs: Ref[]; updated_by?: string | null; props_kits: string[]
-  mode: Mode
+  mode: Mode; fortnite_assets?: boolean
 }
 type Mode = 'fortnite' | 'custom'
 
@@ -25,16 +27,19 @@ function choixModes(): { mode: Mode; titre: string; aide: string }[] {
   ]
 }
 
-function ChoixMode({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => void }) {
+function ChoixMode({ mode, fortnite, onChange }: { mode: Mode; fortnite: boolean; onChange: (m: Mode) => void }) {
   return (
     <fieldset className="brief-modes">
       <legend className="label">{tr("Mode de direction")}</legend>
-      {choixModes().map(c => (
-        <label key={c.mode} className={'brief-mode' + (mode === c.mode ? ' choisi' : '')}>
-          <input type="radio" name="brief-mode" checked={mode === c.mode} onChange={() => onChange(c.mode)} />
-          <span><strong>{c.titre}</strong><span className="small muted">{c.aide}</span></span>
-        </label>
-      ))}
+      {choixModes().map(c => {
+        const ferme = c.mode === 'fortnite' && !fortnite
+        return (
+          <label key={c.mode} className={'brief-mode' + (mode === c.mode ? ' choisi' : '')} style={ferme ? { opacity: 0.55 } : undefined}>
+            <input type="radio" name="brief-mode" checked={mode === c.mode} disabled={ferme} onChange={() => onChange(c.mode)} />
+            <span><strong>{c.titre}</strong><span className="small muted">{ferme ? tr("Fermé : ouvrez l’option « Assets Fortnite » dans Réglages → Map.") : c.aide}</span></span>
+          </label>
+        )
+      })}
     </fieldset>
   )
 }
@@ -189,7 +194,7 @@ export function BriefStyle({ mapId }: { mapId: number }) {
         ambiance: edition.ambiance,
         palette: edition.palette.map(c => c.trim().toUpperCase()).filter(Boolean),
         forbidden: edition.forbidden.map(c => c.trim()).filter(Boolean),
-        props_kits: edition.props_kits ?? [], mode: edition.mode ?? 'fortnite',
+        props_kits: edition.props_kits ?? [], mode: edition.mode ?? 'custom',
       })
       setEdition(null); reload()
     } catch (e: any) { toast(e.message, true) }
@@ -213,7 +218,7 @@ export function BriefStyle({ mapId }: { mapId: number }) {
   }
 
   const b = edition ?? data
-  const custom = (b.mode ?? 'fortnite') === 'custom'
+  const custom = (b.mode ?? 'custom') === 'custom'
   const champ = (k: 'experience' | 'theme' | 'kit_main' | 'kit_second' | 'ambiance', label: string, aide: string) => (
     <label className="label">{label}
       <input className="field" value={b[k]} placeholder={aide} onChange={e => setEdition({ ...b, [k]: e.target.value })} />
@@ -228,7 +233,7 @@ export function BriefStyle({ mapId }: { mapId: number }) {
         <div className="brief-form">
           {champ('experience', tr("L’expérience en entrant"), tr("Une phrase : « un hall gigantesque, où l’on entre par une réception »"))}
           {champ('theme', tr("Thème"), tr("Ex. banque Art déco des années 30"))}
-          <ChoixMode mode={b.mode ?? 'fortnite'} onChange={mode => setEdition({ ...b, mode })} />
+          <ChoixMode mode={b.mode ?? 'custom'} fortnite={!!data.fortnite_assets} onChange={mode => setEdition({ ...b, mode })} />
           {!custom && <>
           <div className="brief-ligne">
             {champ('kit_main', tr("Kit Fortnite principal"), 'ArtDeco_Bank')}
@@ -268,7 +273,7 @@ export function BriefStyle({ mapId }: { mapId: number }) {
           {data.experience && <p className="brief-exp">{tr("« {0} »", [data.experience])}</p>}
           <dl>
             {data.theme && <><dt>{tr("Thème")}</dt><dd>{data.theme}</dd></>}
-            <dt>{tr("Mode")}</dt><dd>{choixModes().find(c => c.mode === (data.mode ?? 'fortnite'))?.titre}</dd>
+            <dt>{tr("Mode")}</dt><dd>{choixModes().find(c => c.mode === (data.mode ?? 'custom'))?.titre}</dd>
             {data.mode !== 'custom' && data.kit_main && <><dt>{tr("Kit")}</dt><dd>{data.kit_main}{data.kit_second ? ` · ${data.kit_second}` : ''}</dd></>}
             {data.mode !== 'custom' && (data.props_kits ?? []).length > 0 && <><dt>{tr("Kits de props")}</dt><dd>{data.props_kits.join(' · ')}</dd></>}
             {data.ambiance && <><dt>{tr("Ambiance")}</dt><dd>{data.ambiance}</dd></>}

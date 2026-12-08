@@ -602,7 +602,21 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
       <p className="sub">{phrase}</p>
       <div className="forge-reglages-lignes">{contenu}</div>
     </section>
-  const categories: [string, string][] = [['compte', tr("Compte")], ['apparence', tr("Apparence")], ['dictee', tr("Dictée vocale")], ['maj', tr("Mises à jour")], ['aide', tr("Aide")], ['nouveautes', tr("Nouveautés")]]
+  // Option « Assets Fortnite » de la map (#1103, décision du 08/12) : POP Forge travaille en 100 % custom ; seul un
+  // admin du studio l'ouvre ici (aucun outil d'IA ne la change).
+  const mapId = app.map?.id ?? null
+  const { data: brief, reload: relireBrief } = useLoad<{ fortnite_assets?: boolean }>(mapId ? `/api/maps/${mapId}/brief` : null, [mapId])
+  useLive(['brief'], relireBrief)
+  const adminMap = ['admin', 'owner'].includes(app.role)
+  const changerFortnite = async (ouvert: boolean) => {
+    if (!mapId) return
+    try {
+      await api.patch(`/api/maps/${mapId}`, { fortnite_assets: ouvert })
+      await relireBrief()
+      app.toast(ouvert ? tr("Assets Fortnite ouverts : choisissez le style Fortnite dans le brief de style si vous le voulez.") : tr("Map en 100 % custom : les IA ne posent plus d’assets Fortnite."))
+    } catch (e: any) { app.toast(e.message, true) }
+  }
+  const categories: [string, string][] = [['compte', tr("Compte")], ['map', tr("Map")], ['apparence', tr("Apparence")], ['dictee', tr("Dictée vocale")], ['maj', tr("Mises à jour")], ['aide', tr("Aide")], ['nouveautes', tr("Nouveautés")]]
   const [active, setActive] = useState('compte')
   // La catégorie lue est surlignée dans la navigation de la page : la dernière carte dont le haut a passé le haut de
   // la zone qui défile (ou la dernière tout en bas) ; une catégorie choisie dans la navigation le reste
@@ -628,7 +642,7 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
   return <div className="stack" style={{ gap: 24 }}>
     <div>
       <h1 className="forge-h1">{tr("Réglages")}</h1>
-      <p className="sub">{tr("Votre compte, l’apparence, la dictée, les mises à jour et l’aide de POP Forge.")}</p>
+      <p className="sub">{tr("Votre compte, la map, l’apparence, la dictée, les mises à jour et l’aide de POP Forge.")}</p>
     </div>
     <div className="forge-reglages">
       <nav className="forge-reglages-nav" aria-label={tr("Catégories des réglages")}>
@@ -638,6 +652,12 @@ function Reglages({ invoke }: { invoke: Invoke | null }) {
         {carte('compte', tr("Compte"), tr("Le compte POP utilisé par Forge et les IA qui y sont connectées."), <>
           {ligne(app.me?.user.name ?? '', app.me?.user.email ?? '', <button className="linkbtn" title={tr("S'ouvre dans le navigateur")} onClick={() => ouvrirSite('/parametres')}>{tr("Gérer mon compte")}</button>)}
           {ligne(tr("IA connectées"), tr("Clés et mode lecture seule de chaque IA"), <button className="linkbtn" onClick={() => ouvrirPOP('/parametres?onglet=ia')}>{tr("Gérer")}</button>)}
+        </>)}
+        {carte('map', tr("Map"), app.map ? tr("Les réglages de {0}, pour toutes les IA qui y travaillent.", [app.map.name]) : tr("Choisissez une map pour voir ses réglages."), app.map && <>
+          {ligne(tr("Assets Fortnite"), adminMap
+            ? tr("Fermé : 100 % custom, tout en 3D Blender. Ouvert : le brief peut choisir le style Fortnite.")
+            : tr("Seul un admin du studio change ce réglage. Fermé : 100 % custom, tout en 3D Blender."),
+            <input type="checkbox" aria-label={tr("Assets Fortnite")} disabled={!adminMap || !brief} checked={!!brief?.fortnite_assets} onChange={e => changerFortnite(e.target.checked)} />)}
         </>)}
         {/* Réglages rangés par catégories (#768). */}
         {carte('apparence', tr("Apparence"), tr("La langue, le thème et ce que Forge montre à l’ouverture."), <>

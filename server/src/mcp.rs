@@ -333,7 +333,7 @@ fn tools() -> Value {
         tool("send_message", "Répond à votre humain dans POP Forge (#381) : body, texte court en français ; canal : le fil du message auquel vous répondez (terminal par défaut, miniature pour l'outil Miniature, studio3d pour l'outil 3D Studio). Pour montrer quelque chose (#758), joignez au plus une pièce : capture, l'id d'une photo de l'île prise avec capture_island (montrer ce que vous avez construit ou un problème vu dans UEFN) ; image, un PNG ou un JPEG en base64 de 5 Mo au plus (un résultat que vous avez fabriqué) ; ou schema, un schéma en texte Mermaid de 8 000 caractères au plus (flowchart, sequenceDiagram, stateDiagram… pour expliquer un plan, une logique de devices ou un enchaînement avant de le construire). Une image ou un schéma quand c'est plus clair qu'un texte, pas à chaque message.", json!({ "body": { "type": "string" }, "canal": { "type": "string", "enum": ["terminal", "miniature", "studio3d"] }, "capture": { "type": "integer" }, "image": { "type": "string" }, "schema": { "type": "string" } }), &["body"]),
         tool("forge_help", "Pages d'aide de POP Forge (#300) : UEFN fermé, serveur MCP arrêté, relais à mettre à jour, compilation en échec, agent qui ne répond plus, liaison, abonnement. query : la question (vide = toutes les pages).", json!({ "query": { "type": "string" } }), &[]),
         tool("get_style_brief", "Brief de style de la map (#816), à lire AVANT de dessiner le plan ou de construire : l'expérience en entrant (une phrase), le mode de direction (#1020 : fortnite, assets Fortnite complétés par de la 3D Blender ; custom, tout en 3D Blender sans pièce Fortnite : build_modular et dress_zone refusent), le thème, le set ou kit Fortnite principal (et au plus un secondaire), la palette, l'ambiance (heure, lumière), les interdits (ex. « pas de nains ») et les images de référence fournies par l'humain. Tout ce que vous posez doit le respecter.", json!({}), &[]),
-        tool("set_style_brief", "Écrit le brief de style avec votre humain (#816) : experience (une phrase), mode (#1020 : « fortnite » par défaut, ou « custom » pour une map 100 % en 3D Blender, à demander à votre humain), theme, kit_main (un set ou kit Fortnite, pas en mode custom : list_kits, search_assets set), kit_second (au plus un), props_kits (au plus 2 kits de props et décoration : list_kits, prop_kits), palette (3 à 5 couleurs #RRGGBB), ambiance, forbidden (liste d'interdits). Seuls les champs donnés changent. Les images de référence s'ajoutent dans POP Forge, par l'humain.", json!({ "experience": { "type": "string" }, "mode": { "type": "string", "enum": ["fortnite", "custom"] }, "theme": { "type": "string" }, "kit_main": { "type": "string" }, "kit_second": { "type": "string" }, "props_kits": { "type": "array", "items": { "type": "string" } }, "palette": { "type": "array", "items": { "type": "string" } }, "ambiance": { "type": "string" }, "forbidden": { "type": "array", "items": { "type": "string" } } }), &[]),
+        tool("set_style_brief", "Écrit le brief de style avec votre humain (#816) : experience (une phrase), mode (#1020, #1103 : « custom » par défaut, map 100 % en 3D Blender ; « fortnite » seulement si votre humain a ouvert l'option « Assets Fortnite » dans POP Forge, sinon refusé : ne la demandez pas de vous-même), theme, kit_main (un set ou kit Fortnite, pas en mode custom : list_kits, search_assets set), kit_second (au plus un), props_kits (au plus 2 kits de props et décoration : list_kits, prop_kits), palette (3 à 5 couleurs #RRGGBB), ambiance, forbidden (liste d'interdits). Seuls les champs donnés changent. Les images de référence s'ajoutent dans POP Forge, par l'humain.", json!({ "experience": { "type": "string" }, "mode": { "type": "string", "enum": ["fortnite", "custom"] }, "theme": { "type": "string" }, "kit_main": { "type": "string" }, "kit_second": { "type": "string" }, "props_kits": { "type": "array", "items": { "type": "string" } }, "palette": { "type": "array", "items": { "type": "string" } }, "ambiance": { "type": "string" }, "forbidden": { "type": "array", "items": { "type": "string" } } }), &[]),
         tool("render_plan", "Image du plan 2D vu de dessus, une par étage (#816) : zones colorées par usage, grille en cases de 5,12 m, noms sur étiquettes blanches, murs, portes, escaliers, apparitions, objectifs dessinés en dernier, repères bordés d'or. Regardez-la (voir, oui par défaut), montrez-la à votre humain et corrigez le plan avec edit_plan jusqu'à ce qu'il le valide dans POP Forge. floor : id d'un étage (tous par défaut).", json!({ "floor": { "type": "integer" }, "voir": { "type": "boolean" } }), &[]),
         tool("blockout_from_plan", "Construit le blockout en couleurs (#667) d'après le plan 2D VALIDÉ par l'humain (#816) : une dalle par zone colorée selon son usage, les murs (3,84 m), les chemins, une colonne par repère, les apparitions et les objectifs ; rien en dehors du plan. Une seule action, annulable. Refusé tant que la version actuelle du plan n'est pas validée dans POP Forge (Plan 2D → « Valider le plan »).", json!({ "task": task }), &[]),
         tool("get_plan", "Plan 2D de la map, étage par étage (#162) : étages (z_min et z_max en cm) et objets (zone, cercle, polygone, chemin, mur, appareil) avec position x, y, taille w, h, rotation et points, en centimètres comme le panneau Détails d'UEFN (X vers l'avant, Y vers la droite). Avec level: true, ajoute les acteurs du niveau UEFN vus de dessus pour comparer.", json!({ "level": { "type": "boolean" } }), &[]),
@@ -374,6 +374,21 @@ pub(crate) fn tool_names() -> Vec<String> {
 }
 
 /// Ajoute au résultat d'un outil qui pose les avertissements du catalogue des assets (#815).
+/// Un mesh du jeu Fortnite (#1103) : dans le catalogue de POP, ou sous /Game/ (le contenu de Fortnite ; ce qu'on
+/// importe va dans le dossier du projet).
+async fn mesh_fortnite(st: &AppState, m: &str) -> Result<bool, AppError> {
+    if m.starts_with("/Game/") {
+        return Ok(true);
+    }
+    let connu: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM fortnite_assets WHERE class = ? OR class = ? || '_C'")
+            .bind(m)
+            .bind(m)
+            .fetch_optional(&st.db)
+            .await?;
+    Ok(connu.is_some())
+}
+
 fn avec_avertissements(mut r: Value, avert: Vec<String>) -> Result<Value, AppError> {
     if !avert.is_empty() {
         r["warnings"] = json!(avert);
@@ -1651,6 +1666,8 @@ async fn call_outil(
         }
         "blockout" => exec(st, o(), "actor_blockout", json!({ "items": a["items"], "folder": a["folder"] })).await,
         "scatter_props" => {
+            // Map 100 % custom (#1103) : scatter_props ne disperse que des props Fortnite du catalogue.
+            crate::brief::exiger_fortnite(st, mid).await?;
             let mut props: Vec<String> = a["props"]
                 .as_array()
                 .into_iter()
@@ -1779,6 +1796,13 @@ async fn call_outil(
             crate::studio3d::construire(st, mid, user.id, agent, &a).await
         }
         "place_mesh" => {
+            // Map 100 % custom (#1103) : pas de mesh Fortnite (catalogue de POP ou contenu /Game/ du jeu) ; les formes
+            // de base du blockout et les meshes importés dans le projet restent permis.
+            if let Some(m) = a["mesh"].as_str().map(str::trim).filter(|m| !m.is_empty()) {
+                if mesh_fortnite(st, m).await? {
+                    crate::brief::exiger_fortnite(st, mid).await?;
+                }
+            }
             let avert = crate::catalogue_assets::controler(
                 st,
                 &a["mesh"].as_str().map(String::from).into_iter().collect::<Vec<_>>(),
@@ -2312,6 +2336,113 @@ mod tests_pose {
     use super::*;
 
     /// #742 : 50 acteurs supprimés en un seul delete_actors → une seule action, faite sans validation (#1034).
+    /// #1103 : map 100 % custom par défaut ; les outils qui posent des pièces Fortnite refusent, avec le chemin du
+    /// réglage ; les formes de base et les meshes importés restent permis ; aucun outil MCP n'ouvre l'option.
+    #[tokio::test]
+    async fn cent_pour_cent_custom_par_defaut() {
+        let st = crate::test_state().await;
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash) VALUES ('ia@a.fr', 'Yanis', 'x') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'owner')")
+            .bind(sid)
+            .bind(uid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let u = AuthUser {
+            id: uid,
+            email: "ia@a.fr".into(),
+            name: "Yanis".into(),
+            sid: String::new(),
+        };
+        let refus = |r: Result<Value, AppError>| {
+            let e = format!("{:?}", r.unwrap_err());
+            assert!(e.contains("100 % custom"), "{e}");
+            assert!(e.contains("Réglages → Map"), "{e}");
+        };
+        refus(
+            call(&st, &u, mid, "scatter_props", json!({ "props": ["/Game/A/B.B_C"], "center": [0, 0, 0], "radius": 500, "count": 3 }))
+                .await,
+        );
+        refus(
+            call(
+                &st,
+                &u,
+                mid,
+                "place_mesh",
+                json!({ "mesh": "/Game/Props/Barque.Barque" }),
+            )
+            .await,
+        );
+        refus(
+            call(
+                &st,
+                &u,
+                mid,
+                "set_style_brief",
+                json!({ "mode": "fortnite" }),
+            )
+            .await,
+        );
+        // Formes de base (blockout) et meshes importés dans le projet : permis.
+        call(&st, &u, mid, "place_mesh", json!({ "shape": "cube" }))
+            .await
+            .unwrap();
+        call(
+            &st,
+            &u,
+            mid,
+            "place_mesh",
+            json!({ "mesh": "/MonProjet/Blender/Ponton.Ponton" }),
+        )
+        .await
+        .unwrap();
+        // Aucun outil MCP ne parle de l'option : elle ne s'ouvre que par POP Forge (PATCH /api/maps/{id}).
+        assert!(!tools().to_string().contains("fortnite_assets"));
+        let f: i64 = sqlx::query_scalar("SELECT fortnite_assets FROM maps WHERE id = ?")
+            .bind(mid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(f, 0);
+        // Option ouverte par l'humain et style Fortnite choisi : place_mesh d'un mesh Fortnite passe le contrôle du mode.
+        sqlx::query("UPDATE maps SET fortnite_assets = 1 WHERE id = ?")
+            .bind(mid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        call(
+            &st,
+            &u,
+            mid,
+            "set_style_brief",
+            json!({ "mode": "fortnite" }),
+        )
+        .await
+        .unwrap();
+        call(
+            &st,
+            &u,
+            mid,
+            "place_mesh",
+            json!({ "mesh": "/Game/Props/Barque.Barque" }),
+        )
+        .await
+        .unwrap();
+    }
+
     #[tokio::test]
     async fn suppression_par_lot_une_seule_action() {
         let st = crate::test_state().await;
