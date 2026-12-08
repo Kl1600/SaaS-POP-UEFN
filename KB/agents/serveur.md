@@ -538,3 +538,10 @@ Fait : outil delete_task (reason, replaced_by) ; copie dans deleted_tasks (0093)
 Piège : une réservation (claim_task) est dans api_tokens.task_id, pas dans le statut : une tâche réservée reste « à faire »
 Reste : renommer ou modifier une tâche par le MCP (hors périmètre)
 ```
+
+```
+FAIT | #1073 Tâches : une création refusée pour une dépendance inconnue crée quand même la tâche | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : server/src/tasks.rs insert_task vérifie les dépendances avant l'INSERT ; test creation_refusee_pour_dependance_inconnue_ne_cree_rien
+Piège : les deps de NewTask sont des numéros de tâche, pas des id
+```
