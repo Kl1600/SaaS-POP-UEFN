@@ -2,6 +2,12 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-12-08 · #1148 · Création d'un agent : Oui, Faire un retour, Assigner une tâche et ✕ pour l'annuler
+- Fait : `ProchaineTache.tsx` : trois choix (Oui ; Faire un retour = champ de texte, l'agent reçoit `consigneRetour` : découper en tâches avec create_task / plan_tasks sans les commencer, puis demander laquelle prendre ; Assigner une tâche = `Selecteur` de toutes les tâches disponibles, remplace « Une autre… »). Prop `annuler` : ✕ en haut à droite de la bulle, passée seulement par la page Agents (`fermer(true)` : arrêt sans `confirm`). Le sélecteur du pied de discussion est masqué tant que la proposition est affichée.
+- Reste : vraie application Forge pas essayée ; fiche du studio et liste IA vues en lecture du code seulement (même composant, sans ✕).
+- Piège : dans Forge simulé, les agents de Forge ne s'affichent que s'ils sont « en direct » : faux pont avec `direct_actifs` → leurs ids et `direct_lire` → `{vivant: true, suite: 0, texte: ''}`. `confirm()` est refusé par l'outil du navigateur : une action qui le demande ne fait rien. Après quelques rechargements de Forge simulé, la session peut tomber (401 partout) sans rapport avec le code testé : se reconnecter.
+- Vérifié : Forge simulé (clair et sombre, 1280 px) : trois choix et ✕, retour envoyé avec la consigne, #3 assignée, ✕ → `direct_fermer` et clé supprimée ; tsc, vite, i18n.
+
 ### 2026-12-08 · #1143 · Proposition d'un agent : menu dans la bulle, discussion fermée jusqu'au lancement
 - Fait : CSS `.prochaine-tache .sel/.sel-btn` (le `Selecteur` fait 240 px au moins ailleurs) ; `creerAgent` et « + Agent » (ForgeAgents) n'appellent plus `basculer(id, true)` ; `ProchaineTache` reçoit `apres={() => basculer(true)}` : la discussion s'ouvre quand on confie la tâche.
 - Reste : thème clair et vraie application Forge pas regardés.
