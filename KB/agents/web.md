@@ -862,3 +862,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : EtapesTache.ts, une table indexée par les valeurs du serveur, partagée par Agents et Équipe
 Reste : rien
 ```
+
+```
+FAIT | #1125 Forge · Onglet d'une tâche : la discussion avec l'agent en bulles façon messagerie | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : Fenetre (ForgeAgents.tsx) accepte `conversation` → classe `bulle fenetre-fil` + Terminal/TerminalDirect en mode conversation ; ForgeTache l'active. CSS : .fenetre-fil (en-tête aux couleurs du thème, sans pointe). ForgeTerminal (fenêtre à part) garde le terminal. Testé en local : faux pont Tauri dont direct_actifs/direct_lire rendent un fil, agent MCP réel (claim_task, ask_user), clair et sombre.
+Reste : rien
+```
