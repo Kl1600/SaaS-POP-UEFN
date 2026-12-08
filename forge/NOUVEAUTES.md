@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.87 · 08/12/2026
+- UEFN 44.00 : la compilation Verse, les réglages des appareils et de l'île marchent de nouveau.
+- UEFN 44.00 : la recherche d'appareils retrouve tous les appareils (bouton, Day Sequence…).
+
 ## 0.3.86 · 07/12/2026
 - Sécurité : bibliothèque de lecture JSON mise à jour (deux failles corrigées).
 

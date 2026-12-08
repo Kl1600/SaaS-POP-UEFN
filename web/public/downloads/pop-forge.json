@@ -1,1 +1,1 @@
-{"version": "0.3.86", "date": "2026-12-07", "notes": "· Sécurité : bibliothèque de lecture JSON mise à jour (deux failles corrigées)."}
+{"version": "0.3.87", "date": "2026-12-08", "notes": "· UEFN 44.00 : la compilation Verse, les réglages des appareils et de l'île marchent de nouveau.\n· UEFN 44.00 : la recherche d'appareils retrouve tous les appareils (bouton, Day Sequence…)."}
