@@ -1779,6 +1779,13 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .prochaine-tache{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .prochaine-tache .btn{height:28px;padding:0 10px}
 /* Menu « Une autre… » à la largeur de la bulle (#1143) : le bouton du Selecteur fait 240 px au moins ailleurs. */
+.prochaine-tache .prochaine-choix{display:flex;gap:6px;flex-wrap:wrap;width:100%;min-width:0}
+.prochaine-tache .prochaine-choix .sel{flex:1 1 140px}
+/* Icône d'annulation de l'agent en création (#1148), en haut à droite de la bulle. */
+.prochaine-tache{position:relative}
+.prochaine-tache.avec-annuler > .small{padding-right:26px}
+.prochaine-annuler{position:absolute;top:-4px;right:-6px;width:24px;height:24px}
+.prochaine-tache textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit;font-size:13px}
 .prochaine-tache .row{flex-wrap:nowrap!important;width:100%;min-width:0}
 .prochaine-tache .btn{flex:none}
 .prochaine-tache .sel{flex:1;min-width:0}
