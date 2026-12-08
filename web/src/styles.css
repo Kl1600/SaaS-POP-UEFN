@@ -1270,6 +1270,10 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .scene-tete{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:0;color:var(--text);cursor:pointer;text-align:left;font:inherit}
 .scene-titre{font-size:17px;font-weight:500}
 .scene-cadre{position:relative;margin-top:10px;overflow-x:auto}
+/* « Démarrer un agent » (#1114) : gros bouton dans le coin vide de la salle, en haut à droite ; sous la salle sur un écran étroit. */
+.scene-zone{position:relative}
+.scene-demarrer{position:absolute;top:18px;right:18px;z-index:1;padding:14px 22px;font-size:16px;gap:10px;border-radius:12px}
+@media (max-width:760px){.scene-demarrer{position:static;width:100%;justify-content:center;margin-top:10px}}
 .scene-cadre > svg{width:100%;min-width:540px;height:auto;display:block}
 .scene-tete svg{flex:none}
 .scene-cadre > svg{max-width:900px;margin:0 auto}

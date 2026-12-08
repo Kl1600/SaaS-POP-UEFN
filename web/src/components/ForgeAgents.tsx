@@ -84,6 +84,7 @@ const idsParDefaut = (agents: any[]) => agents.filter(a => a.last_used && !a.for
  * et Forge lui repasse la même mission au retour ; un `useRef` repartirait de zéro et renverrait la consigne. */
 let missionEnvoyee: number | undefined
 let demandeEnvoyee: number | undefined
+let nouvelEnvoye: number | undefined
 
 type Depart = { etat: 'cours' | 'ok' | 'attente' | 'aucune' | 'erreur'; texte: string }
 /** Consigne libre pour une IA (#592), sans tâche : par exemple un retour à formaliser. `n` change à chaque envoi. */
@@ -91,7 +92,9 @@ export type Mission = { n: number; titre: string; consigne: string }
 
 /** `demande` change à chaque clic sur « Prendre » (#570) : l'IA démarre la tâche `tache` sans autre clic.
  * `mission` (#592) : une consigne libre, envoyée de la même façon à une IA. */
-export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId: number; tache?: number | null; demande?: number; mission?: Mission | null; invoke?: Invoke }) {
+export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invoke }: { mapId: number; tache?: number | null; demande?: number; mission?: Mission | null
+  /** Change à chaque clic sur « Démarrer un agent » du studio (#1114) : un nouvel agent s'ouvre, sa discussion aussi. */
+  nouvelAgent?: number; invoke?: Invoke }) {
   const app = useApp()
   const { data, reload } = useLoad<any[]>(`/api/maps/${mapId}/agents`, [mapId])
   const { data: res, reload: relireRes } = useLoad<any>(`/api/maps/${mapId}/resumes`, [mapId])
@@ -186,6 +189,28 @@ export function ForgeAgents({ mapId, tache, demande, mission, invoke }: { mapId:
     demandeEnvoyee = demande
     demarrer(cible, data)
   }, [demande, data, cible?.id])
+  // « Démarrer un agent » du studio (#1114) : Forge ouvre un nouvel agent avec la première IA installée sur ce PC (comme
+  // « + Agent ») et ouvre sa discussion ; sans IA installée, on propose d'en connecter une.
+  const creerAgent = async (agents: any[]) => {
+    if (!invoke) { setConnecter(true); return }
+    try {
+      const outils: any[] = await invoke('outils_ia').catch(() => []) ?? []
+      const choix = Object.entries(IA_DIRECTES).find(([, c]) => outils.find(o => o.id === c.outil && o.lancable))
+      if (!choix) { setConnecter(true); app.toast(tr("Aucune IA installée sur ce PC : installez-en une avec « + Agent »."), true); return }
+      const [n, c] = choix
+      const vivants: number[] = await invoke('direct_actifs').catch(() => []) ?? []
+      const id = await ouvrirClaudeDirect(mapId, app.map?.name ?? '', invoke, tr("{0} · agent {1}", [n, numeroLibre(agents, n, vivants)]), c.outil, c.kind ?? c.outil)
+      const v = [...(choisis ?? idsParDefaut(agents)).filter(x => x !== id), id]
+      setChoisis(v); garderOuverts(mapId, v); basculer(id, true)
+      relireDirects(); reload()
+      setTimeout(() => document.querySelector<HTMLInputElement>(`#agent-${id} .term-invite input`)?.focus(), 400)
+    } catch (e: any) { app.toast(String(e?.message ?? e), true) }
+  }
+  useEffect(() => {
+    if (!nouvelAgent || nouvelEnvoye === nouvelAgent || !data || !app.canEdit) return
+    nouvelEnvoye = nouvelAgent
+    creerAgent(data)
+  }, [nouvelAgent, data])
   // « Prendre » (#570) : un terminal Claude en direct déjà ouvert reçoit la consigne ; sinon Forge en ouvre un si Claude
   // Code est installé ; sinon la tâche est confiée à l'IA connectée la plus récente, qui lit ses messages à sa prochaine action.
   /** Envoie `consigne` à une IA (#570, #592) : terminal en direct déjà ouvert, sinon Claude Code lancé par Forge, sinon

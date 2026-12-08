@@ -161,6 +161,14 @@ export default function Forge() {
   const [section, choisirSection] = useState<Section>(lien.map ? (lien.page ? 'documentation' : 'agents') : 'accueil')
   // Un écran de Forge quitte l'écran du site ouvert.
   const setSection = (s: Section) => { if (cheminSite(window.location.pathname)) navigate('/forge'); choisirSection(s) }
+  // Écran d'accueil (#1114, décision du 08/12 précisée) : en mode simple, « Studio en direct » ; sinon l'Accueil.
+  const accueilSimple = (): Section => app.me?.ui_prefs?.forge_simple !== false ? 'studio' : 'accueil'
+  const accueilChoisi = useRef(false)
+  useEffect(() => {
+    if (accueilChoisi.current || !app.me) return
+    accueilChoisi.current = true
+    if (!lien.map) choisirSection(s => s === 'accueil' ? accueilSimple() : s)
+  }, [app.me])
   // Documentation (#588) : la page ouverte dans Forge ; un lien vers une page (tâche, Léo, site) l'ouvre ici.
   const [page, setPage] = useState<number | null>(lien.page)
   const allerPages = (chemin: string) => {
@@ -207,6 +215,9 @@ export default function Forge() {
     if (p.startsWith('/')) ouvrirPOP(p); else ouvrirExterne(p)
   }
   const prendre = (n: number) => { setMission(null); setTacheCible(n); setDemande(Date.now()); setSection('agents') }
+  // « Démarrer un agent » du studio (#1114) : la page Agents ouvre un nouvel agent et sa discussion.
+  const [nouvelAgent, setNouvelAgent] = useState(0)
+  const demarrerAgent = () => { setMission(null); setTacheCible(null); setNouvelAgent(Date.now()); setSection('agents') }
   // Forge simple (#1061) : un clic sur une tâche de « Ma map » ouvre sa vue, avec l'IA qui y travaille.
   const [tacheVue, setTacheVue] = useState<number | null>(null)
   // Onglets façon navigateur (#1079) : une tâche ouverte a son onglet, fermable ; ils sont propres à la map.
@@ -225,7 +236,7 @@ export default function Forge() {
     if (mapVue.current === app.map?.id) return
     mapVue.current = app.map?.id
     setTachesOuvertes([])
-    choisirSection(s => s === 'tache' || s === 'studio' || s === 'docs' ? 'accueil' : s)
+    choisirSection(s => s === 'tache' || s === 'studio' || s === 'docs' ? accueilSimple() : s)
   }, [app.map?.id])
   // « Faire un retour » (#592) : le retour part à une IA, page Agents, qui le met en forme et crée la tâche.
   const [mission, setMission] = useState<Mission | null>(null)
@@ -288,7 +299,7 @@ export default function Forge() {
   }, [simple, app.map?.id, etat, liaison])
   const changerInterface = async (s: boolean) => {
     try { await api.put('/api/me/ui-prefs', { ...(app.me?.ui_prefs ?? {}), forge_simple: s }); await app.reload() } catch (e: any) { app.toast(String(e?.message ?? e), true); return }
-    if (s) { navigate('/forge'); choisirSection('accueil') }
+    if (s) { navigate('/forge'); choisirSection('studio') }
   }
   const [vue, setVue] = useState<'map' | 'gerer'>('map')
   // F5 recharge Forge, comme l'ancien menu de Windows.
@@ -313,7 +324,7 @@ export default function Forge() {
   useEffect(() => { app.send({ t: 'place', place: tr("Forge · {0}", [titre ?? '']), page: 'forge-' + section }) }, [titre, section, app.map?.id])
   // Choisir une map (écran d'ouverture, #537) : elle devient la map de travail ; UEFN s'ouvre sur son projet s'il est fermé.
   const choisirMap = async (mapId: number, nom: string) => {
-    app.setMapId(mapId); setVue('map'); setSection('accueil'); setOuverture(false)
+    app.setMapId(mapId); setVue('map'); setSection(simple ? 'studio' : 'accueil'); setOuverture(false)
     const projet = (liaison?.liens ?? []).find(l => l.map.toLowerCase() === nom.toLowerCase())?.projet
     if (projet && codeEtat(etat) !== 'connecte') {
       lanceePour.current = mapId
@@ -330,7 +341,8 @@ export default function Forge() {
 
   const badgeRelais = <span className="badge" title={tr("État du relais")}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: ailleurs ? 'var(--accent)' : relie ? 'var(--tg)' : 'var(--red)' }} />{ailleurs ? nomDossier(projetCourant!) + ' · ' + tr("UEFN ouvert sur {0}", [ailleurs.nom]) : relie && projetCourant ? nomDossier(projetCourant) + ' · ' + libelleEtat(etat) : libelleEtat(etat)}</span>
   const surMaMap = simple && !site && section === 'accueil'
-  const sansIA = surMaMap && iaCompte.connectee === false
+  // Sans IA connectée au compte (#1062), « Connecte ton IA » remplace l'écran d'accueil : « Ma map » ou le studio (#1114).
+  const sansIA = simple && !site && (section === 'accueil' || section === 'studio') && iaCompte.connectee === false
   return <div className="forge-shell">
   <TitleBar invoke={invoke} />
   <div className={'app forge' + (simple ? ' simple' : '') + (app.dark ? ' dark' : '')}>
@@ -384,7 +396,7 @@ export default function Forge() {
         {app.map && site.startsWith('/map/') && <BandeauNonEnregistreMap />}
         <Routes location={{ ...loc, pathname: site }}>{siteRoutes()}</Routes>
       </> : <main className={'content forge-contenu' + ((section === 'agents' || section === 'plan' || (section === 'docs' && docVue !== 'pages')) ? ' plein' : '')}>
-        {(section === 'accueil' || section === 'reglages') && <AdresseRelais invoke={invoke} liaison={liaison} relire={lire} />}
+        {(section === 'accueil' || section === 'reglages' || (simple && section === 'studio')) && <AdresseRelais invoke={invoke} liaison={liaison} relire={lire} />}
         <ForgeDictee invoke={invoke} />
         {section !== 'reglages' && section !== 'tache' && !surMaMap && <Didacticiel page={'forge-' + section} />}
         {app.map && section !== 'reglages' && !sansIA && <Bandeau mapId={app.map.id} etat={etat} aller={allerForge} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
@@ -397,8 +409,8 @@ export default function Forge() {
             ? <AccueilMap invoke={invoke} etat={etat} liaison={liaison} ouvert={projetOuvert} projetLu={projetLu} aller={allerForge} prendre={prendre} envoyerAIA={envoyerAIA} ouvrirPage={id => allerPages(id ? `/pages/${id}` : '/pages')} changer={() => setOuverture(true)} gerer={() => setVue('gerer')} />
             : <Accueil invoke={invoke} etat={etat} liaison={liaison} relie={relie} relire={lire} aller={allerForge} prendre={prendre} retour={app.map ? () => setVue('map') : undefined} />)
           : section === 'reglages' ? <Reglages invoke={invoke} />
-          : section === 'agents' ? (app.map ? <ForgeAgents mapId={app.map.id} tache={mission ? null : tacheCible ?? (app.map.id === lien.map ? lien.tache : null)} demande={tacheCible ? demande : undefined} mission={mission} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
-          : section === 'studio' ? (app.map ? <ForgeEquipe mapId={app.map.id} ouvrir={ouvrirPOP} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
+          : section === 'agents' ? (app.map ? <ForgeAgents mapId={app.map.id} tache={mission ? null : tacheCible ?? (app.map.id === lien.map ? lien.tache : null)} demande={tacheCible ? demande : undefined} mission={mission} nouvelAgent={nouvelAgent || undefined} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
+          : section === 'studio' ? (app.map ? <ForgeEquipe mapId={app.map.id} ouvrir={ouvrirPOP} demarrerAgent={demarrerAgent} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'docs' ? (app.map ? <div className="stack" style={{ gap: 14, height: '100%' }}>
               <div className="forge-seg" role="tablist" aria-label={tr("Documents")}>
                 {([['pages', tr("Documentation")], ['plan', tr("Plan 2D")], ['tableau', tr("Tableau blanc")]] as const).map(([k, l]) =>
@@ -433,7 +445,8 @@ function Onglets({ actif, taches, titreTache, aller, fermer }: {
   actif: Onglet | number | Section | null; taches: number[]; titreTache: (n: number) => string
   aller: (o: Onglet | number) => void; fermer: (n: number) => void
 }) {
-  const fixes: [Onglet, string, any][] = [['accueil', tr("Ma map"), Home], ['studio', tr("Studio en direct"), Users], ['docs', tr("Documents"), FileText]]
+  // Le studio en premier (#1114) : c'est l'écran d'accueil, d'où l'on démarre son agent.
+  const fixes: [Onglet, string, any][] = [['studio', tr("Studio en direct"), Users], ['accueil', tr("Ma map"), Home], ['docs', tr("Documents"), FileText]]
   return <nav className="forge-onglets" role="tablist" aria-label={tr("Onglets")}>
     {fixes.map(([k, l, I]) => <button key={k} role="tab" aria-selected={actif === k} className={'forge-onglet' + (actif === k ? ' on' : '')} onClick={() => aller(k)}>
       <I size={15} strokeWidth={1.75} aria-hidden="true" /><span className="forge-onglet-titre">{l}</span>

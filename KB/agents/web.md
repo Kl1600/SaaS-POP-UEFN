@@ -847,5 +847,11 @@ Reste : ForgeAgents traduit mal l'étape (clés ecrit/compile, le serveur envoie
 FAIT | #1110 Forge · Ma map : une tâche qui attend une dépendance s'affichait « Bloquée » en rouge | 08/12
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : ForgeMaMap.tsx, nouvel état « En attente de #N » (gris clair, après « À faire ») ; rouge seulement pour le statut blocked
+```
+
+```
+FAIT | #1114 Forge · Studio en direct : gros bouton « Démarrer un agent » et studio comme onglet d'accueil | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : StudioScene (bouton scene-demarrer) → Forge.demarrerAgent → ForgeAgents nouvelAgent (première IA installée, comme « + Agent », discussion ouverte) ; mode simple : « Studio en direct » premier onglet et écran d'ouverture (accueilSimple), « Connecte ton IA » aussi devant le studio ; décision ajoutée dans KB/DECISIONS.md
 Reste : rien
 ```
