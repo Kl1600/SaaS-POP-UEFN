@@ -6,6 +6,7 @@ import StudioScene, { activiteAgent, activiteHumaine, iaActive, nomAgent } from 
 import { AiLogo } from './AiLogo'
 import { MODES, ModeAgent, modeAgent } from './ModeAgent'
 import { etape } from './EtapesTache'
+import type { QuestionIA } from './QuestionsIA'
 
 // Section Équipe de Forge (#609) : qui est connecté à la map, humains (présence du WebSocket) et IA (dernier outil
 // MCP), sur quelle tâche chacun travaille et ce qu'il fait. Même correspondance d'activités que la scène du studio
@@ -33,7 +34,9 @@ export function resumeAction(s: string): string {
   return tr("{0} + {1} autres", [parts[0], parts.length - 1])
 }
 
-export function ForgeEquipe({ mapId, ouvrir, demarrerAgent }: { mapId: number; ouvrir: (chemin: string) => void; demarrerAgent?: () => void }) {
+export function ForgeEquipe({ mapId, ouvrir, demarrerAgent, voirQuestion }: { mapId: number; ouvrir: (chemin: string) => void; demarrerAgent?: () => void
+  /** #1124 : ouvre la discussion d'un agent sur sa question, depuis la scène. */
+  voirQuestion?: (q: QuestionIA) => void }) {
   const app = useApp()
   const { data: agents, reload: relireAgents } = useLoad<any[]>(`/api/maps/${mapId}/agents`, [mapId])
   const { data: taches, reload: relireTaches } = useLoad<any[]>(`/api/maps/${mapId}/tasks`, [mapId])
@@ -113,7 +116,7 @@ export function ForgeEquipe({ mapId, ouvrir, demarrerAgent }: { mapId: number; o
   const nH = humains.length, nIA = ias.length
   return (
     <div className="stack" style={{ gap: 18 }}>
-      <StudioScene mapId={mapId} ouvrir={ouvrir} demarrerAgent={demarrerAgent} />
+      <StudioScene mapId={mapId} ouvrir={ouvrir} demarrerAgent={demarrerAgent} voirQuestion={voirQuestion} />
       <section className="card equipe">
         <h3 className="equipe-titre">{tr("Membres")}</h3>
         {humains.map(h => {

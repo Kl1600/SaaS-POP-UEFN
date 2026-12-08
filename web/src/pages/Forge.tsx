@@ -432,7 +432,7 @@ export default function Forge() {
             : <Accueil invoke={invoke} etat={etat} liaison={liaison} relie={relie} relire={lire} aller={allerForge} prendre={prendre} retour={app.map ? () => setVue('map') : undefined} />)
           : section === 'reglages' ? <Reglages invoke={invoke} />
           : section === 'agents' ? (app.map ? <ForgeAgents mapId={app.map.id} tache={mission ? null : tacheCible ?? (app.map.id === lien.map ? lien.tache : null)} demande={tacheCible ? demande : undefined} mission={mission} nouvelAgent={nouvelAgent || undefined} invoke={invoke} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
-          : section === 'studio' ? (app.map ? <ForgeEquipe mapId={app.map.id} ouvrir={ouvrirPOP} demarrerAgent={demarrerAgent} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
+          : section === 'studio' ? (app.map ? <ForgeEquipe mapId={app.map.id} ouvrir={ouvrirPOP} demarrerAgent={demarrerAgent} voirQuestion={q => { setSection('agents'); voirQuestion(q) }} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'docs' ? (app.map ? <div className="stack" style={{ gap: 14, height: '100%' }}>
               <div className="forge-seg" role="tablist" aria-label={tr("Documents")}>
                 {([['pages', tr("Documentation")], ['plan', tr("Plan 2D")], ['tableau', tr("Tableau blanc")]] as const).map(([k, l]) =>
@@ -441,7 +441,7 @@ export default function Forge() {
               {docVue === 'pages' ? <NavPagesCtx.Provider value={{ pid: page ? String(page) : undefined, aller: allerPages }}><Pages /></NavPagesCtx.Provider>
                 : docVue === 'plan' ? <Plan2D /> : <Board />}
             </div> : <p className="muted">{tr("Choisissez une map.")}</p>)
-          : section === 'equipe' ? (app.map ? <ForgeEquipe mapId={app.map.id} ouvrir={ouvrirPOP} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
+          : section === 'equipe' ? (app.map ? <ForgeEquipe mapId={app.map.id} ouvrir={ouvrirPOP} voirQuestion={q => { setSection('agents'); voirQuestion(q) }} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'plan' ? (app.map ? <Plan2D /> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'documentation' ? (app.map ? <NavPagesCtx.Provider value={{ pid: page ? String(page) : undefined, aller: allerPages }}><Pages /></NavPagesCtx.Provider> : <p className="muted">{tr("Choisissez une map.")}</p>)
           : section === 'bibliotheque' ? <Bibliotheque mapId={app.map?.id ?? null} studioId={app.studio?.id ?? null} />
