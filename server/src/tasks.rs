@@ -44,9 +44,13 @@ pub struct TaskRow {
     pub uefn: i64,
     /// L'agent IA qui tient la tâche (claim_task), sinon celui à qui elle est attribuée (#852).
     pub agent_name: Option<String>,
+    /// L'agent qui a réservé la tâche, et son humain (#1155 : « Demander la libération » à l'agent d'un autre membre).
+    pub holder_agent_id: Option<i64>,
+    pub holder_owner_id: Option<i64>,
+    pub holder_owner: Option<String>,
 }
 
-const TASK_SELECT: &str = "SELECT t.id, t.map_id, t.number, t.title, t.description, t.tag, t.status, t.assignee_id, u.name AS assignee_name, t.minutes, t.planned_day, t.lot, t.ai, t.origin, t.done_at, t.uefn, COALESCE((SELECT h.name FROM api_tokens h WHERE h.task_id = t.id), (SELECT g.name FROM api_tokens g WHERE g.id = t.agent_id)) AS agent_name FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id";
+const TASK_SELECT: &str = "SELECT t.id, t.map_id, t.number, t.title, t.description, t.tag, t.status, t.assignee_id, u.name AS assignee_name, t.minutes, t.planned_day, t.lot, t.ai, t.origin, t.done_at, t.uefn, COALESCE((SELECT h.name FROM api_tokens h WHERE h.task_id = t.id), (SELECT g.name FROM api_tokens g WHERE g.id = t.agent_id)) AS agent_name, hl.id AS holder_agent_id, hl.user_id AS holder_owner_id, hlu.name AS holder_owner FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id LEFT JOIN api_tokens hl ON hl.id = (SELECT MIN(h2.id) FROM api_tokens h2 WHERE h2.task_id = t.id) LEFT JOIN users hlu ON hlu.id = hl.user_id";
 
 async fn deps_of(st: &AppState, task_id: i64) -> Result<Vec<(i64, String)>, AppError> {
     Ok(sqlx::query_as("SELECT d.number, d.status FROM task_deps x JOIN tasks d ON d.id = x.depends_on WHERE x.task_id = ? ORDER BY d.number")

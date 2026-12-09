@@ -833,6 +833,10 @@ fn api() -> Router<AppState> {
             post(courrier::route_forcer),
         )
         .route(
+            "/api/maps/{mid}/agents/{aid}/demander",
+            post(courrier::route_demander),
+        )
+        .route(
             "/api/maps/{mid}/agents/{aid}/messages",
             get(messages::route_fil).post(messages::route_ecrire),
         )

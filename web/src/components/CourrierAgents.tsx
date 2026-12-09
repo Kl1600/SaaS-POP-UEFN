@@ -8,6 +8,8 @@ import { tr } from '../i18n/t'
 type Recu = {
   id: number; agent: { id: number; name: string }; from_agent: { id: number; name: string } | null
   author: string | null; kind: string | null; about: string | null; body: string; at: string; seen: boolean
+  /** #1155 : l'auteur (humain) ; `to_me` : réponse qui m'est adressée (à ma demande faite depuis Forge). */
+  author_id?: number | null; to_me?: boolean
 }
 /** Demande de libération envoyée par un de mes agents à l'agent d'un autre membre. */
 type Demande = {
@@ -16,7 +18,9 @@ type Demande = {
 }
 type Courrier = { unread: number; items: Recu[]; requests: Demande[]; force_after_min: number }
 
-const expediteur = (m: Recu) => m.kind === 'humain'
+const expediteur = (m: Recu) => !m.from_agent
+  ? (m.author ?? '')
+  : m.kind === 'humain' && !m.to_me
   ? tr("{0} (humain de l'agent « {1} »)", [m.author ?? '', m.from_agent?.name ?? ''])
   : tr("Agent « {0} » de {1}", [m.from_agent?.name ?? '', m.author ?? ''])
 
@@ -93,7 +97,7 @@ export function CourrierAgents({ mapId }: { mapId: number }) {
 
 function MessageRecu({ m }: { m: Recu }) {
   return <>
-    <span className="small muted" style={{ display: 'block' }}>{expediteur(m)} → {tr("votre agent « {0} »", [m.agent.name])}{m.about ? ` · ${m.about}` : ''} · {ago(m.at)}</span>
+    <span className="small muted" style={{ display: 'block' }}>{expediteur(m)} → {m.to_me ? tr("vous") : tr("votre agent « {0} »", [m.agent.name])}{m.about ? ` · ${m.about}` : ''} · {ago(m.at)}</span>
     <span style={{ display: 'block', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{m.body}</span>
   </>
 }
@@ -104,17 +108,21 @@ function Reponse({ mapId, m, apres, ouverte }: { mapId: number; m: Recu; apres: 
   const [on, setOn] = useState(!!ouverte)
   const [texte, setTexte] = useState('')
   const [envoi, setEnvoi] = useState(false)
-  if (!m.from_agent) return null
+  // Réponse : à l'agent qui a écrit à mon agent ; à l'humain qui a demandé la libération à mon agent (#1155). Une
+  // réponse qui m'est adressée (`to_me`) passe par un autre agent que les miens : pas de bouton (nouvelle demande au besoin).
+  const versAgent = m.from_agent && !m.to_me ? m.from_agent : null
+  const versHumain = !m.from_agent && m.kind === 'liberation' && m.author_id ? m.author_id : null
+  if (!versAgent && !versHumain) return null
   if (!on) return <button className="linkbtn small" onClick={() => setOn(true)}>{tr("Répondre")}</button>
   const envoyer = async () => {
     if (!texte.trim()) return
     setEnvoi(true)
-    try { await api.post(`/api/maps/${mapId}/agents/${m.agent.id}/messages`, { body: texte, to_agent: m.from_agent!.id }); setTexte(''); app.toast(tr("Réponse envoyée")); apres() }
+    try { await api.post(`/api/maps/${mapId}/agents/${m.agent.id}/messages`, versAgent ? { body: texte, to_agent: versAgent.id } : { body: texte, to_user: versHumain }); setTexte(''); app.toast(tr("Réponse envoyée")); apres() }
     catch (e: any) { app.toast(e.message, true) }
     finally { setEnvoi(false) }
   }
   return <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-    <input className="field" style={{ flex: 1, minWidth: 0, height: 34 }} value={texte} placeholder={tr("Répondre à l'agent « {0} »…", [m.from_agent.name])} aria-label={tr("Réponse")}
+    <input className="field" style={{ flex: 1, minWidth: 0, height: 34 }} value={texte} placeholder={versAgent ? tr("Répondre à l'agent « {0} »…", [versAgent.name]) : tr("Répondre à {0}…", [m.author ?? ''])} aria-label={tr("Réponse")}
       onChange={e => setTexte(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') envoyer() }} />
     <button className="btn sm dark" disabled={envoi || !texte.trim()} onClick={envoyer}>{tr("Envoyer")}</button>
   </div>

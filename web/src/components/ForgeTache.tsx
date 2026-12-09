@@ -109,7 +109,9 @@ export function ForgeTache({ mapId, numero, invoke, etat, retour, confier, lance
       </div>)}
     </section>}
 
-    {!porteur ? <section className="card stack" style={{ gap: 10 }}>
+    {/* #1155 : réservée par l'agent d'un autre membre : on peut lui demander de la libérer. */}
+    {!porteur && t.holder_agent_id && t.holder_owner_id !== app.me?.user.id ? <DemanderLiberation mapId={mapId} t={t} />
+      : !porteur ? <section className="card stack" style={{ gap: 10 }}>
       <b>{tr("Aucune IA sur cette tâche")}</b>
       <span className="muted">{t.status === 'done' ? tr("Cette tâche est finie.") : tr("Confiez-la à une IA : elle la prend, et vous la voyez travailler ici.")}</span>
       {t.status !== 'done' && app.canEdit && <div><button className="btn pri" onClick={() => confier(t.number)}>{tr("Confier à une IA")}</button></div>}
@@ -129,4 +131,32 @@ export function ForgeTache({ mapId, numero, invoke, etat, retour, confier, lance
       </div>)}
     </section>}
   </div>
+}
+
+/** Tâche réservée par l'agent d'un autre membre (#1155) : « Demander la libération », avec un message facultatif. La
+ * demande arrive à l'agent et dans la pop-up de son humain ; « Forcer » se fait ensuite depuis « Messages d'agents ». */
+function DemanderLiberation({ mapId, t }: { mapId: number; t: any }) {
+  const app = useApp()
+  const [texte, setTexte] = useState('')
+  const [envoi, setEnvoi] = useState(false)
+  const [faite, setFaite] = useState(false)
+  const demander = async () => {
+    setEnvoi(true)
+    try {
+      await api.post(`/api/maps/${mapId}/agents/${t.holder_agent_id}/demander`, texte.trim() ? { body: texte.trim() } : {})
+      setFaite(true); setTexte('')
+      app.toast(tr("Demande envoyée à l'agent « {0} » de {1}.", [t.agent_name ?? '', t.holder_owner ?? '']))
+    } catch (e: any) { app.toast(e.message, true) } finally { setEnvoi(false) }
+  }
+  return <section className="card stack" style={{ gap: 10 }} aria-label={tr("Tâche réservée par un autre membre")}>
+    <b>{tr("Réservée par l'agent « {0} » de {1}", [t.agent_name ?? '', t.holder_owner ?? ''])}</b>
+    <span className="muted">{faite
+      ? tr("Demande envoyée. Sa réponse arrive dans « Messages d'agents » (icône à côté de la cloche) ; sans réponse, vous pourrez y forcer la libération.")
+      : tr("Vous en avez besoin ? Demandez-lui de la libérer : il la rend proprement ou vous répond.")}</span>
+    {app.canEdit && <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+      <input className="field" style={{ flex: 1, minWidth: 200, height: 38 }} value={texte} maxLength={4000} aria-label={tr("Message joint à la demande")}
+        placeholder={tr("Message (facultatif) : pourquoi vous en avez besoin")} onChange={e => setTexte(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') demander() }} />
+      <button className="btn pri" disabled={envoi} onClick={demander}>{envoi ? tr("Envoi…") : tr("Demander la libération")}</button>
+    </div>}
+  </section>
 }

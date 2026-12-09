@@ -5961,5 +5961,18 @@ const EN: Record<string, string> = {
  "{0} est arrêté : relancez-le pour qu’il lise vos messages et reprenne sa tâche.": "{0} is stopped: restart it so it reads your messages and resumes its task.",
  "Relance…": "Restarting…",
  "« {0} » est coupé : réactivez-le dans POP Forge (mode « Agit ») ou choisissez un autre agent (list_agents).": "“{0}” is cut off: reactivate it in POP Forge (“Acts” mode) or choose another agent (list_agents).",
+ "Répondre à {0}…": "Reply to {0}…",
+ "Demande envoyée à l'agent « {0} » de {1}.": "Request sent to agent “{0}” of {1}.",
+ "Tâche réservée par un autre membre": "Task reserved by another member",
+ "Réservée par l'agent « {0} » de {1}": "Reserved by agent “{0}” of {1}",
+ "Vous en avez besoin ? Demandez-lui de la libérer : il la rend proprement ou vous répond.": "Need it? Ask it to release the task: it hands it back cleanly or answers you.",
+ "Message joint à la demande": "Message attached to the request",
+ "Message (facultatif) : pourquoi vous en avez besoin": "Message (optional): why you need it",
+ "Demander la libération": "Ask for release",
+ "Demande envoyée. Sa réponse arrive dans « Messages d'agents » (icône à côté de la cloche) ; sans réponse, vous pourrez y forcer la libération.": "Request sent. Its answer arrives in “Agent messages” (icon next to the bell); without an answer, you can force the release there.",
+ "Demandez d'abord la libération : bouton « Demander la libération » sur la tâche, ou un de vos agents avec message_agent (liberation: true).": "Ask for the release first: “Ask for release” button on the task, or one of your agents with message_agent (liberation: true).",
+ "Demande déjà envoyée il y a moins de 5 minutes : attendez sa réponse.": "Request already sent less than 5 minutes ago: wait for its answer.",
+ "Vous ne pouvez répondre qu'à un humain qui vous a écrit (from_user dans read_messages).": "You can only reply to a human who wrote to you (from_user in read_messages).",
+ "Vous ne pouvez répondre qu'à un humain qui a écrit à votre agent.": "You can only reply to a human who wrote to your agent.",
 }
 export default EN
