@@ -953,7 +953,7 @@ fn ouvrir_agent(
         return Err("Ce terminal en direct n'existe pas encore pour cette IA.".into());
     }
     let p = preparer(&app, &outil, &token, &map)?;
-    let consigne = agents_locaux::consigne(&map, None, "");
+    let consigne = agents_locaux::consigne_direct(&map);
     // Codex (#621) : un tour par message, avec la connexion MCP à POP en `-c` (la clé reste dans POP_TOKEN).
     // Cursor (#636) : serveur MCP « pop-forge » dans ~/.cursor/mcp.json, la clé lue dans POP_TOKEN.
     // Gemini (#640) : serveur « pop-forge » (adresse seule, connexion par OAuth) et outils de POP autorisés.

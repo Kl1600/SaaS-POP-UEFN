@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.90 · 09/12/2026
+- Les agents ouverts dans Forge vous répondent directement dans leur fenêtre, sans vous dire de leur écrire « dans Forge ».
+
 ## 0.3.89 · 08/12/2026
 - UEFN fermé : Forge le dit (« UEFN est fermé ») et propose « Ouvrir UEFN », au lieu de rester sur « UEFN démarre… ».
 - Un client Fortnite ouvert, qui empêche UEFN de démarrer, est signalé.
