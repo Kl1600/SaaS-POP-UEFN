@@ -566,3 +566,9 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : tasks.rs close_from_checkin garde en cours une tâche dont l'agent attend une réponse ask_user (posée depuis la prise) ; lore_checkin rend tasks_kept_open ; consigne « Étape #n : … » pour archiver sans finir
 Reste : voir tasks_kept_open avec le vrai UEFN ; la #10 de TestPopHub reste fermée (à l'humain de la rouvrir)
 ```
+```
+FAIT | #1103 Level design · 100 % custom par défaut : les assets Fortnite deviennent une option fermée dans les réglages | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0094 (maps.fortnite_assets, toutes les maps en custom) ; brief.rs mode custom forcé tant que l'option est fermée ; scatter_props et place_mesh (mesh Fortnite) refusent ; PATCH /api/maps/{id} fortnite_assets ; Forge → Réglages → Map
+Reste : rien (#1024 ne vaut plus que pour les maps qui ouvrent l'option)
+```
