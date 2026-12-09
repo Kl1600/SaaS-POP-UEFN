@@ -1,1 +1,1 @@
-{"version": "0.3.91", "date": "2026-12-09", "notes": "Nouvelle version de POP Forge."}
+{"version": "0.3.92", "date": "2026-12-09", "notes": "· Une nouvelle tâche confiée à un agent démarre une conversation neuve, sans l'historique de la tâche d'avant (notes de la 0.3.91)."}
