@@ -5070,6 +5070,7 @@ const EN: Record<string, string> = {
  "{0} attend votre réponse : {1}": "{0} is waiting for your answer: {1}",
  "Attend votre réponse": "Waiting for your answer",
  "Ouvrir la conversation": "Open the conversation",
+ "Ouvrir la discussion": "Open the conversation",
  "Dernière action UEFN : {0}": "Last UEFN action: {0}",
  "Dernier appel : {0}": "Last call: {0}",
  "Faire signe": "Nudge",

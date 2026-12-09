@@ -439,6 +439,8 @@ export function ScenePiece({ tous, resume, nav, signe, enlever, mapId, relire, v
           {choisi.ia.task ? <button className="linkbtn small" onClick={() => nav(`/taches?q=%23${choisi.ia!.task.number}`)}>#{choisi.ia.task.number} {choisi.ia.task.title}</button>
             : choisi.ia.attribuees?.length ? <div className="small"><span className="muted">{tr("Attribuée :")}</span> {choisi.ia.attribuees.map(t => <button key={t.number} className="linkbtn small" onClick={() => nav(`/taches?q=%23${t.number}`)}>#{t.number} {t.title}</button>)}</div>
             : <div className="small muted">{tr("Aucune tâche réservée")}</div>}
+          {/* #1160 : dans Forge, la discussion de l'agent se rouvre toujours d'ici (id 0 : aucune question à montrer). */}
+          {voirQuestion && !choisi.ia.question && <button className="btn" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => voirQuestion({ id: 0, agent_id: choisi.ia!.id } as QuestionIA)}>{tr("Ouvrir la discussion")}</button>}
           {/* Agent de Forge sans tâche (#1133) : la prochaine tâche disponible, à lui confier d'un clic. */}
           {mapId && choisi.ia.forge && !choisi.ia.task && !choisi.ia.attribuees?.length && modeAgent(choisi.ia.scope) !== 'off'
             && <ProchaineTache mapId={mapId} agent={choisi.ia.id} nom={choisi.nom} apres={relire} />}
