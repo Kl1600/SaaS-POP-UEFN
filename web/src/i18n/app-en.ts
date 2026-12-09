@@ -3159,6 +3159,8 @@ const EN: Record<string, string> = {
  "Version inconnue : réinstallez Forge depuis pop-uefn.com/forge": "Unknown version: reinstall Forge from pop-uefn.com/forge",
  "Vérification…": "Checking…",
  "Vérifier les mises à jour": "Check for updates",
+ "Version {0} : vérifier les mises à jour": "Version {0}: check for updates",
+ "À jour": "Up to date",
  "Forge est à jour.": "Forge is up to date.",
  "Nouveautés": "What's new",
  "installée": "installed",

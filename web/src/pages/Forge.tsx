@@ -495,9 +495,29 @@ function TitleBar({ invoke }: { invoke: Invoke }) {
   const fen = (action: string) => { invoke('fenetre', { action }).catch(() => {}) }
   // #1090 : la version installée, pour voir d'un coup d'œil si une mise à jour est passée.
   const version = useVersionForge(invoke)
+  // #1197 : un clic sur la version vérifie tout de suite s'il y a une mise à jour ; une nouvelle version fait apparaître
+  // « Mettre à jour vers … » (MajForge, même événement que le bouton des Réglages).
+  const [verif, setVerif] = useState<{ etat: 'encours' | 'ajour' | 'erreur'; texte?: string } | null>(null)
+  const effacer = useRef<ReturnType<typeof setTimeout>>()
+  useEffect(() => () => clearTimeout(effacer.current), [])
+  const verifier = async () => {
+    if (verif?.etat === 'encours') return
+    clearTimeout(effacer.current)
+    setVerif({ etat: 'encours' })
+    try {
+      const n = await invoke<{ version: string; notes?: string } | null>('maj_etat')
+      if (n) { window.dispatchEvent(new CustomEvent('pop-forge-maj', { detail: n })); setVerif(null); return }
+      setVerif({ etat: 'ajour' })
+    } catch (e: any) { setVerif({ etat: 'erreur', texte: String(e?.message ?? e) }) }
+    effacer.current = setTimeout(() => setVerif(null), 5000)
+  }
   return <div className="forge-titlebar" onMouseDown={e => { if (e.button === 0 && e.detail === 1 && !(e.target as HTMLElement).closest('button')) fen('deplacer') }}
     onDoubleClick={e => { if (!(e.target as HTMLElement).closest('button')) fen('agrandir') }}>
-    <span className="forge-titlebar-nom">POP Forge{version && <span className="forge-titlebar-version">{version}</span>}</span>
+    <span className="forge-titlebar-nom">POP Forge{version && <button className="forge-titlebar-version" onClick={verifier}
+      title={tr("Vérifier les mises à jour")} aria-label={tr("Version {0} : vérifier les mises à jour", [version])}>{version}</button>}</span>
+    {verif && <span className={'forge-titlebar-verif' + (verif.etat === 'erreur' ? ' err' : '')} role="status" title={verif.texte}>
+      {verif.etat === 'encours' ? tr("Vérification…") : verif.etat === 'ajour' ? tr("À jour") : tr("Vérification impossible : {0}", [verif.texte ?? ''])}
+    </span>}
     <MajForge invoke={invoke} />
     <div style={{ flex: 1 }} />
     <button aria-label={tr("Réduire")} title={tr("Réduire")} onClick={() => fen('reduire')}><Minus size={16} strokeWidth={1.5} /></button>
