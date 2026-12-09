@@ -899,3 +899,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : Fenetre (ForgeAgents.tsx) accepte `conversation` → classe `bulle fenetre-fil` + Terminal/TerminalDirect en mode conversation ; ForgeTache l'active. CSS : .fenetre-fil (en-tête aux couleurs du thème, sans pointe). ForgeTerminal (fenêtre à part) garde le terminal. Testé en local : faux pont Tauri dont direct_actifs/direct_lire rendent un fil, agent MCP réel (claim_task, ask_user), clair et sombre.
 Reste : rien
 ```
+
+```
+FAIT | #1160 Forge · Rouvrir la discussion d'un agent après avoir fermé ses onglets | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : Forge simple a un onglet fixe « Agents » (Onglets, pages/Forge.tsx ; efface mission et tâche cible). Studio en direct : « Ouvrir la discussion » dans la bulle de toute IA sans question (StudioScene, via voirQuestion avec id 0). ForgeAgents.voir : un agent retiré de la page y revient (état aMontrer) et sa bulle s'ouvre ; montrerQuestion seulement si id ≠ 0. Testé en local (faux pont Tauri, agent MCP réel).
+Reste : rien
+```

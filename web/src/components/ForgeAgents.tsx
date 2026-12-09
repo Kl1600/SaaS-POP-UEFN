@@ -199,11 +199,23 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
   const [bulles, setBulles] = useState<number[]>([])
   const basculer = (id: number, v: boolean) => setBulles(l => v ? (l.includes(id) ? l : [...l, id]) : l.filter(x => x !== id))
   // « Voir » sur l'annonce d'une question (#891) : la discussion de l'agent s'ouvre et défile jusqu'à la question.
+  // « Ouvrir la discussion » du studio (#1160) : id 0, pas de question ; un agent retiré de la page y revient.
+  const [aMontrer, setAMontrer] = useState<number | null>(null)
   const voir = (d: { id: number; agent: number | null } | null) => {
     if (!d) return
     if (d.agent && document.getElementById(`agent-${d.agent}`)) basculer(d.agent, true)
-    montrerQuestion(d.id)
+    else if (d.agent) setAMontrer(d.agent)
+    if (d.id) montrerQuestion(d.id)
   }
+  useEffect(() => {
+    if (!aMontrer || !data) return
+    const id = aMontrer
+    setAMontrer(null)
+    if (!data.some(a => a.id === id)) return
+    const base = choisis ?? idsParDefaut(data)
+    if (!base.includes(id)) { const v = [...base, id]; setChoisis(v); garderOuverts(mapId, v) }
+    basculer(id, true)
+  }, [aMontrer, data])
   useEffect(() => {
     const f = () => voir(prendreQuestionAttendue())
     window.addEventListener(EVT_VOIR_QUESTION, f)

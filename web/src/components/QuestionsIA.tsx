@@ -21,6 +21,8 @@ export function voirQuestion(q: { id: number; agent_id: number | null }) {
   attendue = { id: q.id, agent: q.agent_id }
   window.dispatchEvent(new CustomEvent(EVT_VOIR_QUESTION))
 }
+/** Ouvrir la discussion d'un agent (#1160), sans question à montrer (id 0). */
+export function voirAgent(agent: number) { voirQuestion({ id: 0, agent_id: agent }) }
 export function prendreQuestionAttendue() { const d = attendue; attendue = null; return d }
 /** Fait venir une question à l'écran et la met en avant un instant. */
 export function montrerQuestion(id: number) {

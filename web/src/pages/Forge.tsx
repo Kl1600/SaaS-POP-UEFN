@@ -380,9 +380,9 @@ export default function Forge() {
       <button className="iconbtn" aria-label={app.dark ? tr("Thème clair") : tr("Thème sombre")} onClick={app.toggleDark}>{app.dark ? <Sun size={20} strokeWidth={1.5} /> : <Moon size={20} strokeWidth={1.5} />}</button>
       <ProfileMenu invoke={invoke} onReglages={() => setSection('reglages')} actif={section === 'reglages'} simple changerInterface={changerInterface} />
     </header>}
-    {simple && app.map && !(sansIA) && <Onglets actif={site ? null : section === 'tache' ? tacheVue : section === 'accueil' || section === 'studio' || section === 'docs' ? section : null}
+    {simple && app.map && !(sansIA) && <Onglets actif={site ? null : section === 'tache' ? tacheVue : section === 'accueil' || section === 'studio' || section === 'agents' || section === 'docs' ? section : null}
       taches={tachesOuvertes} titreTache={n => taches?.find((t: any) => t.number === n)?.title ?? ''}
-      aller={o => { if (site) navigate('/forge'); if (typeof o === 'number') voirTache(o); else choisirSection(o) }} fermer={fermerTache} />}
+      aller={o => { if (site) navigate('/forge'); if (o === 'agents') { setMission(null); setTacheCible(null) } if (typeof o === 'number') voirTache(o); else choisirSection(o) }} fermer={fermerTache} />}
     {simple ? null
     : <aside className="side">
       <div className="brand" style={{ flexDirection: 'column', alignItems: 'center', gap: 4, position: 'relative' }}>
@@ -465,13 +465,14 @@ export default function Forge() {
 }
 
 /** Onglets de Forge simple (#1079), comme ceux d'un navigateur : trois fixes, puis une tâche par onglet (fermable). */
-type Onglet = 'accueil' | 'studio' | 'docs'
+type Onglet = 'accueil' | 'studio' | 'agents' | 'docs'
 function Onglets({ actif, taches, titreTache, aller, fermer }: {
   actif: Onglet | number | Section | null; taches: number[]; titreTache: (n: number) => string
   aller: (o: Onglet | number) => void; fermer: (n: number) => void
 }) {
   // Le studio en premier (#1114) : c'est l'écran d'accueil, d'où l'on démarre son agent.
-  const fixes: [Onglet, string, any][] = [['studio', tr("Studio en direct"), Users], ['accueil', tr("Ma map"), Home], ['docs', tr("Documents"), FileText]]
+  // « Agents » (#1160) : les discussions avec les agents se rouvrent toujours d'ici, même après avoir fermé leurs onglets.
+  const fixes: [Onglet, string, any][] = [['studio', tr("Studio en direct"), Users], ['agents', tr("Agents"), Bot], ['accueil', tr("Ma map"), Home], ['docs', tr("Documents"), FileText]]
   return <nav className="forge-onglets" role="tablist" aria-label={tr("Onglets")}>
     {fixes.map(([k, l, I]) => <button key={k} role="tab" aria-selected={actif === k} className={'forge-onglet' + (actif === k ? ' on' : '')} onClick={() => aller(k)}>
       <I size={15} strokeWidth={1.75} aria-hidden="true" /><span className="forge-onglet-titre">{l}</span>
