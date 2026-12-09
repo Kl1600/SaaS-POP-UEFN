@@ -7,7 +7,7 @@ import { useApp, useLive, useLoad } from '../state'
 import { ago, api } from '../api'
 import { tr, tx } from '../i18n/t'
 import { codeEtat } from '../forgeEtat'
-import { Fenetre } from './ForgeAgents'
+import { Fenetre, relancerAgentForge } from './ForgeAgents'
 
 type Invoke = <T = any>(cmd: string, args?: Record<string, unknown>) => Promise<T>
 
@@ -114,7 +114,8 @@ export function ForgeTache({ mapId, numero, invoke, etat, retour, confier, lance
       <span className="muted">{t.status === 'done' ? tr("Cette tâche est finie.") : tr("Confiez-la à une IA : elle la prend, et vous la voyez travailler ici.")}</span>
       {t.status !== 'done' && app.canEdit && <div><button className="btn pri" onClick={() => confier(t.number)}>{tr("Confier à une IA")}</button></div>}
     </section>
-      : <Fenetre key={porteur.id + (direct ? 'd' : 'm')} mapId={mapId} a={porteur} ouvertes={liste.filter(x => x.status !== 'done')} agir={agir} direct={direct ? invoke! : undefined} conversation />}
+      : <Fenetre key={porteur.id + (direct ? 'd' : 'm')} mapId={mapId} a={porteur} ouvertes={liste.filter(x => x.status !== 'done')} agir={agir} direct={direct ? invoke! : undefined} conversation
+          relancer={invoke ? () => relancerAgentForge(app.map?.name ?? '', invoke, porteur).then(() => { relireDirects(); relireAgents() }) : undefined} />}
 
     {actions.length > 0 && <section className="stack" style={{ gap: 4 }} aria-label={tr("Actions dans UEFN")}>
       <h2 className="forge-h2" style={{ margin: 0 }}>{tr("Ce que l'IA a fait dans UEFN")}</h2>
