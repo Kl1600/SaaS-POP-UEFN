@@ -66,11 +66,65 @@ pub async fn create_token(
         "write"
     };
     let role = role_valide(b.role.as_deref())?;
+    let mut nom = b.name.trim().to_string();
     if let Some(mid) = b.map {
         crate::access::map_ctx(&st, &u, mid).await?.can_edit()?;
+        nom = numero_libre_map(&st, mid, u.id, &nom).await?;
     }
-    let id: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, name, token_hash, kind, scope, role, map_id, forge) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id").bind(u.id).bind(b.name.trim()).bind(sha256_hex(&token)).bind(&kind).bind(scope).bind(role).bind(b.map).bind(b.forge).fetch_one(&st.db).await?;
-    Ok(Json(json!({ "token": token, "id": id })))
+    let id: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, name, token_hash, kind, scope, role, map_id, forge) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id").bind(u.id).bind(&nom).bind(sha256_hex(&token)).bind(&kind).bind(scope).bind(role).bind(b.map).bind(b.forge).fetch_one(&st.db).await?;
+    Ok(Json(json!({ "token": token, "id": id, "name": nom })))
+}
+
+/// Agent actif de la map (#1178) : ni coupé, ni arrêté, et utilisé depuis moins d'un jour (au-delà, Forge retire sa clé).
+const AGENT_ACTIF_MAP: &str = "map_id = ? AND scope <> 'off' AND fini_at IS NULL
+     AND COALESCE(last_used, created_at) >= datetime('now', '-1 day')";
+
+/// Nom porté par un autre agent actif de la map (#1178), hors l'agent `sauf` et, si donné, hors ceux du compte `hors_user`.
+async fn nom_pris(
+    st: &AppState,
+    mid: i64,
+    nom: &str,
+    sauf: Option<i64>,
+    hors_user: Option<i64>,
+) -> Result<bool, AppError> {
+    let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT COUNT(*) FROM api_tokens WHERE {AGENT_ACTIF_MAP} AND name = ? AND id IS NOT ? AND user_id IS NOT ?"
+    )))
+    .bind(mid)
+    .bind(nom)
+    .bind(sauf)
+    .bind(hors_user)
+    .fetch_one(&st.db)
+    .await?;
+    Ok(n > 0)
+}
+
+/// #1178 : « Claude · agent 1 » déjà porté par l'agent d'un autre membre de la map devient « Claude · agent 2 », etc.
+/// Les agents du même compte sont déjà numérotés par Forge (#769) ; un autre nom est gardé tel quel.
+async fn numero_libre_map(
+    st: &AppState,
+    mid: i64,
+    uid: i64,
+    nom: &str,
+) -> Result<String, AppError> {
+    let Some((ia, n)) = nom
+        .rsplit_once(" · agent ")
+        .and_then(|(ia, n)| Some((ia, n.parse::<u32>().ok()?)))
+    else {
+        return Ok(nom.to_string());
+    };
+    if !nom_pris(st, mid, nom, None, Some(uid)).await? {
+        return Ok(nom.to_string());
+    }
+    // Pris par un autre membre : le numéro suivant libre pour tout le monde, agents du compte compris.
+    let mut n = n;
+    loop {
+        n += 1;
+        let essai = format!("{ia} · agent {n}");
+        if !nom_pris(st, mid, &essai, None, None).await? {
+            return Ok(essai);
+        }
+    }
 }
 
 /// `POST /api/tokens/{id}/secret` (#776) : nouveau secret pour une de ses clés d'agent de Forge, pour reprendre l'agent
@@ -109,6 +163,21 @@ pub async fn renommer(
 ) -> ApiResult<Value> {
     let nom = b.name.trim();
     check_len("Nom", nom, 1, 60)?;
+    // #1178 : deux agents actifs d'une même map ne portent pas le même nom.
+    let mid: Option<i64> =
+        sqlx::query_scalar("SELECT map_id FROM api_tokens WHERE id = ? AND user_id = ?")
+            .bind(id)
+            .bind(u.id)
+            .fetch_optional(&st.db)
+            .await?
+            .flatten();
+    if let Some(mid) = mid {
+        if nom_pris(&st, mid, nom, Some(id), None).await? {
+            return Err(AppError::Conflict(format!(
+                "« {nom} » est déjà le nom d'un autre agent de cette map : choisissez-en un autre."
+            )));
+        }
+    }
     let r = sqlx::query("UPDATE api_tokens SET name = ? WHERE id = ? AND user_id = ?")
         .bind(nom)
         .bind(id)
@@ -345,7 +414,7 @@ fn tools() -> Value {
         }), &[]),
         tool("list_milestones", "Jalons et objectifs du planning de la map (date, heure, type, détail).", json!({}), &[]),
         tool("add_milestone", "Ajoute un jalon au planning : title, date AAAA-MM-JJ ; facultatifs : time HH:MM, detail, kind (jalon par défaut).", json!({ "title": { "type": "string" }, "date": { "type": "string" }, "time": { "type": "string" }, "detail": { "type": "string" }, "kind": { "type": "string" } }), &["title", "date"]),
-        tool("list_agents", "Agents IA de la map : identifiant, nom, rôle, tâche en cours, actif (pas coupé, et un appel dans les 5 dernières minutes : il tourne), mode (acts, read_only ou off = coupé), last_call (dernier appel, UTC), lequel est l'Orchestrateur, et assignable (agent de votre humain, pas coupé : le seul à qui l'Orchestrateur peut attribuer une tâche). Préférez un agent actif : une tâche attribuée à un agent inactif l'attend jusqu'à ce qu'il soit relancé.", json!({}), &[]),
+        tool("list_agents", "Agents IA de la map : identifiant, nom, human (son humain) et mine (agent de votre humain), rôle, tâche en cours, actif (pas coupé, et un appel dans les 5 dernières minutes : il tourne), mode (acts, read_only ou off = coupé), last_call (dernier appel, UTC), lequel est l'Orchestrateur, et assignable (agent de votre humain, pas coupé : le seul à qui l'Orchestrateur peut attribuer une tâche). Préférez un agent actif : une tâche attribuée à un agent inactif l'attend jusqu'à ce qu'il soit relancé.", json!({}), &[]),
         tool("plan_tasks", "Réservé à l'Orchestrateur. Découpe une demande en tâches d'environ une heure, créées d'un coup. Chaque tâche : title, description, tag (code, carte, conception, test), lot, uefn, key (nom court pour s'y référer plus bas), depends_on (numéros de tâches existantes ou key d'une tâche plus haut dans le plan), agent (identifiant ou nom d'un agent de votre humain sur la map, assignable dans list_agents : la tâche lui est attribuée ; l'IA d'un autre membre est refusée). Tout est vérifié avant de créer quoi que ce soit.", json!({ "tasks": { "type": "array", "items": { "type": "object", "properties": { "key": { "type": "string" }, "title": { "type": "string" }, "description": { "type": "string" }, "tag": { "type": "string" }, "lot": { "type": "string" }, "uefn": { "type": "boolean" }, "depends_on": { "type": "array", "items": { "type": ["integer", "string"] } }, "agent": { "type": ["integer", "string"] } }, "required": ["title"] } } }), &["tasks"]),
         tool("set_task_deps", "Change l'ordre des tâches en temps réel : ajoute (add) ou retire (remove) des dépendances d'une tâche existante (numéros de tâches de la map). À faire dès qu'un retour (bug, test raté, réalignement) doit passer avant d'autres tâches : elles l'attendent, et l'agent qui en tient une est prévenu. Refusé en cas de boucle, et pour une tâche d'un autre membre ou tenue par son agent : seulement les tâches de votre humain ou les vôtres.", json!({ "number": { "type": "integer" }, "add": { "type": "array", "items": { "type": "integer" } }, "remove": { "type": "array", "items": { "type": "integer" } } }), &["number"]),
         tool("delete_task", "Retire du tableau une tâche devenue inutile quand vous réorganisez (retour de test, réalignement, tâche remplacée par une autre). Aussitôt, sans validation ; journalisé dans le fil d'avancement de la map, d'où un humain peut la restaurer. reason : pourquoi elle n'est plus utile (obligatoire). replaced_by : numéro de la tâche qui la remplace ; celles qui attendaient la tâche supprimée l'attendent alors à sa place (sinon cette dépendance est retirée). Refusé pour une tâche faite, en cours chez quelqu'un d'autre, ou d'un autre membre.", json!({ "number": { "type": "integer" }, "reason": { "type": "string" }, "replaced_by": { "type": "integer" } }), &["number", "reason"]),
@@ -2131,6 +2200,122 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(n, "Builder");
+    }
+
+    /// #1178 : deux membres d'une map n'ont pas deux agents du même nom ; list_agents donne l'humain de chacun.
+    #[tokio::test]
+    async fn noms_d_agents_uniques_dans_la_map() {
+        let st = crate::test_state().await;
+        let q = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql);
+        let ben = q("INSERT INTO users (email, name, password_hash) VALUES ('b@a.fr', 'Ben', 'x') RETURNING id").fetch_one(&st.db).await.unwrap();
+        let kl = q("INSERT INTO users (email, name, password_hash) VALUES ('k@a.fr', 'KL', 'x') RETURNING id").fetch_one(&st.db).await.unwrap();
+        let sid = q("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        for uid in [ben, kl] {
+            sqlx::query(
+                "INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'admin')",
+            )
+            .bind(sid)
+            .bind(uid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        }
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        let u = |id: i64| AuthUser {
+            id,
+            email: String::new(),
+            name: "X".into(),
+            sid: String::new(),
+        };
+        let creer = |uid: i64, nom: &'static str| {
+            let st = st.clone();
+            async move {
+                let b: TokenIn = serde_json::from_value(
+                    json!({ "name": nom, "kind": "claude_code", "map": mid, "forge": true }),
+                )
+                .unwrap();
+                let r = create_token(State(st), u(uid), Json(b)).await.unwrap().0;
+                (
+                    r["id"].as_i64().unwrap(),
+                    r["name"].as_str().unwrap().to_string(),
+                )
+            }
+        };
+
+        // Critère 1 : l'agent 1 de Ben existe ; celui de KL devient l'agent 2. Le suivant de Ben, déjà « agent 2 » chez
+        // KL, devient l'agent 3 ; un nom libre reste tel quel.
+        let (a_ben, n) = creer(ben, "Claude · agent 1").await;
+        assert_eq!(n, "Claude · agent 1");
+        let (a_kl, n) = creer(kl, "Claude · agent 1").await;
+        assert_eq!(n, "Claude · agent 2");
+        let (_, n) = creer(ben, "Claude · agent 2").await;
+        assert_eq!(n, "Claude · agent 3");
+        let (_, n) = creer(kl, "Codex · agent 1").await;
+        assert_eq!(n, "Codex · agent 1");
+
+        // Critère 2 : list_agents donne l'humain de chaque agent.
+        let l = crate::orchestre::liste(&st, mid, ben).await.unwrap();
+        let de = |id: i64| {
+            l.as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["id"] == id)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(de(a_kl)["human"], "KL");
+        assert_eq!(de(a_kl)["mine"], false);
+        assert_eq!(de(a_ben)["human"], "Ben");
+        assert_eq!(de(a_ben)["mine"], true);
+
+        // Critère 3 : renommer avec le nom d'un autre agent actif de la map est refusé.
+        let nom = |n: &str| Json(NomIn { name: n.into() });
+        let e = renommer(
+            State(st.clone()),
+            u(ben),
+            Path(a_ben),
+            nom("Claude · agent 2"),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            format!("{e:?}").contains("déjà le nom d'un autre agent"),
+            "{e:?}"
+        );
+        // Un agent coupé ne garde pas son nom.
+        sqlx::query("UPDATE api_tokens SET scope = 'off' WHERE id = ?")
+            .bind(a_kl)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        // Critère 4 : son propre nom, ou un nom libre, se garde comme avant.
+        renommer(
+            State(st.clone()),
+            u(ben),
+            Path(a_ben),
+            nom("Claude · agent 1"),
+        )
+        .await
+        .unwrap();
+        renommer(
+            State(st.clone()),
+            u(ben),
+            Path(a_ben),
+            nom("Claude · agent 2"),
+        )
+        .await
+        .unwrap();
+        renommer(State(st.clone()), u(ben), Path(a_ben), nom("Builder"))
+            .await
+            .unwrap();
     }
 
     use super::*;

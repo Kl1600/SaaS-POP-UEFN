@@ -13,7 +13,7 @@ import { BoutonRetour } from '../components/Retour'
 export const DEP_HELP = "Une dépendance = une tâche sans laquelle celle-ci ne peut être ni faite ni testée. Pas l’ordre dans lequel le joueur découvre le jeu : si seule une partie en a besoin, découpez la tâche."
 
 type Task = {
-  id: number; number: number; title: string; tag: string; status: string; assignee_id: number | null; assignee_name: string | null; agent_name?: string | null
+  id: number; number: number; title: string; tag: string; status: string; assignee_id: number | null; assignee_name: string | null; agent_name?: string | null; holder_owner?: string | null; holder_owner_id?: number | null
   planned_day: string | null; deps: number[]; comments: number; subtasks: { total: number; done: number }; lot: string; ai: number; uefn: number
 }
 const COLS = ['todo', 'doing', 'blocked', 'done']
@@ -24,7 +24,9 @@ export function useMembers() {
 }
 
 export default function Tasks() {
-  const { map, canEdit, toast } = useApp()
+  const { map, canEdit, toast, me } = useApp()
+  // #1178 : l'agent d'un autre membre est suivi du nom de son humain (deux membres peuvent avoir un « Claude · agent 1 »).
+  const agentDe = (t: Task) => t.holder_owner && t.holder_owner_id !== me?.user.id ? tr("{0} ({1})", [t.agent_name ?? '', t.holder_owner]) : t.agent_name ?? ''
   const [params] = useSearchParams()
   const [tab, setTab] = useState<'kanban' | 'graph' | 'people' | 'files'>('kanban')
   const [member, setMember] = useState<number | 'all'>('all')
@@ -96,7 +98,7 @@ export default function Tasks() {
                       <div className="row" style={{ justifyContent: 'space-between' }}>
                         <span className="row" style={{ gap: 6 }}><span className="badge">{tagLabel(t.tag)}</span>{t.comments > 0 && <span className="small muted">{t.comments} comm.</span>}{t.subtasks.total > 0 && <span className="small muted">{t.subtasks.done}/{t.subtasks.total}</span>}</span>
                         {t.agent_name && c !== 'done'
-                          ? <span className="row small" style={{ gap: 6, minWidth: 0 }} data-tip={tr("Agent IA « {0} »", [t.agent_name])}><Bot size={16} strokeWidth={1.75} /><span className="kwho">{t.agent_name}</span></span>
+                          ? <span className="row small" style={{ gap: 6, minWidth: 0 }} data-tip={tr("Agent IA « {0} »", [agentDe(t)])}><Bot size={16} strokeWidth={1.75} /><span className="kwho">{agentDe(t)}</span></span>
                           : t.assignee_name && <span className="row small" style={{ gap: 6, minWidth: 0 }}><Avatar name={t.assignee_name} small /><span className="kwho">{t.assignee_name}</span></span>}
                       </div>
                     </button>

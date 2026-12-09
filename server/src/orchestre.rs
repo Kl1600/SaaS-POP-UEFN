@@ -294,14 +294,19 @@ pub async fn liste(st: &AppState, mid: i64, uid: i64) -> Result<Value, AppError>
         bool,
         String,
         Option<String>,
+        String,
+        bool,
     );
+    // #1178 : l'humain de chaque agent, pour distinguer deux agents de même nom de membres différents.
     let rows: Vec<Ligne> = sqlx::query_as(
         "SELECT a.id, a.name, a.kind, a.role, t.number,
                 a.scope <> 'off' AND COALESCE(a.last_used >= datetime('now', ?), 0),
-                a.user_id = ? AND a.scope <> 'off', a.scope, a.last_used
-         FROM api_tokens a LEFT JOIN tasks t ON t.id = a.task_id WHERE a.map_id = ? ORDER BY a.id",
+                a.user_id = ? AND a.scope <> 'off', a.scope, a.last_used, u.name, a.user_id = ?
+         FROM api_tokens a JOIN users u ON u.id = a.user_id LEFT JOIN tasks t ON t.id = a.task_id
+         WHERE a.map_id = ? ORDER BY a.id",
     )
     .bind(ACTIF)
+    .bind(uid)
     .bind(uid)
     .bind(mid)
     .fetch_all(&st.db)
@@ -315,6 +320,7 @@ pub async fn liste(st: &AppState, mid: i64, uid: i64) -> Result<Value, AppError>
             "assignable": r.6,
             "mode": match r.7.as_str() { "off" => "off", "read" => "read_only", _ => "acts" },
             "last_call": r.8,
+            "human": r.9, "mine": r.10,
         }))
         .collect::<Vec<_>>()))
 }
