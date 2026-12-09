@@ -10,16 +10,18 @@ import { useQuestionsIA } from './QuestionsIA'
 import { BoutonModeAuto } from './ModeAuto'
 
 type Tache = { id: number; number: number; title: string; status: string; assignee: string | null; deps: number[] }
-type Etat = 'question' | 'bloquee' | 'cours' | 'afaire' | 'attente'
+type Etat = 'question' | 'bloquee' | 'cours' | 'reservee' | 'afaire' | 'attente'
+/** Réservation d'une tâche par un agent (claim_task), lue dans /api/maps/{id}/tasks (#1190). */
+type Reservation = { agent: string | null; membre: string | null }
 
 const jour = (d: Date) => d.toISOString().slice(0, 10)
 /** Jours entiers entre aujourd'hui et `date` (AAAA-MM-JJ), à minuit UTC des deux côtés. */
 const joursAvant = (date: string, aujourdhui: string) => Math.round((Date.parse(date) - Date.parse(aujourdhui)) / 86400000)
 const dateLongue = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' })
 
-const ORDRE: Etat[] = ['question', 'bloquee', 'cours', 'afaire', 'attente']
-const LIBELLE: Record<Etat, string> = { question: tr("Question en attente"), bloquee: tr("Bloquée"), cours: tr("En cours"), afaire: tr("À faire"), attente: tr("En attente") }
-const COULEUR: Record<Etat, string> = { question: 'var(--accent)', bloquee: 'var(--red)', cours: 'var(--tg)', afaire: 'var(--text2)', attente: 'var(--text3)' }
+const ORDRE: Etat[] = ['question', 'bloquee', 'cours', 'reservee', 'afaire', 'attente']
+const LIBELLE: Record<Etat, string> = { question: tr("Question en attente"), bloquee: tr("Bloquée"), cours: tr("En cours"), reservee: tr("Réservée"), afaire: tr("À faire"), attente: tr("En attente") }
+const COULEUR: Record<Etat, string> = { question: 'var(--accent)', bloquee: 'var(--red)', cours: 'var(--tg)', reservee: 'var(--accent)', afaire: 'var(--text2)', attente: 'var(--text3)' }
 
 export function ForgeMaMap({ mapId, ouvrirTache }: { mapId: number; ouvrirTache: (n: number) => void }) {
   const app = useApp()
@@ -32,6 +34,11 @@ export function ForgeMaMap({ mapId, ouvrirTache }: { mapId: number; ouvrirTache:
   const { enAttente } = useQuestionsIA(mapId)
   useLive(['tasks', 'plan'], reload)
   useLive(['ai', 'agents', 'tasks'], relireAgents)
+  // La réservation d'une tâche par un agent, même celui d'un autre membre (#1190) : /agents ne la donne pas toujours.
+  const { data: detail, reload: relireDetail } = useLoad<any[]>(`/api/maps/${mapId}/tasks`, [mapId])
+  useLive(['tasks', 'ai', 'agents'], relireDetail)
+  const reservation = new Map<number, Reservation>()
+  for (const d of detail ?? []) if (d.holder_agent_id) reservation.set(d.number, { agent: d.agent_name ?? null, membre: d.holder_owner ?? null })
 
   const aujourdhui = tl?.today ?? jour(new Date())
   const sortie: string | null = tl?.release_date ?? null
@@ -55,6 +62,7 @@ export function ForgeMaMap({ mapId, ouvrirTache }: { mapId: number; ouvrirTache:
   const etatDe = (t: Tache): Etat => questionDe.has(t.number) ? 'question'
     : t.status === 'blocked' ? 'bloquee'
     : t.status === 'doing' ? 'cours'
+    : reservation.has(t.number) ? 'reservee'
     : attendues(t).length > 0 ? 'attente' : 'afaire'
   const liste = taches.filter(t => t.status !== 'done').map(t => ({ t, e: etatDe(t) }))
     .sort((a, b) => ORDRE.indexOf(a.e) - ORDRE.indexOf(b.e) || a.t.number - b.t.number)
@@ -104,11 +112,14 @@ export function ForgeMaMap({ mapId, ouvrirTache }: { mapId: number; ouvrirTache:
         : liste.length === 0 ? <p className="muted" style={{ margin: 0 }}>{tr("Aucune tâche à faire sur cette map.")}</p>
         : liste.map(({ t, e }) => {
           const ia = iaDe.get(t.number)
+          const r = reservation.get(t.number)
+          const agent = r ? (r.agent ?? ia?.name ?? tr("un agent")) : null
+          const qui = r ? (r.membre ? `${agent} (${r.membre})` : agent) : ia ? ia.name : t.assignee ? t.assignee : tr("Aucune IA")
           return <button key={t.id} className="li forge-mamap-tache" onClick={() => ouvrirTache(t.number)}>
             <span aria-hidden="true" className="forge-point" style={{ background: COULEUR[e] }} />
             <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.35 }}>
               <span>#{t.number} {t.title}</span>
-              <span className="small muted">{e === 'attente' ? tr("En attente de {0}", [attendues(t).map(n => '#' + n).join(', ')]) : LIBELLE[e]} · {ia ? ia.name : t.assignee ? t.assignee : tr("Aucune IA")}</span>
+              <span className="small muted">{e === 'reservee' ? tr("Réservée par {0}", [qui]) : <>{e === 'attente' ? tr("En attente de {0}", [attendues(t).map(n => '#' + n).join(', ')]) : LIBELLE[e]} · {qui}</>}</span>
             </span>
           </button>
         })}
