@@ -5370,6 +5370,8 @@ const EN: Record<string, string> = {
  "La tâche #{0} est déjà faite.": "Task #{0} is already done.",
  "La tâche #{0} est attribuée à l'agent « {1} » par l'Orchestrateur. Prenez une de vos tâches (next_task).": "Task #{0} is assigned to the agent \"{1}\" by the Orchestrator. Take one of your tasks (next_task).",
  "La tâche #{0} est déjà prise par l'agent « {1} » ({2}). Choisissez-en une autre (next_task).": "Task #{0} is already taken by the agent \"{1}\" ({2}). Choose another one (next_task).",
+ "La tâche #{0} est tenue par l'agent « {1} » ({2}) : vous ne pouvez pas écrire pour elle. Écrivez-lui (message_agent) ou prenez une autre tâche (next_task).": "Task #{0} is held by the agent \"{1}\" ({2}): you cannot write for it. Message it (message_agent) or take another task (next_task).",
+ "Vous ne tenez aucune tâche en cours sur cette map : prenez-en une avant de modifier le niveau ou le code Verse (next_task, ou create_task avec claim: true).": "You hold no task in progress on this map: take one before changing the level or the Verse code (next_task, or create_task with claim: true).",
  "La tâche #{0} vient d'être prise par un autre agent.": "Task #{0} has just been taken by another agent.",
  "{0} est en cours de modification par l'agent « {1} » ({2}) pour la tâche #{3}.": "{0} is being edited by the agent \"{1}\" ({2}) for task #{3}.",
  "Ajoutez une source : YouTube, TikTok, X ou Reddit.": "Add a source: YouTube, TikTok, X or Reddit.",
