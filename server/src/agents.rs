@@ -823,6 +823,71 @@ pub async fn check_file(st: &AppState, agent: i64, mid: i64, path: &str) -> Resu
     }
 }
 
+/// Outils MCP qui modifient le niveau ou le code Verse (#1177) : un agent ne s'en sert que pour la tâche qu'il tient.
+/// Les lectures, la compilation, la session de test, l'enregistrement et le check-in Lore restent libres.
+pub const OUTILS_ECRITURE: &[&str] = &[
+    "update_actors",
+    "scatter_props",
+    "build_modular",
+    "import_kit",
+    "dress_zone",
+    "paint_terrain",
+    "place_device",
+    "place_mesh",
+    "place_configured_device",
+    "apply_device_config",
+    "set_island_settings",
+    "import_asset",
+    "duplicate_actors",
+    "delete_actors",
+    "undo_action",
+    "blockout",
+    "blockout_from_plan",
+    "write_verse_file",
+    "create_widget",
+];
+
+/// #1177 : un agent n'écrit (niveau ou Verse) que s'il tient une tâche en cours, et jamais pour la tâche `task`
+/// qu'un autre agent tient. Sans cela, deux agents travaillent sur la même tâche sans le savoir et s'écrasent.
+pub async fn check_ecriture(
+    st: &AppState,
+    agent: i64,
+    mid: i64,
+    task: Option<i64>,
+) -> Result<(), AppError> {
+    if let Some(n) = task {
+        let autre: Option<(String, String)> = sqlx::query_as(
+            "SELECT a.name, u.name FROM tasks t JOIN api_tokens a ON a.task_id = t.id JOIN users u ON u.id = a.user_id
+             WHERE t.map_id = ? AND t.number = ? AND t.status <> 'done' AND a.id <> ? AND a.scope <> 'off' AND a.fini_at IS NULL
+             LIMIT 1",
+        )
+        .bind(mid)
+        .bind(n)
+        .bind(agent)
+        .fetch_optional(&st.db)
+        .await?;
+        if let Some((nom, humain)) = autre {
+            return Err(AppError::Conflict(format!(
+                "La tâche #{n} est tenue par l'agent « {nom} » ({humain}) : vous ne pouvez pas écrire pour elle. Écrivez-lui (message_agent) ou prenez une autre tâche (next_task)."
+            )));
+        }
+    }
+    let tient: Option<i64> = sqlx::query_scalar(
+        "SELECT t.number FROM api_tokens a JOIN tasks t ON t.id = a.task_id
+         WHERE a.id = ? AND t.map_id = ? AND t.status <> 'done'",
+    )
+    .bind(agent)
+    .bind(mid)
+    .fetch_optional(&st.db)
+    .await?;
+    if tient.is_none() {
+        return Err(AppError::Conflict(
+            "Vous ne tenez aucune tâche en cours sur cette map : prenez-en une avant de modifier le niveau ou le code Verse (next_task, ou create_task avec claim: true).".into(),
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

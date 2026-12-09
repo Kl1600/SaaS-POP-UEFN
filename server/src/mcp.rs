@@ -1203,6 +1203,12 @@ async fn call_outil(
         r.map(|r| r.0)
             .ok_or_else(|| crate::error::bad(&format!("Tâche #{n} introuvable dans cette map.")))
     };
+    // #1177 : un agent ne modifie le niveau ou le code Verse que pour la tâche qu'il tient.
+    if let Some(ag) = agent {
+        if crate::agents::OUTILS_ECRITURE.contains(&name) {
+            crate::agents::check_ecriture(st, ag, mid, task).await?;
+        }
+    }
     match name {
         // Autre map de l'utilisateur, en lecture seule (#353) : mêmes droits que sur le site, même refus qu'une map qui
         // n'existe pas, et l'appel est aussi noté dans le fil de l'autre map.
@@ -3261,6 +3267,104 @@ mod tests_compte {
             .await
             .unwrap();
         t
+    }
+
+    /// #1177 : un agent n'écrit (Verse ou niveau) que pour la tâche qu'il tient ; jamais pour celle d'un autre agent.
+    #[tokio::test]
+    async fn ecriture_reservee_a_la_tache_tenue() {
+        let m = monde().await;
+        let t = jeton(&m, Some(m.equipe), "write").await;
+        let ag: i64 = sqlx::query_scalar("SELECT id FROM api_tokens WHERE token_hash = ?")
+            .bind(sha256_hex(&t))
+            .fetch_one(&m.st.db)
+            .await
+            .unwrap();
+        let ecrire = |n: Option<i64>| {
+            let st = m.st.clone();
+            let t = t.clone();
+            async move {
+                let mut a = json!({ "path": "Content/herbe.verse", "content": "# herbe" });
+                if let Some(n) = n {
+                    a["task"] = json!(n);
+                }
+                mcp_call(&st, &t, "write_verse_file", a).await
+            }
+        };
+
+        // Critère 1 : sans tâche tenue, ni Verse ni niveau.
+        let (err, txt) = ecrire(None).await;
+        assert!(err && txt.contains("aucune tâche en cours"), "{txt}");
+        let (err, txt) = mcp_call(&m.st, &t, "delete_actors", json!({ "ids": ["a"] })).await;
+        assert!(err && txt.contains("aucune tâche en cours"), "{txt}");
+
+        // Critère 4 : lectures, compilation et session de test restent permises.
+        for (outil, args) in [
+            ("list_verse_files", json!({})),
+            ("compile_verse", json!({})),
+            ("start_session", json!({})),
+        ] {
+            let (_, txt) = mcp_call(&m.st, &t, outil, args).await;
+            assert!(!txt.contains("aucune tâche en cours"), "{outil} : {txt}");
+        }
+
+        // Critère 2 : la tâche #1, tenue par l'agent de Bea, est refusée avec son nom et celui de Bea.
+        let bea = q(&m.st, "INSERT INTO users (email, name, password_hash) VALUES ('bea@a.fr', 'Bea', 'x') RETURNING id").await;
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')")
+            .bind(m.sid_equipe)
+            .bind(bea)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let t1 = q(
+            &m.st,
+            &format!(
+                "SELECT id FROM tasks WHERE map_id = {} AND number = 1",
+                m.equipe
+            ),
+        )
+        .await;
+        sqlx::query("INSERT INTO api_tokens (user_id, map_id, name, token_hash, task_id, task_since, last_used) VALUES (?, ?, 'Claude · agent 1', 'bea', ?, datetime('now'), datetime('now'))")
+            .bind(bea)
+            .bind(m.equipe)
+            .bind(t1)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE tasks SET status = 'doing' WHERE id = ?")
+            .bind(t1)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let (err, txt) = ecrire(Some(1)).await;
+        assert!(
+            err && txt.contains("tenue par l'agent « Claude · agent 1 » (Bea)"),
+            "{txt}"
+        );
+
+        // Critère 3 : l'agent qui tient sa tâche écrit normalement (le refus ne vient plus de #1177).
+        let (err, txt) = mcp_call(
+            &m.st,
+            &t,
+            "create_task",
+            json!({ "title": "Herbe", "claim": true }),
+        )
+        .await;
+        assert!(!err, "{txt}");
+        let n = q(
+            &m.st,
+            &format!("SELECT t.number FROM api_tokens a JOIN tasks t ON t.id = a.task_id WHERE a.id = {ag}"),
+        )
+        .await;
+        for tache in [None, Some(n)] {
+            let (_, txt) = ecrire(tache).await;
+            assert!(
+                !txt.contains("aucune tâche en cours") && !txt.contains("tenue par l'agent"),
+                "{txt}"
+            );
+        }
+        // Mais toujours pas pour la tâche de Bea.
+        let (err, txt) = ecrire(Some(1)).await;
+        assert!(err && txt.contains("(Bea)"), "{txt}");
     }
 
     /// #852 : un agent sans tâche crée la sienne et se la réserve (create_task claim) ; refus s'il en tient déjà une.
