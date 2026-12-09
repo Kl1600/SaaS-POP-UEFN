@@ -933,3 +933,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : ForgeMaMap lit /api/maps/{id}/tasks (holder_agent_id, agent_name, holder_owner) : état « reservee », point var(--accent), « Réservée par <agent> (<membre>) », trié avant « à faire ». /agents seul ne donne pas l'agent d'un autre membre.
 Piège : Forge ne s'affiche qu'avec un faux pont Tauri servi en fichier (CSP) et une IA déjà liée à l'utilisateur, sinon écran « Connectez votre IA ».
 ```
+
+```
+FAIT | #1188 Forge · Une nouvelle tâche confiée à un agent repart d'une conversation neuve | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : forge direct.rs nouvelle_conversation (Claude Code tué puis relancé avec avec_mode(args, même mode, None) : sans --resume ; IA par tours : session oubliée, consigne de départ `depart` remise, cumul à zéro ; rien sans session) + ligne {"type":"nouvelle"} ; main.rs direct_nouvelle_conversation (oublie aussi la session de reprise #776). Web : ecrireTache (ProchaineTache.tsx) pour toute consigne de tâche (confierTache, lancer avec numero, ModeAuto) ; un retour reste dans la conversation. TerminalDirect ne garde que les lignes après la marque (et saute le `fin` de l'ancien process) ; jetons.ts remet la conso à zéro. X de la bulle : « Masquer la discussion (l'agent continue) ». Forge 0.3.91. Tests Forge nouvelle_conversation_par_tours et nouvelle_conversation_claude_windows (faux Claude en .cmd).
+Piège : compiler forge/ en local sous Windows : CARGO_TARGET_DIR=D:\t (chemins Vulkan trop longs), forge/vulkan/vulkan-1.dll copié de System32 (ignoré par git), et BINDGEN_EXTRA_CLANG_ARGS="-I<MSVC>\include -I<Windows Kits>\Include\<ver>\ucrt" (libclang de C:\Program Files\LLVM sans stdbool.h). Un `git rebase --continue` avec GIT_EDITOR=true efface la ligne « #N : … » du message (prise pour un commentaire) : -c core.commentChar=';'.
+Reste : essai dans le vrai POP Forge 0.3.91 avec le vrai Claude Code (plan de test de la PR #1191)
+```
