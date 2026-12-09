@@ -9,6 +9,7 @@ import { api } from '../api'
 import { tr } from '../i18n/t'
 import { codeEtat } from '../forgeEtat'
 import { IA_DIRECTES, consigneTache, numeroLibre, ouvrirClaudeDirect } from './ForgeAgents'
+import { ecrireTache } from './ProchaineTache'
 import { LIMITE_MAX, LIMITE_MIN, activerModeAuto, changerLimite, changerStatutAuto, lireLimite, modeAutoActif, useModeAuto } from '../modeAutoEtat'
 
 type Invoke = <T = any>(cmd: string, args?: Record<string, unknown>) => Promise<T>
@@ -55,7 +56,7 @@ export function PiloteAuto({ mapId, invoke, etat }: { mapId: number; invoke: Inv
       const auTravail = enDirect.filter(occupe)
       const confier = async (agent: number, t: any) => {
         await api.post(`/api/maps/${mapId}/agents/${agent}/assign`, { number: t.number })
-        await invoke('direct_ecrire', { agent, texte: consigneTache(app.map?.name ?? '', t) })
+        await ecrireTache(invoke, agent, consigneTache(app.map?.name ?? '', t))
       }
       // 1. Les agents qui ont fini reçoivent la tâche suivante.
       let i = 0

@@ -1095,6 +1095,24 @@ fn direct_lire(
     direct::lire(&d, agent, depuis)
 }
 
+/// Nouvelle conversation avant une autre tâche (#1188) ; la session gardée pour la reprise (#776) est oubliée.
+#[tauri::command]
+fn direct_nouvelle_conversation(
+    app: AppHandle,
+    d: tauri::State<'_, direct::Directs>,
+    agent: i64,
+) -> Result<bool, String> {
+    let neuve = direct::nouvelle_conversation(&d, agent)?;
+    if neuve {
+        reprises(&app, |l| {
+            if let Some(i) = l.get_mut(&agent) {
+                i.session = None;
+            }
+        });
+    }
+    Ok(neuve)
+}
+
 #[tauri::command]
 fn direct_relancer(d: tauri::State<'_, direct::Directs>, agent: i64) -> Result<(), String> {
     direct::relancer(&d, agent)
@@ -1805,6 +1823,7 @@ fn main() {
             direct_reprendre,
             direct_oublier,
             direct_relancer,
+            direct_nouvelle_conversation,
             direct_mode,
             direct_autoriser,
             connexion_claude,

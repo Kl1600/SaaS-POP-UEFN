@@ -15,7 +15,7 @@ import { ModeAgent, modeAgent } from './ModeAgent'
 import { modeAutoActif } from '../modeAutoEtat'
 import { BoutonModeAuto } from './ModeAuto'
 import { etape } from './EtapesTache'
-import { ProchaineTache, chercherProchaine, confierTache, consigneTache } from './ProchaineTache'
+import { ProchaineTache, chercherProchaine, confierTache, consigneTache, ecrireTache } from './ProchaineTache'
 
 // Écran Agents de Forge (#94) : les IA connectées à la map, leur tâche et son étape, leur résumé en français (#321),
 // leur journal d'appels MCP en direct ; attribuer une tâche, passer en lecture seule ou couper un agent.
@@ -290,7 +290,8 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
     }
     if (id && invoke) {
       if (numero) await api.post(`/api/maps/${mapId}/agents/${id}/assign`, { number: numero }).catch(() => {})
-      await invoke('direct_ecrire', { agent: id, texte: consigne })
+      // Une tâche part dans une conversation neuve (#1188) ; un retour reste dans la conversation en cours.
+      await (numero ? ecrireTache(invoke, id, consigne) : invoke('direct_ecrire', { agent: id, texte: consigne }))
       relireDirects(); montrer(id); reload(); relireTaches()
       return { mode: 'direct', nom }
     }
@@ -749,7 +750,7 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
         <ModeAgent mapId={mapId} a={a} agir={agir} />
         <button className="term-bouton" title={tr("Voir le terminal complet dans une fenêtre à part")} aria-label={tr("Ouvrir le terminal de {0} dans une fenêtre à part", [a.name])} onClick={aPart}><ExternalLink size={14} /></button>
         <button className="term-bouton" title={direct ? tr("Arrêter l’agent") : tr("Retirer de la page (l’agent continue)")} aria-label={direct ? tr("Arrêter {0}", [a.name]) : tr("Retirer {0} de la page", [a.name])} onClick={() => fermer()}><LogOut size={14} /></button>
-        <button className="term-bouton" title={tr("Fermer la discussion")} aria-label={tr("Fermer la discussion avec {0}", [a.name])} onClick={() => basculer(false)}><X size={14} /></button>
+        <button className="term-bouton" title={tr("Masquer la discussion (l’agent continue)")} aria-label={tr("Masquer la discussion avec {0} (l’agent continue)", [a.name])} onClick={() => basculer(false)}><X size={14} /></button>
       </div>
       {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} onEtat={setEtat} conversation bas={basFil} />
         : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} onActivite={setActiviteMcp} onPhrase={setPhraseMcp} conversation
@@ -1068,6 +1069,8 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
     // Jetons de la session (#724), comptés au fil des lignes lues (pas sur `lignes`, tronqué à 1500).
     const suivre = suivreConso()
     let conso = CONSO_VIDE
+    // Juste après une nouvelle conversation (#1188), l'arrêt de l'ancien Claude Code (`fin`) n'est pas montré.
+    let apresMarque = false
     onConso?.(conso)
     // Une seule lecture à la fois (#809) : la suivante part 250 ms après la fin de la précédente. Avec un minuteur fixe,
     // un Forge lent (session UEFN qui démarre) empilait les appels, qui renvoyaient chacun les mêmes lignes en double.
@@ -1085,7 +1088,17 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
           const avant = conso
           const lues = nouvelles.map(x => { const [l, c] = suivre(compacter(x), conso); conso = c; return l })
           if (conso !== avant) onConso?.(conso)
-          setLignes(l => borner([...l, ...lues]))
+          // Nouvelle conversation (#1188) : la discussion repart de la marque, sans l'arrêt de l'ancien Claude Code.
+          let marque = -1
+          for (let k = lues.length - 1; k >= 0; k--) if (lues[k].includes('"type":"nouvelle"')) { marque = k; break }
+          if (marque >= 0) apresMarque = true
+          let suite = marque >= 0 ? lues.slice(marque + 1) : lues
+          if (apresMarque) {
+            while (suite.length && suite[0].includes('"type":"fin"')) suite = suite.slice(1)
+            if (suite.length) apresMarque = false
+          }
+          if (marque >= 0) setLignes(borner(suite))
+          else if (suite.length) setLignes(l => borner([...l, ...suite]))
           // Une consigne envoyée par « Prendre » (#570) arrive comme un message de l'humain : Claude réfléchit.
           for (const x of lues) {
             if (x.includes('"type":"moi"')) setAttend(true)
