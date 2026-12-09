@@ -923,7 +923,8 @@ export function borner(l: string[]): string[] {
 const couper = (t: string) => t.length > TEXTE_GARDE ? t.slice(0, TEXTE_GARDE) + ' ' + tr("… (coupé : {0} caractères)", [t.length - TEXTE_GARDE]) : t
 
 /** Ligne géante du flux (#809), par exemple le résultat d'un outil de plusieurs centaines de Ko : on garde sa forme
- * (type, identifiants, jetons…) et on coupe ses longs textes. Les vignettes d'images (60 Ko au plus, Forge) restent. */
+ * (type, identifiants, jetons…) et on coupe ses longs textes. Les vignettes d'images (60 Ko au plus, Forge) restent,
+ * comme le texte d'une réponse de l'agent (#1174) : seuls ses appels d'outils sont compactés. */
 export function compacter(l: string): string {
   if (l.length <= LIGNE_LONGUE) return l
   let v: any
@@ -931,7 +932,12 @@ export function compacter(l: string): string {
   const reduire = (x: any, cle = ''): any => typeof x === 'string' ? (cle === 'vignettes' ? x : couper(x))
     : Array.isArray(x) ? x.slice(0, 50).map(y => reduire(y, cle))
     : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, reduire(y, k)])) : x
-  const r = JSON.stringify(reduire(v))
+  let r: string
+  if (v?.type === 'assistant' && Array.isArray(v.message?.content)) {
+    const { message, ...reste } = v
+    const { content, ...meta } = message
+    r = JSON.stringify({ ...reduire(reste), message: { ...reduire(meta), content: content.map((c: any) => c?.type === 'text' ? c : reduire(c)) } })
+  } else r = JSON.stringify(reduire(v))
   return r.length <= 1_000_000 ? r : couper(l)
 }
 
