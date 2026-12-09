@@ -799,12 +799,15 @@ async fn notifier_fin(st: &AppState, agent: i64) -> Result<(), AppError> {
 }
 
 /// Refuse l'écriture d'un fichier Verse qu'un autre agent a écrit depuis qu'il a réservé sa tâche en cours.
+/// Une tâche faite, un agent coupé ou arrêté ne bloquent plus rien (#1171) : sa réservation reste en base
+/// après le check-in « #n », mais le fichier n'est plus « en cours de modification ».
 pub async fn check_file(st: &AppState, agent: i64, mid: i64, path: &str) -> Result<(), AppError> {
     let autre: Option<(String, String, i64)> = sqlx::query_as(
         "SELECT a.name, u.name, t.number FROM uefn_actions x
          JOIN api_tokens a ON a.id = x.agent_id JOIN users u ON u.id = a.user_id JOIN tasks t ON t.id = a.task_id
          WHERE x.map_id = ? AND x.action = 'write_file' AND x.agent_id <> ? AND json_extract(x.args, '$.path') = ?
            AND x.at >= a.task_since AND x.status <> 'undone'
+           AND t.status <> 'done' AND a.scope <> 'off' AND a.fini_at IS NULL
          ORDER BY x.id DESC LIMIT 1",
     )
     .bind(mid)
@@ -1438,6 +1441,56 @@ mod tests {
         check_file(&m.st, m.b, m.mid, "Content/jeu.verse")
             .await
             .unwrap();
+    }
+
+    /// #1171 : la réservation d'une tâche faite, ou d'un agent coupé ou arrêté, ne bloque plus ses fichiers.
+    #[tokio::test]
+    async fn fichier_libre_apres_tache_faite() {
+        let m = monde().await;
+        let ecrire = |agent: i64| {
+            let st = m.st.clone();
+            let (mid, uid) = (m.mid, m.humain.id);
+            async move {
+                sqlx::query("INSERT INTO uefn_actions (map_id, user_id, source, action, args, summary, status, agent_id, at) VALUES (?, ?, 'mcp', 'write_file', ?, 'Écrit', 'done', ?, datetime('now', '+1 second'))")
+                    .bind(mid).bind(uid).bind(json!({ "path": "Content/herbe.verse" }).to_string()).bind(agent)
+                    .execute(&st.db).await.unwrap();
+            }
+        };
+        let bloque = || async {
+            matches!(
+                check_file(&m.st, m.b, m.mid, "Content/herbe.verse").await,
+                Err(AppError::Conflict(_))
+            )
+        };
+        let sql = |s: &'static str| {
+            let st = m.st.clone();
+            let a = m.a;
+            async move {
+                sqlx::query(s).bind(a).execute(&st.db).await.unwrap();
+            }
+        };
+        claim(&m.st, m.a, m.mid, 1).await.unwrap();
+        ecrire(m.a).await;
+        // Critère 3 : tâche en cours, le fichier reste à son agent.
+        assert!(bloque().await);
+        // Critère 1 : la tâche passe à « Faite », la réservation reste en base, le fichier est libre.
+        sqlx::query("UPDATE tasks SET status = 'done' WHERE map_id = ? AND number = 1")
+            .bind(m.mid)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        assert!(!bloque().await);
+        // Critère 2 : tâche rouverte mais agent arrêté (end_session), puis coupé.
+        sqlx::query("UPDATE tasks SET status = 'doing' WHERE map_id = ? AND number = 1")
+            .bind(m.mid)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        assert!(bloque().await);
+        sql("UPDATE api_tokens SET fini_at = datetime('now') WHERE id = ?").await;
+        assert!(!bloque().await);
+        sql("UPDATE api_tokens SET fini_at = NULL, scope = 'off' WHERE id = ?").await;
+        assert!(!bloque().await);
     }
 }
 
