@@ -914,3 +914,11 @@ Fait : serveur messages.rs : GET /api/maps/{mid}/agents/a_lire (dernier send_mes
 Piège : StudioScene.tsx est en CRLF dans le dépôt, styles.css et app-en.ts en LF : un script Python en mode texte sous Windows réécrit tout le fichier en CRLF (conflit sur tout app-en.ts au rebase). Écrire avec newline=''. Le faux pont Tauri doit être un fichier (/tauri-stub.js) : la CSP bloque un script en ligne ; il doit renvoyer serveur/liens et des listes.
 Reste : essai dans le vrai POP Forge (l'onglet Agents n'était pas visible avec le faux pont)
 ```
+
+```
+FAIT | #1155 Forge · « Demander la libération » d'un clic sur une tâche réservée par l'agent d'un autre membre | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0097 (to_user_id) ; tâches avec holder_agent_id / holder_owner_id / holder_owner ; POST /agents/{aid}/demander ; read_messages from_user et message_agent to_user ; réponse de l'humain to_user ; carte DemanderLiberation dans ForgeTache ; pop-up : réponses « → vous »
+Piège : la page Agents ne montre que ses propres agents : le bouton est sur la vue de la tâche seulement
+Reste : rien
+```
