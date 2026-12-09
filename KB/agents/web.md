@@ -927,3 +927,9 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : Forge simple (pages/Forge.tsx) : onglets Studio, Ma map, Documents (plus d'onglet Agents). Section `studio` en simple = ForgeEquipe avec `agents={<ForgeAgents …/>}` : scène, page Agents (classe .studio-fusion, .term-page à hauteur naturelle), Membres, puis « Actives récemment » seulement (la liste IA active fait doublon avec les postes). setSection('agents') → 'studio' en mode simple (et un effet convertit la section de départ d'un lien ?map=&tache=). ForgeAgents : `defiler()` amène l'agent (Ouvrir la discussion, Voir) ou la page (Prendre, mission, Démarrer un agent) à l'écran. Interface complète inchangée (Agents, Équipe). Testé en local (Playwright, faux pont Tauri, agent MCP réel).
 Piège : un agent MCP n'apparaît dans la scène que 10 min après son dernier appel ; un test qui clique sur lui doit d'abord refaire un appel MCP.
 ```
+```
+FAIT | #1190 Forge · Ma map : tâche réservée par un agent affichée « À faire · Aucune IA » | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : ForgeMaMap lit /api/maps/{id}/tasks (holder_agent_id, agent_name, holder_owner) : état « reservee », point var(--accent), « Réservée par <agent> (<membre>) », trié avant « à faire ». /agents seul ne donne pas l'agent d'un autre membre.
+Piège : Forge ne s'affiche qu'avec un faux pont Tauri servi en fichier (CSP) et une IA déjà liée à l'utilisateur, sinon écran « Connectez votre IA ».
+```
