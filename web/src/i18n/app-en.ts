@@ -5978,5 +5978,8 @@ const EN: Record<string, string> = {
  "Demande déjà envoyée il y a moins de 5 minutes : attendez sa réponse.": "Request already sent less than 5 minutes ago: wait for its answer.",
  "Vous ne pouvez répondre qu'à un humain qui vous a écrit (from_user dans read_messages).": "You can only reply to a human who wrote to you (from_user in read_messages).",
  "Vous ne pouvez répondre qu'à un humain qui a écrit à votre agent.": "You can only reply to a human who wrote to your agent.",
+ "Réservée": "Reserved",
+ "Réservée par {0}": "Reserved by {0}",
+ "un agent": "an agent",
 }
 export default EN
