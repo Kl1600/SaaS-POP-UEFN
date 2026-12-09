@@ -81,6 +81,8 @@ struct SessionCodex {
     token: String,
     /// Consigne de départ, jointe au premier message.
     consigne: Option<String>,
+    /// La même, gardée pour une nouvelle conversation (#1188).
+    depart: String,
     session: Arc<Mutex<Option<String>>>,
     /// Jetons cumulés de la conversation Codex au dernier tour (#733).
     cumul: Arc<Mutex<CumulCodex>>,
@@ -504,6 +506,46 @@ pub fn changer_mode(d: &Directs, agent: i64, auto: bool) -> Result<(), String> {
     ouvrir(d, agent, &r.0, &r.1, &r.2, &r.3)
 }
 
+/// Ligne qui ouvre une nouvelle conversation (#1188) : la discussion affichée repart de là.
+fn ligne_nouvelle() -> String {
+    serde_json::json!({ "type": "nouvelle" }).to_string()
+}
+
+/// Nouvelle conversation pour un agent en direct (#1188), avant de lui confier une autre tâche : Claude Code est
+/// relancé sans `--resume` (même mode), les IA par tours oublient leur session et reprennent leur consigne de départ.
+/// Sans conversation commencée, rien ne change. Rend `true` si l'agent repart à zéro.
+pub fn nouvelle_conversation(d: &Directs, agent: i64) -> Result<bool, String> {
+    if let Some(s) = d.1.lock().unwrap().get_mut(&agent) {
+        if s.session.lock().unwrap().take().is_none() {
+            return Ok(false);
+        }
+        if let Some(mut t) = s.tour.take() {
+            let _ = t.kill();
+        }
+        s.consigne = Some(s.depart.clone());
+        *s.cumul.lock().unwrap() = CumulCodex::default();
+        ajouter(&s.lignes, ligne_nouvelle());
+        return Ok(true);
+    }
+    let (r, lignes) = {
+        let mut sessions = d.0.lock().unwrap();
+        let s = sessions
+            .get_mut(&agent)
+            .ok_or("Ce terminal n'est plus ouvert : rouvrez-le avec « + Terminal ».")?;
+        if s.etat.lock().unwrap().session.is_none() {
+            return Ok(false);
+        }
+        let _ = s.process.kill();
+        let _ = s.process.wait();
+        let mut r = s.relance.clone();
+        r.1 = avec_mode(&r.1, auto_demande(&r.1), None);
+        (r, s.lignes.clone())
+    };
+    ajouter(&lignes, ligne_nouvelle());
+    ouvrir(d, agent, &r.0, &r.1, &r.2, &r.3)?;
+    Ok(true)
+}
+
 /// Écrit à l'agent : du texte et, au besoin, des images collées (#613) ; `vignettes` (data URL réduites) ne servent
 /// qu'à l'affichage dans le fil.
 pub fn ecrire(
@@ -714,6 +756,7 @@ pub fn ouvrir_codex(
             dossier: dossier.to_path_buf(),
             token: token.to_string(),
             consigne: Some(consigne.to_string()),
+            depart: consigne.to_string(),
             session: Arc::new(Mutex::new(None)),
             cumul: Arc::new(Mutex::new(CumulCodex::default())),
             tour: None,
@@ -1517,6 +1560,138 @@ mod tests {
         let l = attendre_ligne(&d, 9, "--permission-mode auto --resume s1");
         assert_eq!(l.auto, Some(true));
         fermer(&d, 9);
+    }
+
+    /// #1188 : une nouvelle conversation relance Claude Code dans le même mode, sans `--resume`, et marque la
+    /// discussion ; un agent sans conversation n'est pas relancé.
+    #[cfg(unix)]
+    #[test]
+    fn nouvelle_conversation_claude() {
+        let d = Directs::default();
+        // Sans session (pas d'init) : rien à relancer.
+        let muet: Vec<String> = ["-c", "echo ARGS; sleep 5"].map(String::from).to_vec();
+        ouvrir(
+            &d,
+            12,
+            Path::new("/bin/sh"),
+            &muet,
+            Path::new("/tmp"),
+            "pop_x",
+        )
+        .unwrap();
+        attendre_ligne(&d, 12, "ARGS");
+        assert!(!nouvelle_conversation(&d, 12).unwrap());
+        fermer(&d, 12);
+        let script = r#"m=default; case "$*" in *"--permission-mode auto"*) m=auto;; esac; echo "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s1\",\"permissionMode\":\"$m\"}"; echo "ARGS $*"; sleep 5"#;
+        let args: Vec<String> = ["-c", script, "x", "--permission-mode", "auto"]
+            .map(String::from)
+            .to_vec();
+        ouvrir(
+            &d,
+            11,
+            Path::new("/bin/sh"),
+            &args,
+            Path::new("/tmp"),
+            "pop_x",
+        )
+        .unwrap();
+        attendre_ligne(&d, 11, "ARGS");
+        // Reprise de la session (changement de mode) : `--resume s1` est dans les arguments de relance.
+        changer_mode(&d, 11, true).unwrap();
+        attendre_ligne(&d, 11, "--resume s1");
+        assert!(nouvelle_conversation(&d, 11).unwrap());
+        // Les arguments du Claude Code relancé, après la marque de nouvelle conversation.
+        let apres = |l: &Lecture| {
+            l.lignes
+                .iter()
+                .skip_while(|x| !x.contains("\"type\":\"nouvelle\""))
+                .find(|x| x.starts_with("ARGS"))
+                .cloned()
+        };
+        let mut l = lire(&d, 11, 0).unwrap();
+        for _ in 0..200 {
+            if apres(&l).is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            l = lire(&d, 11, 0).unwrap();
+        }
+        let derniere = apres(&l).expect("Claude Code non relancé");
+        assert!(!derniere.contains("--resume"), "{derniere}");
+        assert!(derniere.contains("--permission-mode auto"), "{derniere}");
+        assert_eq!(l.auto, Some(true));
+        fermer(&d, 11);
+    }
+
+    /// #1188, sous Windows (CI de Forge) : un faux Claude Code en `.cmd` qui donne sa session et recopie ses arguments.
+    #[cfg(windows)]
+    #[test]
+    fn nouvelle_conversation_claude_windows() {
+        let dossier = std::env::temp_dir().join(format!("pop-1188-{}", std::process::id()));
+        std::fs::create_dir_all(&dossier).unwrap();
+        let faux = dossier.join("claude.cmd");
+        std::fs::write(
+            &faux,
+            "@echo off\r\necho {\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s1\",\"permissionMode\":\"auto\"}\r\necho ARGS %*\r\nping -n 6 127.0.0.1 >nul\r\n",
+        )
+        .unwrap();
+        let d = Directs::default();
+        let args: Vec<String> = ["x", "--permission-mode", "auto", "--resume", "s0"]
+            .map(String::from)
+            .to_vec();
+        ouvrir(&d, 13, &faux, &args, &dossier, "pop_x").unwrap();
+        let attendre = |d: &Directs, apres_marque: bool| {
+            for _ in 0..300 {
+                let l = lire(d, 13, 0).unwrap();
+                let trouve = l
+                    .lignes
+                    .iter()
+                    .skip_while(|x| apres_marque && !x.contains("\"type\":\"nouvelle\""))
+                    .find(|x| x.contains("ARGS"))
+                    .cloned();
+                if let Some(a) = trouve {
+                    return a;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            panic!("ARGS absent : {:?}", lire(d, 13, 0).unwrap().lignes)
+        };
+        assert!(attendre(&d, false).contains("--resume s0"));
+        assert!(nouvelle_conversation(&d, 13).unwrap());
+        let a = attendre(&d, true);
+        assert!(!a.contains("--resume"), "{a}");
+        assert!(a.contains("--permission-mode auto"), "{a}");
+        fermer(&d, 13);
+        let _ = std::fs::remove_dir_all(&dossier);
+    }
+
+    /// #1188 : une IA par tours oublie sa session et reprend sa consigne de départ ; une seconde fois, rien à faire.
+    #[test]
+    fn nouvelle_conversation_par_tours() {
+        let d = Directs::default();
+        ouvrir_codex(
+            &d,
+            5,
+            Tour::Codex,
+            Path::new("codex"),
+            vec![],
+            Path::new("."),
+            "pop_x",
+            "Départ",
+        );
+        assert!(!nouvelle_conversation(&d, 5).unwrap());
+        reprendre_session(&d, 5, "t1");
+        assert_eq!(session_de(&d, 5).as_deref(), Some("t1"));
+        assert!(nouvelle_conversation(&d, 5).unwrap());
+        assert_eq!(session_de(&d, 5), None);
+        assert_eq!(d.1.lock().unwrap()[&5].consigne.as_deref(), Some("Départ"));
+        assert!(lire(&d, 5, 0)
+            .unwrap()
+            .lignes
+            .iter()
+            .any(|x| x.contains("\"type\":\"nouvelle\"")));
+        assert!(!nouvelle_conversation(&d, 5).unwrap());
+        assert!(nouvelle_conversation(&d, 99).is_err());
     }
 
     /// #663 : Claude Code qui refuse le mode auto, soit en s'arrêtant tout de suite, soit en démarrant dans un autre

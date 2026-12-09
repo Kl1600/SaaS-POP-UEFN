@@ -41,18 +41,26 @@ export async function chercherProchaine(mapId: number, moi?: number, exclure?: n
   return (await chercherDisponibles(mapId, moi, exclure))[0] ?? null
 }
 
-/** Envoie `texte` à l'agent : dans son terminal en direct s'il en a un, sinon en message (lu à sa prochaine action). */
-async function envoyerAgent(mapId: number, agent: number, texte: string) {
+/** Consigne d'une nouvelle tâche à un agent en direct (#1188) : sa conversation repart à zéro (sans l'historique de la
+ * tâche d'avant), puis la consigne. Un Forge plus ancien, sans cette commande, garde la conversation en cours. */
+export async function ecrireTache(invoke: (cmd: string, args?: Record<string, unknown>) => Promise<any>, agent: number, texte: string) {
+  await invoke('direct_nouvelle_conversation', { agent }).catch(() => {})
+  await invoke('direct_ecrire', { agent, texte })
+}
+
+/** Envoie `texte` à l'agent : dans son terminal en direct s'il en a un, sinon en message (lu à sa prochaine action).
+ * `tache` : une nouvelle tâche, qui ouvre une conversation neuve (#1188). */
+async function envoyerAgent(mapId: number, agent: number, texte: string, tache = false) {
   const invoke = (window as any).__TAURI__?.core?.invoke
   const vivants: number[] = invoke ? await invoke('direct_actifs').catch(() => []) ?? [] : []
-  if (vivants.includes(agent)) await invoke('direct_ecrire', { agent, texte })
+  if (vivants.includes(agent)) await (tache ? ecrireTache(invoke, agent, texte) : invoke('direct_ecrire', { agent, texte }))
   else await api.post(`/api/maps/${mapId}/agents/${agent}/messages`, { body: texte })
 }
 
-/** Confie `t` à l'agent : attribution, puis la consigne (#570). */
+/** Confie `t` à l'agent : attribution, puis la consigne (#570), dans une conversation neuve (#1188). */
 export async function confierTache(mapId: number, map: string, agent: number, t: { number: number; title: string }) {
   await api.post(`/api/maps/${mapId}/agents/${agent}/assign`, { number: t.number })
-  await envoyerAgent(mapId, agent, consigneTache(map, t))
+  await envoyerAgent(mapId, agent, consigneTache(map, t), true)
 }
 
 /** Consigne d'un retour de l'humain (#1148) : l'agent le découpe en tâches de la map, sans les commencer. */
