@@ -583,13 +583,13 @@ pub async fn mcp(
         .or(q.token)
         .unwrap_or_default();
     let token = token.as_str();
-    let row: Option<(i64, Option<i64>, String, String, String, i64, Option<String>, String)> = match sqlx::query_as(
-        "SELECT t.user_id, t.map_id, u.email, u.name, t.scope, t.id, t.role, t.name FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND u.disabled = 0 AND (t.expires_at IS NULL OR t.expires_at > datetime('now'))",
+    let row: Option<(i64, Option<i64>, String, String, String, i64, Option<String>, String, bool)> = match sqlx::query_as(
+        "SELECT t.user_id, t.map_id, u.email, u.name, t.scope, t.id, t.role, t.name, t.forge FROM api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND u.disabled = 0 AND (t.expires_at IS NULL OR t.expires_at > datetime('now'))",
     ).bind(sha256_hex(token)).fetch_optional(&st.db).await {
         Ok(r) => r,
         Err(_) => return rpc_err(id, -32603, "Erreur interne"),
     };
-    let Some((uid, mid, email, name, scope, agent, role, nom_agent)) = row else {
+    let Some((uid, mid, email, name, scope, agent, role, nom_agent, forge)) = row else {
         // L'en-tête dit à l'IA où trouver la connexion OAuth de POP (#285).
         return (
             StatusCode::UNAUTHORIZED,
@@ -638,7 +638,7 @@ pub async fn mcp(
                 "protocolVersion": req["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "pop", "version": "0.1.0" },
-                "instructions": consignes(role.as_deref(), orch, "Commencez par list_maps puis use_map pour choisir la map de travail (gardée par POP). Outils POP : gérer les tâches de la map (list_tasks, next_task, create_task, set_task_status, comment_task) et piloter UEFN via le relais du créateur. Avant de travailler, lisez les compétences utiles (list_skills, get_skill : la méthode de POP et les règles du studio), prenez une tâche avec next_task et passez-la en cours (vous ne prenez seul que les tâches de votre humain ou celles qui vous sont attribuées ; celle d'un autre membre, seulement si votre humain vous l'attribue) ; si votre humain vous donne un travail qui n'a pas de tâche, créez-la et réservez-la avec create_task claim: true ; notez votre progression avec save_progress à chaque étape et avant de vous arrêter (un autre agent pourra reprendre) ; quand elle est finie (chaque point de sa description rempli) : une tâche UEFN se termine par lore_checkin « #n ce qui a été fait », qui la passe seule en done (sans check-in Lore elle reste en cours, même si vous dites qu'elle est finie) ; pour archiver une étape sans finir, écrivez le message sans #n au début (« Étape #n : … ») ; un point pas rempli ou une décision de l'humain à attendre : ask_user ou save_progress, pas de check-in « #n » (il ne ferme pas la tâche tant que votre question attend sa réponse) ; une autre tâche, avec set_task_status done et une note ; quand votre humain valide que le travail est fini et que vous vous arrêtez, appelez end_session. Votre humain peut vous écrire depuis POP Forge : lisez vos messages (read_messages) entre deux actions et répondez avec send_message. Toute action UEFN est journalisée et annulable ; une suppression est faite aussitôt et se restaure depuis le journal.")
+                "instructions": consignes(role.as_deref(), orch, &instructions(forge))
             }),
         ),
         m if m.starts_with("notifications/") => StatusCode::ACCEPTED.into_response(),
@@ -734,6 +734,20 @@ pub async fn mcp(
 
 /// Consignes d'initialisation : celles de POP, précédées de celles du rôle de l'agent (#111), et du rôle
 /// d'Orchestrateur par défaut quand l'agent l'a sans l'avoir reçu d'un humain (#112).
+/// Instructions MCP de départ. Un agent en direct dans Forge (clé `forge`, #487) reçoit les messages de son humain
+/// dans sa conversation : on ne lui parle pas de la boîte POP (#1184). Une IA hors de Forge, si.
+fn instructions(forge: bool) -> String {
+    let messages = if forge {
+        "Vous êtes déjà dans POP Forge : votre humain vous écrit dans cette conversation et y lit vos réponses ; répondez-lui ici, en texte, sans lui dire de vous écrire ailleurs (send_message ne sert qu'aux fils des outils Miniature et 3D Studio ; les messages d'autres membres ou agents arrivent joints aux réponses des outils). "
+    } else {
+        "Votre humain peut vous écrire depuis POP Forge : lisez vos messages (read_messages) entre deux actions et répondez avec send_message. "
+    };
+    format!("{DEBUT_INSTRUCTIONS}{messages}{FIN_INSTRUCTIONS}")
+}
+
+const DEBUT_INSTRUCTIONS: &str = "Commencez par list_maps puis use_map pour choisir la map de travail (gardée par POP). Outils POP : gérer les tâches de la map (list_tasks, next_task, create_task, set_task_status, comment_task) et piloter UEFN via le relais du créateur. Avant de travailler, lisez les compétences utiles (list_skills, get_skill : la méthode de POP et les règles du studio), prenez une tâche avec next_task et passez-la en cours (vous ne prenez seul que les tâches de votre humain ou celles qui vous sont attribuées ; celle d'un autre membre, seulement si votre humain vous l'attribue) ; si votre humain vous donne un travail qui n'a pas de tâche, créez-la et réservez-la avec create_task claim: true ; notez votre progression avec save_progress à chaque étape et avant de vous arrêter (un autre agent pourra reprendre) ; quand elle est finie (chaque point de sa description rempli) : une tâche UEFN se termine par lore_checkin « #n ce qui a été fait », qui la passe seule en done (sans check-in Lore elle reste en cours, même si vous dites qu'elle est finie) ; pour archiver une étape sans finir, écrivez le message sans #n au début (« Étape #n : … ») ; un point pas rempli ou une décision de l'humain à attendre : ask_user ou save_progress, pas de check-in « #n » (il ne ferme pas la tâche tant que votre question attend sa réponse) ; une autre tâche, avec set_task_status done et une note ; quand votre humain valide que le travail est fini et que vous vous arrêtez, appelez end_session. ";
+const FIN_INSTRUCTIONS: &str = "Toute action UEFN est journalisée et annulable ; une suppression est faite aussitôt et se restaure depuis le journal.";
+
 fn consignes(role: Option<&str>, orch: bool, base: &str) -> String {
     match role.and_then(crate::roles::get) {
         Some(r) => format!(
@@ -4650,6 +4664,35 @@ mod tests_compte {
         assert!(fini.is_none());
         assert_eq!(calls, avant.1 + 1);
         assert_ne!(lu, avant.0);
+    }
+
+    /// #1184 : un agent en direct dans Forge (clé `forge`) répond dans sa conversation ; une IA hors de Forge garde la
+    /// boîte POP (read_messages / send_message).
+    #[tokio::test]
+    async fn instructions_agent_en_direct() {
+        let m = monde().await;
+        let t = jeton(&m, None, "write").await;
+        let texte = |v: Value| v["instructions"].as_str().unwrap().to_string();
+        let dehors = texte(rpc(&m.st, &t, "initialize").await);
+        assert!(
+            dehors.contains("lisez vos messages (read_messages)")
+                && dehors.contains("Commencez par list_maps"),
+            "{dehors}"
+        );
+        sqlx::query("UPDATE api_tokens SET forge = 1 WHERE token_hash = ?")
+            .bind(sha256_hex(&t))
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let direct = texte(rpc(&m.st, &t, "initialize").await);
+        assert!(
+            direct.contains("répondez-lui ici") && !direct.contains("lisez vos messages"),
+            "{direct}"
+        );
+        assert!(
+            direct.contains("Commencez par list_maps")
+                && direct.ends_with("restaure depuis le journal.")
+        );
     }
 
     /// #111 : rôle d'un agent : consignes à l'initialisation, outils filtrés, refus clair, changement au prochain appel.

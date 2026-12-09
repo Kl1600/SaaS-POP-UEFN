@@ -155,6 +155,17 @@ pub fn consigne(map: &str, tache: Option<i64>, titre: &str) -> String {
 /// Sans tâche (#455) : l'humain donne les instructions depuis le terminal de l'agent dans Forge.
 const ATTENDRE: &str = "L'humain va te donner ses instructions depuis Forge : lis tes messages avec read_messages, reponds avec send_message, et relis-les entre deux actions. Reponds en francais.";
 
+/// Consigne de départ d'un agent en direct dans Forge (#1184) : l'humain lui parle dans cette conversation, pas par la
+/// boîte POP ; read_messages / send_message ne servent qu'aux autres fils.
+pub fn consigne_direct(map: &str) -> String {
+    format!(
+        "Tu travailles sur POP Forge, map {}. {PARLER_ICI}",
+        propre(map)
+    )
+}
+
+const PARLER_ICI: &str = "Tu es deja dans POP Forge : l'humain t'ecrit dans cette conversation et lit ici ce que tu reponds. Reponds-lui directement ici, en texte, sans read_messages ni send_message et sans lui dire de t'ecrire ailleurs. send_message sert seulement aux fils des outils Miniature et 3D Studio ; les messages d'autres membres ou agents arrivent joints aux reponses des outils POP. Attends ses instructions. Reponds en francais.";
+
 /// Consigne pour « Mon IA » (#420) : l'IA est déjà branchée à POP, peut-être sur une autre map ; elle choisit d'abord
 /// la map avec use_map.
 pub fn consigne_mon_ia(map: &str, map_id: i64, tache: Option<i64>, titre: &str) -> String {
@@ -322,6 +333,21 @@ mod tests {
                 "{c}"
             );
         }
+    }
+
+    /// #1184 : un agent en direct parle à l'humain dans sa conversation, pas par la boîte POP.
+    #[test]
+    fn consigne_en_direct() {
+        let c = consigne_direct("Vault\"Rush & co");
+        assert!(
+            c.contains("VaultRush") && c.contains("cette conversation"),
+            "{c}"
+        );
+        assert!(
+            !c.contains("lis tes messages") && !c.contains("reponds avec send_message"),
+            "{c}"
+        );
+        assert!(!c.contains(['"', '&', '|', '%', '<', '>', '^']), "{c}");
     }
 
     #[test]
