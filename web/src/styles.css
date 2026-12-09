@@ -1663,6 +1663,8 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 
 /* Page Agents de Forge (#451) : les terminaux ouverts remplissent la page. */
 .term-page{display:flex;flex-direction:column;gap:12px;flex:1 1 0;min-height:420px}
+/* Onglet Studio de Forge simple (#1169) : la page Agents sous la scène, à sa hauteur naturelle (la page défile). */
+.studio-fusion .term-page{flex:none;min-height:0}
 .term-haut{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .term-haut .forge-ligne{flex:0 1 460px}
 .term-coupe{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
