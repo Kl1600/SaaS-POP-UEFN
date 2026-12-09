@@ -1,0 +1,1 @@
+import{t as n}from"./index-3GQqdcv7.js";const m=t=>new Date(t.replace(" ","T")+"Z");function f(t,r=new Date){const e=m(t).getTime()-r.getTime();if(e<=0)return null;const o=Math.floor(e/864e5),a=Math.floor(e/36e5)%24,s=Math.floor(e/6e4)%60;return o>0?n("dans {0} j {1} h",[o,a]):n("dans {0} h {1} min",[a,s])}export{f as c,m as d};
