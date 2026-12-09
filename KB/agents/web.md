@@ -906,3 +906,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : Forge simple a un onglet fixe « Agents » (Onglets, pages/Forge.tsx ; efface mission et tâche cible). Studio en direct : « Ouvrir la discussion » dans la bulle de toute IA sans question (StudioScene, via voirQuestion avec id 0). ForgeAgents.voir : un agent retiré de la page y revient (état aMontrer) et sa bulle s'ouvre ; montrerQuestion seulement si id ≠ 0. Testé en local (faux pont Tauri, agent MCP réel).
 Reste : rien
 ```
+
+```
+FAIT | #1162 Forge · Studio en direct : un message d'un agent à son humain (send_message) a sa bulle et « Ouvrir la conversation » | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : serveur messages.rs : GET /api/maps/{mid}/agents/a_lire (dernier send_message du fil terminal, kind NULL, vu_at NULL, après le dernier message de l'humain, moins de 2 jours) et POST /agents/{aid}/messages/vu ; route_ecrire marque lu (vu_at de #1142, pas de migration). StudioScene : BulleQuestion `message` (Enveloppe, .sc-message-*), repère sur « +N », fiche « Vous a écrit · … » + « Ouvrir la conversation » (ouvrirDiscussion : marque lu puis voirQuestion id 0). Test messages_a_lire.
+Piège : StudioScene.tsx est en CRLF dans le dépôt, styles.css et app-en.ts en LF : un script Python en mode texte sous Windows réécrit tout le fichier en CRLF (conflit sur tout app-en.ts au rebase). Écrire avec newline=''. Le faux pont Tauri doit être un fichier (/tauri-stub.js) : la CSP bloque un script en ligne ; il doit renvoyer serveur/liens et des listes.
+Reste : essai dans le vrai POP Forge (l'onglet Agents n'était pas visible avec le faux pont)
+```
