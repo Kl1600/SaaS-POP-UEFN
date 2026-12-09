@@ -3,6 +3,15 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #1183 Une tâche réservée par un agent reste « à faire » et Léo la propose aux autres | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : agents::claim (claim_task, create_task claim: true) passe une tâche « À faire » en « En cours » avec l'événement exact « À faire → En cours » ; guide.rs : T.holder (humain de l'agent qui tient la tâche) et T::pris_par(), utilisés par le compteur « à prendre », prenable, « personne ne l'a prise » et la réponse sur les tâches libres
+Piège : la date de début (tasks.rs) cherche un événement qui finit par « → En cours » : ne pas passer par agents::evenement, qui ajoute « (agent « … ») ». Les tâches déjà réservées avant le correctif restent « À faire », mais Léo les voit prises
+Reste : essai dans le vrai Forge avec deux comptes
+Bloque : rien
+```
+
+```
 FAIT | #1044 Forge : message d'archive Lore suggéré | 07/12
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : GET /api/maps/{mid}/uefn/checkin-suggestion (server/src/lore_message.rs), résumé local du journal depuis le dernier lore_checkin réussi ; pré-rempli dans la fenêtre du bandeau et le journal UEFN (Paramètres → POP Forge), bouton Suggérer
