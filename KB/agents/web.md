@@ -2,6 +2,12 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-12-09 · #1174 · Forge · Agents : une longue réponse de l'agent n'est plus coupée
+- Fait : `compacter` (ForgeAgents.tsx, #809) garde en entier les blocs `text` d'un message `assistant` ; ses `tool_use`, les résultats d'outils et les lignes brutes restent coupés à 2 000 caractères au-delà de 20 000 par ligne.
+- Reste : pas essayé dans l'application Forge avec un vrai agent.
+- Piège : le web n'a pas de framework de tests ; pour tester une fonction de ForgeAgents.tsx, `npx esbuild script.ts --bundle --platform=node --format=esm --loader:.css=empty` puis `node`.
+- Vérifié : script local (assistant de 30 000 caractères entier, tool_result de 50 000 coupé à 2 026) ; tsc, vite, i18n.
+
 ### 2026-12-08 · #1148 · Création d'un agent : Oui, Faire un retour, Assigner une tâche et ✕ pour l'annuler
 - Fait : `ProchaineTache.tsx` : trois choix (Oui ; Faire un retour = champ de texte, l'agent reçoit `consigneRetour` : découper en tâches avec create_task / plan_tasks sans les commencer, puis demander laquelle prendre ; Assigner une tâche = `Selecteur` de toutes les tâches disponibles, remplace « Une autre… »). Prop `annuler` : ✕ en haut à droite de la bulle, passée seulement par la page Agents (`fermer(true)` : arrêt sans `confirm`). Le sélecteur du pied de discussion est masqué tant que la proposition est affichée.
 - Reste : vraie application Forge pas essayée ; fiche du studio et liste IA vues en lecture du code seulement (même composant, sans ✕).
