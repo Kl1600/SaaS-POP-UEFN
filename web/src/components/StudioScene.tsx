@@ -254,7 +254,9 @@ function Piece() {
   </g>
 }
 
-type Perso = { key: string; nom: string; activite: Activite; ia?: { id: number; type: string; jeton: string; owner: string; task?: any; attribuees?: any[]; last_action?: string; last_action_at?: string; last_used?: string; last_tool?: string; forge?: boolean; scope?: string; question?: QuestionIA }; uid?: number; place?: string; moi?: boolean }
+/** Message d'un agent à son humain pas encore lu (#1162, `GET /agents/a_lire`). */
+export type MessageIA = { agent_id: number; id: number; body: string; at: string }
+type Perso = { key: string; nom: string; activite: Activite; ia?: { id: number; type: string; jeton: string; owner: string; task?: any; attribuees?: any[]; last_action?: string; last_action_at?: string; last_used?: string; last_tool?: string; forge?: boolean; scope?: string; question?: QuestionIA; message?: MessageIA }; uid?: number; place?: string; moi?: boolean }
 type Pose = Perso & { sx: number; sy: number; p: number; assis?: boolean }
 type Plus = { poste: Poste; sx: number; sy: number; p: number; autres: Perso[] }
 
@@ -264,16 +266,28 @@ const court = (n: string) => n.length > 8 ? n.slice(0, 7) + '…' : n
 const debut = (q: string, n = 26) => { const t = q.replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
 
 /** Bulle d'une question en attente au-dessus d'un agent (#1124), la pointe sur sa tête (`x`, `y`). */
-function BulleQuestion({ x, y, texte, onClick, label }: { x: number; y: number; texte: string; onClick: () => void; label: string }) {
+function BulleQuestion({ x, y, texte, onClick, label, message }: { x: number; y: number; texte: string; onClick: () => void; label: string
+  /** #1162 : un message de l'agent (send_message) et non une question : enveloppe au lieu du « ? ». */
+  message?: boolean }) {
   const w = Math.round(texte.length * 6.4 + 38), h = 24
   return <g className="sc-question" transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} tabIndex={0} role="button" aria-label={label}
     onClick={onClick} onKeyDown={e => { if (e.key === 'Enter') onClick() }}>
     <title>{label}</title>
     <rect x={-w / 2} y={-h - 6} width={w} height={h} rx={12} className="sc-question-fond" />
     <polygon points="-4,-6.5 4,-6.5 0,0" className="sc-question-fond" />
-    <circle cx={-w / 2 + 13} cy={-6 - h / 2} r={8} className="sc-question-pastille" />
-    <text x={-w / 2 + 13} y={-6 - h / 2 + 4} className="sc-question-point">?</text>
+    {message ? <Enveloppe x={-w / 2 + 13} y={-6 - h / 2} r={8} />
+      : <><circle cx={-w / 2 + 13} cy={-6 - h / 2} r={8} className="sc-question-pastille" />
+        <text x={-w / 2 + 13} y={-6 - h / 2 + 4} className="sc-question-point">?</text></>}
     <text x={-w / 2 + 26} y={-6 - h / 2 + 4} className="sc-question-t">{texte}</text>
+  </g>
+}
+/** Pastille d'un message à lire (#1162) : une enveloppe sur un rond, centrée en (`x`, `y`). */
+function Enveloppe({ x, y, r }: { x: number; y: number; r: number }) {
+  const l = r * 0.55, h = r * 0.4
+  return <g transform={`translate(${x} ${y})`}>
+    <circle r={r} className="sc-message-pastille" />
+    <rect x={-l} y={-h} width={l * 2} height={h * 2} rx={1} className="sc-message-ic" />
+    <polyline points={`${-l},${-h} 0,${h * 0.2} ${l},${-h}`} className="sc-message-ic" />
   </g>
 }
 /** Nom d'un agent (#656) : son humain et son numéro, pour distinguer plusieurs « Claude ». */
@@ -327,6 +341,10 @@ export default function StudioScene({ mapId, ouvrir, demarrerAgent, voirQuestion
   // Questions des agents encore sans réponse (#1124) : la plus ancienne de chaque agent s'affiche au-dessus de sa tête.
   const { enAttente } = useQuestionsIA(mapId)
   const questionDe = (id: number) => enAttente.find(q => q.agent_id === id)
+  // Messages de mes agents pas encore lus (#1162) : une bulle « message » quand l'agent n'a pas de question en attente.
+  const { data: aLire, reload: relireALire } = useLoad<MessageIA[]>(`/api/maps/${mapId}/agents/a_lire`, [mapId])
+  useLive(['messages'], relireALire)
+  const messageDe = (id: number) => (aLire ?? []).find(m => m.agent_id === id)
   // Retirer ou couper un de ses agents depuis la salle (#693) ; la route n'accepte que ses propres agents.
   const enlever = async (ia: NonNullable<Perso['ia']>, couper: boolean) => {
     try {
@@ -347,7 +365,7 @@ export default function StudioScene({ mapId, ouvrir, demarrerAgent, voirQuestion
   // Seulement les IA actives (#645) : une session d'il y a une heure n'est pas « connectée ».
   const ias: Perso[] = (agents ?? [])
     .filter(a => iaActive(a.last_used, a.fini))
-    .map(a => ({ key: 'a' + a.id, nom: nomAgent(a.owner, a.id), activite: activiteAgent(a), ia: { id: a.id, type: a.kind, jeton: a.name, owner: a.owner, task: a.task && a.task.status !== 'done' ? a.task : null, attribuees: a.attribuees, last_action: a.last_action, last_action_at: a.last_action_at, last_used: a.last_used, last_tool: a.last_tool, forge: !!a.forge, scope: a.scope, question: questionDe(a.id) } }))
+    .map(a => ({ key: 'a' + a.id, nom: nomAgent(a.owner, a.id), activite: activiteAgent(a), ia: { id: a.id, type: a.kind, jeton: a.name, owner: a.owner, task: a.task && a.task.status !== 'done' ? a.task : null, attribuees: a.attribuees, last_action: a.last_action, last_action_at: a.last_action_at, last_used: a.last_used, last_tool: a.last_tool, forge: !!a.forge, scope: a.scope, question: questionDe(a.id), message: messageDe(a.id) } }))
   const tous = [...humains, ...ias]
   const nH = humains.length, nIA = ias.length
   const resume = tr("{0} {1} et {2} {3} connectées", [nH, nH > 1 ? tr("personnes") : tr("personne"), nIA, nIA > 1 ? tr("IA") : tr("IA")])
@@ -365,7 +383,7 @@ export default function StudioScene({ mapId, ouvrir, demarrerAgent, voirQuestion
       </button>
       {!replie && <>
         <div className="scene-zone">
-          <ScenePiece tous={tous} resume={resume} nav={nav} signe={signe} enlever={enlever} mapId={mapId} relire={reload} voirQuestion={voirQuestion} />
+          <ScenePiece tous={tous} resume={resume} nav={nav} signe={signe} enlever={enlever} mapId={mapId} relire={reload} voirQuestion={voirQuestion} relireMessages={relireALire} />
           {demarrerAgent && canEdit && <button className="btn pri scene-demarrer" onClick={demarrerAgent}><Play size={20} strokeWidth={2} aria-hidden="true" />{tr("Démarrer un agent")}</button>}
         </div>
         {tous.length === 1 && <p className="small muted" style={{ margin: '8px 0 0' }}>{tr("Vous êtes seul sur la map pour l'instant. Connectez une IA pour la voir travailler ici.")} <button className="linkbtn small" onClick={() => nav('/parametres?onglet=ia')}>{tr("Connecter une IA")}</button></p>}
@@ -375,9 +393,14 @@ export default function StudioScene({ mapId, ouvrir, demarrerAgent, voirQuestion
 }
 
 /** La pièce et ses personnages (sans chargement de données : `tous` vient de la scène). */
-export function ScenePiece({ tous, resume, nav, signe, enlever, mapId, relire, voirQuestion }: { tous: Perso[]; resume: string; nav: (chemin: string) => void; signe: (uid: number) => void; enlever?: (ia: NonNullable<Perso['ia']>, couper: boolean) => Promise<boolean>
+export function ScenePiece({ tous, resume, nav, signe, enlever, mapId, relire, voirQuestion, relireMessages }: { tous: Perso[]; resume: string; nav: (chemin: string) => void; signe: (uid: number) => void; enlever?: (ia: NonNullable<Perso['ia']>, couper: boolean) => Promise<boolean>
   /** Pour changer le mode d'un de ses agents depuis sa fiche (#723). */
-  mapId?: number; relire?: () => void; voirQuestion?: (q: QuestionIA) => void }) {
+  mapId?: number; relire?: () => void; voirQuestion?: (q: QuestionIA) => void; relireMessages?: () => void }) {
+  // #1162 : ouvrir la discussion d'un agent marque ses messages comme lus (sa bulle « message » disparaît).
+  const ouvrirDiscussion = (ia: NonNullable<Perso['ia']>, q?: QuestionIA) => {
+    if (ia.message && mapId) api.post(`/api/maps/${mapId}/agents/${ia.id}/messages/vu`, {}).then(() => relireMessages?.()).catch(() => {})
+    voirQuestion?.(q ?? { id: 0, agent_id: ia.id } as QuestionIA)
+  }
   const [ouvert, setOuvert] = useState<string | null>(null)
   // Retirer ou couper un de ses agents depuis la salle (#693).
   const [retrait, setRetrait] = useState(false)
@@ -401,7 +424,8 @@ export function ScenePiece({ tous, resume, nav, signe, enlever, mapId, relire, v
         <ellipse rx={12} ry={4.5} className="sc-ombre" />
         <circle cy={-20} r={14} className={'sc-plus' + (ouvert === 'plus:' + g.poste ? ' choisi' : '')} />
         <text y={-16} className="sc-plus-t">+{g.autres.length}</text>
-        {g.autres.some(p => p.ia?.question) && <g transform="translate(11 -32)"><circle r={6} className="sc-question-pastille" /><text y={3} className="sc-question-point">?</text></g>}
+        {g.autres.some(p => p.ia?.question) ? <g transform="translate(11 -32)"><circle r={6} className="sc-question-pastille" /><text y={3} className="sc-question-point">?</text></g>
+          : g.autres.some(p => p.ia?.message) && <Enveloppe x={11} y={-32} r={6} />}
       </g>) })),
   ].sort((a, b) => a.p - b.p || a.o - b.o)
 
@@ -421,10 +445,13 @@ export function ScenePiece({ tous, resume, nav, signe, enlever, mapId, relire, v
         {/* Questions en attente (#1124) : par-dessus tout, comme les noms */}
         {poses.filter(p => p.ia?.question).map(p => <BulleQuestion key={'q' + p.key} x={p.sx} y={p.sy - (p.assis ? 61 : 52)}
           texte={debut(p.ia!.question!.question)} label={tr("{0} attend votre réponse : {1}", [p.nom, p.ia!.question!.question])} onClick={() => setOuvert(p.key)} />)}
+        {/* Messages pas encore lus (#1162), quand l'agent n'a pas de question en attente */}
+        {poses.filter(p => p.ia?.message && !p.ia.question).map(p => <BulleQuestion key={'m' + p.key} message x={p.sx} y={p.sy - (p.assis ? 61 : 52)}
+          texte={debut(p.ia!.message!.body)} label={tr("{0} vous a écrit : {1}", [p.nom, p.ia!.message!.body])} onClick={() => setOuvert(p.key)} />)}
       </svg>
       {groupe && <div className="scene-bulle" role="dialog" aria-label={tr("{0} autres", [groupe.autres.length])}>
         <span className="small muted">{tr("Aussi à ce poste")}</span>
-        {groupe.autres.map(p => <button key={p.key} className="linkbtn small" style={{ textAlign: 'left' }} onClick={() => setOuvert(p.key)}>{p.ia?.question ? '? ' : ''}{p.nom}{p.ia ? ` · ${tr("IA")}` : ''} · {LIBELLE[p.activite]}</button>)}
+        {groupe.autres.map(p => <button key={p.key} className="linkbtn small" style={{ textAlign: 'left' }} onClick={() => setOuvert(p.key)}>{p.ia?.question ? '? ' : p.ia?.message ? '✉ ' : ''}{p.nom}{p.ia ? ` · ${tr("IA")}` : ''} · {LIBELLE[p.activite]}</button>)}
       </div>}
       {choisi && <div className="scene-bulle" role="dialog" aria-label={choisi.nom}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{choisi.ia && <AiLogo kind={choisi.ia.type} size={16} />}<b style={{ fontWeight: 500 }}>{choisi.nom}</b>{choisi.ia && <span className="small muted">· {choisi.ia.jeton} · {choisi.ia.forge ? tr("POP Forge") : tr("hors de Forge")}</span>}
@@ -434,13 +461,19 @@ export function ScenePiece({ tous, resume, nav, signe, enlever, mapId, relire, v
           {choisi.ia.question && <div className="scene-question">
             <span className="small muted">{tr("Attend votre réponse")}</span>
             <div className="small">{choisi.ia.question.question}</div>
-            {voirQuestion && <button className="btn pri" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => voirQuestion(choisi.ia!.question!)}>{tr("Ouvrir la conversation")}</button>}
+            {voirQuestion && <button className="btn pri" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => ouvrirDiscussion(choisi.ia!, choisi.ia!.question!)}>{tr("Ouvrir la conversation")}</button>}
+          </div>}
+          {/* #1162 : ce que l'agent vous a écrit (send_message) et que vous n'avez pas encore lu */}
+          {choisi.ia.message && !choisi.ia.question && <div className="scene-question">
+            <span className="small muted">{tr("Vous a écrit · {0}", [ago(choisi.ia.message.at)])}</span>
+            <div className="small" style={{ whiteSpace: 'pre-wrap', maxHeight: 120, overflow: 'auto' }}>{choisi.ia.message.body}</div>
+            {voirQuestion && <button className="btn pri" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => ouvrirDiscussion(choisi.ia!)}>{tr("Ouvrir la conversation")}</button>}
           </div>}
           {choisi.ia.task ? <button className="linkbtn small" onClick={() => nav(`/taches?q=%23${choisi.ia!.task.number}`)}>#{choisi.ia.task.number} {choisi.ia.task.title}</button>
             : choisi.ia.attribuees?.length ? <div className="small"><span className="muted">{tr("Attribuée :")}</span> {choisi.ia.attribuees.map(t => <button key={t.number} className="linkbtn small" onClick={() => nav(`/taches?q=%23${t.number}`)}>#{t.number} {t.title}</button>)}</div>
             : <div className="small muted">{tr("Aucune tâche réservée")}</div>}
           {/* #1160 : dans Forge, la discussion de l'agent se rouvre toujours d'ici (id 0 : aucune question à montrer). */}
-          {voirQuestion && !choisi.ia.question && <button className="btn" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => voirQuestion({ id: 0, agent_id: choisi.ia!.id } as QuestionIA)}>{tr("Ouvrir la discussion")}</button>}
+          {voirQuestion && !choisi.ia.question && !choisi.ia.message && <button className="btn" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => ouvrirDiscussion(choisi.ia!)}>{tr("Ouvrir la discussion")}</button>}
           {/* Agent de Forge sans tâche (#1133) : la prochaine tâche disponible, à lui confier d'un clic. */}
           {mapId && choisi.ia.forge && !choisi.ia.task && !choisi.ia.attribuees?.length && modeAgent(choisi.ia.scope) !== 'off'
             && <ProchaineTache mapId={mapId} agent={choisi.ia.id} nom={choisi.nom} apres={relire} />}

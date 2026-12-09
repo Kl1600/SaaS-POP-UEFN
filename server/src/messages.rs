@@ -156,8 +156,68 @@ pub async fn route_ecrire(
         .bind(&b)
         .execute(&st.db)
         .await?;
+    // #1162 : répondre à son agent, c'est avoir lu ce qu'il a écrit.
+    marquer_vu(&st, aid).await?;
     notify(&st, mid, json!({ "t": "refresh", "what": "messages" }));
     Ok(Json(json!({ "ok": true })))
+}
+
+/// Messages d'agents encore à lire (#1162) : pour chaque agent de `uid` sur la map, le dernier message qu'il a écrit à
+/// son humain (`send_message`, fil terminal, pas une copie d'un message à un autre agent) que l'humain n'a pas encore vu,
+/// écrit depuis le dernier message de l'humain et depuis moins de 2 jours (les anciens messages ne réveillent rien).
+pub async fn a_lire(st: &AppState, mid: i64, uid: i64) -> Result<Value, AppError> {
+    let rows: Vec<(i64, i64, String, String)> = sqlx::query_as(
+        "SELECT m.agent_id, m.id, m.body, m.created_at FROM agent_messages m JOIN api_tokens a ON a.id = m.agent_id
+         WHERE m.map_id = ? AND a.user_id = ? AND m.de_ia = 1 AND m.canal IS NULL AND m.kind IS NULL AND m.vu_at IS NULL
+           AND m.created_at > datetime('now', '-2 days')
+           AND m.id > COALESCE((SELECT MAX(h.id) FROM agent_messages h WHERE h.agent_id = m.agent_id AND h.de_ia = 0 AND h.canal IS NULL), 0)
+           AND m.id = (SELECT MAX(d.id) FROM agent_messages d WHERE d.agent_id = m.agent_id AND d.de_ia = 1 AND d.canal IS NULL AND d.kind IS NULL)
+         ORDER BY m.id",
+    )
+    .bind(mid)
+    .bind(uid)
+    .fetch_all(&st.db)
+    .await?;
+    Ok(json!(rows
+        .into_iter()
+        .map(|(aid, id, b, at)| json!({ "agent_id": aid, "id": id, "body": b, "at": at }))
+        .collect::<Vec<_>>()))
+}
+
+/// L'humain a vu ce que son agent `aid` lui a écrit (#1162).
+async fn marquer_vu(st: &AppState, aid: i64) -> Result<u64, AppError> {
+    Ok(sqlx::query(
+        "UPDATE agent_messages SET vu_at = datetime('now') WHERE agent_id = ? AND de_ia = 1 AND vu_at IS NULL",
+    )
+    .bind(aid)
+    .execute(&st.db)
+    .await?
+    .rows_affected())
+}
+
+/// `GET /api/maps/{mid}/agents/a_lire` (#1162) : ce que mes agents m'ont écrit et que je n'ai pas encore lu.
+pub async fn route_a_lire(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path(mid): Path<i64>,
+) -> ApiResult<Value> {
+    map_ctx(&st, &u, mid).await?;
+    Ok(Json(a_lire(&st, mid, u.id).await?))
+}
+
+/// `POST /api/maps/{mid}/agents/{aid}/messages/vu` (#1162) : j'ai ouvert la discussion de mon agent.
+pub async fn route_vu(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Path((mid, aid)): Path<(i64, i64)>,
+) -> ApiResult<Value> {
+    map_ctx(&st, &u, mid).await?;
+    mon_agent(&st, mid, aid, u.id).await?;
+    let n = marquer_vu(&st, aid).await?;
+    if n > 0 {
+        notify(&st, mid, json!({ "t": "refresh", "what": "messages" }));
+    }
+    Ok(Json(json!({ "ok": true, "seen": n })))
 }
 
 /// `POST /api/maps/{mid}/agents/messages` : écrire à toutes ses IA de la map.
@@ -1292,5 +1352,121 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    /// #1162 : un message d'un agent à son humain est « à lire » jusqu'à ce que l'humain ouvre la discussion ou réponde ;
+    /// seul le propriétaire le voit et le marque lu.
+    #[tokio::test]
+    async fn messages_a_lire() {
+        let st = crate::test_state().await;
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        let mut us = vec![];
+        for e in ["moi@a.fr", "ben@a.fr"] {
+            let id: i64 = sqlx::query_scalar(
+                "INSERT INTO users (email, name, password_hash, plan) VALUES (?, ?, 'x', 'pro') RETURNING id",
+            )
+            .bind(e)
+            .bind(e)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')",
+            )
+            .bind(sid)
+            .bind(id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+            us.push(AuthUser {
+                id,
+                email: e.into(),
+                name: e.into(),
+                sid: String::new(),
+            });
+        }
+        let mut ag = vec![];
+        for (i, n) in [(0, "A1"), (0, "A2"), (1, "B1")] {
+            let id: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, map_id, name, token_hash) VALUES (?, ?, ?, ?) RETURNING id").bind(us[i].id).bind(mid).bind(n).bind(n).fetch_one(&st.db).await.unwrap();
+            ag.push(id);
+        }
+        let s = || State(st.clone());
+        let ids = |v: Value| {
+            v.as_array()
+                .unwrap()
+                .iter()
+                .map(|m| {
+                    (
+                        m["agent_id"].as_i64().unwrap(),
+                        m["body"].as_str().unwrap().to_string(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        // Rien à lire au départ.
+        assert!(ids(a_lire(&st, mid, us[0].id).await.unwrap()).is_empty());
+        // A1 écrit deux fois : seul le dernier message compte ; un fil d'outil (miniature) ne compte pas.
+        ecrire_par_agent(&st, ag[0], mid, &json!({ "body": "Je prends la #72 ?" }))
+            .await
+            .unwrap();
+        ecrire_par_agent(&st, ag[0], mid, &json!({ "body": "Ou plutôt la #73 ?" }))
+            .await
+            .unwrap();
+        ecrire_par_agent(
+            &st,
+            ag[1],
+            mid,
+            &json!({ "body": "Miniature prête", "canal": "miniature" }),
+        )
+        .await
+        .unwrap();
+        ecrire_par_agent(&st, ag[2], mid, &json!({ "body": "Fini" }))
+            .await
+            .unwrap();
+        assert_eq!(
+            ids(a_lire(&st, mid, us[0].id).await.unwrap()),
+            [(ag[0], "Ou plutôt la #73 ?".to_string())]
+        );
+        // L'autre membre ne voit que son agent, et ne peut pas marquer celui de moi comme lu.
+        assert_eq!(
+            ids(a_lire(&st, mid, us[1].id).await.unwrap()),
+            [(ag[2], "Fini".to_string())]
+        );
+        assert!(route_vu(s(), us[1].clone(), Path((mid, ag[0])))
+            .await
+            .is_err());
+        // Ouvrir la discussion : plus rien à lire, même relu plus tard.
+        let Json(r) = route_vu(s(), us[0].clone(), Path((mid, ag[0])))
+            .await
+            .unwrap();
+        assert_eq!(r["seen"], json!(2));
+        assert!(ids(a_lire(&st, mid, us[0].id).await.unwrap()).is_empty());
+        // Un nouveau message revient ; répondre le marque lu.
+        ecrire_par_agent(&st, ag[0], mid, &json!({ "body": "J'ai fini la #73" }))
+            .await
+            .unwrap();
+        assert_eq!(ids(a_lire(&st, mid, us[0].id).await.unwrap()).len(), 1);
+        let _ = route_ecrire(
+            s(),
+            us[0].clone(),
+            Path((mid, ag[0])),
+            Json(MessageIn {
+                body: "Merci".into(),
+                agents: None,
+                to_agent: None,
+            }),
+        )
+        .await
+        .unwrap();
+        assert!(ids(a_lire(&st, mid, us[0].id).await.unwrap()).is_empty());
     }
 }

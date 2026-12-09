@@ -5068,6 +5068,8 @@ const EN: Record<string, string> = {
  "de {0}": "of {0}",
  "Aucune tâche réservée": "No task reserved",
  "{0} attend votre réponse : {1}": "{0} is waiting for your answer: {1}",
+ "{0} vous a écrit : {1}": "{0} wrote to you: {1}",
+ "Vous a écrit · {0}": "Wrote to you · {0}",
  "Attend votre réponse": "Waiting for your answer",
  "Ouvrir la conversation": "Open the conversation",
  "Ouvrir la discussion": "Open the conversation",

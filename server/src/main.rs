@@ -823,6 +823,11 @@ fn api() -> Router<AppState> {
             "/api/maps/{mid}/agents/courrier/vu",
             post(courrier::route_vu),
         )
+        .route("/api/maps/{mid}/agents/a_lire", get(messages::route_a_lire))
+        .route(
+            "/api/maps/{mid}/agents/{aid}/messages/vu",
+            post(messages::route_vu),
+        )
         .route(
             "/api/maps/{mid}/agents/{aid}/forcer",
             post(courrier::route_forcer),
