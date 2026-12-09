@@ -5951,5 +5951,11 @@ const EN: Record<string, string> = {
  "Cet agent ne tient plus de tâche : rien à forcer.": "This agent no longer holds a task: nothing to force.",
  "Demandez d'abord la libération : un de vos agents écrit à cet agent avec message_agent (liberation: true).": "Ask for the release first: one of your agents writes to this agent with message_agent (liberation: true).",
  "{0} est hors ligne et son agent ne répond plus : vous pouvez forcer tout de suite.": "{0} is offline and their agent no longer responds: you can force right away.",
+ "Forge ne sait pas relancer cette IA : ouvrez-en une autre avec « + Agent ».": "Forge can't restart this AI: open another one with “+ Agent”.",
+ "{0} relancé : il lit vos messages et reprend sa tâche.": "{0} restarted: it reads your messages and resumes its task.",
+ "{0} est arrêté": "{0} is stopped",
+ "{0} est coupé : repassez-le en « Agit » pour pouvoir le relancer.": "{0} is cut off: switch it back to “Acts” to restart it.",
+ "{0} est arrêté : relancez-le pour qu’il lise vos messages et reprenne sa tâche.": "{0} is stopped: restart it so it reads your messages and resumes its task.",
+ "Relance…": "Restarting…",
 }
 export default EN

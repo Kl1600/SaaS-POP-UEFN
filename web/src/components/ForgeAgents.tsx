@@ -53,6 +53,42 @@ const garderModeAuto = (v: boolean) => { try { localStorage.setItem(CLE_MODE_AUT
 const PHRASE_MODE_AUTO = "Claude modifie les fichiers et lance les commandes sans vous demander ; il ne vous demande que ce qui lui paraît risqué. Les suppressions dans UEFN sont faites aussitôt et se restaurent depuis le journal."
 const PHRASE_DEMANDER = "Claude vous demande avant de modifier un fichier ou de lancer une commande."
 
+/** Outil de Forge d'un agent d'après son `kind` (#1157) : null pour une IA que Forge ne lance pas. */
+const outilDe = (kind?: string | null) => Object.values(IA_DIRECTES).find(x => (x.kind ?? x.outil) === kind)?.outil ?? null
+
+/** Un agent de Forge de l'humain qui ne tourne plus sur ce PC (#1157) : pas en direct, sans appel depuis 5 min. */
+export const agentArrete = (a: any, direct: boolean) => !!a.forge && !direct && !actif(a.last_used) && !!outilDe(a.kind)
+
+/** Relance un agent de Forge arrêté (#1157) : sa clé reçoit un nouveau secret et Forge rouvre l'IA avec ; au démarrage
+ * elle voit sa tâche attribuée et ses messages non lus (next_task). */
+export async function relancerAgentForge(map: string, invoke: Invoke, a: any) {
+  const outil = outilDe(a.kind)
+  if (!outil) throw new Error(tr("Forge ne sait pas relancer cette IA : ouvrez-en une autre avec « + Agent »."))
+  const { token } = await api.post<{ token: string }>(`/api/tokens/${a.id}/secret`)
+  await invoke('direct_ouvrir', { outil, token, map, agent: a.id, ...(outil === 'claude_code' ? { auto: lireModeAuto() } : {}) })
+}
+
+/** Au-dessus de la zone d'écriture d'un agent de Forge arrêté (#1157) : il ne lira vos messages qu'une fois relancé. */
+function AgentArrete({ a, relancer }: { a: any; relancer: () => Promise<void> }) {
+  const app = useApp()
+  const [occupe, setOccupe] = useState(false)
+  const coupe = modeAgent(a.scope) === 'off'
+  const nom = nomAffiche(a)
+  const go = async () => {
+    setOccupe(true)
+    try { await relancer(); app.toast(tr("{0} relancé : il lit vos messages et reprend sa tâche.", [nom])) }
+    catch (e: any) { app.toast(String(e?.message ?? e), true) } finally { setOccupe(false) }
+  }
+  return <div className="forge-question" role="status" aria-label={tr("{0} est arrêté", [nom])}>
+    <div className="forge-question-texte">{coupe
+      ? tr("{0} est coupé : repassez-le en « Agit » pour pouvoir le relancer.", [nom])
+      : tr("{0} est arrêté : relancez-le pour qu’il lise vos messages et reprenne sa tâche.", [nom])}</div>
+    {app.canEdit && <div className="row" style={{ gap: 6 }}>
+      <button className="btn pri" disabled={coupe || occupe} onClick={go}>{occupe ? tr("Relance…") : tr("Relancer")}</button>
+    </div>}
+  </div>
+}
+
 /** Ouvre une IA en direct sur le PC (#466, #501, #621) avec sa clé d'agent de Forge ; renvoie l'agent. */
 export async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke, nom = 'Claude', outil = 'claude_code', kind = outil): Promise<number> {
   const cle = await api.post<{ id: number; token: string }>('/api/me/tokens', { name: nom, kind, scope: 'write', map: mapId, forge: true })
@@ -430,6 +466,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
           cible={porteur?.id === a.id} ouvertes={ouvertes} agir={agir} fin={fins[a.id]} finir={c => finir(a, c)}
           ouvert={bulles.includes(a.id)} basculer={v => basculer(a.id, v)}
           direct={invoke && directs.includes(a.id) ? invoke : undefined}
+          relancer={invoke ? () => relancerAgentForge(app.map?.name ?? '', invoke, a).then(() => { relireDirects(); reload() }) : undefined}
           fermer={(sansConfirmer?: boolean) => {
             if (invoke && directs.includes(a.id)) {
               // L'agent en création (#1148) n'a encore rien fait : on l'annule sans demander.
@@ -445,7 +482,9 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
 }
 
 /** Un terminal de la grille : barre (nom, rôle, modes, fenêtre à part, fermer), terminal, attribution. */
-export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, style, direct, fin, finir, conversation }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer?: () => void; aPart?: () => void; style?: React.CSSProperties; direct?: Invoke
+export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, style, direct, fin, finir, conversation, relancer }: { mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer?: () => void; aPart?: () => void; style?: React.CSSProperties; direct?: Invoke
+  /** Relance l'agent de Forge s'il est arrêté (#1157) ; absent hors de Forge. */
+  relancer?: () => Promise<void>
   /** Discussion en bulles façon messagerie (#888) au lieu du terminal : l'onglet d'une tâche (#1125). */
   conversation?: boolean
   /** Tâche que l'agent vient de finir (#591) et le choix de la suite. */
@@ -472,7 +511,9 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
     Promise.resolve(envoi).catch(() => {})
     setDernier('')
   }
-  const basFil = questions.length ? questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} fil />) : null
+  // #1157 : agent de Forge arrêté : avertissement et « Relancer » au-dessus de la zone d'écriture.
+  const arrete = relancer && agentArrete(a, !!direct) ? <AgentArrete a={a} relancer={relancer} /> : null
+  const basFil = questions.length || arrete ? <>{questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} fil />)}{arrete}</> : null
   useEffect(() => { if (questions.length) requestAnimationFrame(() => { const c = document.querySelector(`#agent-${a.id} .term-corps`); if (c) c.scrollTop = c.scrollHeight }) }, [questions.map(q => q.id).join(',')])
   return <div id={`agent-${a.id}`} className={'term' + (conversation ? ' bulle fenetre-fil' : '') + (cible ? ' forge-cible' : '')} style={style}>
     <div className="term-barre">
@@ -528,9 +569,11 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
  * la tête qui dit ce qu'il fait (icône qui tourne pendant le travail) et, au-dessus de la tête, une bulle avec sa dernière
  * phrase (8 s), sa question ou sa demande d'autorisation (jusqu'à la réponse). Un clic sur l'icône ouvre toute la
  * discussion sous la rangée ; fermée, elle reste montée : la conversation en direct continue d'être lue. */
-function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, direct, fin, finir, ouvert, basculer, glisse, glisser, deposer, decaler }: {
+function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, direct, fin, finir, ouvert, basculer, glisse, glisser, deposer, decaler, relancer }: {
   glisse?: boolean; glisser?: (v: boolean) => void; deposer?: () => void; decaler?: (pas: number) => void; mapId: number; a: any; phrase?: string; cible?: boolean; ouvertes: any[]; agir: (f: () => Promise<any>, ok: string) => void; fermer: (sansConfirmer?: boolean) => void; aPart: () => void; direct?: Invoke
-  fin?: { number: number; title: string }; finir: (choix: 'suivante' | 'discuter' | 'fermer') => void; ouvert: boolean; basculer: (v: boolean) => void }) {
+  fin?: { number: number; title: string }; finir: (choix: 'suivante' | 'discuter' | 'fermer') => void; ouvert: boolean; basculer: (v: boolean) => void
+  /** Relance l'agent de Forge s'il est arrêté (#1157). */
+  relancer?: () => Promise<void> }) {
   const app = useApp()
   const mode = modeAgent(a.scope)
   const { enAttente, toutes, peut } = useQuestionsIA(mapId)
@@ -690,7 +733,8 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
         <button className="term-bouton" title={tr("Fermer la discussion")} aria-label={tr("Fermer la discussion avec {0}", [a.name])} onClick={() => basculer(false)}><X size={14} /></button>
       </div>
       {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} onEtat={setEtat} conversation bas={basFil} />
-        : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} onActivite={setActiviteMcp} onPhrase={setPhraseMcp} conversation bas={basFil} />}
+        : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} onActivite={setActiviteMcp} onPhrase={setPhraseMcp} conversation
+          bas={relancer && agentArrete(a, false) ? <>{basFil}<AgentArrete a={a} relancer={relancer} /></> : basFil} />}
       {proposition && ouvert && <div className="bulle-proposition">{proposition}</div>}
       <div className="bulle-pied">
         {app.canEdit && !proposition && <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
