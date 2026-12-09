@@ -566,3 +566,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : tasks.rs close_from_checkin garde en cours une tâche dont l'agent attend une réponse ask_user (posée depuis la prise) ; lore_checkin rend tasks_kept_open ; consigne « Étape #n : … » pour archiver sans finir
 Reste : voir tasks_kept_open avec le vrai UEFN ; la #10 de TestPopHub reste fermée (à l'humain de la rouvrir)
 ```
+```
+FAIT | #1156 Orchestrateur : list_agents « actif » et assign_task vers un agent coupé | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : orchestre.rs : list_agents active = pas coupé et appel < 5 min (orchestre::ACTIF), assignable faux si coupé, mode et last_call ; assign_task et plan_tasks refusent un agent coupé ; assign_task prévient pour un agent inactif
+Piège : avant, « active » voulait dire « un appel dans les 2 h » (agents::SILENCE), même pour un agent coupé : l'Orchestrateur attribuait des tâches à des agents qui ne tournaient pas (tâche 16 de GrassCutter)
+Reste : rien
+```
