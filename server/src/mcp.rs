@@ -345,7 +345,7 @@ fn tools() -> Value {
         }), &[]),
         tool("list_milestones", "Jalons et objectifs du planning de la map (date, heure, type, détail).", json!({}), &[]),
         tool("add_milestone", "Ajoute un jalon au planning : title, date AAAA-MM-JJ ; facultatifs : time HH:MM, detail, kind (jalon par défaut).", json!({ "title": { "type": "string" }, "date": { "type": "string" }, "time": { "type": "string" }, "detail": { "type": "string" }, "kind": { "type": "string" } }), &["title", "date"]),
-        tool("list_agents", "Agents IA de la map : identifiant, nom, rôle, tâche en cours, actif ou non, lequel est l'Orchestrateur, et assignable (agent de votre humain : le seul à qui l'Orchestrateur peut attribuer une tâche).", json!({}), &[]),
+        tool("list_agents", "Agents IA de la map : identifiant, nom, rôle, tâche en cours, actif (pas coupé, et un appel dans les 5 dernières minutes : il tourne), mode (acts, read_only ou off = coupé), last_call (dernier appel, UTC), lequel est l'Orchestrateur, et assignable (agent de votre humain, pas coupé : le seul à qui l'Orchestrateur peut attribuer une tâche). Préférez un agent actif : une tâche attribuée à un agent inactif l'attend jusqu'à ce qu'il soit relancé.", json!({}), &[]),
         tool("plan_tasks", "Réservé à l'Orchestrateur. Découpe une demande en tâches d'environ une heure, créées d'un coup. Chaque tâche : title, description, tag (code, carte, conception, test), lot, uefn, key (nom court pour s'y référer plus bas), depends_on (numéros de tâches existantes ou key d'une tâche plus haut dans le plan), agent (identifiant ou nom d'un agent de votre humain sur la map, assignable dans list_agents : la tâche lui est attribuée ; l'IA d'un autre membre est refusée). Tout est vérifié avant de créer quoi que ce soit.", json!({ "tasks": { "type": "array", "items": { "type": "object", "properties": { "key": { "type": "string" }, "title": { "type": "string" }, "description": { "type": "string" }, "tag": { "type": "string" }, "lot": { "type": "string" }, "uefn": { "type": "boolean" }, "depends_on": { "type": "array", "items": { "type": ["integer", "string"] } }, "agent": { "type": ["integer", "string"] } }, "required": ["title"] } } }), &["tasks"]),
         tool("set_task_deps", "Change l'ordre des tâches en temps réel : ajoute (add) ou retire (remove) des dépendances d'une tâche existante (numéros de tâches de la map). À faire dès qu'un retour (bug, test raté, réalignement) doit passer avant d'autres tâches : elles l'attendent, et l'agent qui en tient une est prévenu. Refusé en cas de boucle, et pour une tâche d'un autre membre ou tenue par son agent : seulement les tâches de votre humain ou les vôtres.", json!({ "number": { "type": "integer" }, "add": { "type": "array", "items": { "type": "integer" } }, "remove": { "type": "array", "items": { "type": "integer" } } }), &["number"]),
         tool("delete_task", "Retire du tableau une tâche devenue inutile quand vous réorganisez (retour de test, réalignement, tâche remplacée par une autre). Aussitôt, sans validation ; journalisé dans le fil d'avancement de la map, d'où un humain peut la restaurer. reason : pourquoi elle n'est plus utile (obligatoire). replaced_by : numéro de la tâche qui la remplace ; celles qui attendaient la tâche supprimée l'attendent alors à sa place (sinon cette dépendance est retirée). Refusé pour une tâche faite, en cours chez quelqu'un d'autre, ou d'un autre membre.", json!({ "number": { "type": "integer" }, "reason": { "type": "string" }, "replaced_by": { "type": "integer" } }), &["number", "reason"]),
@@ -4596,6 +4596,146 @@ mod tests_compte {
         };
         assert_eq!(assignable(bid), Some(json!(false)), "{txt}");
         assert_eq!(assignable(a2), Some(json!(true)), "{txt}");
+    }
+
+    /// #1156 : list_agents ne dit « actif » qu'un agent pas coupé qui a appelé dans les 5 minutes, et donne son mode
+    /// et son dernier appel ; un agent coupé n'est pas assignable et assign_task le refuse ; un agent inactif reçoit
+    /// la tâche avec un avertissement.
+    #[tokio::test]
+    async fn orchestrateur_et_agents_coupes_ou_arretes() {
+        let m = monde().await;
+        let (orch, _) = agent(
+            &m,
+            m.equipe,
+            "Claude chef",
+            "claude_code",
+            None,
+            "-1 minutes",
+        )
+        .await;
+        let (_, vif) = agent(
+            &m,
+            m.equipe,
+            "Claude vif",
+            "claude_code",
+            None,
+            "-1 minutes",
+        )
+        .await;
+        let (_, dort) = agent(
+            &m,
+            m.equipe,
+            "Claude endormi",
+            "claude_code",
+            None,
+            "-12 hours",
+        )
+        .await;
+        let (_, coupe) = agent(
+            &m,
+            m.equipe,
+            "Claude coupé",
+            "claude_code",
+            None,
+            "-1 minutes",
+        )
+        .await;
+        sqlx::query("UPDATE api_tokens SET scope = 'off' WHERE id = ?")
+            .bind(coupe)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        // Critère 1 : list_agents.
+        let (err, txt) = mcp_call(&m.st, &orch, "list_agents", json!({})).await;
+        assert!(!err, "{txt}");
+        let v: Value = serde_json::from_str(&txt).unwrap();
+        let de = |id: i64| {
+            v.as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["id"] == json!(id))
+                .cloned()
+                .unwrap()
+        };
+        assert_eq!(
+            (
+                de(vif)["active"].clone(),
+                de(vif)["assignable"].clone(),
+                de(vif)["mode"].clone()
+            ),
+            (json!(true), json!(true), json!("acts"))
+        );
+        assert_eq!(
+            (de(dort)["active"].clone(), de(dort)["assignable"].clone()),
+            (json!(false), json!(true))
+        );
+        assert!(de(dort)["last_call"].is_string());
+        assert_eq!(
+            (
+                de(coupe)["active"].clone(),
+                de(coupe)["assignable"].clone(),
+                de(coupe)["mode"].clone()
+            ),
+            (json!(false), json!(false), json!("off"))
+        );
+        let attribuee = || {
+            let st = m.st.clone();
+            let mid = m.equipe;
+            async move {
+                sqlx::query_scalar::<_, Option<i64>>(
+                    "SELECT agent_id FROM tasks WHERE map_id = ? AND number = 1",
+                )
+                .bind(mid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap()
+            }
+        };
+        // Critère 2 : agent coupé refusé (par id comme par nom), rien n'est attribué ; plan_tasks aussi.
+        for cible in [json!(coupe), json!("Claude coupé")] {
+            let (err, txt) = mcp_call(
+                &m.st,
+                &orch,
+                "assign_task",
+                json!({ "number": 1, "agent": cible }),
+            )
+            .await;
+            assert!(
+                err && txt.contains("est coupé : réactivez-le dans POP Forge"),
+                "{txt}"
+            );
+            assert_eq!(attribuee().await, None);
+        }
+        let (err, txt) = mcp_call(
+            &m.st,
+            &orch,
+            "plan_tasks",
+            json!({ "tasks": [{ "title": "Pour le coupé", "agent": coupe }] }),
+        )
+        .await;
+        assert!(err && txt.contains("est coupé"), "{txt}");
+        // Agent inactif : attribué, avec l'avertissement ; agent actif : sans avertissement.
+        let (err, txt) = mcp_call(
+            &m.st,
+            &orch,
+            "assign_task",
+            json!({ "number": 1, "agent": dort }),
+        )
+        .await;
+        assert!(
+            !err && txt.contains("n'a fait aucun appel depuis plus de 5 minutes"),
+            "{txt}"
+        );
+        assert_eq!(attribuee().await, Some(dort));
+        let (err, txt) = mcp_call(
+            &m.st,
+            &orch,
+            "assign_task",
+            json!({ "number": 1, "agent": vif }),
+        )
+        .await;
+        assert!(!err && !txt.contains("aucun appel"), "{txt}");
+        assert_eq!(attribuee().await, Some(vif));
     }
 
     /// #1054 : un agent retire une tâche devenue inutile (delete_task) : elle quitte le tableau aussitôt, ses

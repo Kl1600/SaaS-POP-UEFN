@@ -5958,5 +5958,6 @@ const EN: Record<string, string> = {
  "{0} est coupé : repassez-le en « Agit » pour pouvoir le relancer.": "{0} is cut off: switch it back to “Acts” to restart it.",
  "{0} est arrêté : relancez-le pour qu’il lise vos messages et reprenne sa tâche.": "{0} is stopped: restart it so it reads your messages and resumes its task.",
  "Relance…": "Restarting…",
+ "« {0} » est coupé : réactivez-le dans POP Forge (mode « Agit ») ou choisissez un autre agent (list_agents).": "“{0}” is cut off: reactivate it in POP Forge (“Acts” mode) or choose another agent (list_agents).",
 }
 export default EN

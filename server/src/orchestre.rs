@@ -50,20 +50,26 @@ pub fn refus(tool: &str) -> String {
     format!("{tool} est réservé à l'Orchestrateur de la map. Créez vos tâches avec create_task, ou demandez à un humain de vous donner le rôle « Orchestrateur » (Paramètres → IA connectées).")
 }
 
+/// Un agent est actif s'il a fait un appel dans les 5 dernières minutes (#1156) ; coupé, il ne l'est jamais.
+pub const ACTIF: &str = "-5 minutes";
+
 /// Agent de la map désigné par son identifiant ou son nom exact ; son humain doit être encore membre du studio.
 /// #970 : l'Orchestrateur `orch` n'attribue qu'aux agents de son propre humain (jamais à l'IA d'un autre membre).
+/// #1156 : jamais à un agent coupé. Rend aussi s'il est actif (sinon la tâche l'attendra : on le dit).
 async fn agent_de_la_map(
     st: &AppState,
     ctx: &MapCtx,
     orch: i64,
     v: &Value,
-) -> Result<(i64, String), AppError> {
-    let r: Option<(i64, String, bool)> = sqlx::query_as(
-        "SELECT a.id, a.name, a.user_id = (SELECT o.user_id FROM api_tokens o WHERE o.id = ?)
+) -> Result<(i64, String, bool), AppError> {
+    let r: Option<(i64, String, bool, String, bool)> = sqlx::query_as(
+        "SELECT a.id, a.name, a.user_id = (SELECT o.user_id FROM api_tokens o WHERE o.id = ?), a.scope,
+                COALESCE(a.last_used >= datetime('now', ?), 0)
          FROM api_tokens a JOIN memberships ms ON ms.user_id = a.user_id AND ms.studio_id = ?
          WHERE a.map_id = ? AND (a.id = ? OR a.name = ?) ORDER BY a.id = ? DESC LIMIT 1",
     )
     .bind(orch)
+    .bind(ACTIF)
     .bind(ctx.studio_id)
     .bind(ctx.map_id)
     .bind(v.as_i64().unwrap_or(-1))
@@ -75,10 +81,13 @@ async fn agent_de_la_map(
         None => Err(bad(format!(
             "Agent {v} introuvable sur cette map. Les agents de la map sont dans list_agents."
         ))),
-        Some((_, nom, false)) => Err(bad(format!(
+        Some((_, nom, false, _, _)) => Err(bad(format!(
             "L'Orchestrateur n'attribue qu'aux agents de son humain : « {nom} » appartient à un autre membre."
         ))),
-        Some((id, nom, true)) => Ok((id, nom)),
+        Some((_, nom, true, scope, _)) if scope == "off" => Err(bad(format!(
+            "« {nom} » est coupé : réactivez-le dans POP Forge (mode « Agit ») ou choisissez un autre agent (list_agents)."
+        ))),
+        Some((id, nom, true, _, actif)) => Ok((id, nom, actif)),
     }
 }
 
@@ -143,6 +152,8 @@ pub async fn assign(st: &AppState, ctx: &MapCtx, orch: i64, a: &Value) -> Result
         Value::String(s) if s.trim().is_empty() => None,
         v => Some(agent_de_la_map(st, ctx, orch, v).await?),
     };
+    let inactif = cible.as_ref().filter(|c| !c.2).map(|c| c.1.clone());
+    let cible = cible.map(|(id, nom, _)| (id, nom));
     // #731 : on ne donne pas à un agent une tâche qu'il ne peut pas finir.
     if cible.is_some() {
         if let Some(att) = crate::ordre::attente(st, tid).await? {
@@ -154,7 +165,11 @@ pub async fn assign(st: &AppState, ctx: &MapCtx, orch: i64, a: &Value) -> Result
             return Err(AppError::Conflict(pour_l_ia));
         }
     }
-    let message = attribuer(st, orch, tid, number, cible).await?;
+    let mut message = attribuer(st, orch, tid, number, cible).await?;
+    // #1156 : un agent qui ne tourne pas ne la prendra pas tout seul.
+    if let Some(nom) = inactif {
+        message.push_str(&format!(" Attention : « {nom} » n'a fait aucun appel depuis plus de 5 minutes ; la tâche l'attendra tant qu'il n'est pas relancé dans POP Forge."));
+    }
     crate::access::notify(st, ctx.map_id, json!({ "t": "refresh", "what": "tasks" }));
     Ok(json!({ "number": number, "message": message }))
 }
@@ -204,7 +219,11 @@ pub async fn plan(st: &AppState, ctx: &MapCtx, orch: i64, a: &Value) -> Result<V
         agents.push(match &t["agent"] {
             Value::Null => None,
             Value::String(s) if s.trim().is_empty() => None,
-            v => Some(agent_de_la_map(st, ctx, orch, v).await?),
+            v => Some(
+                agent_de_la_map(st, ctx, orch, v)
+                    .await
+                    .map(|(id, nom, _)| (id, nom))?,
+            ),
         });
         let cle = t["key"].as_str().unwrap_or("").trim().to_string();
         if !cle.is_empty() && cles.contains(&cle) {
@@ -261,14 +280,28 @@ pub async fn plan(st: &AppState, ctx: &MapCtx, orch: i64, a: &Value) -> Result<V
 
 /// Agents de la map pour l'Orchestrateur : identifiant, nom, rôle, tâche en cours, actif ou non ; `assignable` :
 /// agent du même humain que l'appelant (`uid`), le seul à qui l'Orchestrateur peut attribuer une tâche (#970).
+/// #1156 : actif = pas coupé et un appel dans les 5 dernières minutes ; un agent coupé n'est pas assignable ;
+/// `mode` (acts, read_only, off) et `last_call` (dernier appel, UTC).
 pub async fn liste(st: &AppState, mid: i64, uid: i64) -> Result<Value, AppError> {
     let orch = de_la_map(st, mid).await?;
-    let rows: Vec<(i64, String, String, Option<String>, Option<i64>, bool, bool)> = sqlx::query_as(
-        "SELECT a.id, a.name, a.kind, a.role, t.number, COALESCE(a.last_used, a.created_at) >= datetime('now', ?),
-                a.user_id = ?
+    type Ligne = (
+        i64,
+        String,
+        String,
+        Option<String>,
+        Option<i64>,
+        bool,
+        bool,
+        String,
+        Option<String>,
+    );
+    let rows: Vec<Ligne> = sqlx::query_as(
+        "SELECT a.id, a.name, a.kind, a.role, t.number,
+                a.scope <> 'off' AND COALESCE(a.last_used >= datetime('now', ?), 0),
+                a.user_id = ? AND a.scope <> 'off', a.scope, a.last_used
          FROM api_tokens a LEFT JOIN tasks t ON t.id = a.task_id WHERE a.map_id = ? ORDER BY a.id",
     )
-    .bind(crate::agents::SILENCE)
+    .bind(ACTIF)
     .bind(uid)
     .bind(mid)
     .fetch_all(&st.db)
@@ -280,6 +313,8 @@ pub async fn liste(st: &AppState, mid: i64, uid: i64) -> Result<Value, AppError>
             "role": r.3.as_deref().and_then(crate::roles::get).map(|x| x.nom),
             "orchestrator": Some(r.0) == orch, "current_task": r.4, "active": r.5,
             "assignable": r.6,
+            "mode": match r.7.as_str() { "off" => "off", "read" => "read_only", _ => "acts" },
+            "last_call": r.8,
         }))
         .collect::<Vec<_>>()))
 }
