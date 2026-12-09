@@ -914,3 +914,10 @@ Fait : serveur messages.rs : GET /api/maps/{mid}/agents/a_lire (dernier send_mes
 Piège : StudioScene.tsx est en CRLF dans le dépôt, styles.css et app-en.ts en LF : un script Python en mode texte sous Windows réécrit tout le fichier en CRLF (conflit sur tout app-en.ts au rebase). Écrire avec newline=''. Le faux pont Tauri doit être un fichier (/tauri-stub.js) : la CSP bloque un script en ligne ; il doit renvoyer serveur/liens et des listes.
 Reste : essai dans le vrai POP Forge (l'onglet Agents n'était pas visible avec le faux pont)
 ```
+
+```
+FAIT | #1169 Forge · Fusionner l'onglet Agents dans le Studio (un seul onglet « Studio ») | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : Forge simple (pages/Forge.tsx) : onglets Studio, Ma map, Documents (plus d'onglet Agents). Section `studio` en simple = ForgeEquipe avec `agents={<ForgeAgents …/>}` : scène, page Agents (classe .studio-fusion, .term-page à hauteur naturelle), Membres, puis « Actives récemment » seulement (la liste IA active fait doublon avec les postes). setSection('agents') → 'studio' en mode simple (et un effet convertit la section de départ d'un lien ?map=&tache=). ForgeAgents : `defiler()` amène l'agent (Ouvrir la discussion, Voir) ou la page (Prendre, mission, Démarrer un agent) à l'écran. Interface complète inchangée (Agents, Équipe). Testé en local (Playwright, faux pont Tauri, agent MCP réel).
+Piège : un agent MCP n'apparaît dans la scène que 10 min après son dernier appel ; un test qui clique sur lui doit d'abord refaire un appel MCP.
+```

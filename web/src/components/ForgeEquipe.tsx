@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { tr, txAction } from '../i18n/t'
@@ -35,9 +35,11 @@ export function resumeAction(s: string): string {
   return tr("{0} + {1} autres", [parts[0], parts.length - 1])
 }
 
-export function ForgeEquipe({ mapId, ouvrir, demarrerAgent, voirQuestion }: { mapId: number; ouvrir: (chemin: string) => void; demarrerAgent?: () => void
+export function ForgeEquipe({ mapId, ouvrir, demarrerAgent, voirQuestion, agents: pageAgents }: { mapId: number; ouvrir: (chemin: string) => void; demarrerAgent?: () => void
   /** #1124 : ouvre la discussion d'un agent sur sa question, depuis la scène. */
-  voirQuestion?: (q: QuestionIA) => void }) {
+  voirQuestion?: (q: QuestionIA) => void
+  /** Studio de Forge simple (#1169) : la page Agents, sous la scène ; la liste des IA actives n'est plus utile (leurs postes y sont). */
+  agents?: ReactNode }) {
   const app = useApp()
   const { data: agents, reload: relireAgents } = useLoad<any[]>(`/api/maps/${mapId}/agents`, [mapId])
   const { data: taches, reload: relireTaches } = useLoad<any[]>(`/api/maps/${mapId}/tasks`, [mapId])
@@ -119,8 +121,9 @@ export function ForgeEquipe({ mapId, ouvrir, demarrerAgent, voirQuestion }: { ma
   if (!agents || !taches) return null
   const nH = humains.length, nIA = ias.length
   return (
-    <div className="stack" style={{ gap: 18 }}>
+    <div className={'stack' + (pageAgents ? ' studio-fusion' : '')} style={{ gap: 18 }}>
       <StudioScene mapId={mapId} ouvrir={ouvrir} demarrerAgent={demarrerAgent} voirQuestion={voirQuestion} />
+      {pageAgents}
       <section className="card equipe">
         <h3 className="equipe-titre">{tr("Membres")}</h3>
         {humains.map(h => {
@@ -151,7 +154,11 @@ export function ForgeEquipe({ mapId, ouvrir, demarrerAgent, voirQuestion }: { ma
         })}
         {nH === 1 && <p className="small muted" style={{ margin: '6px 0 0' }}>{tr("Personne d'autre n'est connecté à cette map pour l'instant.")}</p>}
       </section>
-      <section className="card equipe">
+      {pageAgents ? passees.length > 0 && <section className="card equipe">
+        <h3 className="equipe-titre">{tr("Actives récemment")}</h3>
+        {passees.map(a => ligneIA(a, true))}
+      </section>
+      : <section className="card equipe">
         <h3 className="equipe-titre">{tr("IA")}</h3>
         {ias.map(a => ligneIA(a, false))}
         {nIA === 0 && <p className="small muted" style={{ margin: 0 }}>{passees.length ? tr("Aucune IA ne travaille sur cette map en ce moment.") : tr("Aucune IA n'a travaillé sur cette map depuis 24 h.")}</p>}
@@ -159,7 +166,7 @@ export function ForgeEquipe({ mapId, ouvrir, demarrerAgent, voirQuestion }: { ma
           <h4 className="equipe-sous-titre">{tr("Actives récemment")}</h4>
           {passees.map(a => ligneIA(a, true))}
         </>}
-      </section>
+      </section>}
     </div>
   )
 }

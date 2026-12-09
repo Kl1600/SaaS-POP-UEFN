@@ -201,9 +201,12 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
   // « Voir » sur l'annonce d'une question (#891) : la discussion de l'agent s'ouvre et défile jusqu'à la question.
   // « Ouvrir la discussion » du studio (#1160) : id 0, pas de question ; un agent retiré de la page y revient.
   const [aMontrer, setAMontrer] = useState<number | null>(null)
+  // Dans l'onglet Studio (#1169), la page est sous la scène : on fait venir l'agent (ou la page) à l'écran.
+  const defiler = (agent?: number) => requestAnimationFrame(() => requestAnimationFrame(() =>
+    (agent ? document.getElementById(`agent-${agent}`) : document.querySelector('.term-page'))?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })))
   const voir = (d: { id: number; agent: number | null } | null) => {
     if (!d) return
-    if (d.agent && document.getElementById(`agent-${d.agent}`)) basculer(d.agent, true)
+    if (d.agent && document.getElementById(`agent-${d.agent}`)) { basculer(d.agent, true); if (!d.id) defiler(d.agent) }
     else if (d.agent) setAMontrer(d.agent)
     if (d.id) montrerQuestion(d.id)
   }
@@ -215,6 +218,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
     const base = choisis ?? idsParDefaut(data)
     if (!base.includes(id)) { const v = [...base, id]; setChoisis(v); garderOuverts(mapId, v) }
     basculer(id, true)
+    defiler(id)
   }, [aMontrer, data])
   useEffect(() => {
     const f = () => voir(prendreQuestionAttendue())
@@ -230,11 +234,13 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
   useEffect(() => {
     if (!mission || missionEnvoyee === mission.n || !data || !app.canEdit) return
     missionEnvoyee = mission.n
+    defiler()
     lancerMission(mission, data)
   }, [mission?.n, data])
   useEffect(() => {
     if (!demande || demandeEnvoyee === demande || !data || !cible || !app.canEdit) return
     demandeEnvoyee = demande
+    defiler()
     demarrer(cible, data)
   }, [demande, data, cible?.id])
   // « Démarrer un agent » du studio (#1114) : Forge ouvre un nouvel agent avec la première IA installée sur ce PC (comme
@@ -258,6 +264,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
   useEffect(() => {
     if (!nouvelAgent || nouvelEnvoye === nouvelAgent || !data || !app.canEdit) return
     nouvelEnvoye = nouvelAgent
+    defiler()
     creerAgent(data)
   }, [nouvelAgent, data])
   // « Prendre » (#570) : un terminal Claude en direct déjà ouvert reçoit la consigne ; sinon Forge en ouvre un si Claude
