@@ -899,3 +899,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : Fenetre (ForgeAgents.tsx) accepte `conversation` → classe `bulle fenetre-fil` + Terminal/TerminalDirect en mode conversation ; ForgeTache l'active. CSS : .fenetre-fil (en-tête aux couleurs du thème, sans pointe). ForgeTerminal (fenêtre à part) garde le terminal. Testé en local : faux pont Tauri dont direct_actifs/direct_lire rendent un fil, agent MCP réel (claim_task, ask_user), clair et sombre.
 Reste : rien
 ```
+
+```
+FAIT | #1157 Forge · « Relancer » un agent de Forge arrêté | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : relancerAgentForge (nouveau secret de la clé + direct_ouvrir, même agent) et bandeau AgentArrete au-dessus de la zone d'écriture (vue de tâche, PosteAgent) ; agent coupé : bouton grisé
+Piège : la page Agents masque un agent de Forge qui ne tourne pas, sauf s'il porte la tâche visée (ForgeAgents.tsx:366) ; « Reprendre » (direct_reprendre) ne vaut que pour les agents interrompus par une fermeture de Forge
+Reste : vérifier avec un vrai Claude Code que l'agent relancé lit ses messages en attente ; #1156 (list_agents « actif » faux pour un agent coupé)
+```
