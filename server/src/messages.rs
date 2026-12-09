@@ -109,6 +109,9 @@ pub struct MessageIn {
     /// Répondre à l'agent d'un autre membre qui a écrit à cet agent (#1141).
     #[serde(default)]
     to_agent: Option<i64>,
+    /// Répondre à l'humain d'un autre membre qui a demandé la libération à cet agent (#1155).
+    #[serde(default)]
+    to_user: Option<i64>,
 }
 
 fn texte(b: &str) -> Result<String, AppError> {
@@ -144,10 +147,38 @@ pub async fn route_ecrire(
     crate::billing::require_forge(&st, u.id).await?;
     map_ctx(&st, &u, mid).await?;
     mon_agent(&st, mid, aid, u.id).await?;
-    let vers = b.to_agent;
+    let (vers, vers_humain) = (b.to_agent, b.to_user);
     let b = texte(&b.body)?;
     if let Some(t) = vers {
         return Ok(Json(repondre_humain(&st, mid, aid, t, u.id, &b).await?));
+    }
+    if let Some(h) = vers_humain {
+        // #1155 : seulement à l'humain qui a demandé la libération à cet agent. Marqué lu pour l'agent : c'est la
+        // réponse de son humain à quelqu'un d'autre, pas une consigne.
+        let a_demande: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM agent_messages WHERE agent_id = ? AND user_id = ? AND from_agent_id IS NULL AND kind = 'liberation' LIMIT 1",
+        )
+        .bind(aid)
+        .bind(h)
+        .fetch_optional(&st.db)
+        .await?;
+        if a_demande.is_none() || h == u.id {
+            return Err(bad(
+                "Vous ne pouvez répondre qu'à un humain qui a écrit à votre agent.",
+            ));
+        }
+        sqlx::query(
+            "INSERT INTO agent_messages (map_id, agent_id, user_id, body, kind, to_user_id, read_at) VALUES (?, ?, ?, ?, 'humain', ?, datetime('now'))",
+        )
+        .bind(mid)
+        .bind(aid)
+        .bind(u.id)
+        .bind(&b)
+        .bind(h)
+        .execute(&st.db)
+        .await?;
+        notify(&st, mid, json!({ "t": "refresh", "what": "messages" }));
+        return Ok(Json(json!({ "ok": true })));
     }
     sqlx::query("INSERT INTO agent_messages (map_id, agent_id, user_id, body) VALUES (?, ?, ?, ?)")
         .bind(mid)
@@ -265,9 +296,13 @@ pub async fn lire_pour_agent(st: &AppState, agent: i64) -> Result<Value, AppErro
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<i64>,
+        bool,
     );
+    // #1155 : `de_humain` : la demande vient d'un humain d'un autre membre (pas de l'humain de cet agent).
     let rows: Vec<Ligne> = sqlx::query_as(
-        "SELECT m.id, u.name, m.equipe, m.body, m.created_at, m.canal, m.from_agent_id, fa.name, m.kind, m.about
+        "SELECT m.id, u.name, m.equipe, m.body, m.created_at, m.canal, m.from_agent_id, fa.name, m.kind, m.about,
+                m.user_id, m.user_id IS NOT (SELECT o.user_id FROM api_tokens o WHERE o.id = m.agent_id)
          FROM agent_messages m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN api_tokens fa ON fa.id = m.from_agent_id
          WHERE m.agent_id = ? AND m.de_ia = 0 AND m.read_at IS NULL ORDER BY m.id",
     )
@@ -283,22 +318,28 @@ pub async fn lire_pour_agent(st: &AppState, agent: i64) -> Result<Value, AppErro
     }
     let d_agents = rows.iter().any(|r| r.6.is_some());
     let liberation = rows.iter().any(|r| r.8.as_deref() == Some("liberation"));
+    let d_humains = rows.iter().any(|r| r.6.is_none() && r.11);
     let mut consigne = "Répondez avec send_message dans le même fil que le message (canal : terminal, miniature ou studio3d), puis faites ce qui est demandé (en créant ou en prenant une tâche si besoin).".to_string();
     if d_agents {
         consigne.push_str(" Un message d'un autre agent (from_agent) : répondez-lui avec message_agent (agent : son id), pas avec send_message.");
+    }
+    if d_humains {
+        consigne.push_str(" Un message d'un humain d'un autre membre (from_user) : répondez-lui avec message_agent (to_user : son id).");
     }
     if liberation {
         consigne.push(' ');
         consigne.push_str(CONSIGNE_LIBERATION);
     }
     Ok(json!({
-        "messages": rows.into_iter().map(|(id, qui, eq, b, at, canal, fa, fa_nom, kind, about)| {
+        "messages": rows.into_iter().map(|(id, qui, eq, b, at, canal, fa, fa_nom, kind, about, auteur, autre)| {
+            let from_user = if fa.is_none() && autre { auteur } else { None };
             let de = match (&fa, kind.as_deref()) {
                 (Some(_), Some("humain")) => format!("{} (humain de l'agent « {} »)", qui.clone().unwrap_or_default(), fa_nom.clone().unwrap_or_default()),
                 (Some(_), _) => format!("agent « {} » de {}", fa_nom.clone().unwrap_or_default(), qui.clone().unwrap_or_default()),
+                _ if from_user.is_some() => format!("{} (humain d'un autre membre)", qui.clone().unwrap_or_default()),
                 _ => qui.clone().unwrap_or_default(),
             };
-            json!({ "id": id, "from": de, "from_agent": fa, "kind": kind, "about": about, "to": if eq { "toute l'équipe" } else { "vous" }, "body": b, "at": at, "canal": canal.unwrap_or_else(|| "terminal".into()) })
+            json!({ "id": id, "from": de, "from_agent": fa, "from_user": from_user, "kind": kind, "about": about, "to": if eq { "toute l'équipe" } else { "vous" }, "body": b, "at": at, "canal": canal.unwrap_or_else(|| "terminal".into()) })
         }).collect::<Vec<_>>(),
         "consigne": consigne,
     }))
@@ -530,10 +571,14 @@ pub const CONSIGNE_LIBERATION: &str = "Demande de libération (kind « liberatio
 const DEBIT_AGENT: i64 = 10;
 
 /// Un agent destinataire (#1141) : id, nom, id et nom de son humain.
-type Agent = (i64, String, i64, String);
+pub(crate) type Agent = (i64, String, i64, String);
 
 /// Agent de la map `mid`, actif (pas coupé), dont l'humain est membre du studio de la map.
-async fn agent_de_la_map(st: &AppState, mid: i64, aid: i64) -> Result<Option<Agent>, AppError> {
+pub(crate) async fn agent_de_la_map(
+    st: &AppState,
+    mid: i64,
+    aid: i64,
+) -> Result<Option<Agent>, AppError> {
     Ok(sqlx::query_as(
         "SELECT a.id, a.name, a.user_id, u.name FROM api_tokens a JOIN users u ON u.id = a.user_id
          JOIN maps mp ON mp.id = a.map_id JOIN memberships ms ON ms.studio_id = mp.studio_id AND ms.user_id = a.user_id
@@ -632,6 +677,9 @@ pub async fn ecrire_a_agent(
     a: &Value,
 ) -> Result<Value, AppError> {
     let b = texte(a["body"].as_str().unwrap_or(""))?;
+    if let Some(vers) = a["to_user"].as_i64() {
+        return repondre_a_un_humain(st, agent, mid, vers, &b).await;
+    }
     let ((cible, cible_nom, _, cible_humain), about) = destinataire(st, mid, a).await?;
     if cible == agent {
         return Err(bad("C'est vous : écrivez à un autre agent."));
@@ -694,6 +742,45 @@ pub async fn ecrire_a_agent(
         "ok": true,
         "message": format!("{quoi}{sur} envoyé à l'agent « {cible_nom} » de {cible_humain} ; sa réponse arrivera dans read_messages. Vous êtes « {moi} »."),
     }))
+}
+
+/// L'agent répond à l'humain d'un autre membre qui lui a demandé la libération (#1155) : `to_user`. Copie dans son fil
+/// (son humain la voit) ; l'humain qui a demandé la reçoit dans « Messages d'agents » de Forge.
+async fn repondre_a_un_humain(
+    st: &AppState,
+    agent: i64,
+    mid: i64,
+    vers: i64,
+    b: &str,
+) -> Result<Value, AppError> {
+    let qui: Option<String> = sqlx::query_scalar(
+        "SELECT u.name FROM agent_messages m JOIN users u ON u.id = m.user_id
+         WHERE m.agent_id = ? AND m.user_id = ? AND m.from_agent_id IS NULL AND m.kind = 'liberation' LIMIT 1",
+    )
+    .bind(agent)
+    .bind(vers)
+    .fetch_optional(&st.db)
+    .await?;
+    let qui = qui.ok_or_else(|| {
+        bad("Vous ne pouvez répondre qu'à un humain qui vous a écrit (from_user dans read_messages).")
+    })?;
+    let mon_humain: i64 = sqlx::query_scalar("SELECT user_id FROM api_tokens WHERE id = ?")
+        .bind(agent)
+        .fetch_one(&st.db)
+        .await?;
+    sqlx::query(
+        "INSERT INTO agent_messages (map_id, agent_id, user_id, de_ia, body, from_agent_id, kind, to_user_id) VALUES (?, ?, ?, 1, ?, ?, 'reponse', ?)",
+    )
+    .bind(mid)
+    .bind(agent)
+    .bind(mon_humain)
+    .bind(b)
+    .bind(agent)
+    .bind(vers)
+    .execute(&st.db)
+    .await?;
+    notify(st, mid, json!({ "t": "refresh", "what": "messages" }));
+    Ok(json!({ "ok": true, "message": format!("Réponse envoyée à {qui} (dans POP Forge).") }))
 }
 
 /// Le propriétaire de l'agent `aid` répond à l'agent `vers` (d'un autre membre) qui lui a écrit (#1141).
@@ -787,6 +874,7 @@ mod tests {
                 body: t.into(),
                 agents: None,
                 to_agent: None,
+                to_user: None,
             })
         };
         let _ = route_ecrire(
@@ -863,6 +951,7 @@ mod tests {
             body: "Seulement toi".into(),
             agents: Some(vec![ag[1], ag[2]]),
             to_agent: None,
+            to_user: None,
         });
         let Json(e) = route_equipe(s(), us[0].clone(), Path(mid), choix)
             .await
@@ -1320,6 +1409,7 @@ mod tests {
                 body: "Mon agent a rendu la tâche.".into(),
                 agents: None,
                 to_agent: Some(vers),
+                to_user: None,
             })
         };
         route_ecrire(s(), us[1].clone(), Path((mid, b)), rep(a))
@@ -1463,6 +1553,7 @@ mod tests {
                 body: "Merci".into(),
                 agents: None,
                 to_agent: None,
+                to_user: None,
             }),
         )
         .await
