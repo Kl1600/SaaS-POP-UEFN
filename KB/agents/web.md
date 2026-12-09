@@ -941,3 +941,11 @@ Fait : forge direct.rs nouvelle_conversation (Claude Code tué puis relancé ave
 Piège : compiler forge/ en local sous Windows : CARGO_TARGET_DIR=D:\t (chemins Vulkan trop longs), forge/vulkan/vulkan-1.dll copié de System32 (ignoré par git), et BINDGEN_EXTRA_CLANG_ARGS="-I<MSVC>\include -I<Windows Kits>\Include\<ver>\ucrt" (libclang de C:\Program Files\LLVM sans stdbool.h). Un `git rebase --continue` avec GIT_EDITOR=true efface la ligne « #N : … » du message (prise pour un commentaire) : -c core.commentChar=';'.
 Reste : essai dans le vrai POP Forge 0.3.91 avec le vrai Claude Code (plan de test de la PR #1191)
 ```
+
+```
+FAIT | #1197 Forge · Vérifier les mises à jour d'un clic sur la version, dans la barre de titre | 10/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : pages/Forge.tsx TitleBar : la version est un button.forge-titlebar-version qui appelle maj_etat ; nouvelle version → CustomEvent pop-forge-maj (MajForge affiche « Mettre à jour vers … ») ; « Vérification… », « À jour » (5 s) ou erreur dans .forge-titlebar-verif. CSS dans styles.css (la règle générique .forge-titlebar button met 46 px de large). Web seulement : pas de nouvelle version de Forge, mais il faut déployer le site.
+Piège : Forge vérifie seul au démarrage puis toutes les 6 h (MajForge) ; une version fusionnée n'est proposée qu'après le workflow « déployer » (manuel). Le navigateur intégré a refusé localhost ce jour-là : test à l'écran pas fait.
+Reste : essai dans le vrai POP Forge après déploiement (plan de la PR #1198)
+```
