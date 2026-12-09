@@ -3,6 +3,13 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.92 · 09/12/2026
+- Une nouvelle tâche confiée à un agent démarre une conversation neuve, sans l'historique de la tâche d'avant (notes de la 0.3.91).
+
+## 0.3.91 · 09/12/2026
+- Une nouvelle tâche confiée à un agent démarre une conversation neuve : il ne traîne plus l'historique de la tâche d'avant.
+- Le X d'une discussion la masque seulement (l'agent continue) ; « Arrêter l'agent » l'arrête.
+
 ## 0.3.90 · 09/12/2026
 - Les agents ouverts dans Forge vous répondent directement dans leur fenêtre, sans vous dire de leur écrire « dans Forge ».
 
