@@ -572,3 +572,9 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : agents.rs check_file ignore l'agent dont la tâche est faite, coupé (scope off) ou arrêté (fini_at) ; la réservation (api_tokens.task_id) reste en base après le check-in « #n », elle ne doit plus servir de verrou
 Reste : à revoir avec le vrai Forge (un agent bloqué doit pouvoir réécrire sans action de l'humain)
 ```
+```
+FAIT | #1177 Un agent écrit pour une tâche qu'il ne tient pas (tenue par un autre agent) | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : agents.rs check_ecriture, appelé dans mcp.rs call_outil pour OUTILS_ECRITURE (Verse, acteurs, appareils, terrain, blockout, undo) : refus si l'agent ne tient aucune tâche en cours sur la map, ou si la tâche « task » est tenue par un autre agent actif ; lectures, compile, sessions, save_level et lore_checkin restent libres
+Reste : à revoir avec le vrai Forge ; les noms d'agents identiques entre membres (« Claude · agent 1 ») sont dans #1178
+```
