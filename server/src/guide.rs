@@ -45,6 +45,16 @@ struct T {
     origin: Option<String>,
     #[sqlx(default)]
     lot: String,
+    /// #1183 : humain de l'agent qui a réservé la tâche (`claim_task`), s'il y en a un.
+    #[sqlx(default)]
+    holder: Option<i64>,
+}
+
+impl T {
+    /// #1183 : qui tient la tâche : le membre assigné, sinon l'humain de l'agent qui l'a réservée.
+    fn pris_par(&self) -> Option<i64> {
+        self.assignee_id.or(self.holder)
+    }
 }
 
 fn day(s: &Option<String>) -> Option<NaiveDate> {
@@ -119,7 +129,8 @@ pub async fn guide_pour(
 
     let tasks: Vec<T> = sqlx::query_as(
         "SELECT t.id, t.number, t.title, t.tag, t.status, t.assignee_id, u.name AS assignee, t.planned_day,
-                (SELECT MAX(e.at) FROM task_events e WHERE e.task_id = t.id) AS since, t.origin, t.lot
+                (SELECT MAX(e.at) FROM task_events e WHERE e.task_id = t.id) AS since, t.origin, t.lot,
+                (SELECT MIN(a.user_id) FROM api_tokens a WHERE a.task_id = t.id) AS holder
          FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id WHERE t.map_id = ? AND t.status != 'done'",
     ).bind(mid).fetch_all(&st.db).await?;
     let deps: Vec<(i64, i64, String)> = sqlx::query_as(
@@ -169,7 +180,7 @@ pub async fn guide_pour(
     let blocked: Vec<&T> = tasks.iter().filter(|t| t.status == "blocked").collect();
     let unassigned = tasks
         .iter()
-        .filter(|t| t.assignee_id.is_none() && t.status == "todo")
+        .filter(|t| t.pris_par().is_none() && t.status == "todo")
         .count() as i64;
     let stale_days = |t: &T| day(&t.since).map(|d| (today - d).num_days()).unwrap_or(0);
 
@@ -369,7 +380,7 @@ pub async fn guide_pour(
         }
         let (score, why) = cl.noter(t, Some(me));
         cands.push((score, json!({
-            "id": t.id, "number": t.number, "title": t.title, "tag": t.tag, "status": t.status, "mine": t.assignee_id == Some(me),
+            "id": t.id, "number": t.number, "title": t.title, "tag": t.tag, "status": t.status, "mine": t.pris_par() == Some(me),
             "planned_day": t.planned_day, "why": why, "action": if t.status == "doing" { "continue" } else { "take" },
         })));
     }
@@ -644,7 +655,7 @@ impl<'a> Classement<'a> {
         }
         if me.is_some() && t.assignee_id == me {
             bonus += 10
-        } else if t.assignee_id.is_none() {
+        } else if t.pris_par().is_none() {
             add(0, ls(en, "personne ne l’a prise", "nobody has taken it"))
         }
         let score = bonus + why.iter().map(|w| w.0).sum::<i64>();
@@ -671,8 +682,10 @@ fn phrase_vieilles(en: bool, n: &[i64]) -> String {
 
 /// Peut être proposée à `me` : libre ou à lui, pas bloquée, pas commencée par un autre, n'attend rien.
 fn prenable(t: &T, me: i64, attend: bool) -> bool {
-    let libre = t.assignee_id.is_none() || t.assignee_id == Some(me);
-    libre && t.status != "blocked" && !(t.status == "doing" && t.assignee_id != Some(me)) && !attend
+    // #1183 : une tâche réservée par l'agent d'un autre membre est prise, même restée « À faire ».
+    let qui = t.pris_par();
+    let libre = qui.is_none() || qui == Some(me);
+    libre && t.status != "blocked" && !(t.status == "doing" && qui != Some(me)) && !attend
 }
 
 /// Score de chaque tâche ouverte de la map (numéro → score), comme dans les suggestions de Léo mais sans tenir
@@ -682,7 +695,7 @@ pub async fn rangs(st: &AppState, mid: i64) -> Result<HashMap<i64, i64>, crate::
         .with_timezone(&chrono_tz::Europe::Paris)
         .date_naive();
     let tasks: Vec<T> = sqlx::query_as(
-        "SELECT t.id, t.number, t.title, t.tag, t.status, t.assignee_id, NULL AS assignee, t.planned_day, NULL AS since, t.origin, t.lot
+        "SELECT t.id, t.number, t.title, t.tag, t.status, t.assignee_id, NULL AS assignee, t.planned_day, NULL AS since, t.origin, t.lot, (SELECT MIN(a.user_id) FROM api_tokens a WHERE a.task_id = t.id) AS holder
          FROM tasks t WHERE t.map_id = ? AND t.status != 'done'",
     )
     .bind(mid)
@@ -776,7 +789,8 @@ pub async fn ask(
     };
     let item = |t: &T| json!({ "label": line(t), "link": format!("/taches?t={}", t.id) });
     let all: Vec<T> = sqlx::query_as(
-        "SELECT t.id, t.number, t.title, t.tag, t.status, t.assignee_id, u.name AS assignee, t.planned_day, (SELECT MAX(e.at) FROM task_events e WHERE e.task_id = t.id) AS since
+        "SELECT t.id, t.number, t.title, t.tag, t.status, t.assignee_id, u.name AS assignee, t.planned_day, (SELECT MAX(e.at) FROM task_events e WHERE e.task_id = t.id) AS since,
+                (SELECT MIN(a.user_id) FROM api_tokens a WHERE a.task_id = t.id) AS holder
          FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id WHERE t.map_id = ? ORDER BY t.number",
     ).bind(mid).fetch_all(&st.db).await?;
     let open: Vec<&T> = all.iter().filter(|t| t.status != "done").collect();
@@ -1049,7 +1063,7 @@ pub async fn ask(
         let free: Vec<&T> = open
             .iter()
             .copied()
-            .filter(|t| t.assignee_id.is_none() && t.status == "todo")
+            .filter(|t| t.pris_par().is_none() && t.status == "todo")
             .collect();
         if free.is_empty() {
             return reply(
@@ -1272,6 +1286,7 @@ mod tests {
             since: None,
             origin: None,
             lot: String::new(),
+            holder: None,
         }
     }
     fn jour(s: &str) -> NaiveDate {
@@ -1474,5 +1489,36 @@ mod tests {
             o[0].1[0].starts_with("débloque 9 tâches en cascade (#34, #35, #36, #37, …)"),
             "{o:?}"
         );
+    }
+
+    /// #1183 : la tâche réservée par l'agent d'un autre membre n'est plus proposée, même restée « À faire » ;
+    /// elle l'est toujours à l'humain de cet agent.
+    #[test]
+    fn tache_reservee_par_un_agent_pas_proposee_aux_autres() {
+        let (benybens, kl) = (1, 2);
+        let mut tasks = vec![
+            t(78, "Herbe en champ", "carte", "todo", None),
+            t(79, "Herbe rase", "carte", "doing", None),
+            t(80, "Libre", "carte", "todo", None),
+        ];
+        tasks[0].holder = Some(kl);
+        tasks[1].holder = Some(kl);
+        let pour = |me| {
+            ordre(&tasks, &[], "2026-12-09", me)
+                .iter()
+                .map(|x| x.0)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(pour(benybens), vec![80]);
+        let k = pour(kl);
+        assert!(
+            k.contains(&78) && k.contains(&79) && k.contains(&80),
+            "{k:?}"
+        );
+        let libres = tasks
+            .iter()
+            .filter(|t| t.pris_par().is_none() && t.status == "todo")
+            .count();
+        assert_eq!(libres, 1);
     }
 }

@@ -602,6 +602,19 @@ pub async fn claim(st: &AppState, agent: i64, mid: i64, number: i64) -> Result<V
             ))
         })?;
     evenement(st, agent, tid, "Prise").await?;
+    // #1183 : réservée = commencée. Restée « À faire », Léo la proposait aux autres membres comme libre.
+    if status == "todo" {
+        sqlx::query("UPDATE tasks SET status = 'doing' WHERE id = ? AND status = 'todo'")
+            .bind(tid)
+            .execute(&st.db)
+            .await?;
+        // Texte exact « … → En cours » : la date de début de la tâche le cherche (`tasks.rs`).
+        sqlx::query("INSERT INTO task_events (task_id, user_id, what, via) SELECT ?, user_id, 'À faire → En cours', 'IA' FROM api_tokens WHERE id = ?")
+            .bind(tid)
+            .bind(agent)
+            .execute(&st.db)
+            .await?;
+    }
     // La tâche précédente, lâchée pour celle-ci (#717).
     if let Some((Some(prec), uid, nom)) = avant.filter(|a| a.0 != Some(tid)) {
         remettre_a_faire_st(
@@ -970,6 +983,26 @@ mod tests {
             .execute(&m.st.db)
             .await
             .unwrap();
+    }
+
+    /// #1183 : réserver une tâche « À faire » la passe « En cours », avec l'événement que cherche la date de début ;
+    /// la libérer la remet « À faire ». Une tâche bloquée le reste.
+    #[tokio::test]
+    async fn reserver_passe_en_cours() {
+        let m = monde().await;
+        claim(&m.st, m.a, m.mid, 1).await.unwrap();
+        assert_eq!(statut(&m, 1).await, "doing");
+        let ev: Vec<String> = sqlx::query_scalar("SELECT e.what FROM task_events e JOIN tasks t ON t.id = e.task_id WHERE t.number = 1 ORDER BY e.id")
+            .fetch_all(&m.st.db).await.unwrap();
+        assert!(ev.iter().any(|e| e == "À faire → En cours"), "{ev:?}");
+        release(&m.st, m.a).await.unwrap();
+        assert_eq!(statut(&m, 1).await, "todo");
+        sqlx::query("UPDATE tasks SET status = 'blocked' WHERE number = 2")
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        claim(&m.st, m.b, m.mid, 2).await.unwrap();
+        assert_eq!(statut(&m, 2).await, "blocked");
     }
 
     /// #717 : un agent qui libère sa tâche (release_task, libération par son humain) la remet « À faire » ; une tâche
