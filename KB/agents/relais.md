@@ -303,3 +303,10 @@ Fait : USEFUL_TOOLSETS + VerseSourceEditorSubsystem et CreativeDeviceSubsystem ;
 Piège : un toolset renommé est invisible pour Forge s'il manque à USEFUL_TOOLSETS, même si pop-link diagnostic le liste
 Reste : réglages @editable des appareils Verse (#1082)
 ```
+
+```
+FAIT | #1184 Forge · Un agent en direct dit « écrivez-moi dans Forge » alors qu'on lui parle déjà dans Forge | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : consigne_direct pour direct_ouvrir ; instructions MCP selon api_tokens.forge ; Forge 0.3.90
+Piège : Forge ne compile pas en local sans SDK Vulkan (whisper-rs-sys) : le workflow relais Windows le fait
+```
