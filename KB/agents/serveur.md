@@ -566,3 +566,9 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : tasks.rs close_from_checkin garde en cours une tâche dont l'agent attend une réponse ask_user (posée depuis la prise) ; lore_checkin rend tasks_kept_open ; consigne « Étape #n : … » pour archiver sans finir
 Reste : voir tasks_kept_open avec le vrai UEFN ; la #10 de TestPopHub reste fermée (à l'humain de la rouvrir)
 ```
+```
+FAIT | #1171 Un fichier Verse reste « verrouillé » par l'agent d'une tâche déjà faite | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : agents.rs check_file ignore l'agent dont la tâche est faite, coupé (scope off) ou arrêté (fini_at) ; la réservation (api_tokens.task_id) reste en base après le check-in « #n », elle ne doit plus servir de verrou
+Reste : à revoir avec le vrai Forge (un agent bloqué doit pouvoir réécrire sans action de l'humain)
+```
