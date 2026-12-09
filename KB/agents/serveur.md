@@ -578,3 +578,9 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : agents.rs check_ecriture, appelé dans mcp.rs call_outil pour OUTILS_ECRITURE (Verse, acteurs, appareils, terrain, blockout, undo) : refus si l'agent ne tient aucune tâche en cours sur la map, ou si la tâche « task » est tenue par un autre agent actif ; lectures, compile, sessions, save_level et lore_checkin restent libres
 Reste : à revoir avec le vrai Forge ; les noms d'agents identiques entre membres (« Claude · agent 1 ») sont dans #1178
 ```
+```
+FAIT | #1178 Deux agents de membres différents portent le même nom (« Claude · agent 1 ») | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : mcp.rs create_token renumérote « IA · agent N » si l'agent actif d'un autre membre de la map le porte (numero_libre_map) et renvoie name ; renommer refuse un nom porté par un autre agent actif de la map ; list_agents rend human et mine ; Tasks.tsx affiche « agent (humain) » pour l'agent d'un autre membre
+Reste : à voir dans le vrai Forge avec deux membres ; les agents déjà créés gardent leur nom
+```
