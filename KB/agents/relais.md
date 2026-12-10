@@ -310,3 +310,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : consigne_direct pour direct_ouvrir ; instructions MCP selon api_tokens.forge ; Forge 0.3.90
 Piège : Forge ne compile pas en local sans SDK Vulkan (whisper-rs-sys) : le workflow relais Windows le fait
 ```
+
+```
+FAIT | #1018 Forge · agents en direct : interrompre, écrire pendant qu'il travaille | 10/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : direct.rs : file des messages (en attente → pris), interruption (Claude : control_request interrupt, secours à 5 s par relance --resume ; par tours : processus du tour arrêté) ; terminal : Interrompre, Échap, Ctrl+Entrée ; Forge 0.3.95
+Reste : la modification d'un message passe dans #1245 ; essai avec le vrai Claude Code dans Forge (Kl1600)
+```

@@ -142,6 +142,7 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .permission("allow-direct-relancer")
         .permission("allow-direct-autoriser")
         .permission("allow-direct-mode")
+        .permission("allow-direct-interrompre")
         .permission("allow-connexion-claude")
         .permission("allow-claude-installer")
         .permission("allow-codex-installer")
@@ -1039,13 +1040,31 @@ fn direct_ecrire(
     texte: String,
     images: Option<Vec<direct::Image>>,
     vignettes: Option<Vec<String>>,
+    interrompre: Option<bool>,
+    par: Option<String>,
 ) -> Result<(), String> {
     let t = texte.trim();
     let images = images.unwrap_or_default();
     if (t.is_empty() && images.is_empty()) || t.len() > 8000 {
         return Err("Message vide ou trop long.".into());
     }
-    direct::ecrire(&d, agent, t, &images, &vignettes.unwrap_or_default())
+    // « Interrompre et envoyer » (#1018) : le tour en cours s'arrête, ce message passe en tête de la file.
+    let devant = interrompre.unwrap_or(false);
+    if devant {
+        direct::interrompre(&d, agent, par.as_deref().unwrap_or_default())?;
+    }
+    let vignettes = vignettes.unwrap_or_default();
+    direct::ecrire(&d, agent, t, &images, &vignettes, devant)
+}
+
+/// Interrompt le tour en cours d'un agent en direct (#1018) ; `par` : le nom affiché dans le fil.
+#[tauri::command]
+fn direct_interrompre(
+    d: tauri::State<'_, direct::Directs>,
+    agent: i64,
+    par: String,
+) -> Result<bool, String> {
+    direct::interrompre(&d, agent, &par)
 }
 
 /// Réponse de l'humain à une demande d'autorisation de Claude Code (#613) : `oui`, `toujours` ou `non`.
@@ -1826,6 +1845,7 @@ fn main() {
             direct_relancer,
             direct_nouvelle_conversation,
             direct_mode,
+            direct_interrompre,
             direct_autoriser,
             connexion_claude,
             claude_installer,

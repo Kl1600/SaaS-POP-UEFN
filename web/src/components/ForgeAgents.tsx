@@ -7,7 +7,7 @@ import { Selecteur } from './Selecteur'
 import { CarteQuestion, EVT_VOIR_QUESTION, QuestionRepondue, montrerQuestion, prendreQuestionAttendue, useQuestionsIA } from './QuestionsIA'
 import { oublierBrouillon } from './Retour'
 import { iaActive, nomAgent } from './StudioScene'
-import { ExternalLink, Loader2, LogOut, Pencil, Plus, X } from '../icons'
+import { ExternalLink, Loader2, LogOut, Pencil, Plus, Square, X } from '../icons'
 import { TexteRiche } from './TexteRiche'
 import { ConnectAiButton, useAccountAI } from './ConnectAI'
 import { ClientLogo, clientName } from './AiTokens'
@@ -959,11 +959,13 @@ export function compacter(l: string): string {
 
 /** Une ligne du flux JSON de Claude Code, en ligne de terminal (#466). Une demande d'autorisation sans réponse (#613)
  * porte ses boutons. */
-function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?: (id: string, decision: string) => void, nom = 'Claude', conv = false): React.ReactNode {
+function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?: (id: string, decision: string) => void, nom = 'Claude', conv = false, pris?: Set<number>): React.ReactNode {
   let v: any
   try { v = JSON.parse(l) } catch { return conv ? null : <div key={i} className="term-l term-doux">{l}</div> }
   // Bulle de la page Agents (#739) : la conversation seule, sans les outils ni leurs résultats.
   if (conv && (v.type === 'user' || v.type === 'autorisation' || v.type === 'system' || (v.type === 'mode' && !v.refus) || (v.type === 'result' && !v.is_error))) return null
+  // Tour interrompu (#1018) : la ligne « Interrompu par … » le dit déjà.
+  if (v.type === 'result' && v.interrompu) return null
   if (conv && v.type === 'result') return <div key={i} className="term-l term-ko">{tr("✗ erreur")}</div>
   // Un message de l'IA qui n'a que des outils ne laisse pas de ligne vide (#755).
   if (conv && v.type === 'assistant' && !(v.message?.content ?? []).some((c: any) => c.type === 'text' && c.text?.trim())) return null
@@ -971,9 +973,15 @@ function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?:
     <div key={j} className={'term-l term-ia' + (PAS_CONNECTE.test(c.text) ? ' term-ko' : '')}>{PAS_CONNECTE.test(c.text) ? tr("{0} n’est pas encore connecté à Forge.", [nom]) : <TexteRiche texte={c.text} />}{j === tous.length - 1 && heureDirecte(v)}</div>)}</Fragment>
   const court = (x: any, n = 160) => { const t = typeof x === 'string' ? x : JSON.stringify(x); return t.length > n ? t.slice(0, n) + '…' : t }
   switch (v.type) {
-    case 'moi': return <div key={i} className="term-l term-moi">{conv ? '' : '› '}{v.text}{conv && heureDirecte(v)}
+    case 'moi': {
+      // #1018 : « en attente » tant que l'agent ne l'a pas pris.
+      const enFile = !!v.attente && !pris?.has(v.id)
+      return <div key={i} className="term-l term-moi">{conv ? '' : '› '}{v.text}
+        {enFile && <span className="term-etat-msg">{tr("en attente")}</span>}{conv && heureDirecte(v)}
       {v.images > 0 && <div className="term-vignettes">{(v.vignettes ?? []).map((src: string, j: number) => <img key={j} src={src} alt={tr("Image jointe {0}", [j + 1])} />)}
         <span className="term-doux">{v.images === 1 ? tr("1 image jointe") : tr("{0} images jointes", [v.images])}</span></div>}</div>
+    }
+    case 'interrompu': return <div key={i} className="term-l term-doux"><span className="term-etoile">⏹</span> {v.secours ? tr("{0} ne répondait pas à l’interruption : relancé en reprenant sa session.", [nom]) : v.par ? tr("Interrompu par {0}", [v.par]) : tr("Interrompu")}</div>
     case 'erreur': return <div key={i} className="term-l term-ko">{v.text}</div>
     case 'fin': return <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} s’est arrêté.", [nom])}</div>
     case 'system': return v.subtype === 'init' ? <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} prêt", [nom])}{v.model ? ` · ${v.model}` : ''}{v.permissionMode === 'auto' ? ' · ' + tr("mode auto") : ''}</div> : null
@@ -1116,8 +1124,8 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
           else if (suite.length) setLignes(l => borner([...l, ...suite]))
           // Une consigne envoyée par « Prendre » (#570) arrive comme un message de l'humain : Claude réfléchit.
           for (const x of lues) {
-            if (x.includes('"type":"moi"')) setAttend(true)
-            else if (x.includes('"type":"result"') || x.includes('"type":"fin"')) setAttend(false)
+            if (x.includes('"type":"moi"') || x.includes('"type":"pris"')) setAttend(true)
+            else if (x.includes('"type":"result"') || x.includes('"type":"fin"') || x.includes('"type":"interrompu"')) setAttend(false)
           }
         }
       } catch { /* Forge occupé : on relit au prochain tour */ }
@@ -1148,8 +1156,15 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
   }, [attend, demandes.map(d => d.id).join(','), vivant, activite, clePhrase])
   const repondreRef = useRef<(id: string, decision: string) => void>(() => {})
   const peutRepondre = app.canEdit
-  const rendu = useMemo(() => lignes.map((l, i) => ligneDirecte(l, i, rep, peutRepondre ? (id, d) => repondreRef.current(id, d) : undefined, nom, conversation)),
-    [lignes, rep, peutRepondre, nom, conversation])
+  // Messages de l'humain déjà pris par l'agent (#1018) : les autres, marqués `attente`, sont « en attente ».
+  const pris = useMemo(() => new Set<number>(lignes.filter(l => l.includes('"type":"pris"')).map(l => { try { return JSON.parse(l).id } catch { return -1 } })), [lignes])
+  // Interrompre (#1018) : seulement sur l'agent qui tourne dans ce Forge, donc celui de l'humain connecté (la liste
+  // des agents ne donne que les siens, jamais ceux d'un autre membre).
+  const pilote = vivant && app.canEdit
+  const rendu = useMemo(() => lignes.map((l, i) => ligneDirecte(l, i, rep, peutRepondre ? (id, d) => repondreRef.current(id, d) : undefined, nom, conversation, pris)),
+    [lignes, rep, peutRepondre, nom, conversation, pris])
+  const par = app.me?.user.name ?? ''
+  const interrompre = async () => { try { await invoke('direct_interrompre', { agent: a.id, par }) } catch (er: any) { app.toast(String(er?.message ?? er), true) } }
   const relancer = async () => { try { await invoke('direct_relancer', { agent: a.id }); setVivant(true) } catch (er: any) { app.toast(String(er?.message ?? er), true) } }
   const repondre = async (id: string, decision: string) => {
     try { await invoke('direct_autoriser', { agent: a.id, id, decision }) }
@@ -1169,14 +1184,15 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
     }
     return true
   }
-  const envoyer = async (e: React.FormEvent) => {
-    e.preventDefault()
+  /** Entrée : le message part, ou attend la fin du tour (#1018) ; Ctrl+Entrée : interrompre et envoyer. */
+  const envoyer = async (coupe = false) => {
     const t = texte.trim()
     if (!t && !images.length) return
     try {
-      await invoke('direct_ecrire', images.length
-        ? { agent: a.id, texte: t, images: images.map(({ media_type, data }) => ({ media_type, data })), vignettes: images.map(i => i.vignette) }
-        : { agent: a.id, texte: t })
+      await invoke('direct_ecrire', {
+        agent: a.id, texte: t, ...(coupe && attend ? { interrompre: true, par } : {}),
+        ...(images.length ? { images: images.map(({ media_type, data }) => ({ media_type, data })), vignettes: images.map(i => i.vignette) } : {}),
+      })
       onEnvoi?.(t); setTexte(''); setImages([]); setAttend(true)
     } catch (er: any) { app.toast(String(er?.message ?? er), true) }
   }
@@ -1209,11 +1225,17 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
         <button type="button" className="term-bouton" aria-label={tr("Retirer l’image {0}", [j + 1])} onClick={() => setImages(l => l.filter((_, k) => k !== j))}><X size={12} /></button>
       </span>)}
     </div>}
-    <form className="term-invite" onSubmit={envoyer}>
+    <form className="term-invite" onSubmit={e => { e.preventDefault(); envoyer() }}>
       {!conversation && <span aria-hidden="true">›</span>}
       <input value={texte} maxLength={8000} onChange={e => setTexte(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); envoyer(true) }
+          else if (e.key === 'Escape' && attend && pilote) { e.preventDefault(); interrompre() }
+        }}
         onPaste={e => { const f = [...e.clipboardData.files]; if (imagesOk && f.some(x => x.type.startsWith('image/'))) { e.preventDefault(); joindre(f) } }}
         placeholder={vivant ? (imagesOk ? tr("Écrire à {0}… (Ctrl+V pour coller une capture)", [a.name]) : tr("Écrire à {0}…", [a.name])) : tr("{0} s’est arrêté : rouvrez-le avec « + Agent ».", [nom])} aria-label={tr("Message à {0}", [a.name])} disabled={!actif} />
+      {attend && pilote && texte.trim() && <button type="button" className="term-btn" onClick={() => envoyer(true)}>{tr("Interrompre et envoyer")}</button>}
+      {attend && pilote && <button type="button" className="term-btn term-interrompre" onClick={interrompre}><Square size={11} /> {tr("Interrompre")}</button>}
     </form>
   </div>
 }

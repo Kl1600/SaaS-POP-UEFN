@@ -6029,5 +6029,11 @@ const EN: Record<string, string> = {
   "Cette adresse ne mène à aucune page de POP. Vérifiez le lien, ou repartez de l’accueil ou de la documentation.": "This address does not lead to any POP page. Check the link, or start again from the home page or the documentation.",
   "Retour à l’accueil": "Back to the home page",
   "Lire la documentation": "Read the documentation",
+ "en attente": "queued",
+ "{0} ne répondait pas à l’interruption : relancé en reprenant sa session.": "{0} did not respond to the interruption: restarted, resuming its session.",
+ "Interrompu par {0}": "Interrupted by {0}",
+ "Interrompu": "Interrupted",
+ "Interrompre et envoyer": "Interrupt and send",
+ "Interrompre": "Interrupt",
 }
 export default EN

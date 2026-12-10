@@ -1222,6 +1222,11 @@ mod tests {
             name: "O".into(),
             sid: String::new(),
         };
+        // #1018 : il ne voit pas les agents de l'humain, donc ni leur terminal en direct ni « Interrompre ».
+        let Json(l) = list(State(m.st.clone()), o.clone(), Path(m.mid))
+            .await
+            .unwrap();
+        assert_eq!(l.as_array().unwrap().len(), 0, "{l}");
         assert!(
             route_liberer(State(m.st.clone()), o, Path((m.mid, m.a)), b(true, false))
                 .await

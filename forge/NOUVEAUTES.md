@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.95 · 10/12/2026
+- Agents en direct : bouton « Interrompre » (ou Échap) pendant qu'un agent travaille ; il reste ouvert et garde sa conversation.
+- On peut lui écrire pendant qu'il travaille : le message est « en attente » puis part à la fin du tour ; Ctrl+Entrée interrompt et envoie.
+
 ## 0.3.94 · 10/12/2026
 - Vos agents se connectent à POP par Forge, sur votre PC : ils démarrent tout de suite, même quand pop-uefn.com met du temps à répondre.
 - Si le port 47810 est déjà pris, le titre de la fenêtre le dit et les agents passent directement par pop-uefn.com.
