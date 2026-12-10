@@ -6035,5 +6035,11 @@ const EN: Record<string, string> = {
  "Interrompu": "Interrupted",
  "Interrompre et envoyer": "Interrupt and send",
  "Interrompre": "Interrupt",
+ "remplacé": "replaced",
+ "modifié": "edited",
+ "Modifier ce message": "Edit this message",
+ "Modifier le message": "Edit the message",
+ "Échap pour annuler": "Esc to cancel",
+ "Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour modifier un message.": "Update Forge (Settings → Check for updates) to edit a message.",
 }
 export default EN

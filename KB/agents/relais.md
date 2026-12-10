@@ -317,3 +317,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : direct.rs : file des messages (en attente → pris), interruption (Claude : control_request interrupt, secours à 5 s par relance --resume ; par tours : processus du tour arrêté) ; terminal : Interrompre, Échap, Ctrl+Entrée ; Forge 0.3.95
 Reste : la modification d'un message passe dans #1245 ; essai avec le vrai Claude Code dans Forge (Kl1600)
 ```
+
+```
+FAIT | #1245 Forge · agents en direct : modifier un message envoyé | 10/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : direct.rs : corriger/modifier (message en attente remplacé dans la file ; dernier message pris : interruption #1018 puis version corrigée en tête de file, présentée comme remplaçant la précédente) ; terminal : crayon, « modifié », « remplacé » ; Forge 0.3.96
+Constat : resume_session_at (reprise à un message) n'existe que dans le SDK Python ≥ 0.2.137, pas comme option documentée de la CLI : non utilisé
+Reste : essai avec le vrai Claude Code dans Forge (Kl1600)
+```

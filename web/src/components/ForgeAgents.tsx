@@ -923,6 +923,23 @@ function reponsesDonnees(lignes: string[]): Map<string, string> {
   return m
 }
 
+/** Suivi des messages de l'humain (#1018, #1245) : pris par l'agent, texte modifié en attente, remplacé par une
+ * correction ; `dernier` : le dernier message pris, le seul qu'on peut encore corriger une fois parti. */
+type Suivi = { pris: Set<number>; texte: Map<number, string>; remplaces: Set<number>; dernier: number | null }
+function suivreMessages(lignes: string[]): Suivi {
+  const r: Suivi = { pris: new Set(), texte: new Map(), remplaces: new Set(), dernier: null }
+  for (const l of lignes) {
+    if (!l.includes('"moi"') && !l.includes('"pris"') && !l.includes('"modifie"')) continue
+    let v: any
+    try { v = JSON.parse(l) } catch { continue }
+    if (typeof v.id !== 'number') continue
+    if (v.type === 'pris') { r.pris.add(v.id); r.dernier = v.id }
+    else if (v.type === 'modifie') r.texte.set(v.id, String(v.text ?? ''))
+    else if (v.type === 'moi') { if (typeof v.remplace === 'number') r.remplaces.add(v.remplace); if (!v.attente) r.dernier = v.id }
+  }
+  return r
+}
+
 /** Mémoire bornée du terminal en direct (#809) : 1500 lignes et 4 millions de caractères au plus, les plus récentes. */
 const MAX_LIGNES_DIRECT = 1500
 const MAX_CARACTERES_DIRECT = 4_000_000
@@ -959,7 +976,8 @@ export function compacter(l: string): string {
 
 /** Une ligne du flux JSON de Claude Code, en ligne de terminal (#466). Une demande d'autorisation sans réponse (#613)
  * porte ses boutons. */
-function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?: (id: string, decision: string) => void, nom = 'Claude', conv = false, pris?: Set<number>): React.ReactNode {
+function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?: (id: string, decision: string) => void, nom = 'Claude', conv = false,
+  suivi?: Suivi, editer?: (id: number, texte: string) => void): React.ReactNode {
   let v: any
   try { v = JSON.parse(l) } catch { return conv ? null : <div key={i} className="term-l term-doux">{l}</div> }
   // Bulle de la page Agents (#739) : la conversation seule, sans les outils ni leurs résultats.
@@ -974,10 +992,18 @@ function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?:
   const court = (x: any, n = 160) => { const t = typeof x === 'string' ? x : JSON.stringify(x); return t.length > n ? t.slice(0, n) + '…' : t }
   switch (v.type) {
     case 'moi': {
-      // #1018 : « en attente » tant que l'agent ne l'a pas pris.
-      const enFile = !!v.attente && !pris?.has(v.id)
-      return <div key={i} className="term-l term-moi">{conv ? '' : '› '}{v.text}
-        {enFile && <span className="term-etat-msg">{tr("en attente")}</span>}{conv && heureDirecte(v)}
+      // « en attente » tant que l'agent ne l'a pas pris (#1018) ; « modifié », « remplacé » et crayon sur ce qui peut
+      // encore changer (#1245).
+      const id = typeof v.id === 'number' ? v.id : null
+      const enFile = !!v.attente && id !== null && !suivi?.pris.has(id)
+      const remplace = id !== null && !!suivi?.remplaces.has(id)
+      const texte = (id !== null && suivi?.texte.get(id)) || v.text
+      const modifie = (id !== null && !!suivi?.texte.has(id)) || typeof v.remplace === 'number'
+      const modifiable = !!editer && id !== null && !v.images && !remplace && (enFile || suivi?.dernier === id)
+      return <div key={i} className={'term-l term-moi' + (remplace ? ' term-remplace' : '')}>{conv ? '' : '› '}{texte}
+        {(enFile || remplace || modifie) && <span className="term-etat-msg">{enFile ? tr("en attente") : remplace ? tr("remplacé") : tr("modifié")}</span>}
+        {modifiable && <button type="button" className="term-bouton term-crayon" title={tr("Modifier ce message")} aria-label={tr("Modifier ce message")} onClick={() => editer!(id!, texte)}><Pencil size={12} /></button>}
+        {conv && heureDirecte(v)}
       {v.images > 0 && <div className="term-vignettes">{(v.vignettes ?? []).map((src: string, j: number) => <img key={j} src={src} alt={tr("Image jointe {0}", [j + 1])} />)}
         <span className="term-doux">{v.images === 1 ? tr("1 image jointe") : tr("{0} images jointes", [v.images])}</span></div>}</div>
     }
@@ -1085,6 +1111,9 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
   const [texte, setTexte] = useState('')
   const [images, setImages] = useState<ImageJointe[]>([])
   const [survol, setSurvol] = useState(false)
+  /** Message en cours de modification (#1245). */
+  const [edition, setEdition] = useState<number | null>(null)
+  const champ = useRef<HTMLInputElement>(null)
   const pos = useRef(0)
   const corps = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -1156,13 +1185,14 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
   }, [attend, demandes.map(d => d.id).join(','), vivant, activite, clePhrase])
   const repondreRef = useRef<(id: string, decision: string) => void>(() => {})
   const peutRepondre = app.canEdit
-  // Messages de l'humain déjà pris par l'agent (#1018) : les autres, marqués `attente`, sont « en attente ».
-  const pris = useMemo(() => new Set<number>(lignes.filter(l => l.includes('"type":"pris"')).map(l => { try { return JSON.parse(l).id } catch { return -1 } })), [lignes])
-  // Interrompre (#1018) : seulement sur l'agent qui tourne dans ce Forge, donc celui de l'humain connecté (la liste
-  // des agents ne donne que les siens, jamais ceux d'un autre membre).
+  const suivi = useMemo(() => suivreMessages(lignes), [lignes])
+  // Interrompre (#1018) et modifier (#1245) : seulement sur l'agent qui tourne dans ce Forge, donc celui de l'humain
+  // connecté (la liste des agents ne donne que les siens, jamais ceux d'un autre membre).
   const pilote = vivant && app.canEdit
-  const rendu = useMemo(() => lignes.map((l, i) => ligneDirecte(l, i, rep, peutRepondre ? (id, d) => repondreRef.current(id, d) : undefined, nom, conversation, pris)),
-    [lignes, rep, peutRepondre, nom, conversation, pris])
+  const editer = (id: number, t: string) => { setEdition(id); setTexte(t); setImages([]); requestAnimationFrame(() => champ.current?.focus()) }
+  const annuler = () => { setEdition(null); setTexte('') }
+  const rendu = useMemo(() => lignes.map((l, i) => ligneDirecte(l, i, rep, peutRepondre ? (id, d) => repondreRef.current(id, d) : undefined, nom, conversation, suivi, pilote ? editer : undefined)),
+    [lignes, rep, peutRepondre, nom, conversation, suivi, pilote])
   const par = app.me?.user.name ?? ''
   const interrompre = async () => { try { await invoke('direct_interrompre', { agent: a.id, par }) } catch (er: any) { app.toast(String(er?.message ?? er), true) } }
   const relancer = async () => { try { await invoke('direct_relancer', { agent: a.id }); setVivant(true) } catch (er: any) { app.toast(String(er?.message ?? er), true) } }
@@ -1189,12 +1219,13 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
     const t = texte.trim()
     if (!t && !images.length) return
     try {
-      await invoke('direct_ecrire', {
+      if (edition !== null) await invoke('direct_modifier', { agent: a.id, id: edition, texte: t, par })
+      else await invoke('direct_ecrire', {
         agent: a.id, texte: t, ...(coupe && attend ? { interrompre: true, par } : {}),
         ...(images.length ? { images: images.map(({ media_type, data }) => ({ media_type, data })), vignettes: images.map(i => i.vignette) } : {}),
       })
-      onEnvoi?.(t); setTexte(''); setImages([]); setAttend(true)
-    } catch (er: any) { app.toast(String(er?.message ?? er), true) }
+      onEnvoi?.(t); setTexte(''); setImages([]); setEdition(null); setAttend(true)
+    } catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) && edition !== null ? tr("Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour modifier un message.") : String(er?.message ?? er), true) }
   }
   const actif = vivant && app.canEdit
   // Les images collées partent seulement à Claude (#613) ; Codex et Cursor en direct (#621, #636) ne les prennent pas.
@@ -1225,16 +1256,19 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
         <button type="button" className="term-bouton" aria-label={tr("Retirer l’image {0}", [j + 1])} onClick={() => setImages(l => l.filter((_, k) => k !== j))}><X size={12} /></button>
       </span>)}
     </div>}
+    {edition !== null && <div className="term-edition"><Pencil size={12} /> {tr("Modifier le message")}<span className="term-doux"> · {tr("Échap pour annuler")}</span>
+      <button type="button" className="term-btn" onClick={annuler}>{tr("Annuler")}</button></div>}
     <form className="term-invite" onSubmit={e => { e.preventDefault(); envoyer() }}>
       {!conversation && <span aria-hidden="true">›</span>}
-      <input value={texte} maxLength={8000} onChange={e => setTexte(e.target.value)}
+      <input ref={champ} value={texte} maxLength={8000} onChange={e => setTexte(e.target.value)}
         onKeyDown={e => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); envoyer(true) }
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && edition === null) { e.preventDefault(); envoyer(true) }
+          else if (e.key === 'Escape' && edition !== null) { e.preventDefault(); annuler() }
           else if (e.key === 'Escape' && attend && pilote) { e.preventDefault(); interrompre() }
         }}
         onPaste={e => { const f = [...e.clipboardData.files]; if (imagesOk && f.some(x => x.type.startsWith('image/'))) { e.preventDefault(); joindre(f) } }}
         placeholder={vivant ? (imagesOk ? tr("Écrire à {0}… (Ctrl+V pour coller une capture)", [a.name]) : tr("Écrire à {0}…", [a.name])) : tr("{0} s’est arrêté : rouvrez-le avec « + Agent ».", [nom])} aria-label={tr("Message à {0}", [a.name])} disabled={!actif} />
-      {attend && pilote && texte.trim() && <button type="button" className="term-btn" onClick={() => envoyer(true)}>{tr("Interrompre et envoyer")}</button>}
+      {attend && pilote && texte.trim() && edition === null && <button type="button" className="term-btn" onClick={() => envoyer(true)}>{tr("Interrompre et envoyer")}</button>}
       {attend && pilote && <button type="button" className="term-btn term-interrompre" onClick={interrompre}><Square size={11} /> {tr("Interrompre")}</button>}
     </form>
   </div>
