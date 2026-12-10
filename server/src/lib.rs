@@ -89,6 +89,7 @@ mod stripe;
 mod studio;
 mod studio3d;
 mod suggestions;
+pub mod sync;
 mod taches_supprimees;
 mod tasks;
 mod terrain;
@@ -146,6 +147,7 @@ pub async fn test_state() -> AppState {
         .await
         .unwrap();
     sqlx::migrate!("./migrations").run(&db).await.unwrap();
+    sync::installer(&db).await.unwrap();
     AppState {
         db,
         hub: Arc::new(ws::Hub::default()),
@@ -1156,6 +1158,8 @@ pub async fn open_db(db_url: &str) -> anyhow::Result<sqlx::SqlitePool> {
         .await?;
     renumber_old_migrations(&db).await?;
     sqlx::migrate!("./migrations").run(&db).await?;
+    // Triggers de synchronisation entre Forge et le VPS (#1213).
+    sync::installer(&db).await?;
     // Graine du catalogue des assets de Fortnite (#815).
     catalogue_assets::seed(&db).await?;
     modulaire::seed(&db).await?;
