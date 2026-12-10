@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { marked } from 'marked'
 import { ArrowLeft, ArrowRight, Copy, FileText, Menu, Search, X } from '../icons'
 import { useApp } from '../state'
+import { api } from '../api'
 import '../docs.css'
 
 type Lang = 'fr' | 'en'
@@ -37,6 +38,15 @@ export default function Docs() {
   const [res, setRes] = useState<{ slug: string; titre: string; extrait: string }[]>([])
   const [menu, setMenu] = useState(false)
   const art = useRef<HTMLDivElement>(null)
+  const burger = useRef<HTMLButtonElement>(null)
+  // Liens du site dans le menu sur téléphone (#1233) : la Jam seulement quand elle est allumée.
+  const [jam, setJam] = useState(false)
+  useEffect(() => { api.get('/api/jam').then((j: any) => setJam(!!j?.active)).catch(() => {}) }, [])
+  useEffect(() => {
+    if (!menu) return
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(false); burger.current?.focus() } }
+    document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k)
+  }, [menu])
 
   useEffect(() => { fetch('/doc/sommaire.json').then(r => r.json()).then(setSommaire).catch(() => setSommaire([])) }, [])
   const pages = useMemo(() => (sommaire ?? []).flatMap(s => s.pages.map(p => ({ ...p, section: s.titre[lang] }))), [sommaire, lang])
@@ -96,7 +106,7 @@ export default function Docs() {
 
   return <div className="docs" lang={lang}>
     <header className="docs-top">
-      <button className="docs-burger" aria-label={L(lang, 'Menu', 'Menu')} onClick={() => setMenu(!menu)}>{menu ? <X size={20} /> : <Menu size={20} />}</button>
+      <button ref={burger} className="docs-burger" aria-label={L(lang, 'Menu', 'Menu')} aria-expanded={menu} aria-controls="docs-nav" onClick={() => setMenu(!menu)}>{menu ? <X size={20} /> : <Menu size={20} />}</button>
       <Link to={me ? '/vitrine' : '/'} className="docs-logo" aria-label="POP"><img src="/logo.png" alt="POP" /><span>{L(lang, 'Documentation', 'Documentation')}</span></Link>
       <label className="docs-search">
         <Search size={16} />
@@ -113,7 +123,13 @@ export default function Docs() {
       </div>
     </header>
     <div className="docs-body">
-      <nav className={'docs-nav' + (menu ? ' open' : '')} aria-label={L(lang, 'Sommaire', 'Contents')}>
+      <nav id="docs-nav" className={'docs-nav' + (menu ? ' open' : '')} aria-label={L(lang, 'Sommaire', 'Contents')}>
+        <div className="docs-site">
+          <Link to={(me ? "/vitrine" : "/") + "#fonctionnalites"}>{L(lang, 'Fonctionnalités', 'Features')}</Link>
+          <Link to={(me ? "/vitrine" : "/") + "#tarifs"}>{L(lang, 'Tarifs', 'Pricing')}</Link>
+          {jam && <Link to="/jam">Jam 2027</Link>}
+          <Link className="docs-site-btn" to={me ? '/' : '/connexion'}>{me ? L(lang, 'Ouvrir POP', 'Open POP') : L(lang, 'Se connecter', 'Sign in')}</Link>
+        </div>
         {(sommaire ?? []).map(s => <div key={s.titre.fr} className="docs-sec">
           <div className="docs-sec-t">{s.titre[lang]}</div>
           <div className="docs-sec-pages">{s.pages.map(p => <Link key={p.slug} to={`/docs/${lang}/${p.slug}`} className={p.slug === slug ? 'on' : ''} aria-current={p.slug === slug ? 'page' : undefined}>{p.titre[lang]}</Link>)}</div>
