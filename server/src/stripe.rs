@@ -24,7 +24,8 @@ fn env(k: &str) -> Option<String> {
     std::env::var(k).ok().filter(|v| !v.trim().is_empty())
 }
 pub fn configured() -> bool {
-    env("STRIPE_SECRET_KEY").is_some()
+    // Dans POP Forge (mode local, #1212), pas de Stripe : l'abonnement se gère sur le VPS.
+    !crate::mode_local() && env("STRIPE_SECRET_KEY").is_some()
 }
 
 fn plan_of_price(price: &str) -> Option<&'static str> {
