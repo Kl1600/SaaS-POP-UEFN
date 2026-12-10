@@ -14,6 +14,7 @@ mod agents_locaux;
 mod dictee;
 mod direct;
 mod maj;
+mod mcp_local;
 mod relay;
 mod session;
 
@@ -1903,6 +1904,8 @@ fn main() {
             }
             let h = app.handle().clone();
             tauri::async_runtime::spawn(async move { relay::demarrer(&h).await });
+            // MCP local (#1205) : les IA de Forge s'y connectent, sur le PC.
+            tauri::async_runtime::spawn(mcp_local::demarrer(app.handle().clone()));
             relay::suivre(app.handle().clone());
             relay::surveiller(app.handle().clone());
             // Le relais voit UEFN se fermer même si la page ne lit pas l'état du lancement (#881) : sans cette

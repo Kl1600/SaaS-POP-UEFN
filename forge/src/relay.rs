@@ -188,7 +188,7 @@ pub fn suivre(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut avant = String::new();
         loop {
-            let l = libelle(&app);
+            let l = format!("{}{}", libelle(&app), crate::mcp_local::suffixe_titre());
             if l != avant {
                 pop_link::journal::info("relais", &format!("état : {l}"));
                 if let Some(w) = app.get_webview_window("main") {

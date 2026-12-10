@@ -702,7 +702,7 @@ pub fn actifs(d: &Directs) -> Vec<i64> {
 
 /// Connexion de Codex au serveur MCP de POP : l'adresse, et la clé lue dans POP_TOKEN (jamais écrite).
 pub fn config_codex(serveur: &str) -> Vec<String> {
-    let mcp = format!("{}/mcp", serveur.trim_end_matches('/'));
+    let mcp = crate::mcp_local::url_mcp(serveur);
     vec![
         "-c".into(),
         format!("mcp_servers.pop.url={mcp}"),
@@ -922,7 +922,7 @@ pub fn mcp_gemini(existant: Option<&str>, serveur: &str) -> Result<String, Strin
         .ok_or("mcpServers n'est pas un objet dans mcp_config.json.")?;
     serveurs.insert(
         "pop-forge".into(),
-        serde_json::json!({ "serverUrl": format!("{}/mcp", serveur.trim_end_matches('/')) }),
+        serde_json::json!({ "serverUrl": crate::mcp_local::url_mcp(serveur) }),
     );
     serde_json::to_string_pretty(&v).map_err(|e| e.to_string())
 }
@@ -1037,7 +1037,7 @@ pub fn mcp_cursor(existant: Option<&str>, serveur: &str) -> Result<String, Strin
     serveurs.insert(
         "pop-forge".into(),
         serde_json::json!({
-            "url": format!("{}/mcp", serveur.trim_end_matches('/')),
+            "url": crate::mcp_local::url_mcp(serveur),
             "headers": { "Authorization": "Bearer ${env:POP_TOKEN}" }
         }),
     );

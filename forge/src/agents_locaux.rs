@@ -225,7 +225,7 @@ pub fn apps_ia() -> Vec<AppIa> {
 pub fn config_claude(serveur: &str) -> String {
     serde_json::json!({ "mcpServers": { "pop": {
         "type": "http",
-        "url": format!("{}/mcp", serveur.trim_end_matches('/')),
+        "url": crate::mcp_local::url_mcp(serveur),
         "headers": { "Authorization": "Bearer ${POP_TOKEN}" }
     } } })
     .to_string()
@@ -233,7 +233,7 @@ pub fn config_claude(serveur: &str) -> String {
 
 /// Arguments de l'outil pour démarrer sur la tâche.
 pub fn arguments(outil: &str, serveur: &str, config: &Path, consigne: &str) -> Option<Vec<String>> {
-    let mcp = format!("{}/mcp", serveur.trim_end_matches('/'));
+    let mcp = crate::mcp_local::url_mcp(serveur);
     match outil {
         // La consigne d'abord (#413) : `--mcp-config` accepte plusieurs fichiers et prendrait la consigne pour l'un d'eux.
         "claude_code" => Some(vec![
