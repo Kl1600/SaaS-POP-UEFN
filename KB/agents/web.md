@@ -949,3 +949,11 @@ Fait : pages/Forge.tsx TitleBar : la version est un button.forge-titlebar-versio
 Piège : Forge vérifie seul au démarrage puis toutes les 6 h (MajForge) ; une version fusionnée n'est proposée qu'après le workflow « déployer » (manuel). Le navigateur intégré a refusé localhost ce jour-là : test à l'écran pas fait.
 Reste : essai dans le vrai POP Forge après déploiement (plan de la PR #1198)
 ```
+
+```
+FAIT | #1200 Forge · Une mise à jour arrête les agents en cours sans prévenir ni proposer de les relancer | 10/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : forge/src/maj.rs : download puis Directs::tout_arreter puis install (l'installateur Windows ferme Forge sans RunEvent::Exit : les claude.exe continuaient seuls, invisibles, jusqu'à leur prochaine écriture). La liste à reprendre (agents_en_direct.json, #776) est gardée. Web : MajForge demande confirm() avec les agents en direct (nom, tâche) ; agentArrete(a, direct, interrompu) : un agent de direct_interrompus est arrêté tout de suite (point gris, bandeau « Reprendre ») ; relancerAgentForge(…, interrompu) tente direct_reprendre (conversation gardée) puis direct_ouvrir. ForgeTache : le problème « interrompu » en haut est retiré (doublon du bandeau). Forge 0.3.93
+Piège : Forge en local : CARGO_TARGET_DIR=D:\t et BINDGEN_EXTRA_CLANG_ARGS (voir plus haut) ; Forge simulé : naviguer sur /api/me avant chaque document.write, sinon les modules ne se rejouent pas.
+Reste : essai réel d'une mise à jour avec un agent en cours (plan de la PR #1201)
+```
