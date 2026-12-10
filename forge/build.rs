@@ -30,6 +30,7 @@ fn main() {
             "direct_mode",
             "direct_interrompre",
             "direct_modifier",
+            "direct_modele",
             "connexion_claude",
             "claude_installer",
             "codex_installer",

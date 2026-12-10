@@ -160,6 +160,8 @@ struct SessionCodex {
     tour: Option<Child>,
     lignes: Arc<Mutex<(usize, Vec<String>)>>,
     fil: Fil,
+    /// Modèle choisi par l'humain (#1246), `None` : celui de l'outil.
+    modele: Option<String>,
 }
 
 /// Jetons de toute la conversation Codex (#733) : `codex exec resume` donne dans `turn.completed` le total depuis le
@@ -243,6 +245,85 @@ pub(crate) fn avec_mode(args: &[String], auto: bool, reprise: Option<&str>) -> V
         v.extend(["--resume".into(), s.into()]);
     }
     v
+}
+
+/// Modèle choisi par l'humain (#1246) : vide ou « default » → modèle par défaut de l'outil (`None`). Forge ne connaît
+/// pas la liste des modèles : il refuse seulement ce qui ne peut pas être un nom de modèle (option, espace…).
+pub fn modele_valide(m: &str) -> Result<Option<String>, String> {
+    let m = m.trim();
+    let permis = |c: char| c.is_ascii_alphanumeric() || "._-:/[]@".contains(c);
+    match m {
+        "" | "default" => Ok(None),
+        _ if m.len() <= 80 && !m.starts_with('-') && m.chars().all(permis) => Ok(Some(m.into())),
+        _ => Err(format!("« {m} » n'est pas un nom de modèle.")),
+    }
+}
+
+/// Arguments de Claude Code avec `--model <modèle>` (#1246), ou sans pour son modèle par défaut.
+pub fn avec_modele(args: &[String], modele: Option<&str>) -> Vec<String> {
+    let mut v = sans_option(args, "--model");
+    if let Some(m) = modele {
+        v.extend(["--model".into(), m.into()]);
+    }
+    v
+}
+
+/// Modèle passé à Claude Code dans ces arguments (#1246).
+fn modele_de(args: &[String]) -> Option<String> {
+    args.windows(2)
+        .find(|w| w[0] == "--model")
+        .map(|w| w[1].clone())
+}
+
+/// Option de modèle d'un tour (#1246). Codex : clé `model` de sa configuration en `-c` (`codex exec resume` n'a pas
+/// d'option `--model`, la configuration vaut pour exec et sa reprise) ; Cursor et Antigravity (Gemini) : `--model`.
+/// Sources : learn.chatgpt.com/docs/cli/reference (`-c`, `--model`), learn.chatgpt.com/docs/config-file/config-sample
+/// (`model`), cursor.com/docs/cli/reference/parameters, antigravity.google/docs/cli/reference (`--model`, `agy models`).
+pub fn option_modele(outil: Tour, modele: &str) -> [String; 2] {
+    match outil {
+        Tour::Codex => ["-c".into(), format!("model=\"{modele}\"")],
+        Tour::Cursor | Tour::Gemini => ["--model".into(), modele.into()],
+    }
+}
+
+/// Ligne du fil quand le modèle change (#1246) ; `null` : modèle par défaut.
+fn ligne_modele(modele: Option<&str>) -> String {
+    serde_json::json!({ "type": "modele", "modele": modele }).to_string()
+}
+
+/// Change le modèle d'un agent en direct (#1246). Claude Code est relancé en reprenant sa conversation (comme un
+/// changement de mode) ; Codex, Cursor et Gemini prennent le nouveau modèle au tour suivant, dans la même session.
+/// `annoncer` : la ligne « Modèle : … » dans le fil.
+pub fn changer_modele(
+    d: &Directs,
+    agent: i64,
+    modele: Option<&str>,
+    annoncer: bool,
+) -> Result<(), String> {
+    if let Some(s) = d.1.lock().unwrap().get_mut(&agent) {
+        s.modele = modele.map(String::from);
+        if annoncer {
+            ajouter(&s.lignes, ligne_modele(modele));
+        }
+        return Ok(());
+    }
+    let (r, lignes) = {
+        let mut sessions = d.0.lock().unwrap();
+        let s = sessions
+            .get_mut(&agent)
+            .ok_or("Ce terminal n'est plus ouvert : rouvrez-le avec « + Terminal ».")?;
+        let _ = s.process.kill();
+        let _ = s.process.wait();
+        let reprise = s.etat.lock().unwrap().session.clone();
+        let mut r = s.relance.clone();
+        r.1 = avec_modele(
+            &avec_mode(&r.1, auto_demande(&r.1), reprise.as_deref()),
+            modele,
+        );
+        (r, s.lignes.clone())
+    };
+    ajouter(&lignes, ligne_modele(modele));
+    ouvrir(d, agent, &r.0, &r.1, &r.2, &r.3)
 }
 
 /// Mode auto demandé dans ces arguments ?
@@ -773,12 +854,18 @@ pub struct Lecture {
     /// Terminal Claude (#663) : `true` en mode auto, `false` s'il demande ; absent pour les autres IA.
     #[serde(skip_serializing_if = "Option::is_none")]
     auto: Option<bool>,
+    /// Modèle choisi (#1246), `null` : celui de l'outil.
+    modele: Option<String>,
 }
 
 /// Lignes reçues depuis `depuis` (position absolue).
 pub fn lire(d: &Directs, agent: i64, depuis: usize) -> Option<Lecture> {
     if let Some(s) = d.1.lock().unwrap().get(&agent) {
-        return Some(lecture(&s.lignes, depuis, true));
+        let l = lecture(&s.lignes, depuis, true);
+        return Some(Lecture {
+            modele: s.modele.clone(),
+            ..l
+        });
     }
     let mut sessions = d.0.lock().unwrap();
     let s = sessions.get_mut(&agent)?;
@@ -797,6 +884,7 @@ pub fn lire(d: &Directs, agent: i64, depuis: usize) -> Option<Lecture> {
     }
     let mut l = lecture(&s.lignes, depuis, vivant);
     l.auto = Some(demande && mode.as_deref().is_none_or(|m| m == "auto"));
+    l.modele = modele_de(&s.relance.1);
     Some(l)
 }
 
@@ -808,6 +896,7 @@ fn lecture(l: &Arc<Mutex<(usize, Vec<String>)>>, depuis: usize, vivant: bool) ->
         suite: g.0 + g.1.len(),
         vivant,
         auto: None,
+        modele: None,
     }
 }
 
@@ -915,6 +1004,7 @@ pub fn ouvrir_codex(
             tour: None,
             lignes,
             fil: Fil::default(),
+            modele: None,
         },
     );
 }
@@ -954,11 +1044,15 @@ fn lancer_tour(
     if id.is_none() {
         *s.cumul.lock().unwrap() = CumulCodex::default();
     }
-    let args = match s.outil {
+    let mut args = match s.outil {
         Tour::Codex => arguments_codex(&s.config, id.as_deref(), &message),
         Tour::Cursor => arguments_cursor(id.as_deref(), &message),
         Tour::Gemini => arguments_gemini(id.as_deref(), &message),
     };
+    // Après la connexion MCP de Codex (`-c`), avant le reste.
+    if let Some(m) = &s.modele {
+        args.splice(s.config.len()..s.config.len(), option_modele(s.outil, m));
+    }
     let outil = s.outil;
     let mut p = commande(&s.exe, &args, &s.dossier, &s.token)
         .spawn()
@@ -2358,6 +2452,75 @@ esac; done"#;
         assert!(a(&l, &["vu [Correction", "oublie « long »"]), "{l:?}");
         assert!(attendre_que(&d, 34, |x| x.starts_with("court")).len() > 1);
         fermer(&d, 34);
+    }
+
+    /// #1246 : noms de modèle acceptés ou refusés, option de chaque outil par tours.
+    #[test]
+    fn modeles() {
+        assert_eq!(modele_valide(" default ").unwrap(), None);
+        assert_eq!(modele_valide("").unwrap(), None);
+        assert_eq!(
+            modele_valide("sonnet[1m]").unwrap().as_deref(),
+            Some("sonnet[1m]")
+        );
+        assert!(modele_valide("--dangerously-skip-permissions").is_err());
+        assert!(modele_valide("opus; rm").is_err());
+        let a = avec_modele(&avec_modele(&["-p".into()], Some("opus")), Some("haiku"));
+        assert_eq!(a, ["-p", "--model", "haiku"]);
+        assert_eq!(avec_modele(&a, None), ["-p"]);
+        assert_eq!(option_modele(Tour::Codex, "m1"), ["-c", "model=\"m1\""]);
+        assert_eq!(option_modele(Tour::Cursor, "m1"), ["--model", "m1"]);
+        assert_eq!(option_modele(Tour::Gemini, "m1"), ["--model", "m1"]);
+    }
+
+    /// #1246 : faux Claude Code. Lancé avec un modèle, sa commande contient `--model` ; changer de modèle le relance
+    /// avec le nouveau en reprenant sa session.
+    #[cfg(unix)]
+    #[test]
+    fn modele_claude() {
+        let d = Directs::default();
+        let script = r#"echo "ARGS $*"; echo '{"type":"system","subtype":"init","session_id":"s7","permissionMode":"default"}'; cat >/dev/null"#;
+        let args = avec_modele(&["-c".into(), script.into(), "x".into()], Some("sonnet"));
+        let (sh, tmp) = (Path::new("/bin/sh"), Path::new("/tmp"));
+        ouvrir(&d, 35, sh, &args, tmp, "p").unwrap();
+        attendre_que(&d, 35, |x| {
+            x.contains("ARGS") && x.contains("--model sonnet")
+        });
+        assert_eq!(lire(&d, 35, 0).unwrap().modele.as_deref(), Some("sonnet"));
+        changer_modele(&d, 35, Some("haiku"), true).unwrap();
+        let l = attendre_que(&d, 35, |x| x.contains("--model haiku"));
+        assert!(a(&l, &["ARGS", "--model haiku", "--resume s7"]), "{l:?}");
+        assert!(!a(&l, &["ARGS", "--model sonnet --model"]));
+        assert!(a(&l, &["\"type\":\"modele\"", "haiku"]));
+        fermer(&d, 35);
+    }
+
+    /// #1246 : faux Codex : l'option de modèle part avec chaque tour, le changement garde la session (Cursor et Gemini :
+    /// même chemin, leur option est vérifiée dans `modeles`).
+    #[cfg(unix)]
+    #[test]
+    fn modele_par_tours() {
+        let script = r#"echo '{"type":"thread.started","thread_id":"t2"}'; echo "{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"ARGS $*\"}}"; echo '{"type":"turn.completed"}'"#;
+        let d = Directs::default();
+        let args = vec!["-c".into(), script.into(), "x".into()];
+        let (sh, tmp) = (Path::new("/bin/sh"), Path::new("/tmp"));
+        ouvrir_codex(&d, 36, Tour::Codex, sh, args, tmp, "p", "C");
+        changer_modele(&d, 36, Some("gpt-test"), false).unwrap();
+        ecrire(&d, 36, "un", &[], &[], false).unwrap();
+        attendre_que(&d, 36, |x| {
+            x.contains("ARGS") && x.contains("model=\"gpt-test\"")
+        });
+        changer_modele(&d, 36, Some("gpt-autre"), true).unwrap();
+        ecrire(&d, 36, "deux", &[], &[], false).unwrap();
+        let l = attendre_que(&d, 36, |x| {
+            x.contains("gpt-autre") && x.contains("resume t2")
+        });
+        assert!(a(&l, &["\"type\":\"modele\"", "gpt-autre"]));
+        assert_eq!(
+            lire(&d, 36, 0).unwrap().modele.as_deref(),
+            Some("gpt-autre")
+        );
+        fermer(&d, 36);
     }
 
     /// Un faux outil (cat sous Unix) : ce qu'on écrit ressort, dans l'ordre, et la session s'arrête à la fermeture.

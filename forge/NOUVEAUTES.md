@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.97 · 10/12/2026
+- Agents en direct : choisissez le modèle de l'IA (par exemple opus, sonnet ou haiku pour Claude) au lancement (« + Agent ») et dans la conversation de l'agent.
+- Changer de modèle garde la conversation ; le choix est gardé pour chaque agent sur ce PC.
+
 ## 0.3.96 · 10/12/2026
 - Agents en direct : crayon sur votre dernier message (ou un message en attente) pour le corriger ; l'agent reçoit la version corrigée, le fil montre « modifié » et l'ancien « remplacé ».
 

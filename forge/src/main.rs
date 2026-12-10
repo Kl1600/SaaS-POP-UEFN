@@ -144,6 +144,7 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .permission("allow-direct-mode")
         .permission("allow-direct-interrompre")
         .permission("allow-direct-modifier")
+        .permission("allow-direct-modele")
         .permission("allow-connexion-claude")
         .permission("allow-claude-installer")
         .permission("allow-codex-installer")
@@ -816,6 +817,9 @@ struct Interrompu {
     map: String,
     session: Option<String>,
     auto: bool,
+    /// Modèle choisi (#1246), `None` : celui de l'outil.
+    #[serde(default)]
+    modele: Option<String>,
 }
 
 #[derive(Default)]
@@ -865,7 +869,14 @@ async fn direct_ouvrir(
     map: String,
     agent: i64,
     auto: Option<bool>,
+    modele: Option<String>,
 ) -> Result<(), String> {
+    // Sans choix (relance d'un agent arrêté), le modèle gardé pour cet agent sur ce PC.
+    let modele = match modele {
+        Some(m) => direct::modele_valide(&m)?,
+        None => reprises(&app, |l| l.get(&agent).and_then(|i| i.modele.clone())),
+    };
+    let a = auto.unwrap_or(false);
     ouvrir_agent(
         &app,
         &d,
@@ -873,8 +884,9 @@ async fn direct_ouvrir(
         &token,
         &map,
         agent,
-        auto.unwrap_or(false),
+        a,
         None,
+        modele.as_deref(),
     )?;
     reprises(&app, |l| {
         l.insert(
@@ -884,7 +896,8 @@ async fn direct_ouvrir(
                 outil: outil.clone(),
                 map: map.clone(),
                 session: None,
-                auto: auto.unwrap_or(false),
+                auto: a,
+                modele,
             },
         );
     });
@@ -922,6 +935,7 @@ async fn direct_reprendre(
         agent,
         i.auto,
         i.session.as_deref(),
+        i.modele.as_deref(),
     )
 }
 
@@ -942,6 +956,7 @@ fn ouvrir_agent(
     agent: i64,
     auto: bool,
     reprise: Option<&str>,
+    modele: Option<&str>,
 ) -> Result<(), String> {
     let (app, outil, token, map) = (
         app.clone(),
@@ -985,7 +1000,7 @@ fn ouvrir_agent(
         if let Some(r) = reprise {
             direct::reprendre_session(d, agent, r);
         }
-        return Ok(());
+        return direct::changer_modele(d, agent, modele, false);
     }
     if outil == "cursor_agent" {
         let f = dirs::home_dir()
@@ -1008,7 +1023,7 @@ fn ouvrir_agent(
         if let Some(r) = reprise {
             direct::reprendre_session(d, agent, r);
         }
-        return Ok(());
+        return direct::changer_modele(d, agent, modele, false);
     }
     if outil == "codex" {
         direct::ouvrir_codex(
@@ -1024,13 +1039,14 @@ fn ouvrir_agent(
         if let Some(r) = reprise {
             direct::reprendre_session(d, agent, r);
         }
-        return Ok(());
+        return direct::changer_modele(d, agent, modele, false);
     }
     let args = direct::arguments_claude(&p.config, &consigne, auto);
     let args = match reprise {
         Some(s) => direct::avec_mode(&args, auto, Some(s)),
         None => args,
     };
+    let args = direct::avec_modele(&args, modele);
     direct::ouvrir(d, agent, &p.exe, &args, &p.dossier, &token)
 }
 
@@ -1082,6 +1098,24 @@ fn direct_modifier(
         return Err("Message vide ou trop long.".into());
     }
     direct::modifier(&d, agent, id, t, &par)
+}
+
+/// Change le modèle d'un agent en direct (#1246), gardé pour cet agent sur ce PC ; vide : modèle par défaut de l'outil.
+#[tauri::command]
+fn direct_modele(
+    app: AppHandle,
+    d: tauri::State<'_, direct::Directs>,
+    agent: i64,
+    modele: String,
+) -> Result<(), String> {
+    let modele = direct::modele_valide(&modele)?;
+    direct::changer_modele(&d, agent, modele.as_deref(), true)?;
+    reprises(&app, |l| {
+        if let Some(i) = l.get_mut(&agent) {
+            i.modele = modele;
+        }
+    });
+    Ok(())
 }
 
 /// Réponse de l'humain à une demande d'autorisation de Claude Code (#613) : `oui`, `toujours` ou `non`.
@@ -1864,6 +1898,7 @@ fn main() {
             direct_mode,
             direct_interrompre,
             direct_modifier,
+            direct_modele,
             direct_autoriser,
             connexion_claude,
             claude_installer,
