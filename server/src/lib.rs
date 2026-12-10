@@ -90,6 +90,7 @@ mod studio;
 mod studio3d;
 mod suggestions;
 pub mod sync;
+mod sync_api;
 mod taches_supprimees;
 mod tasks;
 mod terrain;
@@ -412,6 +413,12 @@ fn api() -> Router<AppState> {
             "/api/studios/{sid}/tiktok/refresh",
             post(analytics::tiktok_refresh),
         )
+        // Synchronisation entre POP Forge et le VPS (#1214).
+        .route(
+            "/api/sync/maps/{mid}",
+            get(sync_api::tirer).post(sync_api::envoyer),
+        )
+        .route("/api/sync/catalogues", get(sync_api::catalogues))
         .route("/api/me", get(auth::me).delete(manage::delete_me))
         .route("/api/me/ui-prefs", put(auth::set_ui_prefs))
         .route("/api/me/current-map", put(courante::changer))

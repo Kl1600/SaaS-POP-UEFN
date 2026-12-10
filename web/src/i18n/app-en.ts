@@ -5990,5 +5990,15 @@ const EN: Record<string, string> = {
  "Forge va redémarrer et arrêter {0} : {1}.\n\nVous pourrez les reprendre après la mise à jour, avec leur conversation. Mettre à jour maintenant ?": "Forge will restart and stop {0}: {1}.\n\nYou can resume them after the update, with their conversation. Update now?",
  "{0} agents en cours": "{0} running agents",
  "1 agent en cours": "1 running agent",
+  "Agent inconnu pour ce compte.": "Unknown agent for this account.",
+  "Cible du commentaire inconnue.": "Unknown comment target.",
+  "Ligne écrite par un autre membre.": "Row written by another member.",
+  "Opération inconnue (insert, update ou delete).": "Unknown operation (insert, update or delete).",
+  "Supprimer une tâche demande le rôle admin du studio.": "Deleting a task requires the studio admin role.",
+  "Table non synchronisée.": "Table not synchronized.",
+  "Colonne « {0} » refusée.": "Column \"{0}\" refused.",
+  "{0}.{1} : ligne {2} inconnue.": "{0}.{1}: unknown row {2}.",
+  "Au plus {0} changements par envoi.": "At most {0} changes per request.",
+  "Cette page est sur pop-uefn.com, pas dans POP Forge.": "This page is on pop-uefn.com, not in POP Forge.",
 }
 export default EN
