@@ -55,7 +55,7 @@ export function MenuMobile({ liens }: { liens: LienMenu[] }) {
 export function LienPourPC({ lien }: { lien: string }) {
   const [copie, setCopie] = useState(false)
   const envoyer = async () => {
-    const titre = tr("POP Forge, à installer sur ton PC Windows")
+    const titre = tr("POP Forge, à installer sur votre PC Windows")
     if (navigator.share) { try { await navigator.share({ title: titre, url: lien }); return } catch { /* partage annulé */ } }
     location.href = `mailto:?subject=${encodeURIComponent(titre)}&body=${encodeURIComponent(lien)}`
   }
@@ -63,7 +63,7 @@ export function LienPourPC({ lien }: { lien: string }) {
     try { await navigator.clipboard.writeText(lien); setCopie(true); setTimeout(() => setCopie(false), 2000) } catch { /* presse-papiers refusé */ }
   }
   return <div className="vpc">
-    <p className="vpc-txt">{tr("POP Forge s’installe sur un PC Windows, là où tourne UEFN. Envoie-toi le lien pour l’ouvrir sur ton PC.")}</p>
+    <p className="vpc-txt">{tr("POP Forge s’installe sur un PC Windows, là où tourne UEFN. Envoyez-vous le lien pour l’ouvrir sur votre PC.")}</p>
     <div className="vpc-btns">
       <button type="button" className="vbtn creux" onClick={envoyer}><Send size={16} />{tr("M’envoyer le lien")}</button>
       <button type="button" className="vbtn creux" onClick={copier} aria-live="polite"><Copy size={16} />{copie ? tr("Lien copié") : tr("Copier le lien")}</button>

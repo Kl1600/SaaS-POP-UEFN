@@ -10,7 +10,7 @@ import { tr, LOCALE } from '../i18n/t'
 
 const date = (d?: string | null) => d ? new Date(d.replace(' ', 'T') + 'Z').toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 
-const GRATUIT = [tr("Une map, avec tous les écrans de POP Forge"), tr("Ton IA qui construit dans UEFN"), tr("Tâches, planning, pages, tableau blanc"), tr("Membres illimités")]
+const GRATUIT = [tr("Une map, avec tous les écrans de POP Forge"), tr("Votre IA qui construit dans UEFN (avec votre abonnement à cette IA)"), tr("Tâches, planning, pages, tableau blanc"), tr("Membres illimités")]
 const PRO = [tr("Maps illimitées"), tr("Idées de maps et analyse du marché"), tr("Suivi Discover et tendances vidéo"), tr("Tout ce qu’il y a dans Gratuit")]
 
 async function go(path: string, body: any, toast: (m: string, e?: boolean) => void) {
@@ -59,7 +59,7 @@ export function BillingSettings() {
   if (!b) return null
   const active = ['active', 'trialing', 'past_due'].includes(b.sub_status)
   const status = b.source === 'manual' && b.plan === 'pro' ? tr("Accès bêta : Forge Pro offert par l’équipe POP.")
-    : b.beta && !active ? tr("Accès bêta : maps illimitées pendant la bêta.")
+    : b.beta && !active ? tr("Accès bêta : maps illimitées sans payer pendant la bêta. Ensuite : version gratuite (une map) ou Forge Pro.")
     : active ? (b.sub_status === 'past_due' ? tr("Le dernier paiement a échoué : mettez à jour votre carte pour garder votre plan.") : tr("Forge Pro actif, renouvelé le {0}.", [date(b.sub_end)]))
     : b.trial_until && new Date(b.trial_until.replace(' ', 'T') + 'Z') > new Date() ? tr("Essai de Forge Pro jusqu’au {0}, puis version gratuite (une map).", [date(b.trial_until)])
     : tr("Version gratuite : une map. Passez à Forge Pro pour en créer d’autres.")
@@ -68,7 +68,7 @@ export function BillingSettings() {
       <CardHead icon={<CreditCard size={18} />} title={tr("Abonnement")} sub={status}>
         {b.has_customer && b.configured && <button className="btn" onClick={() => go('/api/billing/portal', {}, toast)}>{tr("Gérer, factures, résilier")}</button>}
       </CardHead>
-      {!b.configured ? <p className="small muted" style={{ margin: 0 }}>{tr("Les paiements ne sont pas encore ouverts : pendant la bêta, Forge Pro est offert aux testeurs.")}</p> : b.source !== 'manual' && <Plans b={b} />}
+      {!b.configured ? <p className="small muted" style={{ margin: 0 }}>{tr("Les paiements ne sont pas encore ouverts. Pendant la bêta, les comptes bêta ont les maps illimitées sans payer ; ensuite, la version gratuite garde une map et Forge Pro coûte 24,99 € par mois.")}</p> : b.source !== 'manual' && <Plans b={b} />}
     </section>
   </>
 }

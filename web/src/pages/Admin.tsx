@@ -22,7 +22,7 @@ type Cred = { username: string; password: string; url: string; name?: string }
 /** Identifiants à transmettre : affichés une seule fois. */
 function CredBox({ c, onClose }: { c: Cred; onClose?: () => void }) {
   const { toast } = useApp()
-  const msg = tr("Bonjour{0},\n\nTon accès à la bêta de POP est prêt.\n\nAdresse : {1}\nIdentifiant : {2}\nMot de passe provisoire : {3}\n\nTu choisiras ton propre mot de passe à la première connexion.\n\nÀ très vite,\nL’équipe POP", [c.name ? ' ' + c.name.split(' ')[0] : '', c.url, c.username, c.password])
+  const msg = tr("Bonjour{0},\n\nVotre accès à la bêta de POP est prêt.\n\nAdresse : {1}\nIdentifiant : {2}\nMot de passe provisoire : {3}\n\nVous choisirez votre propre mot de passe à la première connexion.\n\nÀ très vite,\nL’équipe POP", [c.name ? ' ' + c.name.split(' ')[0] : '', c.url, c.username, c.password])
   return <div className="b-callout" style={{ display: 'grid', gap: 10, marginTop: 10 }}>
     <b style={{ fontWeight: 500 }}>{tr("Identifiants à transmettre (affichés une seule fois)")}</b>
     <div className="mono" style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 14px', fontSize: 14 }}>
