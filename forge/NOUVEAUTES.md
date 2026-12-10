@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.94 · 10/12/2026
+- Vos agents se connectent à POP par Forge, sur votre PC : ils démarrent tout de suite, même quand pop-uefn.com met du temps à répondre.
+- Si le port 47810 est déjà pris, le titre de la fenêtre le dit et les agents passent directement par pop-uefn.com.
+
 ## 0.3.93 · 10/12/2026
 - Mettre à jour Forge pendant qu'un agent travaille : Forge prévient et nomme les agents qui seront arrêtés.
 - Après la mise à jour, un agent arrêté se montre tout de suite arrêté ; « Reprendre » le relance avec sa conversation et sa tâche.
