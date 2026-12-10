@@ -593,3 +593,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : mcp.rs create_token renumérote « IA · agent N » si l'agent actif d'un autre membre de la map le porte (numero_libre_map) et renvoie name ; renommer refuse un nom porté par un autre agent actif de la map ; list_agents rend human et mine ; Tasks.tsx affiche « agent (humain) » pour l'agent d'un autre membre
 Reste : à voir dans le vrai Forge avec deux membres ; les agents déjà créés gardent leur nom
 ```
+
+```
+FAIT | #1213 Forge hybride · Migration de synchronisation : uid, version et journal des changements | 10/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0098 (sync_uid, sync_version, sync_at sur 26 tables, sync_log, sync_pause) ; triggers créés par server/src/sync.rs
+Reste : #1214 API de synchronisation ; 0098 pas essayée sur une copie de la production (accord de benybens)
+Piège : appliquer des changements reçus → UPDATE sync_pause SET pause = 1 dans la même transaction, sinon ils repartent
+```
