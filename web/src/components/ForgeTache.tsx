@@ -47,16 +47,6 @@ export function ForgeTache({ mapId, numero, invoke, etat, retour, confier, lance
   }
   useEffect(() => { relireDirects(); const i = setInterval(relireDirects, 3000); return () => clearInterval(i) }, [invoke])
   const [occupe, setOccupe] = useState(false)
-  const reprendre = async (agent: number) => {
-    if (!invoke) return
-    setOccupe(true)
-    try {
-      const { token } = await api.post<{ token: string }>(`/api/tokens/${agent}/secret`)
-      await invoke('direct_reprendre', { agent, token })
-      relireDirects(); relireAgents()
-      app.toast(tr("Agent repris : il retrouve sa conversation et sa tâche."))
-    } catch (e: any) { app.toast(String(e?.message ?? e), true) } finally { setOccupe(false) }
-  }
   const agir = async (f: () => Promise<any>, ok: string) => { try { const r = await f(); app.toast(r?.message ?? ok); relireAgents(); relireTaches() } catch (e: any) { app.toast(e.message, true) } }
   const annuler = async (id: number) => {
     setOccupe(true)
@@ -73,8 +63,6 @@ export function ForgeTache({ mapId, numero, invoke, etat, retour, confier, lance
   const attendues = (t.deps ?? []).map((n: number) => liste.find(x => x.number === n)).filter((x: any) => x && x.status !== 'done')
   const derniereCompil = (appels ?? []).find(c => estCompilation(String(c.tool ?? '')))
   const problemes: { cle: string; texte: string; detail?: string; action?: [string, () => void] }[] = []
-  if (porteur && interrompus.includes(porteur.id) && !directs.includes(porteur.id))
-    problemes.push({ cle: 'interrompue', texte: tr("L'agent {0} a été interrompu : Forge s'est fermé pendant qu'il travaillait.", [porteur.name]), action: [tr("Reprendre"), () => reprendre(porteur.id)] })
   if (t.status !== 'done' && attendues.length)
     problemes.push({ cle: 'deps', texte: tr("Bloquée : attend {0}.", [attendues.map((x: any) => `#${x.number} ${x.title}`).join(', ')]) })
   else if (t.status === 'blocked')
@@ -117,7 +105,9 @@ export function ForgeTache({ mapId, numero, invoke, etat, retour, confier, lance
       {t.status !== 'done' && app.canEdit && <div><button className="btn pri" onClick={() => confier(t.number)}>{tr("Confier à une IA")}</button></div>}
     </section>
       : <Fenetre key={porteur.id + (direct ? 'd' : 'm')} mapId={mapId} a={porteur} ouvertes={liste.filter(x => x.status !== 'done')} agir={agir} direct={direct ? invoke! : undefined} conversation
-          relancer={invoke ? () => relancerAgentForge(app.map?.name ?? '', invoke, porteur).then(() => { relireDirects(); relireAgents() }) : undefined} />}
+          // #1200 : interrompu par une fermeture de Forge : la discussion le montre arrêté et le reprend avec sa conversation.
+          interrompu={interrompus.includes(porteur.id)}
+          relancer={invoke ? () => relancerAgentForge(app.map?.name ?? '', invoke, porteur, interrompus.includes(porteur.id)).then(() => { relireDirects(); relireAgents() }) : undefined} />}
 
     {actions.length > 0 && <section className="stack" style={{ gap: 4 }} aria-label={tr("Actions dans UEFN")}>
       <h2 className="forge-h2" style={{ margin: 0 }}>{tr("Ce que l'IA a fait dans UEFN")}</h2>
