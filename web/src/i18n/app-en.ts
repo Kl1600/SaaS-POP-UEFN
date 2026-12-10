@@ -6000,5 +6000,8 @@ const EN: Record<string, string> = {
   "{0}.{1} : ligne {2} inconnue.": "{0}.{1}: unknown row {2}.",
   "Au plus {0} changements par envoi.": "At most {0} changes per request.",
   "Cette page est sur pop-uefn.com, pas dans POP Forge.": "This page is on pop-uefn.com, not in POP Forge.",
+  "Changement sans uid.": "Change without uid.",
+  "Changement sans ligne.": "Change without row.",
+  "Map inconnue dans cette base.": "Map unknown in this database.",
 }
 export default EN
