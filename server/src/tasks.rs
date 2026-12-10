@@ -1202,6 +1202,46 @@ mod tests_uefn {
             .unwrap()
     }
 
+    /// #1213, critère 3 : créer, modifier puis supprimer une tâche par l'API note trois lignes dans sync_log,
+    /// et la tâche passe en version 2 après la modification.
+    #[tokio::test]
+    async fn synchronisation_d_une_tache() {
+        let (st, u, mid, _t1, t2) = monde().await;
+        let uid: String = sqlx::query_scalar("SELECT sync_uid FROM tasks WHERE id = ?")
+            .bind(t2)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(uid.len(), 32);
+        statut(&st, &u, t2, json!({ "status": "doing" }))
+            .await
+            .unwrap();
+        let v: i64 = sqlx::query_scalar("SELECT sync_version FROM tasks WHERE id = ?")
+            .bind(t2)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(v, 2);
+        delete(State(st.clone()), u.clone(), Path(t2))
+            .await
+            .unwrap();
+        let lignes: Vec<(Option<i64>, String, i64)> = sqlx::query_as(
+            "SELECT map_id, op, version FROM sync_log WHERE tbl = 'tasks' AND uid = ? ORDER BY seq",
+        )
+        .bind(&uid)
+        .fetch_all(&st.db)
+        .await
+        .unwrap();
+        assert_eq!(
+            lignes,
+            vec![
+                (Some(mid), "insert".into(), 1),
+                (Some(mid), "update".into(), 2),
+                (Some(mid), "delete".into(), 3),
+            ]
+        );
+    }
+
     #[test]
     fn prefixe_du_checkin() {
         assert!(checkin_matches("#12 spawns posés", 12));
