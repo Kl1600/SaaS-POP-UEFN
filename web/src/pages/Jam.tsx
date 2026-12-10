@@ -13,7 +13,8 @@ import { MenuMobile, estMobile } from '../components/SiteMobile'
 
 const Windows = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3zM11.5 4.4L21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z" /></svg>
 
-/** Fenêtre « Installer POP Forge » : on entre le code, puis on crée son compte (le téléchargement est dans l'espace). */
+/** Fenêtre « Installer POP Forge » : on entre le code, puis on crée son compte (le téléchargement est dans l'espace).
+ *  Le code est un bonus (Forge Pro pendant la jam, #1236) : sans code, on crée son compte comme tout le monde. */
 function FenetreCode({ fermer }: { fermer: () => void }) {
   const nav = useNavigate()
   const [code, setCode] = useState('')
@@ -36,10 +37,10 @@ function FenetreCode({ fermer }: { fermer: () => void }) {
         <input className={'jam-code' + (err ? ' faux' : '')} aria-label={tr("Code")} placeholder={tr("Code")} value={code} onChange={e => setCode(e.target.value.toUpperCase())} autoFocus maxLength={30} required autoComplete="off" spellCheck={false} />
         {err && <div className="jam-err" role="alert">{err}</div>}
         <button className="jam-btn" disabled={busy}>{tr("Valider")}</button>
-        <button type="button" className="jam-lien" onClick={() => nav('/inscription')}>{tr("Pas de code ? Rejoindre la liste d’attente")}</button>
+        <button type="button" className="jam-lien" onClick={() => nav('/inscription')}>{tr("Pas de code ? Créer mon compte sans code →")}</button>
       </form> : <>
         <h2 id="jam-titre">{tr("Code accepté")} <Check size={20} /></h2>
-        <p>{tr("Votre accès à la bêta est ouvert, avec Forge Pro offert jusqu’au {0}.", [date(ok.pro_until).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' })])}</p>
+        <p>{tr("Forge Pro vous est offert jusqu’au {0}.", [date(ok.pro_until).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' })])}</p>
         <div className="jam-ok">{tr("Créez votre compte : le téléchargement de POP Forge vous attend dans votre espace.")}</div>
         <button className="jam-btn" onClick={() => nav(`/inscription?jam=${encodeURIComponent(ok.code)}`)}>{tr("Créer mon compte")} →</button>
       </>}
@@ -111,9 +112,9 @@ export default function Jam() {
     </header>
     <section className="vsec jam-sec">
       <h2>{tr("Comment participer")}</h2>
-      <p className="jam-sous">{tr("Trois étapes, moins de cinq minutes. C’est le même POP Forge que pour tout le monde : le code {0} ouvre votre accès et Forge Pro pendant la jam.", [jam.code])}</p>
+      <p className="jam-sous">{tr("Trois étapes, moins de cinq minutes. C’est le même POP Forge que pour tout le monde, ouvert à tous et gratuit pendant la bêta : le code {0} vous offre en plus Forge Pro pendant la jam.", [jam.code])}</p>
       <div className="jam-etapes">
-        {[[tr("Entrez le code"), tr("Cliquez sur « Installer POP Forge » et entrez {0} : votre accès à la bêta est ouvert.", [jam.code])], [tr("Créez votre compte"), tr("Votre nom, votre e-mail, un mot de passe, ou Google et Discord.")], [tr("Installez POP Forge"), tr("Le téléchargement est dans votre espace. Windows 10 ou 11, relié à UEFN.")]].map(([t, d], i) =>
+        {[[tr("Entrez le code"), tr("Cliquez sur « Installer POP Forge » et entrez {0} : Forge Pro vous est offert pendant la jam.", [jam.code])], [tr("Créez votre compte"), tr("Votre nom, votre e-mail, un mot de passe, ou Google et Discord.")], [tr("Installez POP Forge"), tr("Le téléchargement est dans votre espace. Windows 10 ou 11, relié à UEFN.")]].map(([t, d], i) =>
           <div key={i} className="jam-carte"><span className="jam-num">{i + 1}</span><b>{t}</b><p>{d}</p></div>)}
       </div>
     </section>

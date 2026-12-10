@@ -136,7 +136,7 @@ function Stockage({ ok, manque }: { ok: boolean; manque: number | null }) {
 
 function Overview() {
   const [jours, setJours] = useState<30 | 90>(30)
-  const { data } = useLoad<any>(`/api/admin/overview?days=${jours}`, [jours])
+  const { data, reload } = useLoad<any>(`/api/admin/overview?days=${jours}`, [jours])
   if (!data) return null
   const s = data.stats
   const hist = s.plans_history as any[]
@@ -173,11 +173,26 @@ function Overview() {
           <div className="li"><span style={{ flex: 1 }}>{tr("IA connectées actives (7 j)")}</span><b style={{ fontWeight: 500 }}>{n(data.ai_tokens_active)}</b></div>
           <div className="li"><span style={{ flex: 1 }}>{tr("Envoi d’e-mails")}</span>{data.mail ? <span className="badge b-g">{tr("Configuré")}</span> : <span className="badge" title={tr("Variables POP_SMTP_HOST, POP_SMTP_USER, POP_SMTP_PASS, POP_SMTP_FROM")}>{tr("Non configuré")}</span>}</div>
           <Stockage ok={data.stockage} manque={data.stockage_manque} />
-          <div className="li"><span style={{ flex: 1 }}>{tr("Comptes")}</span>{data.open_signup ? <span className="badge b-o">{tr("Inscriptions ouvertes à tous (POP_OPEN_SIGNUP=1)")}</span> : <span className="badge">{tr("Créés par l’administrateur")}</span>}</div>
+          <Inscriptions ouvertes={!!data.open_signup} reload={reload} />
         </div>
       </section>
     </div>
   </>
+}
+
+/** Inscriptions (#1236) : ouvertes à tous par défaut pendant la bêta ; refermées, on revient à la liste d'attente. */
+function Inscriptions({ ouvertes, reload }: { ouvertes: boolean; reload: () => void }) {
+  const { toast } = useApp()
+  const [busy, setBusy] = useState(false)
+  const changer = async () => {
+    if (ouvertes && !confirm(tr("Refermer les inscriptions ? Les visiteurs ne pourront plus créer de compte : ils demanderont l’accès à la bêta (liste d’attente)."))) return
+    setBusy(true)
+    try { await api.put('/api/admin/inscriptions', { ouvertes: !ouvertes }); toast(ouvertes ? tr("Inscriptions refermées") : tr("Inscriptions ouvertes à tous")); reload() } catch (er: any) { toast(er.message, true) } finally { setBusy(false) }
+  }
+  return <div className="li"><span style={{ flex: 1 }}>{tr("Inscriptions")}</span>
+    {ouvertes ? <span className="badge b-g">{tr("Ouvertes à tous")}</span> : <span className="badge b-o">{tr("Fermées : liste d’attente")}</span>}
+    <button className="btn" style={{ height: 30, marginLeft: 8 }} disabled={busy} onClick={changer}>{ouvertes ? tr("Refermer") : tr("Ouvrir à tous")}</button>
+  </div>
 }
 
 /** Nouveautés de POP Forge (#885) : nombre d'adresses qui ont coché la case, et export CSV (administrateurs seulement). */

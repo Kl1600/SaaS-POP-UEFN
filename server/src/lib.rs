@@ -342,7 +342,10 @@ pub async fn report_text(st: &AppState, mid: i64) -> Result<String, error::AppEr
 
 fn api() -> Router<AppState> {
     Router::new()
-        .route("/api/auth/register", post(auth::register))
+        .route(
+            "/api/auth/register",
+            get(admin::etat_inscriptions).post(auth::register),
+        )
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/google", get(google::etat))
         .route("/api/auth/google/start", get(google::start))
@@ -562,6 +565,7 @@ fn api() -> Router<AppState> {
             post(studio3d::refuser),
         )
         .route("/api/admin/overview", get(admin::overview))
+        .route("/api/admin/inscriptions", put(admin::regler_inscriptions))
         .route("/api/admin/promos", get(promos::liste).post(promos::creer))
         .route(
             "/api/admin/jam",

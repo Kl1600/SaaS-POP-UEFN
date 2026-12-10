@@ -95,7 +95,7 @@ export function Login({ invite, initial, access, invitation, onDemande, jam }: {
     } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
   }
   const titre = mode === 'login' ? tr("Connexion à POP Forge") : mode === 'forgot' ? tr("Mot de passe oublié") : tr("Créer un compte")
-  const sous = location.pathname === '/autoriser' ? tr("Connectez-vous pour autoriser votre IA à accéder à POP.") : betaInvite && mode === 'login' ? tr("Vous êtes invité dans le studio {0}. Connectez-vous pour accepter l’invitation.", [invitation!.studio]) : invite ? tr("Vous avez été invité dans un studio.") : jam && mode === 'register' ? tr("Code {0} accepté : votre accès est ouvert, avec Forge Pro offert jusqu’au {1}. Créez votre compte.", [jam.code, new Date(jam.pro_until.replace(' ', 'T') + 'Z').toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' })]) : access && mode === 'register' ? tr("Votre accès à la bêta est validé : créez votre compte.") : ''
+  const sous = location.pathname === '/autoriser' ? tr("Connectez-vous pour autoriser votre IA à accéder à POP.") : betaInvite && mode === 'login' ? tr("Vous êtes invité dans le studio {0}. Connectez-vous pour accepter l’invitation.", [invitation!.studio]) : invite ? tr("Vous avez été invité dans un studio.") : jam && mode === 'register' ? tr("Code {0} accepté : Forge Pro vous est offert jusqu’au {1}. Créez votre compte.", [jam.code, new Date(jam.pro_until.replace(' ', 'T') + 'Z').toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' })]) : access && mode === 'register' ? tr("Votre accès à la bêta est validé : créez votre compte.") : mode === 'register' ? tr("POP Forge est ouvert à tous, gratuit pendant la bêta. Créez votre compte, puis téléchargez POP Forge.") : ''
   return (
     <div className="auth app auth-a">
       <nav className="auth-a-nav">
@@ -120,7 +120,7 @@ export function Login({ invite, initial, access, invitation, onDemande, jam }: {
             ? <button type="button" className="auth-a-cadre" onClick={onDemande}>{tr("Pas encore de compte ? Demander l’accès à la bêta →")}</button>
             : <button type="button" className="auth-a-cadre" onClick={() => { setMode('login'); setSent(''); setErr('') }}>{tr("Retour à la connexion")}</button>)
           : mode === 'login' && !invite && !access
-          ? <a className="auth-a-cadre" href="/inscription">{tr("Pas encore de compte ? Rejoindre la bêta →")}</a>
+          ? <a className="auth-a-cadre" href="/inscription">{tr("Pas encore de compte ? Créer un compte →")}</a>
           : <button type="button" className="auth-a-cadre" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setSent(''); setErr('') }}>
             {mode === 'login' ? tr("Pas encore de compte ? Créer un compte") : tr("J'ai déjà un compte")}
           </button>}
@@ -351,7 +351,8 @@ export function Welcome() {
   )
 }
 
-/** /inscription : avec un lien d'accès validé → création du compte ; sinon → demande de liste d'attente. */
+/** /inscription : création du compte quand les inscriptions sont ouvertes (#1236, par défaut), avec un code de jam ou un
+ *  lien d'accès validé ; inscriptions refermées par l'administration → demande d'accès à la bêta (liste d'attente). */
 export function Signup() {
   const token = new URLSearchParams(location.search).get('acces')
   // Code de la Game Jam (#1006) : /inscription?jam=JAM27, vérifié avant d'afficher l'inscription.
@@ -360,9 +361,13 @@ export function Signup() {
   useEffect(() => { if (codeJam) api.post('/api/jam/code', { code: codeJam }).then(setJam).catch(() => setJam('bad')) }, [codeJam])
   const [state, setState] = useState<{ email: string; name: string } | null | 'bad'>(null)
   useEffect(() => { if (token) api.get(`/api/waitlist/access?token=${encodeURIComponent(token)}`).then(setState).catch(() => setState('bad')) }, [token])
+  const [ouvertes, setOuvertes] = useState<boolean | null>(null)
+  useEffect(() => { api.get('/api/auth/register').then((r: any) => setOuvertes(r?.ouvertes !== false)).catch(() => setOuvertes(true)) }, [])
   if (codeJam && jam && jam !== 'bad') return <Login initial="register" jam={jam} />
   if (codeJam && jam === null) return <div className="auth" />
   if (token && state && state !== 'bad') return <Login initial="register" access={{ token, ...state }} />
   if (token && state === null) return <div className="auth" />
+  if (ouvertes === null) return <div className="auth" />
+  if (ouvertes) return <Login initial="register" />
   return <WaitlistPage invalid={state === 'bad' || jam === 'bad'} />
 }

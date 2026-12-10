@@ -8,11 +8,12 @@ import { useApp } from '../state'
 import { Check, ChevronDown, Minus, LayoutGrid, ListChecks, FileText, PenTool, Users, Link2, Bot, LineChart, Flame, Rocket, Coins, ArrowRight, MessagesSquare, Monitor, Sparkles, MapPin, Code, Play, Image, Type, Box, ShieldCheck, Library, Undo2, Lightbulb, TrendingUp, Activity, Network, Bell } from '../icons'
 import type { Dict } from '../i18n'
 import '../landing.css'
-import { WaitlistModal } from '../components/Waitlist'
 import LangPicker from '../components/LangPicker'
 import { api } from '../api'
 import { compteARebours, type EtatJam } from '../jamRebours'
 import { useI18n, resetHtmlLang } from '../i18n'
+import { ACCES as ACCES_FR } from '../i18n/fr'
+import en, { ACCES as ACCES_EN } from '../i18n/en'
 import { NOUVEAUTES } from '../nouveautes'
 import { MenuMobile, LienPourPC, estMobile } from '../components/SiteMobile'
 
@@ -94,10 +95,13 @@ export default function Landing() {
   const { me } = useApp()
   const { t, lang } = useI18n()
   const v = t.v
+  // Parcours d'accès (#1236) : traduit en français et en anglais ; les autres langues l'affichent en anglais (#1238).
+  const traduit = lang.code === 'fr' || lang.code === 'en'
+  const acces = { join: traduit ? t.nav.join : en.nav.join, ...(lang.code === 'fr' ? ACCES_FR : ACCES_EN) }
+  const questions = traduit ? t.faq.items : t.faq.items.map((x, i) => i === 5 ? en.faq.items[5] : x)
   const [faq, setFaq] = useState<number | null>(0)
   const [onglet, setOnglet] = useState(0)
   const [scrolled, setScrolled] = useState(false)
-  const [wait, setWait] = useState(false)
   useEffect(() => { document.title = t.meta.title }, [t])
   useEffect(() => resetHtmlLang, [])
   // Arrivée sur /#tarifs ou /#fonctionnalites (menu de la page Jam, #1233) : on va à la section.
@@ -108,7 +112,8 @@ export default function Landing() {
   const go = (id: string) => (e: React.MouseEvent) => { e.preventDefault(); aller(id) }
   const ouvrir = (f: Fonction) => { if (f.tab !== undefined) { setOnglet(f.tab); aller('fonctionnalites') } else aller(f.to ?? 'fonctionnalites') }
   // Connecté (vitrine ouverte depuis le logo de l'application, #663) : les boutons d'inscription mènent au Dashboard.
-  const signup = () => me ? nav('/') : setWait(true)
+  // Sinon (#1236, POP ouvert à tous) : création du compte, puis le téléchargement de POP Forge dans l'espace.
+  const signup = () => nav(me ? '/' : '/inscription')
   const docs = `/docs/${lang.code === 'fr' ? 'fr' : 'en'}/bienvenue`
   const img = (n: string) => `/vitrine/${lang.code === 'fr' ? 'fr' : 'en'}-${n}.webp`
   const P = t.pricing
@@ -118,12 +123,14 @@ export default function Landing() {
   const nouveautes = NOUVEAUTES().filter(n => n.tag === 'nouveau').slice(0, 3)
   const jour = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(lang.html, { day: 'numeric', month: 'short' })
   const tab = v.tabs[onglet]
+  // Sur téléphone, POP Forge ne s'installe pas (#1233) : on crée son compte, le téléchargement attend sur le PC (#1236).
   const Bouton = ({ fin }: { fin?: boolean }) => mobile ? <>
-    <button className="vbtn" onClick={signup}>{t.nav.join}</button>
+    <p className="vreq"><b>{acces.open}</b></p>
+    <button className="vbtn" onClick={signup}>{acces.account}</button>
     <LienPourPC lien={location.origin + '/'} />
   </> : <>
-    <button className="vbtn" onClick={signup}><Windows />{t.nav.join}</button>
-    <p className="vreq">{fin ? v.finalReq : v.req}</p>
+    <button className="vbtn" onClick={signup}><Windows />{acces.join}</button>
+    <p className="vreq"><b>{acces.open}</b><br />{fin ? v.finalReq : v.req}</p>
   </>
 
   return <div className="lp v2" dir={lang.rtl ? 'rtl' : 'ltr'} lang={lang.html} onScroll={e => setScrolled((e.target as HTMLDivElement).scrollTop > 10)}>
@@ -218,7 +225,7 @@ export default function Landing() {
         <span className="vjour">{P.perDay[i]}</span>
         <p>{tx.desc}</p>
         <ul>{v.pts[i].map(x => <li key={x}><Check size={15} />{x}</li>)}</ul>
-        <button className={'vbtn' + (p.best ? '' : ' creux')} onClick={signup}>{t.nav.join}</button>
+        <button className={'vbtn' + (p.best ? '' : ' creux')} onClick={signup}>{mobile ? acces.account : acces.join}</button>
       </div> })}</div>
       <details className="vcompare">
         <summary>{v.compare}<ChevronDown size={16} /></summary>
@@ -239,7 +246,7 @@ export default function Landing() {
 
     <section className="vsec vfaq" id="faq">
       <p className="vdeux centre grand"><b>{v.faqB}</b></p>
-      {t.faq.items.map(([q, a], i) => <div key={i} className={'vq' + (faq === i ? ' open' : '')}>
+      {questions.map(([q, a], i) => <div key={i} className={'vq' + (faq === i ? ' open' : '')}>
         <button onClick={() => setFaq(faq === i ? null : i)} aria-expanded={faq === i}>{q}<ChevronDown size={18} /></button>
         {faq === i && <p>{a}</p>}
       </div>)}
@@ -252,7 +259,6 @@ export default function Landing() {
       <Bouton fin />
     </section>
 
-    {wait && <WaitlistModal onClose={() => setWait(false)} />}
     <footer className="vfoot">
       <div className="vfoot-in">
         <div className="vfoot-marque"><LogoForge /><p>{t.foot.made}</p></div>
@@ -260,7 +266,7 @@ export default function Landing() {
           <div><b>{t.foot.product}</b><a href="#fonctionnalites" onClick={go('fonctionnalites')}>{t.nav.features}</a><a href="#tarifs" onClick={go('tarifs')}>{t.nav.pricing}</a><a href="#nouveautes" onClick={go('nouveautes')}>{v.news}</a></div>
           <div><b>{t.foot.help}</b><a href={docs} onClick={e => { e.preventDefault(); nav(docs) }}>{DOCS[lang.code] ?? 'Documentation'}</a><a href="#faq" onClick={go('faq')}>{t.nav.faq}</a><a href="https://discord.gg/UVhrZKMUE" target="_blank" rel="noreferrer">Discord</a></div>
           <div><b>{t.foot.legalTitle}</b>{LEGAL_PAGES.map(([p, l]) => <a key={p} href={p} onClick={e => { e.preventDefault(); nav(p) }}>{tr(l)}</a>)}</div>
-          <div><b>{t.foot.account}</b><a href="/connexion" onClick={e => { e.preventDefault(); nav('/connexion') }}>{t.nav.login}</a><a href="#beta" onClick={e => { e.preventDefault(); signup() }}>{t.nav.join}</a></div>
+          <div><b>{t.foot.account}</b><a href="/connexion" onClick={e => { e.preventDefault(); nav('/connexion') }}>{t.nav.login}</a><a href="/inscription" onClick={e => { e.preventDefault(); signup() }}>{mobile ? acces.account : acces.join}</a></div>
         </div>
       </div>
       <p className="vlegal">© {new Date().getFullYear()} POP · {t.foot.legal}</p>

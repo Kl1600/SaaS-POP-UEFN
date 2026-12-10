@@ -973,3 +973,10 @@ Fait : vitrine (fr.ts, en.ts), Jam, EspaceSite, Abonnement, SiteMobile, e-mail b
 Exceptions au « tu » : textes adressés aux IA (consignes, courrier entre agents, MCP).
 Reste : 14 autres langues de la vitrine (IA, suppression, prix) ; paiement possible pendant la bêta si Stripe est configuré (question à Kl1600).
 ```
+
+```
+FAIT | #1236 Site · un seul parcours d'accès : POP ouvert à tous, un bouton « Installer POP Forge » | 10/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : reglages_site.inscriptions_ouvertes (0100, ouvert par défaut, Admin → Vue générale) remplace POP_OPEN_SIGNUP ; vitrine, /inscription, /jam, invitation : création de compte directe.
+Piège : parcours traduit en fr/en seulement, repli anglais dans Landing.tsx (ACCES de fr.ts/en.ts) jusqu'à #1238 ; nouveautés, guide, README, deploy : #1240.
+```

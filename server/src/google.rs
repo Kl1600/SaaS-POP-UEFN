@@ -532,6 +532,8 @@ mod tests {
     #[tokio::test]
     async fn comptes() {
         let st = crate::test_state().await;
+        // Inscriptions fermées (#1236) : liste d'attente et liens d'accès.
+        crate::admin::inscriptions_tests::fermer(&st).await;
         // Lien d'accès validé pour Léa (liste d'attente acceptée).
         sqlx::query("INSERT INTO waitlist (email, name, status, token_hash, decided_at) VALUES ('lea@exemple.fr', 'Léa', 'approved', ?, datetime('now'))")
             .bind(crate::auth::sha256_hex("jeton-lea")).execute(&st.db).await.unwrap();

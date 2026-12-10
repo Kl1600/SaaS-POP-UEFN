@@ -4,7 +4,7 @@ Cette page vous guide de la création du compte à votre première tâche.
 
 ## 1. Créer votre compte
 
-Créez votre compte sur [pop-uefn.com](https://pop-uefn.com). POP Forge est **gratuit pour une map**, sans limite de durée et sans carte. Pour plus de maps, un seul abonnement :
+POP Forge est ouvert à tous, gratuit pendant la bêta : sur [pop-uefn.com](https://pop-uefn.com), cliquez sur « Installer POP Forge », créez votre compte, puis téléchargez POP Forge depuis votre espace. POP Forge est **gratuit pour une map**, sans limite de durée et sans carte. Pour plus de maps, un seul abonnement :
 
 | Offre | Prix | Contenu |
 |---|---|---|
