@@ -31,6 +31,6 @@ Reste : copier une fois le nouveau deployer.sh sur le serveur (scp), sinon l'anc
 FAIT | #1204 Forge hybride · Étude : quoi tourne dans Forge, quoi reste au VPS, et comment synchroniser | 10/12
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : KB/ARCHI-FORGE-LOCAL.md : pop-server en bibliothèque dans Forge, 98 outils classés, synchro uid/version/sync_log, 12 tâches
-Reste : créer les issues des tâches 2-5, 7, 9-11 du §8
+Reste : chantier en issues #1205-#1209 et #1212-#1218 (prenables : #1205, #1212)
 Bloque : rien
 ```
