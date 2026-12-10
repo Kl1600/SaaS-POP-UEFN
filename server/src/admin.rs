@@ -383,6 +383,49 @@ pub async fn check_access(State(st): State<AppState>, Query(q): Query<TokQ>) -> 
     Ok(Json(json!({ "email": email, "name": name })))
 }
 
+/// Inscriptions ouvertes à tous (#1236, décision du 10/12) : réglage de l'administration, ouvert par défaut.
+pub async fn inscriptions_ouvertes(st: &AppState) -> Result<bool, AppError> {
+    Ok(sqlx::query_scalar::<_, bool>(
+        "SELECT inscriptions_ouvertes FROM reglages_site WHERE id = 1",
+    )
+    .fetch_optional(&st.db)
+    .await?
+    .unwrap_or(true))
+}
+
+/// `GET /api/auth/register` (public, #1236) : la page d'inscription montre le formulaire de compte si les inscriptions
+/// sont ouvertes, la demande d'accès à la bêta sinon.
+pub async fn etat_inscriptions(State(st): State<AppState>) -> ApiResult<Value> {
+    Ok(Json(
+        json!({ "ouvertes": inscriptions_ouvertes(&st).await? }),
+    ))
+}
+
+#[derive(Deserialize)]
+pub struct InscriptionsIn {
+    ouvertes: bool,
+}
+
+/// `PUT /api/admin/inscriptions` (#1236) : ouvre ou referme les inscriptions (administrateurs seulement, journalisé).
+pub async fn regler_inscriptions(
+    State(st): State<AppState>,
+    u: AuthUser,
+    Json(b): Json<InscriptionsIn>,
+) -> ApiResult<Value> {
+    crate::security::require_admin(&st, &u).await?;
+    sqlx::query("UPDATE reglages_site SET inscriptions_ouvertes = ?, updated_at = datetime('now') WHERE id = 1")
+        .bind(b.ouvertes)
+        .execute(&st.db)
+        .await?;
+    let quoi = if b.ouvertes {
+        "inscriptions_ouvertes"
+    } else {
+        "inscriptions_fermées"
+    };
+    crate::security::audit(&st, Some(u.id), quoi, "", "").await;
+    Ok(Json(json!({ "ok": true, "ouvertes": b.ouvertes })))
+}
+
 /// Message d'une inscription par invitation pendant la bêta (#952).
 pub const INVITE_BETA: &str = "Pendant la bêta, une invitation ne suffit pas pour créer un compte : connectez-vous si vous avez déjà un compte, sinon demandez l’accès à la bêta avec l’adresse invitée. L’invitation sera acceptée à la création de votre compte.";
 
@@ -418,10 +461,15 @@ pub async fn signup_allowed_beta(
     let users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
         .fetch_one(&st.db)
         .await?;
-    if std::env::var("POP_OPEN_SIGNUP")
-        .map(|v| v == "1")
-        .unwrap_or(false)
-    {
+    // Inscriptions ouvertes (#1236) : tout le monde crée son compte. Un lien d'accès encore valable pour cette adresse
+    // garde son effet (la demande passe « inscrit », compte bêta) ; un lien invalide ne bloque pas l'inscription.
+    if inscriptions_ouvertes(st).await? {
+        if let Some(t) = access.filter(|t| !t.is_empty()) {
+            let w: Option<(i64, String)> = sqlx::query_as("SELECT id, email FROM waitlist WHERE token_hash = ? AND status = 'approved' AND decided_at > datetime('now', '-30 days')").bind(sha256_hex(t)).fetch_optional(&st.db).await?;
+            if let Some((wid, _)) = w.filter(|w| w.1.eq_ignore_ascii_case(email)) {
+                return Ok(Some(wid));
+            }
+        }
         return Ok(None);
     }
     // Une installation vide accepte son premier compte depuis l'ordinateur du serveur (sans droit d'administration :
@@ -546,7 +594,7 @@ pub async fn overview(
     Ok(Json(json!({
         "users": users, "users_7d": users_7d, "active_7d": active_7d, "studios": studios, "maps": maps, "tasks": tasks, "tasks_done_7d": tasks_done_7d,
         "waitlist": { "pending": pending, "approved": approved, "registered": registered }, "ai_tokens_active": tokens, "relays_online": relays,
-        "mail": crate::mail::configured(), "stockage": crate::s3::S3::from_env().is_some(), "stockage_manque": crate::s3::dernier_manque(), "open_signup": std::env::var("POP_OPEN_SIGNUP").map(|v| v == "1").unwrap_or(false),
+        "mail": crate::mail::configured(), "stockage": crate::s3::S3::from_env().is_some(), "stockage_manque": crate::s3::dernier_manque(), "open_signup": inscriptions_ouvertes(&st).await?,
         "requests_per_day": signups.into_iter().map(|(d, n)| json!({ "day": d, "count": n })).collect::<Vec<_>>(),
         "stats": stats,
     })))
@@ -2273,5 +2321,91 @@ mod stats_tests {
         );
         let h = v["stats"]["plans_history"].as_array().unwrap();
         assert_eq!(h.last().unwrap()["starter"], 1, "photo du jour à jour");
+    }
+}
+
+/// Inscriptions ouvertes à tous pendant la bêta (#1236), refermables par un administrateur.
+#[cfg(test)]
+pub(crate) mod inscriptions_tests {
+    use super::*;
+    use axum::extract::State;
+
+    /// Referme les inscriptions (tests de la liste d'attente et des invitations pendant la bêta).
+    pub(crate) async fn fermer(st: &AppState) {
+        sqlx::query("UPDATE reglages_site SET inscriptions_ouvertes = 0 WHERE id = 1")
+            .execute(&st.db)
+            .await
+            .unwrap();
+    }
+
+    async fn compte(st: &AppState, email: &str, admin: bool) -> AuthUser {
+        let id: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash, is_admin, email_verified_at) VALUES (?, 'X', 'x', ?, datetime('now')) RETURNING id")
+            .bind(email).bind(admin as i64).fetch_one(&st.db).await.unwrap();
+        let sid = format!("session-{id}");
+        sqlx::query("INSERT INTO sessions (token_hash, user_id, expires_at, sudo_until) VALUES (?, ?, datetime('now', '+1 day'), datetime('now', '+10 minutes'))")
+            .bind(&sid).bind(id).execute(&st.db).await.unwrap();
+        AuthUser {
+            id,
+            email: email.into(),
+            name: "X".into(),
+            sid,
+        }
+    }
+
+    async fn etat(st: &AppState) -> bool {
+        etat_inscriptions(State(st.clone())).await.unwrap().0["ouvertes"]
+            .as_bool()
+            .unwrap()
+    }
+
+    /// Critère 4 : ouvertes par défaut ; un administrateur les referme (journalisé), un autre compte ne le peut pas ;
+    /// fermées, une nouvelle adresse est refusée ; rouvertes, elle passe.
+    #[tokio::test]
+    async fn admin_referme_et_rouvre() {
+        let st = crate::test_state().await;
+        let admin = compte(&st, "admin@exemple.com", true).await;
+        let simple = compte(&st, "simple@exemple.com", false).await;
+        assert!(etat(&st).await, "ouvertes par défaut");
+        let qui = "nouveau@exemple.com";
+        assert_eq!(
+            signup_allowed(&st, qui, "203.0.113.9", None, None)
+                .await
+                .unwrap(),
+            None
+        );
+        // Un lien d'accès invalide ne bloque pas une inscription ouverte.
+        assert_eq!(
+            signup_allowed(&st, qui, "203.0.113.9", None, Some("faux"))
+                .await
+                .unwrap(),
+            None
+        );
+        let fermer = |u: AuthUser, ouvertes: bool| {
+            regler_inscriptions(State(st.clone()), u, Json(InscriptionsIn { ouvertes }))
+        };
+        assert!(fermer(simple, false).await.is_err());
+        assert!(etat(&st).await);
+        fermer(admin.clone(), false).await.unwrap();
+        assert!(!etat(&st).await);
+        assert!(matches!(
+            signup_allowed(&st, qui, "203.0.113.9", None, None).await,
+            Err(AppError::Forbidden)
+        ));
+        let journal: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_log WHERE user_id = ? AND action = 'inscriptions_fermées'",
+        )
+        .bind(admin.id)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        assert_eq!(journal, 1);
+        fermer(admin, true).await.unwrap();
+        assert!(etat(&st).await);
+        assert_eq!(
+            signup_allowed(&st, qui, "203.0.113.9", None, None)
+                .await
+                .unwrap(),
+            None
+        );
     }
 }

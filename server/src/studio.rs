@@ -627,8 +627,11 @@ pub async fn invite(
             .fetch_one(&st.db)
             .await?;
         let link = format!("{}/invitation/{token}", crate::mail::public_url());
-        // Pendant la bêta (#952) : se connecter, ou demander l'accès à la bêta pour créer son compte.
-        let comment = if crate::billing::beta_en_cours() {
+        // Pendant la bêta, inscriptions fermées (#952) : se connecter, ou demander l'accès à la bêta pour créer son
+        // compte. Inscriptions ouvertes (#1236) : le lien suffit pour créer son compte.
+        let comment = if crate::billing::beta_en_cours()
+            && !crate::admin::inscriptions_ouvertes(&st).await?
+        {
             format!("Pour accepter l’invitation, ouvrez ce lien (valable 7 jours) :\n{link}\n\nVous avez déjà un compte POP : connectez-vous, l’invitation est acceptée aussitôt.\nPas encore de compte : POP est en bêta, demandez l’accès à la bêta depuis ce lien avec cette adresse e-mail. L’invitation sera acceptée à la création de votre compte.")
         } else {
             format!("Pour accepter l’invitation, ouvrez ce lien (valable 7 jours) :\n{link}")
@@ -694,8 +697,9 @@ pub struct InviteInfoQ {
     token: String,
 }
 
-/// `GET /api/invitations/info?token=` (#952), sans compte : studio et adresse invitée, et bêta en cours, pour la page
-/// /invitation (se connecter, ou demander l'accès à la bêta avec l'adresse préremplie). Le jeton est le secret.
+/// `GET /api/invitations/info?token=` (#952), sans compte : studio et adresse invitée, et `beta` (bêta en cours et
+/// inscriptions fermées, #1236), pour la page /invitation (se connecter, ou demander l'accès à la bêta avec l'adresse
+/// préremplie ; inscriptions ouvertes : créer son compte). Le jeton est le secret.
 pub async fn invite_info(
     State(st): State<AppState>,
     crate::security::ClientIp(ip): crate::security::ClientIp,
@@ -711,7 +715,7 @@ pub async fn invite_info(
     .await?;
     let (email, studio) = r.ok_or_else(|| bad("Invitation invalide ou expirée."))?;
     Ok(Json(
-        json!({ "email": email, "studio": studio, "beta": crate::billing::beta_en_cours() }),
+        json!({ "email": email, "studio": studio, "beta": crate::billing::beta_en_cours() && !crate::admin::inscriptions_ouvertes(&st).await? }),
     ))
 }
 
@@ -1230,6 +1234,7 @@ mod tests_invitation_beta {
     async fn sans_compte_passe_par_la_beta() {
         assert!(crate::billing::beta_en_cours(), "POP_BETA n'est pas à 0");
         let st = crate::test_state().await;
+        crate::admin::inscriptions_tests::fermer(&st).await;
         let (sid, tok) = studio_et_invitation(&st, "Max@Exemple.com").await;
         let e = inscrire(&st, json!({ "email": "max@exemple.com", "name": "Max", "password": PW, "invite": tok, "accept_terms": true }))
             .await
@@ -1291,6 +1296,29 @@ mod tests_invitation_beta {
         assert!(membre(&st, sid, "zoe@exemple.com").await);
     }
 
+    /// #1236 (critère 3) : inscriptions ouvertes, pendant la bêta, un invité sans compte crée son compte avec le lien
+    /// d'invitation et rejoint le studio, sans demande d'accès ; la page /invitation ne parle plus de la bêta.
+    #[tokio::test]
+    async fn inscriptions_ouvertes_invitation_directe() {
+        assert!(crate::billing::beta_en_cours(), "POP_BETA n'est pas à 0");
+        let st = crate::test_state().await;
+        let (sid, tok) = studio_et_invitation(&st, "Ines@Exemple.com").await;
+        let info = invite_info(
+            State(st.clone()),
+            ClientIp(IP.into()),
+            Query(InviteInfoQ { token: tok.clone() }),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(info["beta"], false);
+        let r = inscrire(&st, json!({ "email": "ines@exemple.com", "name": "Inès", "password": PW, "invite": tok, "accept_terms": true }))
+            .await
+            .unwrap();
+        assert!(r["id"].as_i64().is_some());
+        assert!(membre(&st, sid, "ines@exemple.com").await);
+    }
+
     /// Critère 3 : après la bêta (POP_BETA=0), l'invitation suffit pour s'inscrire, comme avant.
     #[tokio::test]
     async fn apres_la_beta_invitation_directe() {
@@ -1301,7 +1329,8 @@ mod tests_invitation_beta {
                 .await
                 .unwrap();
         assert_eq!(w, None);
-        // Pendant la bêta, la même demande est refusée.
+        // Pendant la bêta, inscriptions fermées, la même demande est refusée.
+        crate::admin::inscriptions_tests::fermer(&st).await;
         assert!(crate::admin::signup_allowed_beta(
             &st,
             "noe@exemple.com",

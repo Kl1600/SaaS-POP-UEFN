@@ -326,7 +326,8 @@ mod tests {
                 .unwrap_err(),
             "autre"
         );
-        // Nouvelle adresse sans accès : liste d'attente.
+        // Nouvelle adresse sans accès : liste d'attente (inscriptions fermées, #1236).
+        crate::admin::inscriptions_tests::fermer(&st).await;
         let x = Identite {
             sub: "333".into(),
             email: "x@exemple.fr".into(),
