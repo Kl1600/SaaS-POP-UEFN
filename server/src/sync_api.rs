@@ -53,12 +53,21 @@ struct Colonnes {
     refs: HashMap<String, &'static str>,
     /// Clés étrangères vers une table qui n'est pas synchronisée (users, api_tokens, maps…), id du VPS.
     autres: HashMap<String, String>,
+    /// Colonnes BLOB (aperçu d'un modèle 3D…) : JSON ne les porte pas, elles voyagent en `{"hex": "…"}` (#1231).
+    blobs: Vec<String>,
 }
 
 async fn colonnes(c: &mut SqliteConnection, t: &str) -> Result<Colonnes, AppError> {
-    let noms: Vec<String> = sqlx::query_scalar(sql!("SELECT name FROM pragma_table_info('{t}')"))
-        .fetch_all(&mut *c)
-        .await?;
+    let types: Vec<(String, String)> =
+        sqlx::query_as(sql!("SELECT name, type FROM pragma_table_info('{t}')"))
+            .fetch_all(&mut *c)
+            .await?;
+    let blobs = types
+        .iter()
+        .filter(|(_, ty)| ty.eq_ignore_ascii_case("BLOB"))
+        .map(|(n, _)| n.clone())
+        .collect();
+    let noms: Vec<String> = types.into_iter().map(|(n, _)| n).collect();
     let fks: Vec<(String, String)> = sqlx::query_as(sql!(
         "SELECT \"from\", \"table\" FROM pragma_foreign_key_list('{t}')"
     ))
@@ -76,7 +85,12 @@ async fn colonnes(c: &mut SqliteConnection, t: &str) -> Result<Colonnes, AppErro
             }
         }
     }
-    Ok(Colonnes { noms, refs, autres })
+    Ok(Colonnes {
+        noms,
+        refs,
+        autres,
+        blobs,
+    })
 }
 
 /// Colonnes qui ne voyagent pas : l'id entier propre à chaque base, et celles que tiennent les triggers.
@@ -97,6 +111,10 @@ async fn ligne(
         .filter(|n| !interne(n))
         .map(|n| match cols.refs.get(n) {
             Some(p) => format!("'{n}', (SELECT sync_uid FROM {p} WHERE id = x.{n})"),
+            // json_object refuse un BLOB : {"hex": …}, que lier() remet en BLOB à l'arrivée (#1231).
+            None if cols.blobs.contains(n) => format!(
+                "'{n}', json(CASE WHEN typeof(x.{n}) = 'blob' THEN json_object('hex', hex(x.{n})) ELSE json_quote(x.{n}) END)"
+            ),
             None => format!("'{n}', x.{n}"),
         })
         .collect();
@@ -314,6 +332,13 @@ fn lier<'q>(
         Value::Number(n) if n.is_i64() => q.bind(n.as_i64()),
         Value::Number(n) => q.bind(n.as_f64()),
         Value::String(s) => q.bind(s),
+        // BLOB reçu en {"hex": …} (#1231).
+        Value::Object(o) if o.len() == 1 && o.get("hex").is_some_and(Value::is_string) => {
+            match hex::decode(o["hex"].as_str().unwrap_or("")) {
+                Ok(b) => q.bind(b),
+                Err(_) => q.bind(Value::Object(o).to_string()),
+            }
+        }
         autre => q.bind(autre.to_string()),
     }
 }
@@ -1203,6 +1228,63 @@ mod tests {
         .unwrap();
         assert_eq!(r["inchange"], true);
         assert!(r.get("donnees").is_none());
+    }
+
+    /// #1231 : un modèle 3D avec son aperçu (BLOB) se lit en {"hex": …} et redevient le même BLOB à l'arrivée.
+    #[tokio::test]
+    async fn apercu_blob_d_un_modele_3d() {
+        let (st, a, _, mid) = monde().await;
+        let apercu: Vec<u8> = vec![0x89, b'P', b'N', b'G', 0, 255, 10];
+        sqlx::query("INSERT INTO studio3d_modeles (map_id, nom, script, apercu, chemin, fichier) VALUES (?, 'caisse', 'import bpy', ?, 'c', 'caisse.fbx')")
+            .bind(mid).bind(&apercu).execute(&st.db).await.unwrap();
+        sqlx::query("INSERT INTO studio3d_modeles (map_id, nom, script, chemin, fichier) VALUES (?, 'sans aperçu', 'import bpy', 'c', 'b.fbx')")
+            .bind(mid).execute(&st.db).await.unwrap();
+        let Json(r) = tirer(
+            State(st.clone()),
+            session(&a),
+            Path(mid),
+            Query(Depuis { depuis: 0 }),
+        )
+        .await
+        .unwrap();
+        let ch = r["changements"].as_array().unwrap();
+        let caisse = ch.iter().find(|c| c["ligne"]["nom"] == "caisse").unwrap();
+        assert_eq!(
+            caisse["ligne"]["apercu"],
+            json!({ "hex": "89504E4700FF0A" })
+        );
+        assert_eq!(
+            ch.iter()
+                .find(|c| c["ligne"]["nom"] == "sans aperçu")
+                .unwrap()["ligne"]["apercu"],
+            Value::Null
+        );
+        let Json(cat) = catalogues(
+            State(st.clone()),
+            session(&a),
+            Query(Empreinte {
+                empreinte: String::new(),
+            }),
+        )
+        .await
+        .unwrap();
+        let local = crate::test_state().await;
+        ecrire_catalogues(&local.db, &cat["donnees"]).await.unwrap();
+        let (faits, erreurs) = appliquer_recus(&local.db, ch).await.unwrap();
+        assert!(erreurs.is_empty(), "{erreurs:?}");
+        assert_eq!(faits, 2);
+        let recu: Vec<u8> =
+            sqlx::query_scalar("SELECT apercu FROM studio3d_modeles WHERE nom = 'caisse'")
+                .fetch_one(&local.db)
+                .await
+                .unwrap();
+        assert_eq!(recu, apercu);
+        let vide: Option<Vec<u8>> =
+            sqlx::query_scalar("SELECT apercu FROM studio3d_modeles WHERE nom = 'sans aperçu'")
+                .fetch_one(&local.db)
+                .await
+                .unwrap();
+        assert_eq!(vide, None);
     }
 
     /// #1227, critère 1 : les lignes d'avant 0098 (absentes de sync_log) y entrent avec la migration 0099.
