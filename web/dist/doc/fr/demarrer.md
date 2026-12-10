@@ -11,6 +11,8 @@ Créez votre compte sur [pop-uefn.com](https://pop-uefn.com). POP Forge est **gr
 | Gratuit | 0 € | tout POP Forge sur une map |
 | Forge Pro | 24,99 € par mois | maps illimitées, Analyse et l'onglet Discover |
 
+Pendant la bêta, les comptes bêta ont les maps illimitées sans payer. Pour faire construire la map dans UEFN, il faut aussi votre IA (Claude Code, Codex, Cursor ou Gemini), avec votre propre abonnement, qui n'est pas compris dans POP ; tout le reste marche sans IA externe.
+
 ## 2. Choisir : seul ou en studio
 
 - **Seul** : vos maps perso sont dans « Mes maps (seul) » du sélecteur de map (en haut à gauche).

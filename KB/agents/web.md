@@ -965,3 +965,11 @@ Fait : components/SiteMobile.tsx : MenuMobile (burger sous 768 px dans .vnav de 
 Piège : à 1440 px, captures pixel par pixel identiques à main (/, /jam, /docs). La vitrine est sombre seulement ; la doc suit le thème du système. Pages légales non touchées (Kl1600). Le bouton « Télécharger » de l'espace (/forge, EspaceSite) n'est pas adapté au téléphone.
 Reste : essai sur un vrai téléphone après déploiement
 ```
+
+```
+FAIT | #1235 Site · textes cohérents : assistant externe, prix pendant la bêta, « vous » partout | 10/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : vitrine (fr.ts, en.ts), Jam, EspaceSite, Abonnement, SiteMobile, e-mail bêta (Admin), Discord (integrations.rs) au « vous ». « Aucune IA externe obligatoire » remplacé : votre IA (avec votre abonnement) pour construire dans UEFN, le reste sans ; FAQ « Faut-il une IA externe ? ». Prix selon billing.rs : comptes bêta = maps illimitées sans payer pendant la bêta (POP_BETA), ensuite gratuit une map ou Forge Pro 24,99 €. « Une suppression attend ton accord » (faux depuis le 07/12) corrigé.
+Exceptions au « tu » : textes adressés aux IA (consignes, courrier entre agents, MCP).
+Reste : 14 autres langues de la vitrine (IA, suppression, prix) ; paiement possible pendant la bêta si Stripe est configuré (question à Kl1600).
+```
