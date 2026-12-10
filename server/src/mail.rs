@@ -8,9 +8,11 @@ use lettre::{
 };
 
 pub fn configured() -> bool {
-    std::env::var("POP_SMTP_HOST")
-        .map(|h| !h.is_empty())
-        .unwrap_or(false)
+    // Dans POP Forge (mode local, #1212), aucun e-mail : c'est le VPS qui les envoie.
+    !crate::mode_local()
+        && std::env::var("POP_SMTP_HOST")
+            .map(|h| !h.is_empty())
+            .unwrap_or(false)
 }
 
 /// Adresse publique de POP pour les liens des e-mails (POP_PUBLIC_URL, ex. https://pop.mon-studio.fr).
@@ -22,6 +24,9 @@ pub fn public_url() -> String {
 }
 
 pub async fn send(to: &str, subject: &str, body: &str) -> anyhow::Result<()> {
+    if crate::mode_local() {
+        anyhow::bail!("Pas d'e-mail depuis POP Forge : c'est pop-uefn.com qui les envoie.");
+    }
     let host = std::env::var("POP_SMTP_HOST")?;
     let port: u16 = std::env::var("POP_SMTP_PORT")
         .ok()
