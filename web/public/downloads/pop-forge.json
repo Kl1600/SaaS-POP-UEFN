@@ -1,1 +1,1 @@
-{"version": "0.3.96", "date": "2026-12-10", "notes": "· Agents en direct : crayon sur votre dernier message (ou un message en attente) pour le corriger ; l'agent reçoit la version corrigée, le fil montre « modifié » et l'ancien « remplacé »."}
+{"version": "0.3.97", "date": "2026-12-10", "notes": "· Agents en direct : choisissez le modèle de l'IA (par exemple opus, sonnet ou haiku pour Claude) au lancement (« + Agent ») et dans la conversation de l'agent.\n· Changer de modèle garde la conversation ; le choix est gardé pour chaque agent sur ce PC."}
