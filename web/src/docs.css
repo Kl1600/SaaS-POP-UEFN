@@ -76,3 +76,20 @@
 
 /* Mobile : la recherche rétrécit pour laisser la place à FR/EN et au bouton */
 @media (max-width:760px){.docs-search{min-width:0}.docs-top{gap:8px}.docs-top .docs-btn{display:none}.docs-body{background:none}}
+
+/* #1233 : sur téléphone, le menu donne aussi les liens du site, et chaque zone cliquable fait au moins 44 px. */
+.docs-site{display:none}
+@media (max-width:768px){
+  .docs-site{display:flex;flex-direction:column;gap:2px;margin:-8px 0 18px;padding-bottom:14px;border-bottom:1px solid var(--d-border)}
+  .docs-nav .docs-site a{font-weight:600;color:var(--d-text)}
+  .docs-nav .docs-site a.docs-site-btn{justify-content:center;margin-top:6px;background:var(--d-text);color:var(--d-bg)}
+  .docs-burger{align-items:center;justify-content:center;min-width:44px;min-height:44px;margin-left:-10px}
+  .docs-logo,.docs-lang{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
+  .docs-search input{align-self:stretch}
+  .docs-lang{min-width:44px;justify-content:center;padding:0 10px}
+  .docs-search{height:46px}
+  .docs-search button{min-width:44px;min-height:44px;align-items:center;justify-content:center;margin-right:-12px}
+  .docs-nav a{display:flex;align-items:center;min-height:44px}
+  .docs-outils{flex-wrap:wrap}
+  .docs-outils a,.docs-outils button{min-height:44px}
+}

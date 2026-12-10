@@ -409,3 +409,36 @@
 .v2 .vtoutes-grille{grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
 .v2 .vtoute{padding:18px;border:1px solid var(--vl);border-radius:16px;background:var(--vc)}
 .v2 .vtoute b{font-size:16px}.v2 .vtoute small{font-size:14px}
+/* #1233 : site sur téléphone. Menu burger sous 768 px, zones tactiles d'au moins 44 px, pas de promesse
+   d'installation Windows sur un téléphone (bloc .vpc : s'envoyer le lien pour le PC). */
+.v2 .vburger{display:none;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:1px solid rgba(255,255,255,.14);border-radius:11px;background:transparent;color:var(--t1);cursor:pointer}
+.v2 .vburger:hover{background:rgba(255,255,255,.06)}
+.v2 .vburger:focus-visible,.v2 .vmobile a:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.v2 .vmobile{position:absolute;left:0;right:0;top:calc(100% + 8px);padding:8px;border:1px solid rgba(255,255,255,.1);border-radius:16px;background:#141518;box-shadow:0 30px 80px rgba(0,0,0,.6);z-index:30}
+.v2 .vmobile nav{display:flex;flex-direction:column;gap:2px}
+.v2 .vmobile a{display:flex;align-items:center;min-height:48px;padding:0 12px;border-radius:10px;color:var(--t1);font-size:16px;font-weight:500;text-decoration:none}
+.v2 .vmobile a:hover{background:rgba(255,255,255,.06)}
+.v2 .vmobile a[aria-current=page]{color:#EF8D46}
+.v2 .vmobile a.bouton{justify-content:center;margin-top:8px;background:var(--v1);color:var(--vb);font-weight:600}
+.v2 .vpc{width:100%;max-width:360px;margin:16px auto 0}
+.v2 .vpc-txt{margin:0 0 12px;font-size:14px;line-height:1.5;color:rgba(245,245,244,.6)}
+.v2 .vpc-btns{display:flex;flex-wrap:wrap;gap:10px}
+.v2 .vpc-btns .vbtn{flex:1 1 150px;min-height:44px;padding:11px 14px;font-size:14px;gap:8px}
+.v2 .jam-mobile{display:flex;flex-direction:column;align-items:center}
+@media (max-width:768px){
+  .v2 .vlinks{display:none}
+  .v2 .vburger{display:inline-flex}
+  .v2 .vacts>.vbtn.petit{display:none}
+  .v2 .vnav{padding:8px 8px 8px 14px}
+  .v2 .vbrand{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
+  .v2 .vbtn,.v2 .llangbtn{min-height:44px}
+  .v2 .vtabs button{min-height:44px}
+  .v2 .vcompare summary{min-height:44px}
+  .v2 .vfcols{gap:28px 40px}
+  .v2 .vfcols div{gap:0}
+  .v2 .vfcols b{margin-bottom:4px}
+  .v2 .vfcols a{display:flex;align-items:center;min-height:44px}
+  .v2 .jam-faq details{padding:6px 0}
+  .v2 .jam-faq summary{display:flex;align-items:center;min-height:44px;padding:8px 0}
+  .v2 .jam-fenetre .jam-lien{min-height:44px}
+}

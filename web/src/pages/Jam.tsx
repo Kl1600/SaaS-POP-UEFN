@@ -9,6 +9,7 @@ import { Check, ShieldCheck, Sparkles, ListChecks, Undo2, MapPin } from '../icon
 import '../landing.css'
 import '../jam.css'
 import { compteARebours, dateJam as date, type EtatJam } from '../jamRebours'
+import { MenuMobile, estMobile } from '../components/SiteMobile'
 
 const Windows = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3zM11.5 4.4L21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.3z" /></svg>
 
@@ -56,8 +57,13 @@ export default function Jam() {
   useEffect(() => { document.title = tr("POP Forge · Game Jam 2027") }, [])
   if (!jam) return <div className="lp v2" />
   if (!jam.active) return <Navigate to="/" replace />
+  const docs = `/docs/${LANG === 'fr' ? 'fr' : 'en'}/bienvenue`
   const rebours = jam.jam_start ? compteARebours(jam.jam_start) : null
-  const installer = <button className="vbtn" onClick={() => setFenetre(true)}><Windows />{tr("Installer POP Forge")}</button>
+  // Sur un téléphone (#1233), on n'annonce pas une installation : on entre le code, Forge s'installe ensuite sur un PC.
+  const mobile = estMobile()
+  const installer = mobile ? <div className="jam-mobile"><button className="vbtn" onClick={() => setFenetre(true)}>{tr("Entrer mon code de jam")}</button>
+    <p className="vreq">{tr("POP Forge s’installe ensuite sur un PC Windows, là où tourne UEFN.")}</p></div>
+    : <button className="vbtn" onClick={() => setFenetre(true)}><Windows />{tr("Installer POP Forge")}</button>
   const jours: [string, string][] = [
     [tr("Thème et idée"), tr("On découvre le thème, on vote l’idée sur le tableau blanc, on fixe la boucle de jeu.")],
     [tr("Prototype"), tr("Ton IA monte un premier blocage dans UEFN à partir du plan 2D.")],
@@ -85,7 +91,15 @@ export default function Jam() {
     <nav className="vnav solid">
       <a href="/" onClick={e => { e.preventDefault(); nav('/') }} className="vbrand" aria-label={tr("Retour au site")}><span className="vlogo"><img src="/logo.png" alt="" /><small>Forge</small></span></a>
       <div className="vlinks"><span className="jam-menu">{tr("Jam 2027")}{rebours && <em>{rebours}</em>}</span></div>
-      <div className="vacts"><button className="vbtn petit" onClick={() => nav('/connexion')}>{tr("Se connecter")}</button></div>
+      <div className="vacts"><button className="vbtn petit" onClick={() => nav('/connexion')}>{tr("Se connecter")}</button>
+        <MenuMobile liens={[
+          { label: tr("Fonctionnalités"), href: '/#fonctionnalites', onClick: () => nav('/#fonctionnalites') },
+          { label: tr("Tarifs"), href: '/#tarifs', onClick: () => nav('/#tarifs') },
+          { label: tr("Documentation"), href: docs, onClick: () => nav(docs) },
+          { label: tr("Jam 2027"), href: '/jam', actif: true, onClick: () => document.querySelector('.lp')?.scrollTo({ top: 0, behavior: 'smooth' }) },
+          { label: tr("Se connecter"), href: '/connexion', onClick: () => nav('/connexion'), bouton: true },
+        ]} />
+      </div>
     </nav>
     <header className="vhero jam-hero">
       <span className="jam-badge"><i />{tr("Global Game Jam 2027 · du 25 au 31 janvier")}</span>

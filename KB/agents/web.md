@@ -957,3 +957,11 @@ Fait : forge/src/maj.rs : download puis Directs::tout_arreter puis install (l'in
 Piège : Forge en local : CARGO_TARGET_DIR=D:\t et BINDGEN_EXTRA_CLANG_ARGS (voir plus haut) ; Forge simulé : naviguer sur /api/me avant chaque document.write, sinon les modules ne se rejouent pas.
 Reste : essai réel d'une mise à jour avec un agent en cours (plan de la PR #1201)
 ```
+
+```
+FAIT | #1233 Site · mobile : menu burger, zones tactiles de 44 px, bouton adapté au téléphone | 10/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : components/SiteMobile.tsx : MenuMobile (burger sous 768 px dans .vnav de la vitrine et de /jam ; Fonctionnalités, Tarifs, Docs, Jam si allumée, connexion ; fermeture au clic sur un lien, au clic dehors, à Échap avec focus rendu au bouton ; focus sur le premier lien à l'ouverture), estMobile() (user-agent iPhone/iPad/Android, iPadOS par maxTouchPoints) et LienPourPC (partage du téléphone sinon mailto à soi, ou copier). Vitrine sur téléphone : plus de « Windows 10 et 11 » ni d'icône Windows sous « Rejoindre la bêta » ; /jam : « Entrer mon code de jam ». Landing va à #tarifs / #fonctionnalites à l'arrivée (liens depuis /jam et /docs). Docs : liens du site en haut du sommaire sur téléphone, Échap ferme. CSS mobile (≤ 768 px) : min 44 px sur liens du pied, boutons, onglets, langue, recherche et sommaire de la doc.
+Piège : à 1440 px, captures pixel par pixel identiques à main (/, /jam, /docs). La vitrine est sombre seulement ; la doc suit le thème du système. Pages légales non touchées (Kl1600). Le bouton « Télécharger » de l'espace (/forge, EspaceSite) n'est pas adapté au téléphone.
+Reste : essai sur un vrai téléphone après déploiement
+```

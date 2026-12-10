@@ -6003,5 +6003,16 @@ const EN: Record<string, string> = {
   "Changement sans uid.": "Change without uid.",
   "Changement sans ligne.": "Change without row.",
   "Map inconnue dans cette base.": "Map unknown in this database.",
+  "Fermer le menu": "Close menu",
+  "Ouvrir le menu": "Open menu",
+  "Menu du site": "Site menu",
+  "POP Forge, à installer sur ton PC Windows": "POP Forge, to install on your Windows PC",
+  "POP Forge s’installe sur un PC Windows, là où tourne UEFN. Envoie-toi le lien pour l’ouvrir sur ton PC.": "POP Forge installs on a Windows PC, where UEFN runs. Send yourself the link to open it on your PC.",
+  "M’envoyer le lien": "Send me the link",
+  "Copier le lien": "Copy link",
+  "Entrer mon code de jam": "Enter my jam code",
+  "POP Forge s’installe ensuite sur un PC Windows, là où tourne UEFN.": "POP Forge then installs on a Windows PC, where UEFN runs.",
+  "Fonctionnalités": "Features",
+  "Tarifs": "Pricing",
 }
 export default EN

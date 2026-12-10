@@ -14,6 +14,7 @@ import { api } from '../api'
 import { compteARebours, type EtatJam } from '../jamRebours'
 import { useI18n, resetHtmlLang } from '../i18n'
 import { NOUVEAUTES } from '../nouveautes'
+import { MenuMobile, LienPourPC, estMobile } from '../components/SiteMobile'
 
 // Tarifs : à ajuster ici. Les textes viennent du dictionnaire de langue ; ici seulement les prix et les cases du tableau.
 // Offre du 30/11 (#892, #918) : la version gratuite (une map) et un seul abonnement, Forge Pro.
@@ -99,6 +100,10 @@ export default function Landing() {
   const [wait, setWait] = useState(false)
   useEffect(() => { document.title = t.meta.title }, [t])
   useEffect(() => resetHtmlLang, [])
+  // Arrivée sur /#tarifs ou /#fonctionnalites (menu de la page Jam, #1233) : on va à la section.
+  useEffect(() => { const h = location.hash.slice(1); if (h) window.setTimeout(() => document.getElementById(h)?.scrollIntoView({ block: 'start' }), 60) }, [])
+  // Téléphone ou tablette (#1233) : POP Forge ne s'y installe pas, le bouton ne le promet pas.
+  const [mobile] = useState(estMobile)
   const aller = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const go = (id: string) => (e: React.MouseEvent) => { e.preventDefault(); aller(id) }
   const ouvrir = (f: Fonction) => { if (f.tab !== undefined) { setOnglet(f.tab); aller('fonctionnalites') } else aller(f.to ?? 'fonctionnalites') }
@@ -113,7 +118,10 @@ export default function Landing() {
   const nouveautes = NOUVEAUTES().filter(n => n.tag === 'nouveau').slice(0, 3)
   const jour = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(lang.html, { day: 'numeric', month: 'short' })
   const tab = v.tabs[onglet]
-  const Bouton = ({ fin }: { fin?: boolean }) => <>
+  const Bouton = ({ fin }: { fin?: boolean }) => mobile ? <>
+    <button className="vbtn" onClick={signup}>{t.nav.join}</button>
+    <LienPourPC lien={location.origin + '/'} />
+  </> : <>
     <button className="vbtn" onClick={signup}><Windows />{t.nav.join}</button>
     <p className="vreq">{fin ? v.finalReq : v.req}</p>
   </>
@@ -134,6 +142,14 @@ export default function Landing() {
         <LangPicker />
         {me ? <button className="vbtn petit" onClick={() => nav('/')}><LayoutGrid size={15} />Dashboard</button>
           : <button className="vbtn petit" onClick={() => nav('/connexion')}>{t.nav.login}</button>}
+        <MenuMobile liens={[
+          { label: t.nav.features, href: '#fonctionnalites', onClick: () => aller('fonctionnalites') },
+          { label: t.nav.pricing, href: '#tarifs', onClick: () => aller('tarifs') },
+          { label: DOCS[lang.code] ?? 'Documentation', href: docs, onClick: () => nav(docs) },
+          ...(jam?.active ? [{ label: tr("Jam 2027"), href: '/jam', onClick: () => nav('/jam') }] : []),
+          me ? { label: 'Dashboard', href: '/', onClick: () => nav('/'), bouton: true }
+            : { label: t.nav.login, href: '/connexion', onClick: () => nav('/connexion'), bouton: true },
+        ]} />
       </div>
     </nav>
 
