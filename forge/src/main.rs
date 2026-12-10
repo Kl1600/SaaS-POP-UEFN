@@ -143,7 +143,6 @@ fn autoriser(app: &AppHandle, u: &Url) {
         .permission("allow-direct-autoriser")
         .permission("allow-direct-mode")
         .permission("allow-direct-interrompre")
-        .permission("allow-direct-modifier")
         .permission("allow-connexion-claude")
         .permission("allow-claude-installer")
         .permission("allow-codex-installer")
@@ -1054,14 +1053,8 @@ fn direct_ecrire(
     if devant {
         direct::interrompre(&d, agent, par.as_deref().unwrap_or_default())?;
     }
-    direct::ecrire(
-        &d,
-        agent,
-        t,
-        &images,
-        &vignettes.unwrap_or_default(),
-        devant,
-    )
+    let vignettes = vignettes.unwrap_or_default();
+    direct::ecrire(&d, agent, t, &images, &vignettes, devant)
 }
 
 /// Interrompt le tour en cours d'un agent en direct (#1018) ; `par` : le nom affiché dans le fil.
@@ -1072,22 +1065,6 @@ fn direct_interrompre(
     par: String,
 ) -> Result<bool, String> {
     direct::interrompre(&d, agent, &par)
-}
-
-/// Modifie le dernier message envoyé à un agent en direct, ou un message encore en attente (#1018).
-#[tauri::command]
-fn direct_modifier(
-    d: tauri::State<'_, direct::Directs>,
-    agent: i64,
-    id: u64,
-    texte: String,
-    par: String,
-) -> Result<(), String> {
-    let t = texte.trim();
-    if t.is_empty() || t.len() > 8000 {
-        return Err("Message vide ou trop long.".into());
-    }
-    direct::modifier(&d, agent, id, t, &par)
 }
 
 /// Réponse de l'humain à une demande d'autorisation de Claude Code (#613) : `oui`, `toujours` ou `non`.
@@ -1869,7 +1846,6 @@ fn main() {
             direct_nouvelle_conversation,
             direct_mode,
             direct_interrompre,
-            direct_modifier,
             direct_autoriser,
             connexion_claude,
             claude_installer,

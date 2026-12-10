@@ -6030,18 +6030,10 @@ const EN: Record<string, string> = {
   "Retour à l’accueil": "Back to the home page",
   "Lire la documentation": "Read the documentation",
  "en attente": "queued",
- "remplacé": "replaced",
- "modifié": "edited",
- "Modifier ce message": "Edit this message",
  "{0} ne répondait pas à l’interruption : relancé en reprenant sa session.": "{0} did not respond to the interruption: restarted, resuming its session.",
  "Interrompu par {0}": "Interrupted by {0}",
  "Interrompu": "Interrupted",
- "Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour interrompre un agent.": "Update Forge (Settings → Check for updates) to interrupt an agent.",
- "Modifier le message": "Edit the message",
- "Échap pour annuler": "Esc to cancel",
- "Ctrl+Entrée": "Ctrl+Enter",
  "Interrompre et envoyer": "Interrupt and send",
- "Échap": "Esc",
  "Interrompre": "Interrupt",
 }
 export default EN
