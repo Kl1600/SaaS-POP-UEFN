@@ -310,3 +310,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : consigne_direct pour direct_ouvrir ; instructions MCP selon api_tokens.forge ; Forge 0.3.90
 Piège : Forge ne compile pas en local sans SDK Vulkan (whisper-rs-sys) : le workflow relais Windows le fait
 ```
+
+```
+FAIT | #1205 Forge hybride · Forge sert le MCP en local et les agents s'y connectent | 10/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : forge/src/mcp_local.rs : 127.0.0.1:47810/mcp relayé au POP choisi ; configs Claude/Codex/Gemini/Cursor dessus ; Forge 0.3.94 testé sur le vrai PC
+Reste : #1215 servir des outils en local
+Piège : Forge ne compile pas sans les en-têtes C de VS (whisper-rs-sys) ; tester un module à part, compilation complète par « relais Windows »
+```
