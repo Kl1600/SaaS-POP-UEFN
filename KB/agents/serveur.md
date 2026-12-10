@@ -593,3 +593,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : mcp.rs create_token renumérote « IA · agent N » si l'agent actif d'un autre membre de la map le porte (numero_libre_map) et renvoie name ; renommer refuse un nom porté par un autre agent actif de la map ; list_agents rend human et mine ; Tasks.tsx affiche « agent (humain) » pour l'agent d'un autre membre
 Reste : à voir dans le vrai Forge avec deux membres ; les agents déjà créés gardent leur nom
 ```
+
+```
+FAIT | #1212 Forge hybride · pop-server en bibliothèque avec un mode local | 10/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : server/src/lib.rs (run, serve, Config::from_env / Config::local) ; mode Local : 127.0.0.1, sauvegarde seule, ni e-mail ni Stripe, routes VPS en 404
+Reste : #1213 migration de synchronisation
+Piège : le mode vaut pour tout le processus (OnceLock) : un test du mode Local va dans server/tests/, jamais dans les tests du crate
+```
