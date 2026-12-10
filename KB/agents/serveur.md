@@ -593,3 +593,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : mcp.rs create_token renumérote « IA · agent N » si l'agent actif d'un autre membre de la map le porte (numero_libre_map) et renvoie name ; renommer refuse un nom porté par un autre agent actif de la map ; list_agents rend human et mine ; Tasks.tsx affiche « agent (humain) » pour l'agent d'un autre membre
 Reste : à voir dans le vrai Forge avec deux membres ; les agents déjà créés gardent leur nom
 ```
+
+```
+FAIT | #1227 Forge hybride · Copie initiale d'une map et accès de Forge à la synchronisation par le jeton du relais | 10/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0099 (lignes existantes dans sync_log) ; /api/sync accepte le Bearer du relais (sa map seulement) ; agents dans les catalogues ; sync_api::ecrire_catalogues et appliquer_recus
+Reste : #1215 client dans Forge
+Piège : catalogues en ON CONFLICT DO UPDATE, jamais REPLACE (supprimerait en cascade)
+```
