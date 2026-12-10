@@ -17,7 +17,7 @@ import { estForge } from '../session'
 /** Abonnement seul, dans un navigateur (#875) : choisir, changer ou résilier l'offre (résiliation en ligne). */
 export function Abonnement() {
   return <main className="content">
-    <PageHead title={tr("Abonnement")} help={tr("Ton offre, son paiement et sa résiliation.")} />
+    <PageHead title={tr("Abonnement")} help={tr("Votre offre, son paiement et sa résiliation.")} />
     <BillingSettings />
   </main>
 }

@@ -145,7 +145,7 @@ pub async fn discord_register(
         .filter(|s| !s.is_empty())
         .ok_or_else(|| bad("Jeton du bot manquant."))?;
     let cmds = json!([
-        { "name": "tache-suivante", "description": "Ta prochaine tâche POP", "type": 1 },
+        { "name": "tache-suivante", "description": "Votre prochaine tâche POP", "type": 1 },
         { "name": "fini", "description": "Marquer une tâche POP comme faite", "type": 1, "options": [{ "name": "numero", "description": "Numéro de la tâche", "type": 4, "required": true }] },
         { "name": "rapport", "description": "Rapport du jour de la map", "type": 1 }
     ]);
@@ -254,7 +254,7 @@ pub async fn discord_hook(
         "rapport" => Ok(reply(&crate::report_text(&st, mid).await?)),
         "tache-suivante" => {
             let Some(uid) = uid else {
-                return Ok(reply(&format!("Ton pseudo Discord « {handle} » n’est relié à aucun membre POP. Un admin peut le relier dans Équipe et intégrations → Discord.")));
+                return Ok(reply(&format!("Votre pseudo Discord « {handle} » n’est relié à aucun membre POP. Un admin peut le relier dans Équipe et intégrations → Discord.")));
             };
             let t: Option<(i64, String, String)> = sqlx::query_as("SELECT number, title, status FROM tasks WHERE map_id = ? AND assignee_id = ? AND status IN ('doing', 'todo') ORDER BY status = 'doing' DESC, planned_day IS NULL, planned_day, number LIMIT 1").bind(mid).bind(uid).fetch_optional(&st.db).await?;
             Ok(reply(&match t {
@@ -266,12 +266,14 @@ pub async fn discord_hook(
                         "Prochaine :"
                     }
                 ),
-                None => "Aucune tâche à faire pour toi. 🎉".into(),
+                None => "Aucune tâche à faire pour vous. 🎉".into(),
             }))
         }
         "fini" => {
             let Some(uid) = uid else {
-                return Ok(reply("Ton pseudo Discord n’est relié à aucun membre POP."));
+                return Ok(reply(
+                    "Votre pseudo Discord n’est relié à aucun membre POP.",
+                ));
             };
             let role: String = sqlx::query_scalar(
                 "SELECT role FROM memberships WHERE studio_id = ? AND user_id = ?",

@@ -1504,7 +1504,7 @@ function MenuPerso({ p, cats, fixe, fermer, titres, categorie, onglet, epingler,
   return <div ref={ref} className="forge-perso" role="dialog" aria-label={tr("Personnaliser le menu")} style={place}>
     <div className="perso-tete">
       <b>{tr("Personnaliser le menu")}</b>
-      <span>{tr("Épingle tes pages du quotidien, masque les autres.")}</span>
+      <span>{tr("Épinglez vos pages du quotidien, masquez les autres.")}</span>
     </div>
     <div className="perso-liste">
       <div className="perso-ligne"><LayoutList size={18} strokeWidth={1.5} /><span>{tr("Titres de section")}</span><Interrupteur on={!p.sansTitres} label={tr("Afficher les titres de section")} changer={titres} /></div>

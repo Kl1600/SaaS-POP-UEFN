@@ -26,7 +26,7 @@ function Barre() {
   const { me } = useApp()
   const loc = useLocation()
   const lien = ({ isActive }: { isActive: boolean }) => isActive ? 'on' : ''
-  const offre = me?.trial_until ? tr("Forge Pro · essai jusqu’au {0}", [finEssai(me.trial_until)]) : me?.plan === 'pro' ? "Forge Pro" : tr("Version gratuite")
+  const offre = me?.trial_until ? tr("Forge Pro · essai jusqu’au {0}", [finEssai(me.trial_until)]) : me?.plan === 'pro' ? "Forge Pro" : me?.beta ? tr("Accès bêta") : tr("Version gratuite")
   return <aside className="side esp-side">
     <div className="brand esp-brand"><Link to="/vitrine" aria-label={tr("POP, la vitrine")}><img src="/logo.png" alt="POP" /></Link><small>Forge</small></div>
     <nav className="nav" aria-label={tr("Mon espace")}>
@@ -82,11 +82,11 @@ export function TelechargerForge() {
   const [refus, setRefus] = useState('')
   useEffect(() => { api.get('/api/forge/download').then(setInfo).catch((e: any) => setRefus(e.message)) }, [])
   const essai = me?.trial_until ? finEssai(me.trial_until) : null
-  const offre = essai ? tr("Forge Pro · essai jusqu’au {0}", [essai]) : me?.plan === 'pro' ? "Forge Pro" : tr("Version gratuite")
+  const offre = essai ? tr("Forge Pro · essai jusqu’au {0}", [essai]) : me?.plan === 'pro' ? "Forge Pro" : me?.beta ? tr("Accès bêta : maps illimitées pendant la bêta") : tr("Version gratuite")
   const etapes = [
-    [tr("Installe"), tr("Lance l’installateur sur le PC où UEFN est installé.")],
-    [tr("Connecte-toi"), tr("Avec ton compte POP, le même qu’ici.")],
-    [tr("Relie tes maps"), tr("Accueil → « Créer les maps et relier » : une map par projet UEFN.")],
+    [tr("Installez"), tr("Lancez l’installateur sur le PC où UEFN est installé.")],
+    [tr("Connectez-vous"), tr("Avec votre compte POP, le même qu’ici.")],
+    [tr("Reliez vos maps"), tr("Accueil → « Créer les maps et relier » : une map par projet UEFN.")],
   ]
   const contenu = <main className="content esp">
     <span className="esp-fil">{tr("Mon espace")} / POP Forge</span>
@@ -105,7 +105,7 @@ export function TelechargerForge() {
       </div>
       {info?.available && <a className="esp-btn" href={info.url} download><Windows />{tr("Télécharger")}</a>}
     </section>
-    <p className="esp-intro">{tr("Tout se passe dans POP Forge : maps, tâches, pages, tableau blanc, planning, équipe, lancement et tes IA. Ici, tu gères seulement ton compte et ton abonnement.")}</p>
+    <p className="esp-intro">{tr("Tout se passe dans POP Forge : maps, tâches, pages, tableau blanc, planning, équipe, lancement et vos IA. Ici, vous gérez seulement votre compte et votre abonnement.")}</p>
 
     <h2 className="esp-h2">{tr("Bien démarrer")}</h2>
     <section className="esp-grille trois">
@@ -117,7 +117,7 @@ export function TelechargerForge() {
         <ul>
           <li>{tr("Windows 10 ou 11, 64 bits.")}</li>
           <li>{tr("Unreal Editor for Fortnite (UEFN) installé, avec son serveur MCP pour piloter le projet.")}</li>
-          <li>{tr("Un compte POP : gratuit pour une map, Forge Pro pour des maps illimitées.")}</li>
+          <li>{tr("Un compte POP : gratuit pour une map, Forge Pro pour des maps illimitées. Pendant la bêta, les comptes bêta ont les maps illimitées sans payer.")}</li>
         </ul>
       </div>
       <div className="esp-carte doux">
