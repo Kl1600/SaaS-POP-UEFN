@@ -14,26 +14,29 @@ pub const SQL_PRO: &str = "((u.plan = 'pro' AND (u.plan_source <> 'stripe' OR u.
 /// Bêta (#924, décision du 30/11 « les comptes bêta gardent leur accès pendant la bêta ») : la bêta dure tant que la
 /// variable d'environnement `POP_BETA` ne vaut pas `0`. Mettre `POP_BETA=0` sur le serveur termine la bêta.
 pub fn beta_en_cours() -> bool {
+    #[cfg(test)]
+    if HORS_BETA.with(|h| h.get()) {
+        return false;
+    }
     std::env::var("POP_BETA")
         .map(|v| v.trim() != "0")
         .unwrap_or(true)
 }
-/// Condition SQL « compte bêta », sur la table users aliasée `u` : compte créé ou passé en bêta par l'équipe
-/// (`plan_source = 'manual'`) ou inscrit avec un lien d'accès de la liste d'attente de la bêta.
-pub const SQL_BETA: &str = "(u.plan_source = 'manual' OR EXISTS (SELECT 1 FROM waitlist w WHERE w.registered_user = u.id))";
+#[cfg(test)]
+thread_local! {
+    static HORS_BETA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
-/// Le compte est-il un compte bêta, la bêta étant en cours ? (maps illimitées pendant la bêta, #924)
-pub async fn user_beta(st: &AppState, uid: i64) -> Result<bool, AppError> {
-    if !beta_en_cours() {
-        return Ok(false);
-    }
-    Ok(sqlx::query_scalar::<_, i64>(crate::sql!(
-        "SELECT COUNT(*) FROM users u WHERE u.id = ? AND {SQL_BETA}"
-    ))
-    .bind(uid)
-    .fetch_one(&st.db)
-    .await?
-        > 0)
+/// Tests (#1239) : fait comme si la bêta était finie, pour ce test seulement (chaque test tokio tourne sur son fil).
+#[cfg(test)]
+pub fn test_hors_beta() {
+    HORS_BETA.with(|h| h.set(true));
+}
+
+/// Le compte est-il en version bêta ? Décision du 10/12 (#1239) : pendant la bêta, tous les comptes ont la version
+/// bêta (maps illimitées) ; après la bêta (`POP_BETA=0`), aucun.
+pub async fn user_beta(_st: &AppState, _uid: i64) -> Result<bool, AppError> {
+    Ok(beta_en_cours())
 }
 
 /// Nombre de maps permis au compte : `None` = illimité (Forge Pro, essai en cours, compte bêta pendant la bêta),
@@ -46,18 +49,22 @@ pub async fn limite_maps(st: &AppState, uid: i64) -> Result<Option<i64>, AppErro
     }
 }
 
-/// Version gratuite (#892) : une map par compte. Un compte bêta n'est pas limité pendant la bêta (#924). Créer une map dans un studio dont un propriétaire n'a pas Forge Pro
-/// (ni bêta Pro, ni essai en cours) est refusé dès que ce propriétaire a déjà une map dans ses studios. Un studio sans
-/// propriétaire (données anciennes, tests) n'est pas limité.
+/// Version gratuite (#892) : une map par compte, hors bêta (pendant la bêta, aucune limite : #1239). Créer une map dans un
+/// studio dont un propriétaire n'a pas Forge Pro (ni essai en cours) est refusé dès que ce propriétaire a déjà une map
+/// dans ses studios. Un studio sans propriétaire (données anciennes, tests) n'est pas limité.
 pub async fn verifier_nouvelle_map(st: &AppState, sid: i64) -> Result<(), AppError> {
-    let beta = if beta_en_cours() {
-        format!("AND NOT {SQL_BETA}")
-    } else {
-        String::new()
-    };
+    // Pendant la bêta, tous les comptes ont des maps illimitées (#1239).
+    if beta_en_cours() {
+        return Ok(());
+    }
+    verifier_hors_beta(st, sid).await
+}
+
+/// Limite de la version gratuite, appliquée hors bêta.
+async fn verifier_hors_beta(st: &AppState, sid: i64) -> Result<(), AppError> {
     let bloque: Option<i64> = sqlx::query_scalar(crate::sql!(
         "SELECT u.id FROM memberships m JOIN users u ON u.id = m.user_id
-          WHERE m.studio_id = ? AND m.role = 'owner' AND NOT COALESCE({SQL_PRO}, 0) {beta}
+          WHERE m.studio_id = ? AND m.role = 'owner' AND NOT COALESCE({SQL_PRO}, 0)
             AND (SELECT COUNT(*) FROM maps mp JOIN memberships o ON o.studio_id = mp.studio_id
                   WHERE o.user_id = u.id AND o.role = 'owner') >= 1
           LIMIT 1"
@@ -301,9 +308,8 @@ mod tests_gratuit {
         crate::studio::insert_map(&st, sid, "Une", "", None)
             .await
             .unwrap();
-        let e = crate::studio::insert_map(&st, sid, "Deux", "", None)
-            .await
-            .unwrap_err();
+        // Hors bêta (#1239 : pendant la bêta, pas de limite) : la 2e map est refusée.
+        let e = super::verifier_hors_beta(&st, sid).await.unwrap_err();
         assert!(format!("{e:?}").contains("gratuit_une_map"));
         sqlx::query("UPDATE users SET plan = 'pro', plan_source = 'manual' WHERE id = ?")
             .bind(u)
@@ -325,8 +331,8 @@ mod tests_gratuit {
             .unwrap();
     }
 
-    // #924 : pendant la bêta, un compte bêta sans Forge Pro (créé par l'équipe, ou inscrit par la liste d'attente)
-    // crée plusieurs maps ; un compte gratuit hors bêta reste à une map.
+    // #924, #1239 : pendant la bêta, tout compte sans Forge Pro crée plusieurs maps ; hors bêta, un compte gratuit reste à
+    // une map.
     async fn studio_de(st: &crate::AppState, email: &str, source: &str) -> (i64, i64) {
         let u: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash, plan, plan_source) VALUES (?, 'B', 'x', 'starter', ?) RETURNING id")
             .bind(email).bind(source).fetch_one(&st.db).await.unwrap();
@@ -364,16 +370,20 @@ mod tests_gratuit {
                 .await
                 .unwrap();
         }
-        // Compte gratuit hors bêta : une map, puis refus.
+        // #1239 : pendant la bêta, un compte tout neuf (ni équipe, ni liste d'attente) a aussi des maps illimitées.
         let (g, gsid) = studio_de(&st, "gratuit@a.fr", "trial").await;
-        crate::studio::insert_map(&st, gsid, "Une", "", None)
-            .await
-            .unwrap();
-        let e = crate::studio::insert_map(&st, gsid, "Deux", "", None)
-            .await
-            .unwrap_err();
+        for n in ["Une", "Deux"] {
+            crate::studio::insert_map(&st, gsid, n, "", None)
+                .await
+                .unwrap();
+        }
+        assert!(crate::billing::user_beta(&st, g).await.unwrap());
+        assert_eq!(crate::billing::limite_maps(&st, g).await.unwrap(), None);
+        // Hors bêta (POP_BETA=0), la version gratuite reste limitée à une map.
+        let e = super::verifier_hors_beta(&st, gsid).await.unwrap_err();
         assert!(format!("{e:?}").contains("gratuit_une_map"));
-        assert!(!crate::billing::user_beta(&st, g).await.unwrap());
-        assert_eq!(crate::billing::limite_maps(&st, g).await.unwrap(), Some(1));
+        let (h, hsid) = studio_de(&st, "neuf@a.fr", "trial").await;
+        let _ = h;
+        assert!(super::verifier_hors_beta(&st, hsid).await.is_ok());
     }
 }
