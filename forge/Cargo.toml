@@ -24,6 +24,9 @@ url = "2"
 tokio = { version = "1", features = ["time", "net"] }
 # MCP local (#1205) : les IA de Forge parlent à 127.0.0.1:47810, relayé au POP choisi.
 axum = "0.8"
+# Serveur POP local (#1215) : la bibliothèque pop-server en mode local, et sa base SQLite.
+pop-server = { path = "../server" }
+sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 # UEFN Link (#77) : le relais tourne dans Forge.
 pop-link = { path = "../link" }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
