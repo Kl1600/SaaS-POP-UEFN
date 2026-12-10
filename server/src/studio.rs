@@ -1080,7 +1080,8 @@ mod tests {
 
     #[tokio::test]
     async fn gratuit_studio_avec_map_refuse_sans_studio_vide() {
-        // #925 : compte gratuit qui a déjà une map → refus clair, aucun studio créé.
+        crate::billing::test_hors_beta(); // #1239 : la limite ne vaut qu'après la bêta
+                                          // #925 : compte gratuit qui a déjà une map → refus clair, aucun studio créé.
         let st = crate::test_state().await;
         let u = compte(&st).await;
         sqlx::query("UPDATE users SET plan = 'starter', plan_source = 'trial', trial_until = NULL WHERE id = ?")

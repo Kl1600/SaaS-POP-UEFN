@@ -437,7 +437,8 @@ mod tests {
 
     #[tokio::test]
     async fn gratuit_relie_une_map_et_le_dit() {
-        // #925 : compte gratuit, 3 projets UEFN → 1 map créée et reliée, message clair pour les 2 autres.
+        crate::billing::test_hors_beta(); // #1239 : la limite ne vaut qu'après la bêta
+                                          // #925 : compte gratuit, 3 projets UEFN → 1 map créée et reliée, message clair pour les 2 autres.
         let st = crate::test_state().await;
         let (perso, u) = user(&st, "g@a.fr").await;
         sqlx::query("UPDATE users SET plan = 'starter', plan_source = 'trial', trial_until = NULL WHERE id = ?")
