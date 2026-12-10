@@ -593,3 +593,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : mcp.rs create_token renumérote « IA · agent N » si l'agent actif d'un autre membre de la map le porte (numero_libre_map) et renvoie name ; renommer refuse un nom porté par un autre agent actif de la map ; list_agents rend human et mine ; Tasks.tsx affiche « agent (humain) » pour l'agent d'un autre membre
 Reste : à voir dans le vrai Forge avec deux membres ; les agents déjà créés gardent leur nom
 ```
+
+```
+FAIT | #1214 Forge hybride · API de synchronisation du VPS, avec fusion et conflits | 10/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : server/src/sync_api.rs : GET/POST /api/sync/maps/{mid} (fusion par champ avec « avant », conflits), GET /api/sync/catalogues (empreinte)
+Reste : #1215 client dans Forge (appels réels pas encore testés)
+Piège : INSERT … RETURNING ne voit pas le sync_uid du trigger : relire la ligne ; une FK voyage en sync_uid
+```
