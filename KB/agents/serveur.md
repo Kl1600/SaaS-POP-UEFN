@@ -593,3 +593,9 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : mcp.rs create_token renumérote « IA · agent N » si l'agent actif d'un autre membre de la map le porte (numero_libre_map) et renvoie name ; renommer refuse un nom porté par un autre agent actif de la map ; list_agents rend human et mine ; Tasks.tsx affiche « agent (humain) » pour l'agent d'un autre membre
 Reste : à voir dans le vrai Forge avec deux membres ; les agents déjà créés gardent leur nom
 ```
+```
+FAIT | #1234 Site · référencement et vraie page 404 (titres, descriptions, Open Graph, robots.txt, sitemap.xml) | 10/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : site.rs injecte titre, description, Open Graph et hreflang dans index.html (langue : ?lang, /docs/{fr,en}, Accept-Language) ; /robots.txt, /sitemap.xml ; adresse hors liste APP → 404 et NotFound.tsx
+Reste : aperçu Discord à voir après déploiement ; nouvelle route de l'appli → l'ajouter à APP
+```

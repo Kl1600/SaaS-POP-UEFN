@@ -84,6 +84,7 @@ mod roles;
 mod s3;
 mod scenarios;
 mod security;
+mod site;
 mod skills;
 mod stripe;
 mod studio;
@@ -118,10 +119,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Instant,
 };
-use tower_http::{
-    limit::RequestBodyLimitLayer,
-    services::{ServeDir, ServeFile},
-};
+use tower_http::limit::RequestBodyLimitLayer;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -1261,9 +1259,12 @@ pub async fn serve(cfg: Config, listener: tokio::net::TcpListener) -> anyhow::Re
             _ => unreachable!("tâche de fond inconnue : {t}"),
         }
     }
-    let web = &cfg.web_dir;
-    let spa = ServeDir::new(web).fallback(ServeFile::new(format!("{web}/index.html")));
-    let mut app = api().fallback_service(spa);
+    // Fichiers de l'interface, sinon la page avec son titre et son aperçu, ou une vraie 404 (#1234).
+    let web = cfg.web_dir.clone();
+    let mut app = api()
+        .route("/robots.txt", get(site::robots))
+        .route("/sitemap.xml", get(site::sitemap))
+        .fallback(move |req: Request<Body>| site::servir(web.clone(), req));
     if local {
         app = app.layer(middleware::from_fn(local_seulement));
     }

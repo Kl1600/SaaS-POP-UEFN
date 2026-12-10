@@ -2,7 +2,7 @@
 // Le français est chargé d'office ; les autres langues sont chargées à la demande.
 import { useSyncExternalStore } from 'react'
 import fr, { type Dict } from './fr'
-import { LANG as APP_LANG } from './t'
+import { LANG as APP_LANG, langueAdresse } from './t'
 import fFR from 'flag-icons/flags/4x3/fr.svg'
 import fGB from 'flag-icons/flags/4x3/gb.svg'
 import fES from 'flag-icons/flags/4x3/es.svg'
@@ -60,6 +60,7 @@ function initial(): Lang {
   let saved: string | null = null
   try { saved = localStorage.getItem(KEY) } catch { /* stockage indisponible */ }
   const byCode = (c: string | null) => c ? LANGS.find(l => l.code.toLowerCase() === c.toLowerCase()) : undefined
+  if (byCode(langueAdresse())) return byCode(langueAdresse())!
   if (byCode(saved)) return byCode(saved)!
   for (const n of (navigator.languages?.length ? navigator.languages : [navigator.language || 'en'])) {
     const exact = byCode(n); if (exact) return exact

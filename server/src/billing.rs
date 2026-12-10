@@ -236,7 +236,7 @@ fn derniere_forge(dir: &std::path::Path, origine: &str) -> axum::response::Respo
 }
 
 /// Adresse publique de ce POP : `POP_PUBLIC_URL`, sinon l'hôte de la requête.
-fn origine(h: &axum::http::HeaderMap) -> String {
+pub(crate) fn origine(h: &axum::http::HeaderMap) -> String {
     if let Ok(u) = std::env::var("POP_PUBLIC_URL") {
         return u.trim_end_matches('/').to_string();
     }
