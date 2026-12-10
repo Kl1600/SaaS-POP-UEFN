@@ -325,3 +325,11 @@ Fait : direct.rs : corriger/modifier (message en attente remplacé dans la file 
 Constat : resume_session_at (reprise à un message) n'existe que dans le SDK Python ≥ 0.2.137, pas comme option documentée de la CLI : non utilisé
 Reste : essai avec le vrai Claude Code dans Forge (Kl1600)
 ```
+
+```
+FAIT | #1246 Forge · agents en direct : choisir le modèle de l'IA | 10/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : champ « Modèle de … » (+ Agent et conversation de l'agent), gardé par agent (reprises) ; Claude : --model, relance --resume ; Codex : -c model="…" (exec resume n'a pas --model) ; Cursor, Antigravity : --model ; Forge 0.3.97
+Sources : code.claude.com/docs/en/model-config (alias default, opus, sonnet, haiku…) ; learn.chatgpt.com/docs/cli/reference (-c, --model ; codex debug models) et learn.chatgpt.com/docs/config-file/config-sample (clé model) ; cursor.com/docs/cli/reference/parameters (--model, agent models ; copie du 26/06/2026, la page redirige maintenant) ; antigravity.google/docs/cli/reference (--model, agy models)
+Reste : aucune liste lue dans l'outil installé (formats non documentés) : alias de Claude proposés + champ libre ; essai avec le vrai Claude dans Forge (Kl1600)
+```

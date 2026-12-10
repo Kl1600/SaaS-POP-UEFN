@@ -50,6 +50,26 @@ export const IA_DIRECTES: Record<string, { outil: string; installer: string; con
 const CLE_MODE_AUTO = 'pop.forge.claude.auto'
 const lireModeAuto = () => { try { return localStorage.getItem(CLE_MODE_AUTO) !== '0' } catch { return true } }
 const garderModeAuto = (v: boolean) => { try { localStorage.setItem(CLE_MODE_AUTO, v ? '1' : '0') } catch { /* stockage indisponible */ } }
+/** Modèle de l'IA d'un agent en direct (#1246) : alias documentés par l'outil, proposés dans le champ (Claude Code :
+ * code.claude.com/docs/en/model-config) ; on peut aussi écrire un autre nom. Vide : le modèle par défaut de l'outil.
+ * Gardé sur ce PC pour les prochains agents de cette IA ; Forge garde aussi celui de chaque agent. */
+const ALIAS_MODELES: Record<string, string[]> = { Claude: ['opus', 'sonnet', 'haiku'] }
+const LISTE_MODELES: Record<string, string> = { Codex: 'codex debug models', Cursor: 'agent models', Gemini: 'agy models' }
+const cleModele = (n: string) => 'pop.forge.modele.' + n
+const lireModele = (n: string) => { try { return localStorage.getItem(cleModele(n)) ?? '' } catch { return '' } }
+const garderModele = (n: string, v: string) => { try { localStorage.setItem(cleModele(n), v) } catch { /* stockage indisponible */ } }
+function ChoixModele({ ia, valeur, choisir }: { ia: string; valeur: string; choisir: (v: string) => void }) {
+  const [v, setV] = useState(valeur)
+  useEffect(() => setV(valeur), [valeur])
+  const valider = () => { if (v.trim() !== valeur) choisir(v.trim()) }
+  const liste = LISTE_MODELES[ia]
+  return <label className="term-modele" title={liste ? tr("Noms des modèles : commande « {0} » dans un terminal.", [liste]) : undefined}>
+    <span className="term-doux">{tr("Modèle de {0}", [ia])}</span>
+    <input list={`modeles-${ia}`} value={v} maxLength={80} placeholder={tr("par défaut")} aria-label={tr("Modèle de {0}", [ia])}
+      onChange={e => setV(e.target.value)} onBlur={valider} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); valider() } }} />
+    <datalist id={`modeles-${ia}`}>{(ALIAS_MODELES[ia] ?? []).map(m => <option key={m} value={m} />)}</datalist>
+  </label>
+}
 const PHRASE_MODE_AUTO = "Claude modifie les fichiers et lance les commandes sans vous demander ; il ne vous demande que ce qui lui paraît risqué. Les suppressions dans UEFN sont faites aussitôt et se restaurent depuis le journal."
 const PHRASE_DEMANDER = "Claude vous demande avant de modifier un fichier ou de lancer une commande."
 
@@ -100,7 +120,9 @@ function AgentArrete({ a, relancer, interrompu }: { a: any; relancer: () => Prom
 /** Ouvre une IA en direct sur le PC (#466, #501, #621) avec sa clé d'agent de Forge ; renvoie l'agent. */
 export async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Invoke, nom = 'Claude', outil = 'claude_code', kind = outil): Promise<number> {
   const cle = await api.post<{ id: number; token: string }>('/api/me/tokens', { name: nom, kind, scope: 'write', map: mapId, forge: true })
-  try { await invoke('direct_ouvrir', { outil, token: cle.token, map, agent: cle.id, ...(outil === 'claude_code' ? { auto: lireModeAuto() } : {}) }); return cle.id }
+  // Modèle choisi pour cette IA (#1246), envoyé seulement s'il y en a un (un Forge plus ancien ne connaît pas l'option).
+  const modele = lireModele(Object.keys(IA_DIRECTES).find(n => IA_DIRECTES[n].outil === outil) ?? '')
+  try { await invoke('direct_ouvrir', { outil, token: cle.token, map, agent: cle.id, ...(outil === 'claude_code' ? { auto: lireModeAuto() } : {}), ...(modele ? { modele } : {}) }); return cle.id }
   catch (e) { await api.del(`/api/tokens/${cle.id}`).catch(() => {}); throw e }
 }
 
@@ -1008,6 +1030,7 @@ function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?:
         <span className="term-doux">{v.images === 1 ? tr("1 image jointe") : tr("{0} images jointes", [v.images])}</span></div>}</div>
     }
     case 'interrompu': return <div key={i} className="term-l term-doux"><span className="term-etoile">⏹</span> {v.secours ? tr("{0} ne répondait pas à l’interruption : relancé en reprenant sa session.", [nom]) : v.par ? tr("Interrompu par {0}", [v.par]) : tr("Interrompu")}</div>
+    case 'modele': return <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {v.modele ? tr("Modèle : {0}", [v.modele]) : tr("Modèle : celui par défaut de {0}", [nom])}</div>
     case 'erreur': return <div key={i} className="term-l term-ko">{v.text}</div>
     case 'fin': return <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} s’est arrêté.", [nom])}</div>
     case 'system': return v.subtype === 'init' ? <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} prêt", [nom])}{v.model ? ` · ${v.model}` : ''}{v.permissionMode === 'auto' ? ' · ' + tr("mode auto") : ''}</div> : null
@@ -1114,6 +1137,8 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
   /** Message en cours de modification (#1245). */
   const [edition, setEdition] = useState<number | null>(null)
   const champ = useRef<HTMLInputElement>(null)
+  /** Modèle de l'agent (#1246), lu dans Forge : '' pour celui par défaut, undefined avec un Forge plus ancien. */
+  const [modele, setModele] = useState<string | undefined>(undefined)
   const pos = useRef(0)
   const corps = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -1136,6 +1161,7 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
         const nouvelles = (r.lignes as string[] ?? []).slice(Math.max(0, pos.current - debut))
         pos.current = Math.max(pos.current, r.suite ?? pos.current); setVivant(r.vivant)
         if (typeof r.auto === 'boolean') onMode?.(r.auto)
+        if ('modele' in r) setModele(r.modele ?? '')
         if (nouvelles.length) {
           const avant = conso
           const lues = nouvelles.map(x => { const [l, c] = suivre(compacter(x), conso); conso = c; return l })
@@ -1194,6 +1220,11 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
   const rendu = useMemo(() => lignes.map((l, i) => ligneDirecte(l, i, rep, peutRepondre ? (id, d) => repondreRef.current(id, d) : undefined, nom, conversation, suivi, pilote ? editer : undefined)),
     [lignes, rep, peutRepondre, nom, conversation, suivi, pilote])
   const par = app.me?.user.name ?? ''
+  // Changer de modèle (#1246) : Claude redémarre en gardant la conversation, les autres le prennent au tour suivant.
+  const choisirModele = async (v: string) => {
+    try { await invoke('direct_modele', { agent: a.id, modele: v }); garderModele(nom, v); setModele(v) }
+    catch (er: any) { app.toast(String(er?.message ?? er), true) }
+  }
   const interrompre = async () => { try { await invoke('direct_interrompre', { agent: a.id, par }) } catch (er: any) { app.toast(String(er?.message ?? er), true) } }
   const relancer = async () => { try { await invoke('direct_relancer', { agent: a.id }); setVivant(true) } catch (er: any) { app.toast(String(er?.message ?? er), true) } }
   const repondre = async (id: string, decision: string) => {
@@ -1256,6 +1287,7 @@ export function TerminalDirect({ a, invoke, onEnvoi, onMode, onConso, conversati
         <button type="button" className="term-bouton" aria-label={tr("Retirer l’image {0}", [j + 1])} onClick={() => setImages(l => l.filter((_, k) => k !== j))}><X size={12} /></button>
       </span>)}
     </div>}
+    {pilote && modele !== undefined && <div className="term-edition"><ChoixModele ia={nom} valeur={modele} choisir={choisirModele} /></div>}
     {edition !== null && <div className="term-edition"><Pencil size={12} /> {tr("Modifier le message")}<span className="term-doux"> · {tr("Échap pour annuler")}</span>
       <button type="button" className="term-btn" onClick={annuler}>{tr("Annuler")}</button></div>}
     <form className="term-invite" onSubmit={e => { e.preventDefault(); envoyer() }}>
@@ -1370,6 +1402,7 @@ function PlusTerminal({ iaCompte, mapId, invoke, lance, demanderConnexion, numer
           </div>
           <p className="small muted" style={{ margin: 0 }}>{tr(auto ? PHRASE_MODE_AUTO : PHRASE_DEMANDER)}</p>
         </div>}
+        {familles.filter(pret).map(n => <ChoixModele key={n} ia={n} valeur={lireModele(n)} choisir={v => garderModele(n, v)} />)}
       </div> : <div className="stack" style={{ gap: 8 }}>
         <p className="small muted" style={{ margin: 0 }}>{tr("Aucune IA connectée : connectez-en une pour créer un agent.")}</p>
         <button className="btn pri" onClick={() => installer('Claude')}>{tr("Connecter Claude")}</button>
