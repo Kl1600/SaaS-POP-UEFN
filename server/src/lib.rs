@@ -90,7 +90,7 @@ mod studio;
 mod studio3d;
 mod suggestions;
 pub mod sync;
-mod sync_api;
+pub mod sync_api;
 mod taches_supprimees;
 mod tasks;
 mod terrain;

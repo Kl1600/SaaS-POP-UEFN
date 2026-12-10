@@ -18,7 +18,8 @@ use crate::{
     AppState,
 };
 use axum::{
-    extract::{Path, Query, State},
+    extract::{FromRequestParts, Path, Query, State},
+    http::request::Parts,
     Json,
 };
 use serde::Deserialize;
@@ -50,6 +51,8 @@ fn synchronisee(t: &str) -> Option<&'static str> {
 struct Colonnes {
     noms: Vec<String>,
     refs: HashMap<String, &'static str>,
+    /// Clés étrangères vers une table qui n'est pas synchronisée (users, api_tokens, maps…), id du VPS.
+    autres: HashMap<String, String>,
 }
 
 async fn colonnes(c: &mut SqliteConnection, t: &str) -> Result<Colonnes, AppError> {
@@ -61,11 +64,19 @@ async fn colonnes(c: &mut SqliteConnection, t: &str) -> Result<Colonnes, AppErro
     ))
     .fetch_all(&mut *c)
     .await?;
-    let refs = fks
-        .into_iter()
-        .filter_map(|(col, p)| synchronisee(&p).map(|p| (col, p)))
-        .collect();
-    Ok(Colonnes { noms, refs })
+    let mut refs = HashMap::new();
+    let mut autres = HashMap::new();
+    for (col, p) in fks {
+        match synchronisee(&p) {
+            Some(p) => {
+                refs.insert(col, p);
+            }
+            None => {
+                autres.insert(col, p);
+            }
+        }
+    }
+    Ok(Colonnes { noms, refs, autres })
 }
 
 /// Colonnes qui ne voyagent pas : l'id entier propre à chaque base, et celles que tiennent les triggers.
@@ -142,6 +153,60 @@ async fn cible_vers_id(c: &mut SqliteConnection, cible: &str) -> Result<String, 
     Ok(cible.into())
 }
 
+/// Qui appelle la synchronisation (#1227) : une session du site, ou Forge avec le jeton de son relais
+/// (`Authorization: Bearer …`, le même que pour `/api/relay/ws`). Le jeton d'un relais ne donne accès qu'à la map de ce
+/// relais (et aux catalogues de son compte) : Forge a un relais par projet UEFN relié, donc un jeton par map.
+pub struct Appelant {
+    pub u: AuthUser,
+    relais: Option<i64>,
+}
+
+impl FromRequestParts<AppState> for Appelant {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, st: &AppState) -> Result<Self, AppError> {
+        let jeton = parts
+            .headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .map(str::trim)
+            .filter(|t| !t.is_empty());
+        let Some(jeton) = jeton else {
+            return Ok(Appelant {
+                u: AuthUser::from_request_parts(parts, st).await?,
+                relais: None,
+            });
+        };
+        let row: Option<(i64, i64, String, String)> = sqlx::query_as(
+            "SELECT d.map_id, u.id, u.email, u.name FROM relay_devices d JOIN users u ON u.id = d.user_id              WHERE d.token_hash = ? AND d.pair_code_hash IS NULL AND u.disabled = 0",
+        )
+        .bind(crate::auth::sha256_hex(jeton))
+        .fetch_optional(&st.db)
+        .await?;
+        let (map, id, email, name) = row.ok_or(AppError::Unauthorized)?;
+        Ok(Appelant {
+            u: AuthUser {
+                id,
+                email,
+                name,
+                sid: String::new(),
+            },
+            relais: Some(map),
+        })
+    }
+}
+
+impl Appelant {
+    /// Contexte de la map, avec les droits du compte ; refusé pour un relais d'une autre map.
+    async fn map(&self, st: &AppState, mid: i64) -> Result<MapCtx, AppError> {
+        if self.relais.is_some_and(|m| m != mid) {
+            return Err(AppError::Forbidden);
+        }
+        map_ctx(st, &self.u, mid).await
+    }
+}
+
 #[derive(Deserialize)]
 pub struct Depuis {
     #[serde(default)]
@@ -151,11 +216,11 @@ pub struct Depuis {
 /// Changements de la map depuis le curseur : la dernière opération de chaque ligne, avec la ligne actuelle.
 pub async fn tirer(
     State(st): State<AppState>,
-    u: AuthUser,
+    a: Appelant,
     Path(mid): Path<i64>,
     Query(q): Query<Depuis>,
 ) -> ApiResult<Value> {
-    map_ctx(&st, &u, mid).await?;
+    a.map(&st, mid).await?;
     let mut c = st.db.acquire().await?;
     let log: Vec<(i64, String, String, String, i64)> = sqlx::query_as(
         "SELECT seq, tbl, uid, op, version FROM sync_log WHERE map_id = ? AND seq > ? ORDER BY seq LIMIT ?",
@@ -504,11 +569,11 @@ async fn appliquer(
 /// n'empêche pas les autres ; une ligne d'une autre map fait tout refuser.
 pub async fn envoyer(
     State(st): State<AppState>,
-    u: AuthUser,
+    a: Appelant,
     Path(mid): Path<i64>,
     Json(e): Json<Envoi>,
 ) -> ApiResult<Value> {
-    let ctx = map_ctx(&st, &u, mid).await?;
+    let ctx = a.map(&st, mid).await?;
     ctx.can_edit()?;
     if e.changements.len() as i64 > LOT {
         return Err(bad(&format!("Au plus {LOT} changements par envoi.")));
@@ -579,9 +644,10 @@ async fn tableau(
 /// studios), en lecture seule. Rien n'est renvoyé si l'empreinte donnée est déjà la bonne.
 pub async fn catalogues(
     State(st): State<AppState>,
-    u: AuthUser,
+    a: Appelant,
     Query(q): Query<Empreinte>,
 ) -> ApiResult<Value> {
+    let u = a.u;
     let mut c = st.db.acquire().await?;
     let mes = "IN (SELECT studio_id FROM memberships WHERE user_id = ?)";
     let id = [u.id];
@@ -604,6 +670,15 @@ pub async fn catalogues(
     .fetch_one(&mut *c)
     .await?;
     donnees["users"] = serde_json::from_str(&membres).unwrap_or(Value::Null);
+    // Agents du compte (#1227) : l'empreinte de leur clé, pour que le serveur local de Forge les reconnaisse ; jamais
+    // la clé elle-même (POP ne la garde pas).
+    let agents: String = sqlx::query_scalar(
+        "SELECT COALESCE(json_group_array(json_object('id', id, 'user_id', user_id, 'map_id', map_id, 'name', name,          'token_hash', token_hash, 'kind', kind, 'scope', scope, 'role', role, 'forge', forge, 'expires_at', expires_at,          'created_at', created_at)), '[]') FROM api_tokens WHERE user_id = ?",
+    )
+    .bind(u.id)
+    .fetch_one(&mut *c)
+    .await?;
+    donnees["api_tokens"] = serde_json::from_str(&agents).unwrap_or(Value::Null);
     let empreinte = hex::encode(Sha256::digest(donnees.to_string().as_bytes()));
     if q.empreinte == empreinte {
         return Ok(Json(json!({ "inchange": true, "empreinte": empreinte })));
@@ -613,9 +688,212 @@ pub async fn catalogues(
     ))
 }
 
+/// Catalogues écrits par [`ecrire_catalogues`], dans l'ordre (les parents avant leurs enfants).
+const CATALOGUES: &[&str] = &[
+    "users",
+    "studios",
+    "memberships",
+    "maps",
+    "api_tokens",
+    "fortnite_assets",
+    "fortnite_kit_pieces",
+    "skills",
+    "device_configs",
+    "verse_modules",
+];
+
+/// Écrit dans cette base les catalogues rendus par `GET /api/sync/catalogues` (#1227, pour le serveur local de Forge) :
+/// mêmes id que le VPS ; une ligne qui existe déjà est mise à jour, jamais remplacée (un REPLACE la supprimerait,
+/// et avec elle, en cascade, tout ce qui en dépend). Un compte copié n'a pas de mot de passe dans Forge.
+pub async fn ecrire_catalogues(db: &sqlx::SqlitePool, donnees: &Value) -> Result<(), AppError> {
+    let mut tx = db.begin().await?;
+    for t in CATALOGUES {
+        let Some(lignes) = donnees[*t].as_array() else {
+            continue;
+        };
+        let infos: Vec<(String, i64)> =
+            sqlx::query_as(sql!("SELECT name, pk FROM pragma_table_info('{t}')"))
+                .fetch_all(&mut *tx)
+                .await?;
+        let cles: Vec<&str> = infos
+            .iter()
+            .filter(|(_, pk)| *pk > 0)
+            .map(|(n, _)| n.as_str())
+            .collect();
+        for l in lignes {
+            let Some(o) = l.as_object() else { continue };
+            let mut cols: Vec<String> = o
+                .keys()
+                .filter(|k| infos.iter().any(|(n, _)| n == *k) && k.as_str() != "password_hash")
+                .cloned()
+                .collect();
+            let mut vals: Vec<Value> = cols.iter().map(|k| o[k].clone()).collect();
+            if *t == "users" {
+                cols.push("password_hash".into());
+                vals.push("!".into());
+            }
+            let maj: Vec<String> = cols
+                .iter()
+                .filter(|c| !cles.contains(&c.as_str()) && c.as_str() != "password_hash")
+                .map(|c| format!("{c} = excluded.{c}"))
+                .collect();
+            let fin = if maj.is_empty() {
+                "DO NOTHING".to_string()
+            } else {
+                format!("DO UPDATE SET {}", maj.join(", "))
+            };
+            let s = sql!(
+                "INSERT INTO {t} ({}) VALUES ({}) ON CONFLICT({}) {fin}",
+                cols.join(", "),
+                vec!["?"; cols.len()].join(", "),
+                cles.join(", ")
+            );
+            let mut q = sqlx::query(s);
+            for v in vals {
+                q = lier(q, v);
+            }
+            q.execute(&mut *tx).await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Applique un changement reçu de `GET /api/sync/maps` (voir [`appliquer_recus`]).
+async fn recevoir(c: &mut SqliteConnection, ch: &Value) -> Result<(), AppError> {
+    let t = synchronisee(ch["table"].as_str().unwrap_or(""))
+        .ok_or_else(|| bad("Table non synchronisée."))?;
+    let uid = ch["uid"]
+        .as_str()
+        .ok_or_else(|| bad("Changement sans uid."))?;
+    if ch["op"] == "delete" {
+        sqlx::query(sql!("DELETE FROM {t} WHERE sync_uid = ?"))
+            .bind(uid)
+            .execute(&mut *c)
+            .await?;
+        return Ok(());
+    }
+    let Some(ligne) = ch["ligne"].as_object() else {
+        return Err(bad("Changement sans ligne."));
+    };
+    let cols = colonnes(c, t).await?;
+    let mut noms = Vec::new();
+    let mut vals = Vec::new();
+    for (k, v) in ligne {
+        if interne(k) || !cols.noms.iter().any(|n| n == k) {
+            continue;
+        }
+        let mut v = valeur(c, t, &cols, k, v).await?;
+        // Référence à un compte ou un agent qui n'est pas dans cette base (ancien membre…).
+        if let (Some(p), Some(id)) = (cols.autres.get(k), v.as_i64()) {
+            let existe: Option<i64> = sqlx::query_scalar(sql!("SELECT 1 FROM {p} WHERE id = ?"))
+                .bind(id)
+                .fetch_optional(&mut *c)
+                .await?;
+            if existe.is_none() {
+                match p.as_str() {
+                    "users" => {
+                        sqlx::query("INSERT OR IGNORE INTO users (id, email, name, password_hash) VALUES (?, 'membre-' || ? || '@forge.local', 'Membre', '!')")
+                            .bind(id)
+                            .bind(id)
+                            .execute(&mut *c)
+                            .await?;
+                    }
+                    "maps" | "studios" => return Err(bad("Map inconnue dans cette base.")),
+                    _ => v = Value::Null,
+                }
+            }
+        }
+        noms.push(k.clone());
+        vals.push(v);
+    }
+    let version = ch["version"].as_i64().unwrap_or(1);
+    let existe: Option<i64> = sqlx::query_scalar(sql!("SELECT 1 FROM {t} WHERE sync_uid = ?"))
+        .bind(uid)
+        .fetch_optional(&mut *c)
+        .await?;
+    let s = if existe.is_some() {
+        let set: Vec<String> = noms.iter().map(|k| format!("{k} = ?")).collect();
+        sql!(
+            "UPDATE {t} SET {}{}sync_version = ? WHERE sync_uid = ?",
+            set.join(", "),
+            if set.is_empty() { "" } else { ", " }
+        )
+    } else {
+        sql!(
+            "INSERT INTO {t} ({}{}sync_version, sync_uid) VALUES ({}?, ?)",
+            noms.join(", "),
+            if noms.is_empty() { "" } else { ", " },
+            "?, ".repeat(noms.len())
+        )
+    };
+    let mut q = sqlx::query(s);
+    for v in vals {
+        q = lier(q, v);
+    }
+    q.bind(version).bind(uid).execute(&mut *c).await?;
+    Ok(())
+}
+
+/// Applique dans cette base les changements rendus par `GET /api/sync/maps/{mid}` (#1227, pour le serveur local de
+/// Forge). Les `sync_uid` deviennent les id de cette base, la version reçue est gardée, et rien n'est noté dans
+/// `sync_log` (pause) : ces changements ne repartent pas vers le VPS. Une ligne dont le parent n'est pas encore là
+/// (il arrive plus loin dans le même lot) est réessayée après les autres. Rend le nombre de changements appliqués et
+/// les erreurs de ceux qui n'ont pas pu l'être.
+pub async fn appliquer_recus(
+    db: &sqlx::SqlitePool,
+    changements: &[Value],
+) -> Result<(usize, Vec<String>), AppError> {
+    let mut tx = db.begin().await?;
+    sqlx::query("UPDATE sync_pause SET pause = 1")
+        .execute(&mut *tx)
+        .await?;
+    let mut restants: Vec<&Value> = changements.iter().collect();
+    let mut faits = 0;
+    let mut erreurs = Vec::new();
+    loop {
+        let mut suivants = Vec::new();
+        let mut progres = false;
+        erreurs.clear();
+        for ch in restants {
+            sqlx::query("SAVEPOINT recu").execute(&mut *tx).await?;
+            match recevoir(&mut tx, ch).await {
+                Ok(()) => {
+                    sqlx::query("RELEASE recu").execute(&mut *tx).await?;
+                    faits += 1;
+                    progres = true;
+                }
+                Err(e) => {
+                    sqlx::query("ROLLBACK TO recu").execute(&mut *tx).await?;
+                    sqlx::query("RELEASE recu").execute(&mut *tx).await?;
+                    erreurs.push(format!("{} {} : {e:?}", ch["table"], ch["uid"]));
+                    suivants.push(ch);
+                }
+            }
+        }
+        restants = suivants;
+        // Tout est passé, ou un tour entier sans progrès : les restants attendront le prochain lot.
+        if restants.is_empty() || !progres {
+            break;
+        }
+    }
+    sqlx::query("UPDATE sync_pause SET pause = 0")
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok((faits, erreurs))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn session(u: &AuthUser) -> Appelant {
+        Appelant {
+            u: u.clone(),
+            relais: None,
+        }
+    }
 
     async fn monde() -> (AppState, AuthUser, AuthUser, i64) {
         let st = crate::test_state().await;
@@ -685,7 +963,7 @@ mod tests {
     ) -> Result<Vec<Value>, AppError> {
         let Json(r) = envoyer(
             State(st.clone()),
-            u.clone(),
+            session(u),
             Path(mid),
             Json(serde_json::from_value(json!({ "changements": [ch] })).unwrap()),
         )
@@ -788,7 +1066,7 @@ mod tests {
         assert_eq!(r[0]["statut"], "applique", "{r:?}");
         let Json(t) = tirer(
             State(st.clone()),
-            a.clone(),
+            session(&a),
             Path(mid),
             Query(Depuis { depuis: 0 }),
         )
@@ -860,7 +1138,7 @@ mod tests {
         let (st, _, b, mid) = monde().await;
         assert!(tirer(
             State(st.clone()),
-            b.clone(),
+            session(&b),
             Path(mid),
             Query(Depuis { depuis: 0 })
         )
@@ -904,7 +1182,7 @@ mod tests {
         let (st, a, _, _) = monde().await;
         let Json(r) = catalogues(
             State(st.clone()),
-            a.clone(),
+            session(&a),
             Query(Empreinte {
                 empreinte: String::new(),
             }),
@@ -916,10 +1194,232 @@ mod tests {
         assert_eq!(users.len(), 1);
         assert!(users[0].get("password_hash").is_none());
         let e = r["empreinte"].as_str().unwrap().to_string();
-        let Json(r) = catalogues(State(st.clone()), a, Query(Empreinte { empreinte: e }))
-            .await
-            .unwrap();
+        let Json(r) = catalogues(
+            State(st.clone()),
+            session(&a),
+            Query(Empreinte { empreinte: e }),
+        )
+        .await
+        .unwrap();
         assert_eq!(r["inchange"], true);
         assert!(r.get("donnees").is_none());
+    }
+
+    /// #1227, critère 1 : les lignes d'avant 0098 (absentes de sync_log) y entrent avec la migration 0099.
+    #[tokio::test]
+    async fn copie_initiale_des_lignes_existantes() {
+        let (st, a, _, mid) = monde().await;
+        let t = tache(&st, mid, 1).await;
+        let tid: i64 = sqlx::query_scalar("SELECT id FROM tasks WHERE sync_uid = ?")
+            .bind(&t)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO subtasks (task_id, title) VALUES (?, 'Tester')")
+            .bind(tid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO pages (map_id, title) VALUES (?, 'Doc')")
+            .bind(mid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        // Comme une base d'avant 0098 : les lignes existent, sync_log est vide.
+        sqlx::query("DELETE FROM sync_log")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0099_sync_log_existant.sql"))
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let Json(r) = tirer(
+            State(st.clone()),
+            session(&a),
+            Path(mid),
+            Query(Depuis { depuis: 0 }),
+        )
+        .await
+        .unwrap();
+        let tables: Vec<&str> = r["changements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["table"].as_str().unwrap())
+            .collect();
+        assert_eq!(tables, ["tasks", "subtasks", "pages"]);
+        // Rejouée, elle n'ajoute rien.
+        sqlx::raw_sql(include_str!("../migrations/0099_sync_log_existant.sql"))
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sync_log")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        assert_eq!(n, 3);
+    }
+
+    /// #1227, critères 2 et 3, par HTTP : le jeton du relais ouvre sa map et les catalogues, pas une autre map ;
+    /// les catalogues donnent l'empreinte des clés des agents, jamais une clé.
+    #[tokio::test]
+    async fn acces_par_le_jeton_du_relais() {
+        let (st, a, _, mid) = monde().await;
+        let sid: i64 = sqlx::query_scalar("SELECT studio_id FROM maps WHERE id = ?")
+            .bind(mid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let autre: i64 = sqlx::query_scalar(
+            "INSERT INTO maps (studio_id, name) VALUES (?, 'Autre') RETURNING id",
+        )
+        .bind(sid)
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO relay_devices (map_id, user_id, token_hash) VALUES (?, ?, ?)")
+            .bind(mid)
+            .bind(a.id)
+            .bind(crate::auth::sha256_hex("jeton-relais"))
+            .execute(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO api_tokens (user_id, name, token_hash) VALUES (?, 'Agent 1', 'empreinte-agent')")
+            .bind(a.id).execute(&st.db).await.unwrap();
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        let app = crate::api().with_state(st.clone());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        let http = reqwest::Client::new();
+        let get = |p: String, jeton: &'static str| {
+            http.get(format!("{base}{p}"))
+                .header("authorization", format!("Bearer {jeton}"))
+                .send()
+        };
+        assert_eq!(
+            get(format!("/api/sync/maps/{mid}?depuis=0"), "jeton-relais")
+                .await
+                .unwrap()
+                .status(),
+            200
+        );
+        assert_eq!(
+            get(format!("/api/sync/maps/{autre}?depuis=0"), "jeton-relais")
+                .await
+                .unwrap()
+                .status(),
+            403
+        );
+        assert_eq!(
+            get(format!("/api/sync/maps/{mid}?depuis=0"), "inconnu")
+                .await
+                .unwrap()
+                .status(),
+            401
+        );
+        let r = get("/api/sync/catalogues".into(), "jeton-relais")
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 200);
+        let v: Value = serde_json::from_str(&r.text().await.unwrap()).unwrap();
+        let agents = v["donnees"]["api_tokens"].as_array().unwrap();
+        assert_eq!(agents.len(), 1);
+        assert_eq!(agents[0]["token_hash"], "empreinte-agent");
+        assert!(agents[0].get("token").is_none());
+        assert!(!v.to_string().contains("jeton-relais"));
+    }
+
+    /// #1227, critère 4 : une base vide qui reçoit catalogues et changements a la map, ses tâches, leurs sous-tâches
+    /// et les agents ; rien n'est noté dans son sync_log.
+    #[tokio::test]
+    async fn copie_dans_une_base_vide() {
+        let (st, a, _, mid) = monde().await;
+        let t = tache(&st, mid, 7).await;
+        let tid: i64 = sqlx::query_scalar("SELECT id FROM tasks WHERE sync_uid = ?")
+            .bind(&t)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO subtasks (task_id, title) VALUES (?, 'Tester')")
+            .bind(tid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        // La tâche change après sa sous-tâche : dans le lot, le parent arrive après l'enfant.
+        sqlx::query("UPDATE tasks SET title = 'Spawns posés' WHERE id = ?")
+            .bind(tid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO api_tokens (user_id, name, token_hash) VALUES (?, 'Agent 1', 'empreinte-agent')")
+            .bind(a.id).execute(&st.db).await.unwrap();
+        let Json(cat) = catalogues(
+            State(st.clone()),
+            session(&a),
+            Query(Empreinte {
+                empreinte: String::new(),
+            }),
+        )
+        .await
+        .unwrap();
+        let Json(r) = tirer(
+            State(st.clone()),
+            session(&a),
+            Path(mid),
+            Query(Depuis { depuis: 0 }),
+        )
+        .await
+        .unwrap();
+        let local = crate::test_state().await;
+        ecrire_catalogues(&local.db, &cat["donnees"]).await.unwrap();
+        let (faits, erreurs) = appliquer_recus(&local.db, r["changements"].as_array().unwrap())
+            .await
+            .unwrap();
+        assert!(erreurs.is_empty(), "{erreurs:?}");
+        assert_eq!(faits, 2);
+        let (n, titre, v): (i64, String, i64) = sqlx::query_as(
+            "SELECT number, title, sync_version FROM tasks WHERE map_id = ? AND sync_uid = ?",
+        )
+        .bind(mid)
+        .bind(&t)
+        .fetch_one(&local.db)
+        .await
+        .unwrap();
+        assert_eq!((n, titre.as_str(), v), (7, "Spawns posés", 2));
+        let parent: String = sqlx::query_scalar(
+            "SELECT t.sync_uid FROM subtasks s JOIN tasks t ON t.id = s.task_id",
+        )
+        .fetch_one(&local.db)
+        .await
+        .unwrap();
+        assert_eq!(parent, t);
+        let agent: String =
+            sqlx::query_scalar("SELECT token_hash FROM api_tokens WHERE user_id = ?")
+                .bind(a.id)
+                .fetch_one(&local.db)
+                .await
+                .unwrap();
+        assert_eq!(agent, "empreinte-agent");
+        let pw: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = ?")
+            .bind(a.id)
+            .fetch_one(&local.db)
+            .await
+            .unwrap();
+        assert_eq!(pw, "!");
+        let log: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sync_log")
+            .fetch_one(&local.db)
+            .await
+            .unwrap();
+        assert_eq!(log, 0);
+        // Reçu une deuxième fois : rien ne change (mise à jour, pas de doublon).
+        appliquer_recus(&local.db, r["changements"].as_array().unwrap())
+            .await
+            .unwrap();
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM subtasks")
+            .fetch_one(&local.db)
+            .await
+            .unwrap();
+        assert_eq!(n, 1);
     }
 }
