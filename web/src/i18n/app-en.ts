@@ -6025,5 +6025,9 @@ const EN: Record<string, string> = {
   "Trois étapes, moins de cinq minutes. C’est le même POP Forge que pour tout le monde, ouvert à tous et gratuit pendant la bêta : le code {0} vous offre en plus Forge Pro pendant la jam.": "Three steps, under five minutes. It’s the same POP Forge as for everyone, open to all and free during the beta: the code {0} also gives you Forge Pro during the jam.",
   "Cliquez sur « Installer POP Forge » et entrez {0} : Forge Pro vous est offert pendant la jam.": "Click “Install POP Forge” and enter {0}: Forge Pro is free for you during the jam.",
  "Pour l’équipe d’un studio : Équipe → Inviter (lien valable 7 jours). Pour un nouveau studio : il demande l’accès sur la page d’accueil, puis un administrateur crée son compte et lui envoie ses identifiants.": "For a studio’s team: Team → Invite (link valid for 7 days). For a new studio: they request access on the home page, then an administrator creates their account and sends them their credentials.",
+  "Page introuvable": "Page not found",
+  "Cette adresse ne mène à aucune page de POP. Vérifiez le lien, ou repartez de l’accueil ou de la documentation.": "This address does not lead to any POP page. Check the link, or start again from the home page or the documentation.",
+  "Retour à l’accueil": "Back to the home page",
+  "Lire la documentation": "Read the documentation",
 }
 export default EN

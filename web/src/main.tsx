@@ -18,6 +18,7 @@ import { Login, Signup, Onboarding, InviteAccept, PublicPage, ResetPassword, Ver
 import { Paywall } from './components/Billing'
 import { UnsubscribePage } from './components/Waitlist'
 import { tr } from './i18n/t'
+import NotFound, { est404 } from './pages/NotFound'
 const Landing = lazy(() => import('./pages/Landing'))
 const Jam = lazy(() => import('./pages/Jam'))
 const Docs = lazy(() => import('./pages/Docs'))
@@ -37,6 +38,8 @@ const L = (C: any) => <Suspense fallback={<main className="content"><p className
 function Gate() {
   const { me, loading } = useApp()
   const loc = useLocation()
+  // Adresse inconnue (#1234) : le serveur a répondu 404, on affiche la page 404 et non la connexion.
+  if (est404(loc.pathname)) return <NotFound />
   // Pages légales : lisibles avec ou sans compte, sans passer par l'application.
   if (isLegalPath(loc.pathname)) return <Legal />
   // Désinscription des nouveautés (#885) : lien d'un e-mail, ouvert avec ou sans compte.

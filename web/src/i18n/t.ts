@@ -6,7 +6,12 @@ import EN from './app-en'
 const KEY = 'pop-lang'
 export type AppLang = 'fr' | 'en'
 
+/** Langue imposée par l'adresse (`?lang=fr|en`, liens du sitemap et des balises hreflang, #1234). */
+export const langueAdresse = () => typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('lang')
+
 function pick(): AppLang {
+  const u = langueAdresse()
+  if (u === 'fr' || u === 'en') return u
   let saved: string | null = null
   try { saved = localStorage.getItem(KEY) } catch { /* stockage indisponible */ }
   if (saved) return saved === 'fr' ? 'fr' : 'en'
