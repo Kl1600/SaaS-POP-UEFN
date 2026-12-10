@@ -1228,6 +1228,7 @@ function AdresseRelais({ invoke, liaison, relire }: { invoke: Invoke; liaison: L
  * par Forge. Depuis #1113, le bouton est dans la barre de titre, à côté de la version installée (il remplace le
  * bandeau). Une Forge d'avant #79 n'a pas la commande : rien ne s'affiche. */
 function MajForge({ invoke }: { invoke: Invoke }) {
+  const app = useApp()
   const [maj, setMaj] = useState<{ version: string; notes?: string } | null>(null)
   const [occupe, setOccupe] = useState(false)
   const [erreur, setErreur] = useState('')
@@ -1241,6 +1242,18 @@ function MajForge({ invoke }: { invoke: Invoke }) {
   }, [invoke])
   if (!maj) return null
   const installer = async () => {
+    // #1200 : Forge redémarre et arrête ses agents en direct : on les nomme avant (ils se reprennent ensuite).
+    const vivants: number[] = await invoke<number[]>('direct_actifs').catch(() => []) ?? []
+    if (vivants.length) {
+      const agents: any[] = app.map?.id ? await api.get<any[]>(`/api/maps/${app.map.id}/agents`).catch(() => []) : []
+      const noms = vivants.map(id => {
+        const a = agents.find(x => x.id === id)
+        if (!a) return tr("un agent d’une autre map")
+        return a.task && a.task.status !== 'done' ? tr("{0} (#{1} {2})", [a.name, a.task.number, a.task.title]) : a.name
+      })
+      if (!confirm(tr("Forge va redémarrer et arrêter {0} : {1}.\n\nVous pourrez les reprendre après la mise à jour, avec leur conversation. Mettre à jour maintenant ?",
+        [vivants.length > 1 ? tr("{0} agents en cours", [vivants.length]) : tr("1 agent en cours"), noms.join(', ')]))) return
+    }
     setOccupe(true); setErreur('')
     try { await invoke('maj_installer') } catch (e: any) { setErreur(String(e)); setOccupe(false) }
   }

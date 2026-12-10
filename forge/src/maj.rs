@@ -2,7 +2,7 @@
 //! (`/api/forge/latest`) s'il existe une version plus récente ; l'installateur téléchargé n'est installé que si sa
 //! signature correspond à la clé publique compilée dans Forge (`tauri.conf.json`).
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::UpdaterExt;
 
 #[derive(Serialize)]
@@ -81,20 +81,25 @@ pub async fn maj_etat(app: AppHandle) -> Result<Option<Nouvelle>, String> {
 }
 
 /// Télécharge, vérifie la signature, installe, puis relance Forge. Une signature qui ne correspond pas est refusée.
+/// #1200 : l'installateur ferme Forge sans passer par `RunEvent::Exit` ; les agents en direct continuaient alors seuls,
+/// invisibles. Ils sont arrêtés juste avant l'installation et restent dans la liste à reprendre (#776) : au redémarrage,
+/// Forge propose de les reprendre avec leur conversation.
 #[tauri::command]
 pub async fn maj_installer(app: AppHandle) -> Result<(), String> {
     let u = chercher(&app).await?.ok_or("Forge est déjà à jour.")?;
     pop_link::journal::info("maj", &format!("installation de la version {}", u.version));
-    u.download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|e| {
-            let t = e.to_string();
-            if t.to_lowercase().contains("signature") {
-                format!("Mise à jour refusée : sa signature ne correspond pas à celle de POP. Forge reste en version {}. ({t})", app.package_info().version)
-            } else {
-                format!("Mise à jour impossible : {t}")
-            }
-        })
-        .inspect_err(|e| pop_link::journal::erreur("maj", e))?;
+    let erreur = |e: tauri_plugin_updater::Error| {
+        let t = e.to_string();
+        let e = if t.to_lowercase().contains("signature") {
+            format!("Mise à jour refusée : sa signature ne correspond pas à celle de POP. Forge reste en version {}. ({t})", app.package_info().version)
+        } else {
+            format!("Mise à jour impossible : {t}")
+        };
+        pop_link::journal::erreur("maj", &e);
+        e
+    };
+    let octets = u.download(|_, _| {}, || {}).await.map_err(erreur)?;
+    app.state::<crate::direct::Directs>().tout_arreter();
+    u.install(octets).map_err(erreur)?;
     app.restart()
 }

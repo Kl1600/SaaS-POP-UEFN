@@ -5983,5 +5983,12 @@ const EN: Record<string, string> = {
  "Réservée": "Reserved",
  "Réservée par {0}": "Reserved by {0}",
  "un agent": "an agent",
+ "{0} repris : il retrouve sa conversation et sa tâche.": "{0} resumed: it picks up its conversation and its task.",
+ "{0} s’est arrêté quand Forge s’est fermé (mise à jour ou plantage) : reprenez-le, il retrouve sa conversation, sa tâche et vos messages.": "{0} stopped when Forge closed (update or crash): resume it to get back its conversation, its task and your messages.",
+ "Forge s’est fermé pendant qu’ils travaillaient (mise à jour ou plantage). Reprenez-les : ils retrouvent leur conversation et leur tâche.": "Forge closed while they were working (update or crash). Resume them: they get back their conversation and their task.",
+ "un agent d’une autre map": "an agent from another map",
+ "Forge va redémarrer et arrêter {0} : {1}.\n\nVous pourrez les reprendre après la mise à jour, avec leur conversation. Mettre à jour maintenant ?": "Forge will restart and stop {0}: {1}.\n\nYou can resume them after the update, with their conversation. Update now?",
+ "{0} agents en cours": "{0} running agents",
+ "1 agent en cours": "1 running agent",
 }
 export default EN
