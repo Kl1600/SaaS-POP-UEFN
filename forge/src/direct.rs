@@ -29,8 +29,27 @@ type Lignes = Arc<Mutex<(usize, Vec<String>)>>;
 /// Délai laissé à Claude Code pour finir son tour après une interruption (#1018) ; au-delà, `secours`.
 const DELAI_INTERRUPTION: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// Message de l'humain gardé par Forge tant que l'agent travaille (#1018) : numéro, texte et images.
-struct EnAttente(u64, String, Vec<Image>);
+/// Message de l'humain gardé par Forge tant que l'agent travaille (#1018) : numéro, texte, images et, pour un message
+/// corrigé (#1245), le texte qu'il remplace.
+struct EnAttente(u64, String, Vec<Image>, Option<String>);
+
+impl EnAttente {
+    /// Ce que l'agent reçoit : le texte, ou sa correction du message précédent.
+    fn envoi(&self) -> String {
+        match &self.3 {
+            Some(ancien) => correction(ancien, &self.1),
+            None => self.1.clone(),
+        }
+    }
+}
+
+/// Texte reçu par l'agent pour un message corrigé (#1245) : Claude Code ne sait pas retirer un message de sa
+/// conversation de façon fiable (voir KB/agents/relais.md), on lui dit donc que celui-ci remplace le précédent.
+fn correction(ancien: &str, nouveau: &str) -> String {
+    format!(
+        "[Correction de mon message précédent : oublie « {ancien} » et tiens compte de cette version à la place.]\n\n{nouveau}"
+    )
+}
 
 /// Tour en cours et file des messages d'un agent en direct (#1018) : un message écrit pendant que l'agent travaille
 /// attend ici (« en attente » dans le fil) et part à la fin du tour (ligne `pris`).
@@ -43,6 +62,8 @@ struct Fil {
     interruption: Option<u64>,
     /// Lancement de l'outil (Claude Code) : les lignes d'un processus déjà relancé ne comptent plus.
     generation: u64,
+    /// Dernier message pris par l'agent (numéro et texte), le seul qu'on peut encore modifier une fois parti (#1245).
+    dernier: Option<(u64, String)>,
 }
 
 impl Fil {
@@ -571,9 +592,12 @@ fn suivant_claude(fil: &Mutex<Fil>, entree: &Mutex<ChildStdin>, lignes: &Lignes)
     let Some(m) = f.attente.pop_front() else {
         return;
     };
-    let r = message(&m.1, &m.2).and_then(|l| envoyer(entree, &l));
+    let r = message(&m.envoi(), &m.2).and_then(|l| envoyer(entree, &l));
     f.occupe = r.is_ok();
     ajouter(lignes, ligne_pris(m.0, r));
+    if f.occupe {
+        f.dernier = Some((m.0, m.1));
+    }
 }
 
 /// Message de la file pris par l'agent (#1018), ou l'erreur qui l'en a empêché.
@@ -697,10 +721,11 @@ pub fn ecrire(
     // L'agent travaille (#1018) : le message attend la fin du tour, dans la file de Forge.
     let attente = f.occupe;
     if attente {
-        f.mettre(EnAttente(id, texte.into(), images.to_vec()), devant);
+        f.mettre(EnAttente(id, texte.into(), images.to_vec(), None), devant);
     } else {
         envoyer(&s.entree, &ligne)?;
         f.occupe = true;
+        f.dernier = Some((id, texte.into()));
     }
     let moi = ligne_moi(id, texte, images.len(), &vignettes, attente);
     ajouter(&s.lignes, moi);
@@ -902,11 +927,14 @@ fn ecrire_codex(d: &Directs, agent: i64, texte: &str, devant: bool) -> Result<()
         .ok_or("Ce terminal n'est plus ouvert : rouvrez-le avec « + Terminal ».")?;
     let id = s.fil.numero();
     if s.fil.occupe {
-        s.fil.mettre(EnAttente(id, texte.into(), vec![]), devant);
+        s.fil
+            .mettre(EnAttente(id, texte.into(), vec![], None), devant);
         ajouter(&s.lignes, ligne_moi(id, texte, 0, &[], true));
         return Ok(());
     }
-    lancer_tour(d, agent, s, texte, ligne_moi(id, texte, 0, &[], false))
+    lancer_tour(d, agent, s, texte, ligne_moi(id, texte, 0, &[], false))?;
+    s.fil.dernier = Some((id, texte.into()));
+    Ok(())
 }
 
 /// Lance un tour avec `texte` (`moi` s'affiche s'il part) ; à sa fin, le message suivant de la file part (#1018).
@@ -1024,8 +1052,9 @@ fn tour_suivant(d: &Directs, agent: i64) {
     let Some(m) = s.fil.attente.pop_front() else {
         return;
     };
-    if let Err(e) = lancer_tour(d, agent, s, &m.1, ligne_pris(m.0, Ok(()))) {
-        ajouter(&s.lignes, ligne_pris(m.0, Err(e)));
+    match lancer_tour(d, agent, s, &m.envoi(), ligne_pris(m.0, Ok(()))) {
+        Ok(()) => s.fil.dernier = Some((m.0, m.1)),
+        Err(e) => ajouter(&s.lignes, ligne_pris(m.0, Err(e))),
     }
 }
 
@@ -1098,6 +1127,70 @@ fn secours(d: &Directs, agent: i64, fil: &Arc<Mutex<Fil>>, n: u64) {
         &format!("agent {agent} · relancé (interruption)"),
     );
     let _ = ouvrir(d, agent, &r.0, &r.1, &r.2, &r.3);
+}
+
+/// Corrige le message `id` dans la file (#1245) : remplacé s'il attend encore (`Ok(false)`) ; s'il est le dernier pris,
+/// sa version corrigée passe en tête de la file (`Ok(true)`). Un message plus ancien ne se modifie pas.
+fn corriger(f: &mut Fil, lignes: &Lignes, id: u64, texte: &str) -> Result<bool, String> {
+    if let Some(m) = f.attente.iter_mut().find(|m| m.0 == id) {
+        m.1 = texte.into();
+        let v = serde_json::json!({ "type": "modifie", "id": id, "text": texte });
+        ajouter(lignes, v.to_string());
+        return Ok(false);
+    }
+    match f.dernier.take() {
+        Some((dernier, ancien)) if dernier == id => {
+            let n = f.numero();
+            f.attente
+                .push_front(EnAttente(n, texte.into(), vec![], Some(ancien)));
+            let v = serde_json::json!({ "type": "moi", "id": n, "text": texte, "attente": f.occupe, "remplace": id });
+            ajouter(lignes, v.to_string());
+            Ok(true)
+        }
+        autre => {
+            f.dernier = autre;
+            Err("Seul le dernier message peut être modifié.".into())
+        }
+    }
+}
+
+/// Modifie un message envoyé (#1245) : s'il attend encore, il est remplacé dans la file ; s'il est le dernier pris,
+/// l'agent est interrompu s'il travaille (#1018), puis reçoit la version corrigée, présentée comme remplaçant la
+/// précédente.
+pub fn modifier(d: &Directs, agent: i64, id: u64, texte: &str, par: &str) -> Result<(), String> {
+    let tour = match d.1.lock().unwrap().get_mut(&agent) {
+        Some(s) => Some((corriger(&mut s.fil, &s.lignes, id, texte)?, s.fil.occupe)),
+        None => None,
+    };
+    // IA par tours : interrompue si elle travaille (la correction part à la fin du tour), sinon le tour part.
+    if let Some((parti, occupe)) = tour {
+        if parti && occupe {
+            interrompre(d, agent, par)?;
+        } else if parti {
+            tour_suivant(d, agent);
+        }
+        return Ok(());
+    }
+    let occupe = {
+        let sessions = d.0.lock().unwrap();
+        let s = sessions
+            .get(&agent)
+            .ok_or("Ce terminal n'est plus ouvert : rouvrez-le avec « + Terminal ».")?;
+        let mut f = s.fil.lock().unwrap();
+        if !corriger(&mut f, &s.lignes, id, texte)? {
+            return Ok(());
+        }
+        let occupe = f.occupe;
+        drop(f);
+        if !occupe {
+            suivant_claude(&s.fil, &s.entree, &s.lignes);
+        }
+        occupe
+    };
+    if occupe {
+        interrompre(d, agent, par)?;
+    }
+    Ok(())
 }
 
 /// Arguments d'un tour de Cursor Agent (#636) : mode sans fenêtre, flux JSON, dossier et serveurs MCP approuvés.
@@ -2194,6 +2287,77 @@ esac; done"#;
         assert!(a(&l, &["\"interrompu\":true"]) && !a(&l, &["sans répondre"]));
         assert!(a(&l, &["vu", "resume t1", "trois"]), "{l:?}");
         fermer(&d, 32);
+    }
+
+    /// Numéro du dernier message de l'humain dans le fil.
+    #[cfg(unix)]
+    fn dernier_moi(d: &Directs, agent: i64) -> u64 {
+        let l = lire(d, agent, 0).unwrap().lignes;
+        let v: Vec<Value> = l
+            .iter()
+            .filter_map(|x| serde_json::from_str(x).ok())
+            .collect();
+        v.iter().rev().find(|v| v["type"] == "moi").unwrap()["id"]
+            .as_u64()
+            .unwrap()
+    }
+
+    /// #1245 : faux Claude Code. Un message en attente modifié part seul, dans sa nouvelle version ; le dernier message
+    /// pris, modifié pendant que Claude travaille, l'interrompt puis part corrigé ; un message plus ancien est refusé.
+    #[cfg(unix)]
+    #[test]
+    fn modifier_claude() {
+        let d = Directs::default();
+        faux_claude(&d, 33, FAUX_CLAUDE);
+        ecrire(&d, 33, "long tour", &[], &[], false).unwrap();
+        attendre_que(&d, 33, |x| x.starts_with("RECU") && x.contains("long tour"));
+        ecrire(&d, 33, "trois", &[], &[], false).unwrap();
+        let id = dernier_moi(&d, 33);
+        modifier(&d, 33, id, "trois bis", "Kl").unwrap();
+        assert!(interrompre(&d, 33, "Kl").unwrap());
+        let l = attendre_que(&d, 33, |x| x.contains("vu 2 messages"));
+        assert!(a(&l, &["\"type\":\"modifie\"", "trois bis"]));
+        assert!(a(&l, &["RECU", "trois bis"]) && !a(&l, &["RECU", "\"trois\""]));
+        // Le dernier message pris, en plein tour long : interruption puis version corrigée.
+        ecrire(&d, 33, "long encore", &[], &[], false).unwrap();
+        attendre_que(&d, 33, |x| {
+            x.starts_with("RECU") && x.contains("long encore")
+        });
+        assert!(modifier(&d, 33, id, "trop vieux", "Kl").is_err());
+        let id = dernier_moi(&d, 33);
+        modifier(&d, 33, id, "court", "Kl").unwrap();
+        let l = attendre_que(&d, 33, |x| x.contains("vu 4 messages"));
+        assert!(a(&l, &[&format!("\"remplace\":{id}"), "court"]));
+        assert!(a(&l, &["\"type\":\"interrompu\""]));
+        assert!(a(
+            &l,
+            &["RECU", "Correction de mon message", "long encore", "court"]
+        ));
+        fermer(&d, 33);
+    }
+
+    /// #1245 : faux Codex. Le dernier message, modifié pendant son tour : le tour est arrêté, puis un tour part avec la
+    /// version corrigée.
+    #[cfg(unix)]
+    #[test]
+    fn modifier_par_tours() {
+        let d = Directs::default();
+        let script = r#"for m; do :; done; case "$m" in long*) exec sleep 30;; esac; echo "{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"vu $m\"}}"; echo '{"type":"turn.completed"}'"#;
+        let args = vec!["-c".into(), script.into()];
+        let (sh, tmp) = (Path::new("/bin/sh"), Path::new("/tmp"));
+        ouvrir_codex(&d, 34, Tour::Codex, sh, args, tmp, "p", "C");
+        ecrire(&d, 34, "un", &[], &[], false).unwrap();
+        attendre_que(&d, 34, |x| x.contains("vu C"));
+        ecrire(&d, 34, "long", &[], &[], false).unwrap();
+        let id = dernier_moi(&d, 34);
+        modifier(&d, 34, id, "court", "Kl").unwrap();
+        let l = attendre_que(&d, 34, |x| {
+            x.contains("vu") && x.contains("Correction de mon message")
+        });
+        assert!(a(&l, &["\"interrompu\":true"]) && a(&l, &[&format!("\"remplace\":{id}")]));
+        assert!(a(&l, &["vu [Correction", "oublie « long »"]), "{l:?}");
+        assert!(attendre_que(&d, 34, |x| x.starts_with("court")).len() > 1);
+        fermer(&d, 34);
     }
 
     /// Un faux outil (cat sous Unix) : ce qu'on écrit ressort, dans l'ordre, et la session s'arrête à la fermeture.
