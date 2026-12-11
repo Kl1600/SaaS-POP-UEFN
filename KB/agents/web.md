@@ -980,3 +980,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : reglages_site.inscriptions_ouvertes (0100, ouvert par défaut, Admin → Vue générale) remplace POP_OPEN_SIGNUP ; vitrine, /inscription, /jam, invitation : création de compte directe.
 Piège : parcours traduit en fr/en seulement, repli anglais dans Landing.tsx (ACCES de fr.ts/en.ts) jusqu'à #1238 ; nouveautés, guide, README, deploy : #1240.
 ```
+
+```
+FAIT | #1240 Site · suite de l'ouverture à tous : nouveautés, aide de Léo, README et deploy sans POP_OPEN_SIGNUP | 11/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : nouveauté « POP Forge ouvert à tous » (11/12) ; fiche « beta » de l'aide de Léo sans « demander l'accès » ; POP_OPEN_SIGNUP retirée de README, deploy/docker-compose.yml et deploy/env.exemple (réglage Admin → Vue générale de #1236) ; anglais dans app-en.ts.
+Vérifié : nouveauté affichée sous /forge/nouveautes (serveur local, fenêtre Forge simulée).
+```
