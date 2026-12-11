@@ -38,6 +38,51 @@ fn calme_pendant(d: Duration) {
     CALME_JUSQUA.store(maintenant_ms() + d.as_millis() as u64, Ordering::SeqCst);
 }
 
+/// UEFN occupé par une tâche longue (#1252) : pause entre deux essais, et attente totale avant d'abandonner.
+const ATTENTE_OCCUPE: Duration = Duration::from_secs(2);
+const ATTENTE_OCCUPE_MAX: Duration = Duration::from_secs(60);
+
+/// « The Unreal Editor is running a slow task » : l'appel n'a rien fait, on peut le refaire une fois l'éditeur libre.
+fn editeur_occupe(e: &anyhow::Error) -> bool {
+    format!("{e:#}").to_lowercase().contains("slow task")
+}
+
+/// Dossier d'import demandé, ramené sous la racine du contenu du projet (#1252). Le contenu est monté sous le nom du
+/// monde (`racine`, souvent un identifiant), pas sous le nom du projet : `/<projet>/POP` n'importerait rien.
+/// Vide : le dossier POP par défaut (calculé par le script). Sans slash au début : relatif à la racine.
+fn dossier_import(folder: &str, racine: &str, projet: &str) -> Result<String> {
+    let f = folder.trim().trim_end_matches('/');
+    if f.contains([':', '\\']) {
+        bail!("Dossier d'import invalide ({f}) : un dossier du projet UEFN, comme /<projet>/POP, pas un chemin Windows. Rien n'a été importé.");
+    }
+    if f.is_empty() || racine.is_empty() {
+        return Ok(f.to_string());
+    }
+    let Some(abs) = f.strip_prefix('/') else {
+        return Ok(format!("/{racine}/{f}"));
+    };
+    let (tete, reste) = abs.split_once('/').unwrap_or((abs, ""));
+    let suite = if reste.is_empty() {
+        String::new()
+    } else {
+        format!("/{reste}")
+    };
+    let nom_projet = projet
+        .trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("");
+    if tete == racine {
+        Ok(f.to_string())
+    } else if !nom_projet.is_empty() && tete.eq_ignore_ascii_case(nom_projet) {
+        Ok(format!("/{racine}{suite}"))
+    } else {
+        bail!(
+            "Dossier d'import hors du projet ({f}) : le contenu de ce projet est sous /{racine}/ (par exemple /{racine}/POP), ou laissez le dossier vide. Rien n'a été importé."
+        )
+    }
+}
+
 /// Erreur de connexion pendant le lancement : UEFN s'est fermé (ou a planté) sous la requête.
 fn uefn_tombe(e: &anyhow::Error) -> bool {
     let t = format!("{e:#}").to_lowercase();
@@ -101,6 +146,8 @@ pub struct Mcp {
     lance: bool,
     /// Délai de la prochaine requête, à la place des 180 s du client.
     delai: Option<Duration>,
+    /// Éditeur occupé (« slow task », #1252) : pause entre deux essais et attente totale avant d'abandonner.
+    occupe: (Duration, Duration),
 }
 
 impl Mcp {
@@ -118,6 +165,7 @@ impl Mcp {
             next_id: 1,
             lance: false,
             delai: None,
+            occupe: (ATTENTE_OCCUPE, ATTENTE_OCCUPE_MAX),
         }
     }
 
@@ -384,6 +432,26 @@ impl Mcp {
             json!({ first_string_prop(&t).unwrap_or_else(|| "code".into()): code })
         };
         self.call_tool(&t, args).await
+    }
+
+    /// Comme `python`, mais attend que l'éditeur ait fini une tâche longue (« slow task », #1252) au lieu d'échouer.
+    async fn python_patient(&mut self, code: &str) -> Result<String> {
+        let (pause, max) = self.occupe;
+        let debut = std::time::Instant::now();
+        loop {
+            match self.python(code).await {
+                Err(e) if editeur_occupe(&e) => {
+                    if debut.elapsed() + pause > max {
+                        bail!(
+                            "UEFN est occupé par une tâche longue depuis {} s (import, compilation, enregistrement…) : rien n'a été fait. Réessayez quand l'éditeur a fini.",
+                            max.as_secs()
+                        );
+                    }
+                    tokio::time::sleep(pause).await;
+                }
+                r => return r,
+            }
+        }
     }
 
     /// Outils d'appareils d'UEFN (DeviceToolset) disponibles.
@@ -812,10 +880,22 @@ ITEMS = json.loads({})
     pub async fn import(&mut self, file: &str, folder: &str, project: &str) -> Result<Vec<String>> {
         let nom = file.rsplit(['/', '\\']).next().unwrap_or("");
         let deja = crate::blender::est_texture(nom);
+        // Un dossier demandé est ramené sous la vraie racine du projet (#1252) ; vide, le script choisit POP.
+        let folder = if folder.trim().is_empty() {
+            String::new()
+        } else {
+            let out = self.python_patient(PY_RACINE).await?;
+            let racine = out
+                .lines()
+                .rev()
+                .find_map(|l| l.trim().strip_prefix("RACINE=").map(String::from))
+                .unwrap_or_default();
+            dossier_import(folder, &racine, project)?
+        };
         let args =
             json!({ "file": file, "folder": folder, "project": project, "deja": deja }).to_string();
         let code = format!("ARGS = {}\n{}", serde_json::to_string(&args)?, PY_IMPORT);
-        let out = self.python(&code).await?;
+        let out = self.python_patient(&code).await?;
         let line = out
             .lines()
             .rev()
@@ -1994,6 +2074,12 @@ for a in sub.get_all_level_actors():
         break
 "#;
 
+/// Racine du contenu du projet ouvert (#1252) : le nom du monde, pas celui du dossier du projet.
+const PY_RACINE: &str = r#"import unreal
+w = unreal.EditorLevelLibrary.get_editor_world()
+print('RACINE=' + (w.get_path_name().split('/')[1] if w else ''))
+"#;
+
 /// Importe un fichier dans le projet (#90) : AssetImportTask automatique, sans remplacer un asset existant.
 const PY_IMPORT: &str = r#"import unreal, json, os
 A = json.loads(ARGS)
@@ -2566,6 +2652,103 @@ mod t {
         assert_eq!(t[0].0, "A.B");
         assert_eq!(t[0].1, "un suite");
     }
+
+    /// Faux UEFN occupé (« slow task ») pour les `n` premiers appels Python, puis qui répond `sortie` (#1252).
+    async fn faux_occupe(
+        n: usize,
+        sortie: &'static str,
+    ) -> (super::Mcp, Arc<tokio::sync::Mutex<usize>>) {
+        let appels = Arc::new(tokio::sync::Mutex::new(0usize));
+        let a = appels.clone();
+        let app = axum::Router::new().route(
+            "/mcp",
+            axum::routing::post(move |axum::Json(b): axum::Json<Value>| {
+                let a = a.clone();
+                async move {
+                    let mut k = a.lock().await;
+                    *k += 1;
+                    let r = if *k <= n {
+                        json!({ "isError": true, "content": [{ "type": "text", "text": "Not run: the Unreal Editor is running a slow task, which blocks editor tools. This call made no changes." }] })
+                    } else {
+                        json!({ "content": [{ "type": "text", "text": sortie }] })
+                    };
+                    axum::Json(json!({ "jsonrpc": "2.0", "id": b["id"], "result": r }))
+                }
+            }),
+        );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/mcp", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.ok() });
+        let mut m = super::Mcp::new(url, Default::default());
+        m.tools = vec![
+            json!({ "name": "PythonScriptingTools.execute_python", "tool": "execute_python", "toolset": "editor_toolset.toolsets.python_scripting.PythonScriptingTools" }),
+        ];
+        m.occupe = (
+            std::time::Duration::from_millis(10),
+            std::time::Duration::from_millis(300),
+        );
+        (m, appels)
+    }
+
+    #[tokio::test]
+    async fn import_attend_l_editeur_occupe() {
+        let _calme = CALME.lock().await;
+        let sortie = "RACINE=53e6\nIMPORTED=[\"/53e6/POP/Herbe/T_Herbe.T_Herbe\"]";
+        // Occupé pour la racine puis pour l'import : le relais attend et finit par importer.
+        let (mut m, appels) = faux_occupe(3, sortie).await;
+        let r = m
+            .import(
+                "C:/x/T_Herbe.png",
+                "/GrassCutter/POP/Herbe",
+                "D:/UEFN/GrassCutter",
+            )
+            .await
+            .unwrap();
+        assert_eq!(r, vec!["/53e6/POP/Herbe/T_Herbe.T_Herbe".to_string()]);
+        assert_eq!(*appels.lock().await, 5, "3 refus, la racine, l'import");
+        // Toujours occupé : message en français au bout du délai, sans le texte anglais brut.
+        let (mut m, _) = faux_occupe(usize::MAX, sortie).await;
+        let e = format!(
+            "{:#}",
+            m.import("C:/x/a.png", "", "D:/P").await.unwrap_err()
+        );
+        assert!(e.contains("UEFN est occupé par une tâche longue"), "{e}");
+        assert!(!e.contains("slow task"), "{e}");
+    }
+
+    #[test]
+    fn dossier_d_import() {
+        use super::dossier_import as d;
+        let p = r"D:\UEFN\GrassCutter";
+        assert_eq!(d("", "53e6", p).unwrap(), "");
+        assert_eq!(d("/53e6/POP/Herbe/", "53e6", p).unwrap(), "/53e6/POP/Herbe");
+        assert_eq!(
+            d("/GrassCutter/POP/Herbe", "53e6", p).unwrap(),
+            "/53e6/POP/Herbe"
+        );
+        assert_eq!(
+            d("/grasscutter", "53e6", "D:/UEFN/GrassCutter/").unwrap(),
+            "/53e6"
+        );
+        assert_eq!(d("POP/Herbe", "53e6", p).unwrap(), "/53e6/POP/Herbe");
+        // Pas de monde ouvert : le dossier passe tel quel (le script d'import répond).
+        assert_eq!(d("/GrassCutter/POP", "", p).unwrap(), "/GrassCutter/POP");
+        let e = d("/Game/Herbe", "53e6", p).unwrap_err().to_string();
+        assert!(
+            e.contains("hors du projet") && e.contains("/53e6/POP"),
+            "{e}"
+        );
+        let e = d("C:/Program Files/Git/GrassCutter/POP", "53e6", p)
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("pas un chemin Windows"), "{e}");
+        assert!(super::editeur_occupe(&anyhow::anyhow!(
+            "Not run: the Unreal Editor is running a slow task"
+        )));
+        assert!(!super::editeur_occupe(&anyhow::anyhow!(
+            "UEFN n'a rien importé"
+        )));
+    }
 }
 
 #[cfg(test)]
@@ -2684,11 +2867,12 @@ print('POP_OK ' + unreal.SystemLibrary.get_engine_version())",
         let acteurs = m.list_actors().await.unwrap();
         println!("acteurs : {}", acteurs.len());
         assert!(!acteurs.is_empty());
-        // `POP_FBX` (facultatif) : un FBX importé dans le dossier POP du projet ouvert, puis retiré (projet remis à
-        // l'identique).
+        // `POP_FBX` (facultatif) : un FBX importé dans le dossier POP du projet ouvert (ou dans `POP_DOSSIER`, #1252),
+        // puis retiré (projet remis à l'identique).
         if let Ok(f) = std::env::var("POP_FBX") {
             let projet = std::env::var("POP_PROJET").unwrap_or("TestPopHub".into());
-            let importes = m.import(&f, "", &projet).await.unwrap();
+            let dossier = std::env::var("POP_DOSSIER").unwrap_or_default();
+            let importes = m.import(&f, &dossier, &projet).await.unwrap();
             println!("importés : {importes:?}");
             assert!(!importes.is_empty());
             retirer(&mut m, &importes).await;
