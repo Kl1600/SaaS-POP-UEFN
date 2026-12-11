@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.102 · 11/12/2026
+- Vos agents travaillent les tâches, le plan, les pages et les tableaux directement dans Forge ; les changements partent sur POP en 2 secondes.
+- Si l'équipe a changé la même chose entre-temps, sa version est gardée et Forge note le conflit.
+
 ## 0.3.101 · 11/12/2026
 - Si la copie locale de vos maps est abîmée, Forge la met de côté au démarrage et en recopie une neuve depuis POP, au lieu de rester en erreur.
 

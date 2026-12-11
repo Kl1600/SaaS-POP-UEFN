@@ -55,14 +55,70 @@ const OUTILS_LOCAUX: &[&str] = &[
     "forge_help",
 ];
 
-/// Nom de l'outil si la requête est un appel d'outil servi en local (`tools/call`, un seul message).
-fn outil_local(corps: &[u8]) -> Option<String> {
+/// Outils des données de la map servis par le serveur local (#1216, « les deux » de `KB/ARCHI-FORGE-LOCAL.md` §3) :
+/// ils écrivent dans la base de Forge, et la boucle d'envoi les recopie sur le VPS.
+const OUTILS_DE_LA_MAP: &[&str] = &[
+    "list_tasks",
+    "get_task",
+    "create_task",
+    "set_task_lot",
+    "set_task_status",
+    "save_progress",
+    "set_task_deps",
+    "delete_task",
+    "comment_task",
+    "get_plan",
+    "edit_plan",
+    "render_plan",
+    "list_pages",
+    "read_page",
+    "write_page",
+    "list_boards",
+    "get_board",
+    "create_board",
+    "upsert_board_objects",
+    "delete_board_objects",
+    "get_style_brief",
+    "set_style_brief",
+    "list_milestones",
+    "add_milestone",
+    "list_scenarios",
+    "propose_scenario",
+];
+
+/// Outils relayés au VPS qui changent la map ou la tâche d'un agent : la copie locale des agents est à refaire avant
+/// de servir de nouveau en local (#1216).
+const CHANGENT_L_AGENT: &[&str] = &[
+    "use_map",
+    "create_map",
+    "claim_task",
+    "release_task",
+    "assign_task",
+    "end_session",
+    "next_task",
+];
+
+/// Nom de l'outil d'un appel `tools/call` (un seul message), et ses arguments.
+fn appel(corps: &[u8]) -> Option<(String, serde_json::Value)> {
     let v: serde_json::Value = serde_json::from_slice(corps).ok()?;
     if v["method"] != "tools/call" {
         return None;
     }
-    let nom = v["params"]["name"].as_str()?;
-    OUTILS_LOCAUX.contains(&nom).then(|| nom.to_string())
+    Some((
+        v["params"]["name"].as_str()?.to_string(),
+        v["params"]["arguments"].clone(),
+    ))
+}
+
+/// Nom de l'outil si l'appel est servi en local. Restent au VPS : une tâche créée et prise d'un coup (la prise se
+/// décide sur le VPS), et le passage d'une tâche à « faite » (le check-in Lore se vérifie avec la prise de l'agent).
+fn outil_local(corps: &[u8]) -> Option<String> {
+    let (nom, args) = appel(corps)?;
+    let local = OUTILS_LOCAUX.contains(&nom.as_str())
+        || (OUTILS_DE_LA_MAP.contains(&nom.as_str())
+            && !(nom == "create_task" && args["claim"] == true)
+            && !(nom == "set_task_status" && args["status"] == "done"));
+    local.then_some(nom)
 }
 
 /// Adresse MCP à donner aux IA : le MCP local s'il tourne, sinon celle du POP choisi.
@@ -186,12 +242,19 @@ async fn relayer(State(e): State<Etat>, methode: Method, h: HeaderMap, corps: By
                             "mcp-local",
                             &format!("{outil} : servi par le serveur local"),
                         );
+                        // Une écriture part au VPS sans attendre le prochain envoi (#1216).
+                        if OUTILS_DE_LA_MAP.contains(&outil.as_str()) {
+                            crate::local::envoyer_bientot();
+                        }
                         return (StatusCode::OK, entetes, b).into_response();
                     }
                 }
             }
         }
     }
+    let change_l_agent = appel(&corps)
+        .map(|(n, _)| CHANGENT_L_AGENT.contains(&n.as_str()))
+        .unwrap_or(false);
     let cible = url_selon(false, &crate::serveur(&e.app));
     let mut req = e.http.request(methode, &cible).body(corps);
     for n in VERS_POP {
@@ -217,6 +280,10 @@ async fn relayer(State(e): State<Etat>, methode: Method, h: HeaderMap, corps: By
                 entetes.insert(*n, v);
             }
         }
+    }
+    // Map ou tâche de l'agent changée sur le VPS : la copie locale des agents est à refaire (#1216).
+    if change_l_agent {
+        crate::local::agents_a_recopier();
     }
     match rep.bytes().await {
         Ok(b) => (code, entetes, b).into_response(),
@@ -258,9 +325,56 @@ mod tests {
             Some("check_level")
         );
         assert_eq!(outil_local(appel("update_actors").as_bytes()), None);
-        assert_eq!(outil_local(appel("list_tasks").as_bytes()), None);
+        assert_eq!(outil_local(appel("claim_task").as_bytes()), None);
         assert_eq!(outil_local(br#"{"method":"tools/list"}"#), None);
         assert_eq!(outil_local(b"pas du json"), None);
+    }
+
+    /// #1216 : les données de la map en local, sauf la création avec prise et le passage à « faite ».
+    #[test]
+    fn donnees_de_la_map_en_local() {
+        let appel = |n: &str, a: serde_json::Value| {
+            serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": n, "arguments": a } })
+                .to_string()
+        };
+        let v = serde_json::json!({});
+        for n in [
+            "list_tasks",
+            "edit_plan",
+            "write_page",
+            "comment_task",
+            "upsert_board_objects",
+        ] {
+            assert_eq!(
+                outil_local(appel(n, v.clone()).as_bytes()).as_deref(),
+                Some(n)
+            );
+        }
+        let statut = |s: &str| {
+            outil_local(
+                appel(
+                    "set_task_status",
+                    serde_json::json!({ "number": 3, "status": s }),
+                )
+                .as_bytes(),
+            )
+        };
+        assert_eq!(statut("doing").as_deref(), Some("set_task_status"));
+        assert_eq!(statut("done"), None);
+        let creer = |c: bool| {
+            outil_local(
+                appel(
+                    "create_task",
+                    serde_json::json!({ "title": "t", "claim": c }),
+                )
+                .as_bytes(),
+            )
+        };
+        assert_eq!(creer(false).as_deref(), Some("create_task"));
+        assert_eq!(creer(true), None);
+        for n in ["claim_task", "use_map", "read_messages", "next_task"] {
+            assert_eq!(outil_local(appel(n, v.clone()).as_bytes()), None, "{n}");
+        }
     }
 
     #[test]

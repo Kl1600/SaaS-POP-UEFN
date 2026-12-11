@@ -35,9 +35,34 @@ static ETAT: AtomicU8 = AtomicU8::new(PAS_DEMARRE);
 /// envoyer les outils de lecture.
 static PRET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Le serveur local peut répondre aux outils de lecture (#1206).
+/// Copie des agents à refaire (#1216) : après un `use_map` ou une prise de tâche relayés au VPS, la base locale ne sait
+/// pas encore sur quelle map ou quelle tâche est l'agent ; tout passe par le VPS jusqu'à la prochaine copie des
+/// catalogues. `DEMANDE` augmente à chaque demande, `FAIT` prend la valeur vue au début de la copie réussie.
+static DEMANDE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static FAIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Réveille la boucle (envoi tout de suite, ou copie des catalogues).
+static REVEIL: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Délai entre deux envois des changements faits dans Forge (#1216).
+const ENVOI: Duration = Duration::from_secs(2);
+
+/// Le serveur local peut répondre aux outils servis en local (#1206, #1216).
 pub fn pret() -> bool {
-    ETAT.load(Ordering::Relaxed) == ACTIF && PRET.load(Ordering::Relaxed)
+    ETAT.load(Ordering::Relaxed) == ACTIF
+        && PRET.load(Ordering::Relaxed)
+        && FAIT.load(Ordering::Relaxed) >= DEMANDE.load(Ordering::Relaxed)
+}
+
+/// Un outil qui change la map ou la tâche de l'agent vient d'être relayé au VPS : recopier les catalogues tout de suite,
+/// et tout relayer d'ici là.
+pub fn agents_a_recopier() {
+    DEMANDE.fetch_add(1, Ordering::Relaxed);
+    REVEIL.notify_one();
+}
+
+/// Un outil vient d'écrire dans la base locale : envoyer au VPS sans attendre le prochain tour.
+pub fn envoyer_bientot() {
+    REVEIL.notify_one();
 }
 
 /// À ajouter au titre de la fenêtre : rien tant que tout va bien.
@@ -266,7 +291,34 @@ async fn boucle(app: AppHandle, db: sqlx::SqlitePool, fichier: PathBuf) {
     let mut c = lire_curseurs(&fichier);
     let mut en_attente: HashMap<i64, Vec<Value>> = HashMap::new();
     let mut derniere_erreur = String::new();
+    let mut erreur_envoi = String::new();
+    let mut envoyes: HashMap<i64, i64> = HashMap::new();
+    let mut prochain = std::time::Instant::now();
     loop {
+        // Envoi d'abord (#1216) : un changement fait dans Forge part avant qu'une réception ne puisse l'écraser.
+        match pousser(&app, &db, &http, &c, &mut envoyes).await {
+            Ok(n) => {
+                if n > 0 {
+                    pop_link::journal::info(
+                        "serveur-local",
+                        &format!("envoi : {n} changement(s) envoyé(s) à POP"),
+                    );
+                }
+                erreur_envoi.clear();
+            }
+            Err(e) => {
+                if e != erreur_envoi {
+                    pop_link::journal::erreur("serveur-local", &format!("envoi : {e}"));
+                    erreur_envoi = e;
+                }
+            }
+        }
+        let recopier = FAIT.load(Ordering::Relaxed) < DEMANDE.load(Ordering::Relaxed);
+        if std::time::Instant::now() < prochain && !recopier {
+            attendre().await;
+            continue;
+        }
+        prochain = std::time::Instant::now() + TOUR;
         match tour(&app, &db, &http, &mut c, &mut en_attente).await {
             Ok(n) => {
                 if !derniere_erreur.is_empty() || n > 0 {
@@ -285,7 +337,83 @@ async fn boucle(app: AppHandle, db: sqlx::SqlitePool, fichier: PathBuf) {
             }
         }
         ecrire_curseurs(&fichier, &c);
-        tokio::time::sleep(TOUR).await;
+        attendre().await;
+    }
+}
+
+/// Jusqu'au prochain envoi, ou plus tôt si un outil a écrit ou si les catalogues sont à recopier.
+async fn attendre() {
+    tokio::select! {
+        _ = tokio::time::sleep(ENVOI) => {}
+        _ = REVEIL.notified() => {}
+    }
+}
+
+/// Envoie au VPS les changements faits dans Forge sur chaque map reliée (#1216, `pop_server::sync_envoi`), et applique
+/// la réponse (version et numéro finaux, conflits). Rend le nombre de changements envoyés.
+async fn pousser(
+    app: &AppHandle,
+    db: &sqlx::SqlitePool,
+    http: &reqwest::Client,
+    c: &Curseurs,
+    envoyes: &mut HashMap<i64, i64>,
+) -> Result<usize, String> {
+    let cfg = pop_link::load().map_err(|e| format!("configuration du relais : {e}"))?;
+    let serveur = crate::serveur(app);
+    let serveur = serveur.trim_end_matches('/');
+    let mut total = 0;
+    let mut erreurs = Vec::new();
+    for l in crate::liens_de(&cfg) {
+        let Some(mid) = c.maps.get(&empreinte(&l.token)).copied() else {
+            continue;
+        };
+        let (ch, jusqua) = pop_server::sync_envoi::a_envoyer(db, mid)
+            .await
+            .map_err(|e| format!("map {mid} : {e:?}"))?;
+        if ch.is_empty() {
+            // Rien à envoyer, mais des lignes vues (champ en conflit…) : le curseur avance quand même.
+            if jusqua > envoyes.get(&mid).copied().unwrap_or(-1) {
+                pop_server::sync_envoi::apres_envoi(db, mid, &[], &serde_json::json!({}), jusqua)
+                    .await
+                    .map_err(|e| format!("map {mid} : {e:?}"))?;
+                envoyes.insert(mid, jusqua);
+            }
+            continue;
+        }
+        let r = http
+            .post(format!("{serveur}/api/sync/maps/{mid}"))
+            .bearer_auth(&l.token)
+            .header("x-pop", "1")
+            .json(&serde_json::json!({ "changements": ch }))
+            .send()
+            .await;
+        let rep = match r {
+            Ok(r) if r.status().is_success() => r.json::<Value>().await.unwrap_or(Value::Null),
+            Ok(r) => {
+                erreurs.push(format!("map {mid} : HTTP {}", r.status().as_u16()));
+                continue;
+            }
+            Err(e) => {
+                erreurs.push(format!("map {mid} : {e}"));
+                continue;
+            }
+        };
+        let conflits = pop_server::sync_envoi::apres_envoi(db, mid, &ch, &rep, jusqua)
+            .await
+            .map_err(|e| format!("map {mid} : {e:?}"))?;
+        if conflits > 0 {
+            pop_link::journal::erreur(
+                "serveur-local",
+                &format!("map {mid} : {conflits} conflit(s) avec l'équipe, gardés pour l'écran des conflits"),
+            );
+        }
+        envoyes.insert(mid, jusqua);
+        total += ch.len();
+    }
+    if erreurs.is_empty() {
+        Ok(total)
+    } else {
+        Err(format!("{total} envoyé(s), mais {}", erreurs.join(" ; ")))
     }
 }
 
@@ -345,12 +473,15 @@ async fn tour(
     if let Some(id) = cat["compte"].as_i64() {
         c.compte = Some(id);
     }
+    let demande = DEMANDE.load(Ordering::Relaxed);
     if cat["inchange"] != true {
         pop_server::sync_api::ecrire_catalogues(db, &cat["donnees"])
             .await
             .map_err(|e| format!("écriture des catalogues : {e:?}"))?;
         c.empreinte = cat["empreinte"].as_str().unwrap_or("").to_string();
     }
+    // Les agents sont recopiés : le serveur local peut de nouveau servir leurs outils (#1216).
+    FAIT.fetch_max(demande, Ordering::Relaxed);
     let maps: Vec<(i64, String)> = sqlx::query_as("SELECT id, name FROM maps")
         .fetch_all(db)
         .await
