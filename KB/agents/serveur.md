@@ -599,3 +599,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : site.rs injecte titre, description, Open Graph et hreflang dans index.html (langue : ?lang, /docs/{fr,en}, Accept-Language) ; /robots.txt, /sitemap.xml ; adresse hors liste APP → 404 et NotFound.tsx
 Reste : aperçu Discord à voir après déploiement ; nouvelle route de l'appli → l'ajouter à APP
 ```
+
+```
+FAIT | #1255 Forge hybride · Catalogues : dire quel compte appelle et la map du relais | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : GET /api/sync/catalogues rend compte et relais (map du relais), hors de l'empreinte
+Reste : déployer avant #1206 (Forge s'en sert) ; #1206
+Bloque : rien
+```
