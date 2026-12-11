@@ -341,3 +341,11 @@ Fait : mcpdriver.rs : dossier /<projet>/… ou relatif ramené sous la racine du
 Constat : vu sur GrassCutter (#98, journal 4515-4518) ; import réel vérifié sur GrassCutter
 Reste : slow task pas reproduit avec le vrai UEFN (test simulé)
 ```
+
+```
+FAIT | #1256 Forge hybride · Les actions UEFN d'écriture s'exécutent dans Forge, journal copié au VPS | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : cœur des actions UEFN (acteurs, réglages, Verse, session, annulation, journal) servi par Forge, journal envoyé au VPS ; testé avec le vrai UEFN (verrou Lore simulé)
+Reste : #1208 hors ligne ; lore_checkin, captures, imports, kits, habillage restent au VPS
+Piège : Forge < 0.3.103 ne sait pas écrire les catalogues de #1281 (task_id en uid) : il repasse tout par le VPS jusqu'à la mise à jour
+```
