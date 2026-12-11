@@ -333,3 +333,11 @@ Fait : champ « Modèle de … » (+ Agent et conversation de l'agent), gardé p
 Sources : code.claude.com/docs/en/model-config (alias default, opus, sonnet, haiku…) ; learn.chatgpt.com/docs/cli/reference (-c, --model ; codex debug models) et learn.chatgpt.com/docs/config-file/config-sample (clé model) ; cursor.com/docs/cli/reference/parameters (--model, agent models ; copie du 26/06/2026, la page redirige maintenant) ; antigravity.google/docs/cli/reference (--model, agy models)
 Reste : aucune liste lue dans l'outil installé (formats non documentés) : alias de Claude proposés + champ libre ; essai avec le vrai Claude dans Forge (Kl1600)
 ```
+
+```
+FAIT | #1252 Relais · import : dossier sous le nom du projet, « slow task » | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : mcpdriver.rs : dossier /<projet>/… ou relatif ramené sous la racine du monde, autre racine ou chemin Windows refusé ; « slow task » : attente et nouvel essai (2 s, 60 s au plus) ; Forge 0.3.99
+Constat : vu sur GrassCutter (#98, journal 4515-4518) ; import réel vérifié sur GrassCutter
+Reste : slow task pas reproduit avec le vrai UEFN (test simulé)
+```
