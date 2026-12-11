@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.99 · 11/12/2026
+- Import dans UEFN : un dossier donné sous le nom du projet (/MaMap/POP/…) arrive bien dans votre projet, et un dossier hors du projet est refusé avec un message clair.
+- Si UEFN est occupé par une tâche longue, Forge attend jusqu'à une minute et relance l'import au lieu d'échouer.
+
 ## 0.3.98 · 11/12/2026
 - Forge garde sur votre PC une copie de vos maps reliées (tâches, plan, pages), mise à jour depuis POP toutes les 15 s : c'est la base du travail sans connexion qui arrive.
 - Si le port 47811 est déjà pris, le titre de la fenêtre le dit et Forge fonctionne comme avant.
