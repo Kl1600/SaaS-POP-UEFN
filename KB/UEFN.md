@@ -188,6 +188,9 @@ concernée ; corrigez une ligne fausse en le disant.
   **plus un matériau par matériau du fichier** (6 pour le cube de test), tous dans le dossier choisi.
 - Le contenu du projet est monté sous le **nom du monde** (`get_editor_world().get_path_name().split('/')[1]`), ici
   un identifiant (`/44f07e39-…/`), pas sous le nom du dossier du projet : `/TestPopHub/POP` n'importe rien.
+  Depuis #1252, le relais ramène un dossier `/<nom du projet>/…` (ou relatif, `POP/…`) sous cette racine et refuse
+  toute autre racine avec un message clair. Juste après un import raté, UEFN répond « running a slow task » à tout
+  appel (rien n'est fait) : le relais attend et réessaie l'import jusqu'à 60 s (10/12/2026, GrassCutter, #98).
 - `find_package_referencers_for_asset` : un acteur posé dans le niveau apparaît comme
   `/<projet>/__ExternalActors__/<map>/…` ; les matériaux d'un FBX sont « utilisés par » son mesh. Pour annuler un
   import, on ignore les références internes au lot et on retire le mesh avant ses matériaux.
