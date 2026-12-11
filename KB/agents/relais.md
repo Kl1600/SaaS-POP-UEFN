@@ -341,3 +341,11 @@ Fait : mcpdriver.rs : dossier /<projet>/… ou relatif ramené sous la racine du
 Constat : vu sur GrassCutter (#98, journal 4515-4518) ; import réel vérifié sur GrassCutter
 Reste : slow task pas reproduit avec le vrai UEFN (test simulé)
 ```
+
+```
+FAIT | #1206 Forge hybride · Les outils de lecture UEFN répondent depuis Forge (relais connecté aussi au serveur local) | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : link Handle::ajouter_miroir ; relais enregistrés dans pop-local.db ; MCP local → serveur local pour list_actors, check_level… (repli VPS) ; testé avec le vrai UEFN
+Reste : #1216 ; bugs vus : list_actors coupé à 300 sans le dire, pop-local.db corrompue une fois (cause inconnue)
+Piège : rebase sur main : retirer les commits « installateur recompilé (CI) », le workflow les refait
+```
