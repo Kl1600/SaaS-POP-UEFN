@@ -24,7 +24,7 @@ export function Locked({ title, text }: { title: string; text: string }) {
 export function AnalyseGate({ title, children }: { title: string; children: ReactNode }) {
   const { me } = useApp()
   if (!me) return null
-  if (!me.analyse) return <Locked title={title} text={tr("Analyse (idées de maps, marché, maps qui marchent, meilleurs démarrages, tendances vidéo) est comprise dans le plan Pro. Pendant la bêta, demandez à l’équipe POP de changer votre plan.")} />
+  if (!me.analyse) return <Locked title={title} text={tr("Analyse (idées de maps, marché, maps qui marchent, meilleurs démarrages, tendances vidéo) est comprise dans Forge Pro, y compris pendant la bêta : voyez Mon abonnement sur le site.")} />
   return <>{children}</>
 }
 
@@ -43,7 +43,7 @@ export function StudioMarket() {
   if (studio.personal) return <Navigate to="/analyse/marche" replace />
   const title = tr("Marché · {0}", [studio.name])
   if (!studio.analyse) return <Locked title={title} text={studio.role === 'owner'
-    ? tr("L’onglet Marché de votre studio est compris dans le plan Pro. Avec ce plan, tous les membres du studio y ont accès. Pendant la bêta, demandez à l’équipe POP de changer votre plan.")
+    ? tr("L’onglet Marché de votre studio est compris dans Forge Pro, y compris pendant la bêta. Avec Forge Pro, tous les membres du studio y ont accès : voyez Mon abonnement sur le site.")
     : tr("L’onglet Marché est ouvert quand le créateur du studio a le plan Pro.")} />
   const v = sp.get('v') === 'videos' ? 'videos' : 'genres'
   const bar = <Tabs value={v} onChange={x => setSp(x === 'videos' ? { v: 'videos' } : {}, { replace: true })} items={[['genres', tr("Genres du marché")], ['videos', tr("Tendances vidéo du studio")]]} />

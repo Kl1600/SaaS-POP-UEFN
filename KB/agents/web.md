@@ -1002,3 +1002,10 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait (branche issue/1272-…) : français et anglais : Tarifs (priceS, pricing.p, plus de « bêta privée / liste d'attente »), FAQ « Combien ça coûte ? », Abonnement (Billing.tsx), Mon espace (EspaceSite.tsx), Léo (guideKB price), doc Démarrer fr/en, llms.txt : « tous les comptes ont les maps illimitées sans payer » (billing.rs, #1239).
 Vérifié : Tarifs et Abonnement en fr et en (serveur local, captures). Les 14 autres langues, Auth.tsx et Access.tsx : #1276 (traductions dans un commentaire de #1272).
 ```
+
+```
+FAIT | #1276 Site · #1272 dans les 14 autres langues de la vitrine, et plus de liste d'attente quand les inscriptions sont ouvertes | 11/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : 14 langues (traductions du commentaire de #1272) : étapes IA, bandeau « Votre IA », suppressions annulables, prix « tous les comptes pendant la bêta », FAQ « Faut-il une IA externe ? » ajoutée (8 éléments comme fr/en). Auth.tsx : le message « liste » de Google/Discord (envoyé seulement inscriptions fermées, admin::signup_allowed) dit « inscriptions fermées pour le moment ». Access.tsx : Analyse et Marché = Forge Pro, y compris pendant la bêta (billing::user_analyse), plus de « demandez à l'équipe POP ».
+Reste : traductions pas relues par un locuteur natif.
+```
