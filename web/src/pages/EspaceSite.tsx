@@ -117,7 +117,7 @@ export function TelechargerForge() {
         <ul>
           <li>{tr("Windows 10 ou 11, 64 bits.")}</li>
           <li>{tr("Unreal Editor for Fortnite (UEFN) installé, avec son serveur MCP pour piloter le projet.")}</li>
-          <li>{tr("Un compte POP : gratuit pour une map, Forge Pro pour des maps illimitées. Pendant la bêta, les comptes bêta ont les maps illimitées sans payer.")}</li>
+          <li>{tr("Un compte POP : gratuit pour une map, Forge Pro pour des maps illimitées. Pendant la bêta, tous les comptes ont les maps illimitées sans payer.")}</li>
         </ul>
       </div>
       <div className="esp-carte doux">

@@ -68,7 +68,7 @@ export function BillingSettings() {
       <CardHead icon={<CreditCard size={18} />} title={tr("Abonnement")} sub={status}>
         {b.has_customer && b.configured && <button className="btn" onClick={() => go('/api/billing/portal', {}, toast)}>{tr("Gérer, factures, résilier")}</button>}
       </CardHead>
-      {!b.configured ? <p className="small muted" style={{ margin: 0 }}>{tr("Les paiements ne sont pas encore ouverts. Pendant la bêta, les comptes bêta ont les maps illimitées sans payer ; ensuite, la version gratuite garde une map et Forge Pro coûte 24,99 € par mois.")}</p> : b.source !== 'manual' && <Plans b={b} />}
+      {!b.configured ? <p className="small muted" style={{ margin: 0 }}>{tr("Les paiements ne sont pas encore ouverts. Pendant la bêta, tous les comptes ont les maps illimitées sans payer ; ensuite, la version gratuite garde une map et Forge Pro coûte 24,99 € par mois.")}</p> : b.source !== 'manual' && <Plans b={b} />}
     </section>
   </>
 }

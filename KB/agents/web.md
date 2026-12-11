@@ -995,3 +995,10 @@ Fait : nav.join, réponse « Comment avoir accès ? » de la FAQ et nouvelle cl�
 Vérifié : Playwright sur vite preview, les 14 langues + fr et en (bouton, message, question et réponse de la FAQ).
 Reste : traductions reprises du commentaire de #1236, pas relues par un locuteur natif ; registre (tu/vous) mêlé dans certaines langues (ptpt, cs, ru), comme avant.
 ```
+
+```
+EN COURS | #1272 Site · textes après #1235 et #1239 : « tous les comptes » pendant la bêta, et les 14 autres langues | 11/12
+Owner : Kl1600 | Sur la tâche : (relâchée)
+Fait (branche issue/1272-…) : français et anglais : Tarifs (priceS, pricing.p, plus de « bêta privée / liste d'attente »), FAQ « Combien ça coûte ? », Abonnement (Billing.tsx), Mon espace (EspaceSite.tsx), Léo (guideKB price), doc Démarrer fr/en, llms.txt : « tous les comptes ont les maps illimitées sans payer » (billing.rs, #1239).
+Reste : les 14 autres langues (25 fichiers en tout, au-dessus de 20) : traductions prêtes dans un commentaire de #1272, à reprendre dans une issue de suite.
+```
