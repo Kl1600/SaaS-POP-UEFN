@@ -43,10 +43,10 @@ static FAIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0)
 /// Réveille la boucle (envoi tout de suite, ou copie des catalogues).
 static REVEIL: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
-/// Tables « produites sur le PC » (`KB/ARCHI-FORGE-LOCAL.md` §4) : tant que le relais écrit à la fois dans la base du
-/// VPS et dans celle de Forge, chacune a déjà ses lignes ; Forge ne les envoie pas.
+/// Tables « produites sur le PC » (`KB/ARCHI-FORGE-LOCAL.md` §4) que le relais écrit à la fois dans la base du VPS et
+/// dans celle de Forge : chacune a déjà ses lignes ; Forge ne les envoie pas. Le journal UEFN (`uefn_actions`) n'en
+/// est plus (#1256) : une action exécutée dans Forge n'est que dans sa base, et remonte au VPS.
 const REMPLIES_PAR_LE_RELAIS: &[&str] = &[
-    "uefn_actions",
     "verse_files",
     "verse_versions",
     "island_captures",
@@ -505,10 +505,14 @@ async fn tour(
     }
     let demande = DEMANDE.load(Ordering::Relaxed);
     if cat["inchange"] != true {
-        pop_server::sync_api::ecrire_catalogues(db, &cat["donnees"])
+        let complet = pop_server::sync_api::ecrire_catalogues(db, &cat["donnees"])
             .await
             .map_err(|e| format!("écriture des catalogues : {e:?}"))?;
-        c.empreinte = cat["empreinte"].as_str().unwrap_or("").to_string();
+        // Un agent tient une tâche pas encore copiée (#1281) : on garde l'ancienne empreinte, pour réécrire les
+        // catalogues au tour suivant, une fois les maps copiées.
+        if complet {
+            c.empreinte = cat["empreinte"].as_str().unwrap_or("").to_string();
+        }
     }
     // Les agents sont recopiés : le serveur local peut de nouveau servir leurs outils (#1216).
     FAIT.fetch_max(demande, Ordering::Relaxed);
