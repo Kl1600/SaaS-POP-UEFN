@@ -599,3 +599,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : site.rs injecte titre, description, Open Graph et hreflang dans index.html (langue : ?lang, /docs/{fr,en}, Accept-Language) ; /robots.txt, /sitemap.xml ; adresse hors liste APP → 404 et NotFound.tsx
 Reste : aperçu Discord à voir après déploiement ; nouvelle route de l'appli → l'ajouter à APP
 ```
+
+```
+FAIT | #1281 Forge hybride · Catalogues : tâche tenue par chaque agent et verrous Lore des maps | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : catalogues avec task_id (uid), task_since, fini_at des agents et file_locks des maps ; ecrire_catalogues rend false si une tâche manque
+Reste : #1256 (Forge doit réécrire les catalogues quand ecrire_catalogues rend false)
+Piège : les catalogues sont écrits avant la copie des maps : une tâche tenue peut ne pas exister encore
+```
