@@ -341,3 +341,11 @@ Fait : mcpdriver.rs : dossier /<projet>/… ou relatif ramené sous la racine du
 Constat : vu sur GrassCutter (#98, journal 4515-4518) ; import réel vérifié sur GrassCutter
 Reste : slow task pas reproduit avec le vrai UEFN (test simulé)
 ```
+
+```
+FAIT | #1267 Bug · La base locale de Forge (pop-local.db) s'est corrompue ; Forge ne s'en remet pas seul | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : au démarrage, quick_check ; base abîmée renommée …corrompue.<date> (rien n'est effacé) et recopiée ; testé sur le vrai fichier abîmé
+Reste : cause du 11/12 non trouvée (arrêt brutal et lecture concurrente écartés)
+Piège : sous Windows, fermer le pool avant de renommer ; le journal masque les mots de 20+ caractères avec chiffres
+```
