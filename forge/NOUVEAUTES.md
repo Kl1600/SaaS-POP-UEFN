@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.101 · 11/12/2026
+- Si la copie locale de vos maps est abîmée, Forge la met de côté au démarrage et en recopie une neuve depuis POP, au lieu de rester en erreur.
+
 ## 0.3.100 · 11/12/2026
 - Vos agents lisent le niveau UEFN (acteurs, vérifications, fichiers Verse) directement dans Forge, sans passer par pop-uefn.com : réponses plus rapides.
 - Les actions lancées depuis le site arrivent toujours dans UEFN.

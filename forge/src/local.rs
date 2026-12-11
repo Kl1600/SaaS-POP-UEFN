@@ -84,6 +84,47 @@ fn url_sqlite(f: &Path) -> String {
     format!("sqlite://{}", f.display()).replace('\\', "/")
 }
 
+/// Ouvre la base et vérifie qu'elle est lisible (`PRAGMA quick_check`, #1267) ; une erreur si elle est abîmée.
+async fn ouvrir_saine(url: &str) -> Result<sqlx::SqlitePool, String> {
+    let db = pop_server::open_db(url).await.map_err(|e| e.to_string())?;
+    let r: Result<String, _> = sqlx::query_scalar("PRAGMA quick_check")
+        .fetch_one(&db)
+        .await;
+    match r {
+        Ok(ok) if ok == "ok" => Ok(db),
+        Ok(autre) => {
+            db.close().await;
+            Err(format!("contrôle : {autre}"))
+        }
+        Err(e) => {
+            db.close().await;
+            Err(e.to_string())
+        }
+    }
+}
+
+/// Renomme la base abîmée et ses fichiers -wal et -shm en `….corrompue-AAAAMMJJ-HHMMSS` (rien n'est effacé, pour
+/// pouvoir l'examiner), et oublie les curseurs : tout sera recopié. Rend le nom donné à la base.
+fn mettre_de_cote(base: &Path, curseurs: &Path) -> String {
+    let quand = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let suffixe = format!("corrompue-{quand}");
+    let nom = base
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "pop-local.db".into());
+    for ext in ["", "-wal", "-shm"] {
+        let f = base.with_file_name(format!("{nom}{ext}"));
+        if f.exists() {
+            let _ = std::fs::rename(&f, base.with_file_name(format!("{nom}{ext}.{suffixe}")));
+        }
+    }
+    let _ = std::fs::remove_file(curseurs);
+    format!("{nom}.{suffixe}")
+}
+
 /// Démarre le serveur local et sa synchronisation ; rend la main tout de suite.
 pub async fn demarrer(app: AppHandle) {
     static UNE_FOIS: OnceLock<()> = OnceLock::new();
@@ -126,9 +167,23 @@ async fn lancer(app: AppHandle, dossier: PathBuf) -> Result<(), String> {
     };
     let url = url_sqlite(&base);
     // Les migrations passent ici une seule fois : le serveur ouvre ensuite la même base, déjà à jour.
-    let db = pop_server::open_db(&url)
-        .await
-        .map_err(|e| format!("base locale {} : {e}", base.display()))?;
+    let db = match ouvrir_saine(&url).await {
+        Ok(db) => db,
+        // Base abîmée (#1267) : c'est une copie du VPS ; on la met de côté (rien n'est effacé) et on repart d'une
+        // base neuve, recopiée au tour suivant.
+        Err(e) => {
+            let mis_de_cote = mettre_de_cote(&base, &curseurs);
+            pop_link::journal::erreur(
+                "serveur-local",
+                &format!(
+                    "base locale illisible ({e}) : mise de côté ({mis_de_cote}), nouvelle copie depuis POP"
+                ),
+            );
+            pop_server::open_db(&url)
+                .await
+                .map_err(|e| format!("base locale {} : {e}", base.display()))?
+        }
+    };
     let cfg = pop_server::Config::local(url, PORT, web.display().to_string(), crate::serveur(&app));
     tauri::async_runtime::spawn(async move {
         if let Err(e) = pop_server::serve(cfg, listener).await {
@@ -427,6 +482,29 @@ async fn map(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1267 : une base abîmée est mise de côté (pas effacée), et la suivante s'ouvre neuve et saine.
+    #[test]
+    fn base_abimee_mise_de_cote() {
+        let d = std::env::temp_dir().join(format!("pop-1267-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let base = d.join("pop-local.db");
+        let curseurs = d.join("pop-local-sync.json");
+        std::fs::write(&base, b"SQLite format 3  pas une vraie base").unwrap();
+        std::fs::write(d.join("pop-local.db-wal"), b"").unwrap();
+        std::fs::write(&curseurs, b"{}").unwrap();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let url = url_sqlite(&base);
+        assert!(rt.block_on(ouvrir_saine(&url)).is_err());
+        let nom = mettre_de_cote(&base, &curseurs);
+        assert!(!base.exists() && !curseurs.exists());
+        assert!(d.join(&nom).exists(), "{nom}");
+        assert!(d
+            .join(nom.replace("pop-local.db", "pop-local.db-wal"))
+            .exists());
+        assert!(rt.block_on(ouvrir_saine(&url)).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn adresse_de_la_base() {
