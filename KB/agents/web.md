@@ -987,3 +987,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : nouveauté « POP Forge ouvert à tous » (11/12) ; fiche « beta » de l'aide de Léo sans « demander l'accès » ; POP_OPEN_SIGNUP retirée de README, deploy/docker-compose.yml et deploy/env.exemple (réglage Admin → Vue générale de #1236) ; anglais dans app-en.ts.
 Vérifié : nouveauté affichée sous /forge/nouveautes (serveur local, fenêtre Forge simulée).
 ```
+
+```
+FAIT | #1238 Site · traductions du nouveau parcours d'accès dans les autres langues de la vitrine | 11/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : nav.join, réponse « Comment avoir accès ? » de la FAQ et nouvelle clé acces { open, account } (dans Dict, plus d'export ACCES à part) dans les 16 langues ; Landing.tsx n'affiche plus l'anglais en repli.
+Vérifié : Playwright sur vite preview, les 14 langues + fr et en (bouton, message, question et réponse de la FAQ).
+Reste : traductions reprises du commentaire de #1236, pas relues par un locuteur natif ; registre (tu/vous) mêlé dans certaines langues (ptpt, cs, ru), comme avant.
+```
