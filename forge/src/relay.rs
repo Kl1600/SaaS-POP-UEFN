@@ -253,3 +253,12 @@ pub fn surveiller(app: AppHandle) {
         }
     });
 }
+
+/// Miroir du relais d'un projet vers le serveur local de Forge (#1206) ; rien si le relais ne tourne pas ou si le
+/// miroir existe déjà.
+pub fn miroir(app: &AppHandle, l: &pop_link::ProjLink, serveur: &str) -> bool {
+    match app.state::<Relay>().handle.lock().unwrap().as_ref() {
+        Some((h, _)) => h.ajouter_miroir(l, serveur),
+        None => false,
+    }
+}

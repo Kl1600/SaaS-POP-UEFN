@@ -38,6 +38,8 @@ base64 = "0.22"
 cpal = "0.15"
 whisper-rs = "0.16"
 sha1 = "0.10"
+# Empreinte du jeton du relais enregistrée dans la base locale (#1206).
+sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 # Dictée rapide (#685) : whisper.cpp sur la carte graphique par Vulkan (NVIDIA, AMD, Intel). Le chargeur vulkan-1.dll est

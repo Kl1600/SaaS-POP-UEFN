@@ -1117,6 +1117,8 @@ pub struct Handle {
     base: Config,
     open: Open,
     projets: Projets,
+    /// Projets qui ont aussi une liaison miroir (#1206).
+    miroirs: Projets,
 }
 
 impl Handle {
@@ -1159,6 +1161,48 @@ impl Handle {
         }));
         self.uis.lock().unwrap().push(ui.clone());
         println!("  · {} → map « {} »", c.project, c.map);
+        self.lancer(c, root, mcp_url, ui);
+        true
+    }
+
+    /// Miroir (#1206) : une deuxième liaison du même projet vers un autre POP, en plus de la liaison principale. POP
+    /// Forge s'en sert pour son serveur local (`http://127.0.0.1:47811`) : il reçoit le niveau, les fichiers Verse et
+    /// les verrous comme le VPS, et peut demander des lectures à UEFN. Le miroir n'apparaît pas dans l'état du relais
+    /// (une seule ligne par projet). Faux si le projet n'est pas relié ou a déjà un miroir.
+    pub fn ajouter_miroir(&self, l: &ProjLink, serveur: &str) -> bool {
+        if !self.projets().iter().any(|p| meme_dossier(p, &l.project))
+            || self
+                .miroirs
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|p| meme_dossier(p, &l.project))
+        {
+            return false;
+        }
+        self.miroirs.lock().unwrap().push(l.project.clone());
+        let root = PathBuf::from(&l.project);
+        let mut c = self.base.clone();
+        c.server = serveur.to_string();
+        c.project = l.project.clone();
+        c.map = l.map.clone();
+        c.token = l.token.clone();
+        let mcp_url = mcpdriver::find_url(c.uefn_mcp_url.as_deref(), &root);
+        let ui: Shared = Arc::new(Mutex::new(Ui {
+            relay: "connexion…".into(),
+            uefn: "?".into(),
+            project: format!("{} (miroir local)", c.project),
+            map: c.map.clone(),
+            mcp_url: mcp_url.clone(),
+            ..Default::default()
+        }));
+        journal::info("relais", &format!("miroir de « {} » vers {serveur}", c.map));
+        self.lancer(c, root, mcp_url, ui);
+        true
+    }
+
+    /// Démarre la liaison d'un projet avec le POP de `c.server`, et la relance tant que le relais tourne.
+    fn lancer(&self, c: Config, root: PathBuf, mcp_url: String, ui: Shared) {
         let mut link = Link {
             open: self.open.clone(),
             all_projects: self.projets.clone(),
@@ -1184,7 +1228,6 @@ impl Handle {
                 backoff = (backoff * 2).min(30);
             }
         }));
-        true
     }
 
     /// Arrête le relais : coupe la liaison avec POP et ne pilote plus UEFN.
@@ -1259,6 +1302,7 @@ pub fn start(cfg: Config) -> Result<Handle> {
         base: cfg.clone(),
         open: Default::default(),
         projets: Default::default(),
+        miroirs: Default::default(),
     };
     for l in &links {
         if !h.ajouter(l) && !PathBuf::from(&l.project).is_dir() {

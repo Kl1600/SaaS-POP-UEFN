@@ -38,6 +38,33 @@ const VERS_POP: &[&str] = &[
 ];
 const VERS_IA: &[&str] = &["content-type", "mcp-session-id", "www-authenticate"];
 
+/// Outils de lecture servis par le serveur local de Forge quand il est prêt (#1206, `KB/ARCHI-FORGE-LOCAL.md` §3) :
+/// ils ne lisent que le niveau UEFN et les fichiers Verse, que le relais envoie aussi au serveur local.
+const OUTILS_LOCAUX: &[&str] = &[
+    "uefn_status",
+    "list_actors",
+    "get_actor",
+    "get_device_options",
+    "get_island_settings",
+    "check_level",
+    "list_verse_files",
+    "read_verse_file",
+    "session_output",
+    "search_devices",
+    "device_graph",
+    "forge_help",
+];
+
+/// Nom de l'outil si la requête est un appel d'outil servi en local (`tools/call`, un seul message).
+fn outil_local(corps: &[u8]) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_slice(corps).ok()?;
+    if v["method"] != "tools/call" {
+        return None;
+    }
+    let nom = v["params"]["name"].as_str()?;
+    OUTILS_LOCAUX.contains(&nom).then(|| nom.to_string())
+}
+
 /// Adresse MCP à donner aux IA : le MCP local s'il tourne, sinon celle du POP choisi.
 pub fn url_mcp(serveur: &str) -> String {
     url_selon(ETAT.load(Ordering::Relaxed) == ACTIF, serveur)
@@ -131,6 +158,40 @@ async fn relayer(State(e): State<Etat>, methode: Method, h: HeaderMap, corps: By
             "Le MCP local de POP Forge n'accepte pas les requêtes d'une page web.",
         );
     }
+    // Outil de lecture et serveur local prêt : réponse depuis le PC (#1206). Au moindre problème (connexion,
+    // agent ou map pas encore recopiés, erreur), l'appel part au VPS comme avant.
+    if methode == Method::POST && crate::local::pret() {
+        if let Some(outil) = outil_local(&corps) {
+            let mut req = e
+                .http
+                .post(format!("http://127.0.0.1:{}/mcp", crate::local::PORT))
+                .body(corps.clone());
+            for n in VERS_POP {
+                if let Some(v) = h.get(*n) {
+                    req = req.header(*n, v.as_bytes());
+                }
+            }
+            if let Ok(rep) = req.send().await {
+                if rep.status().is_success() {
+                    let mut entetes = HeaderMap::new();
+                    for n in VERS_IA {
+                        if let Some(v) = rep.headers().get(*n) {
+                            if let Ok(v) = axum::http::HeaderValue::from_bytes(v.as_bytes()) {
+                                entetes.insert(*n, v);
+                            }
+                        }
+                    }
+                    if let Ok(b) = rep.bytes().await {
+                        pop_link::journal::info(
+                            "mcp-local",
+                            &format!("{outil} : servi par le serveur local"),
+                        );
+                        return (StatusCode::OK, entetes, b).into_response();
+                    }
+                }
+            }
+        }
+    }
     let cible = url_selon(false, &crate::serveur(&e.app));
     let mut req = e.http.request(methode, &cible).body(corps);
     for n in VERS_POP {
@@ -180,6 +241,26 @@ mod tests {
             url_selon(false, "https://pop-uefn.com/"),
             "https://pop-uefn.com/mcp"
         );
+    }
+
+    #[test]
+    fn outils_servis_en_local() {
+        let appel = |n: &str| {
+            serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": n } })
+                .to_string()
+        };
+        assert_eq!(
+            outil_local(appel("list_actors").as_bytes()).as_deref(),
+            Some("list_actors")
+        );
+        assert_eq!(
+            outil_local(appel("check_level").as_bytes()).as_deref(),
+            Some("check_level")
+        );
+        assert_eq!(outil_local(appel("update_actors").as_bytes()), None);
+        assert_eq!(outil_local(appel("list_tasks").as_bytes()), None);
+        assert_eq!(outil_local(br#"{"method":"tools/list"}"#), None);
+        assert_eq!(outil_local(b"pas du json"), None);
     }
 
     #[test]
