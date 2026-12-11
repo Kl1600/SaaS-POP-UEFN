@@ -1,1 +1,1 @@
-{"version": "0.3.99", "date": "2026-12-11", "notes": "Nouvelle version de POP Forge."}
+{"version": "0.3.100", "date": "2026-12-11", "notes": "· Vos agents lisent le niveau UEFN (acteurs, vérifications, fichiers Verse) directement dans Forge, sans passer par pop-uefn.com : réponses plus rapides.\n· Les actions lancées depuis le site arrivent toujours dans UEFN."}
