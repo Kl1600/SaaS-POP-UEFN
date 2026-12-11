@@ -43,6 +43,16 @@ static FAIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0)
 /// Réveille la boucle (envoi tout de suite, ou copie des catalogues).
 static REVEIL: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
+/// Tables « produites sur le PC » (`KB/ARCHI-FORGE-LOCAL.md` §4) : tant que le relais écrit à la fois dans la base du
+/// VPS et dans celle de Forge, chacune a déjà ses lignes ; Forge ne les envoie pas.
+const REMPLIES_PAR_LE_RELAIS: &[&str] = &[
+    "uefn_actions",
+    "verse_files",
+    "verse_versions",
+    "island_captures",
+    "studio3d_modeles",
+];
+
 /// Délai entre deux envois des changements faits dans Forge (#1216).
 const ENVOI: Duration = Duration::from_secs(2);
 
@@ -89,6 +99,10 @@ struct Curseurs {
     /// Compte du relais, d'après les catalogues (#1255).
     #[serde(default)]
     compte: Option<i64>,
+    /// Vrai une fois chaque ligne recopiée avec sa base (`sync_base`, #1270). Une base copiée avant Forge 0.3.102 n'a
+    /// pas de base : tout est recopié une fois, et rien n'est envoyé avant (un changement serait perdu).
+    #[serde(default)]
+    bases: bool,
 }
 
 fn lire_curseurs(f: &Path) -> Curseurs {
@@ -289,14 +303,23 @@ async fn boucle(app: AppHandle, db: sqlx::SqlitePool, fichier: PathBuf) {
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
     let mut c = lire_curseurs(&fichier);
+    if !c.bases {
+        c.depuis.clear();
+    }
     let mut en_attente: HashMap<i64, Vec<Value>> = HashMap::new();
     let mut derniere_erreur = String::new();
     let mut erreur_envoi = String::new();
     let mut envoyes: HashMap<i64, i64> = HashMap::new();
     let mut prochain = std::time::Instant::now();
     loop {
-        // Envoi d'abord (#1216) : un changement fait dans Forge part avant qu'une réception ne puisse l'écraser.
-        match pousser(&app, &db, &http, &c, &mut envoyes).await {
+        // Envoi d'abord (#1216) : un changement fait dans Forge part avant qu'une réception ne puisse l'écraser. Pas
+        // d'envoi tant que les bases ne sont pas recopiées.
+        let envoi = if c.bases {
+            pousser(&app, &db, &http, &c, &mut envoyes).await
+        } else {
+            Ok(0)
+        };
+        match envoi {
             Ok(n) => {
                 if n > 0 {
                     pop_link::journal::info(
@@ -321,6 +344,7 @@ async fn boucle(app: AppHandle, db: sqlx::SqlitePool, fichier: PathBuf) {
         prochain = std::time::Instant::now() + TOUR;
         match tour(&app, &db, &http, &mut c, &mut en_attente).await {
             Ok(n) => {
+                c.bases = true;
                 if !derniere_erreur.is_empty() || n > 0 {
                     pop_link::journal::info(
                         "serveur-local",
@@ -370,6 +394,12 @@ async fn pousser(
         let (ch, jusqua) = pop_server::sync_envoi::a_envoyer(db, mid)
             .await
             .map_err(|e| format!("map {mid} : {e:?}"))?;
+        // Tables que le relais remplit déjà des deux côtés (fichiers et historique Verse, journal UEFN, captures,
+        // modèles 3D) : les renvoyer ferait des doublons sur le VPS. Elles remonteront avec #1256.
+        let ch: Vec<Value> = ch
+            .into_iter()
+            .filter(|x| !REMPLIES_PAR_LE_RELAIS.contains(&x["table"].as_str().unwrap_or("")))
+            .collect();
         if ch.is_empty() {
             // Rien à envoyer, mais des lignes vues (champ en conflit…) : le curseur avance quand même.
             if jusqua > envoyes.get(&mid).copied().unwrap_or(-1) {
@@ -711,6 +741,15 @@ mod tests {
             )),
             "sqlite://C:/Users/x/AppData/Roaming/app.pop.forge/pop-local.db"
         );
+    }
+
+    /// #1216 : des curseurs d'avant 0.3.102 (sans « bases ») demandent de tout recopier avant d'envoyer.
+    #[test]
+    fn vieux_curseurs_sans_bases() {
+        let c: Curseurs =
+            serde_json::from_str(r#"{"empreinte": "e", "depuis": {"79": 120}}"#).unwrap();
+        assert!(!c.bases);
+        assert_eq!(c.depuis[&79], 120);
     }
 
     #[test]
