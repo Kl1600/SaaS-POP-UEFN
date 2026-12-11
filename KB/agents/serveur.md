@@ -599,3 +599,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : site.rs injecte titre, description, Open Graph et hreflang dans index.html (langue : ?lang, /docs/{fr,en}, Accept-Language) ; /robots.txt, /sitemap.xml ; adresse hors liste APP → 404 et NotFound.tsx
 Reste : aperçu Discord à voir après déploiement ; nouvelle route de l'appli → l'ajouter à APP
 ```
+
+```
+FAIT | #1270 Forge hybride · Préparer l'envoi des changements de Forge et traiter la réponse du VPS (base de chaque ligne) | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0101 (sync_base, sync_conflits, sync_envoi) ; sync_envoi::a_envoyer et apres_envoi ; base tenue par appliquer_recus
+Reste : #1216 boucle d'envoi dans Forge
+Piège : un champ en conflit ne doit plus partir (il écraserait l'équipe) ; un changement refusé arrête le curseur pour être renvoyé
+```
