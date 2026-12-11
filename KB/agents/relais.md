@@ -341,3 +341,11 @@ Fait : mcpdriver.rs : dossier /<projet>/… ou relatif ramené sous la racine du
 Constat : vu sur GrassCutter (#98, journal 4515-4518) ; import réel vérifié sur GrassCutter
 Reste : slow task pas reproduit avec le vrai UEFN (test simulé)
 ```
+
+```
+FAIT | #1216 Forge hybride · Les changements faits dans Forge remontent au VPS | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : envoi toutes les 2 s avant la réception ; tâches, plan, pages, tableaux… servis en local ; copie des agents refaite après use_map / prise ; testé avec un agent et pop-uefn.com
+Reste : #1256 actions UEFN d'écriture ; une réception écrase encore la valeur locale d'un champ en conflit (gardée dans sync_conflits, pour #1217)
+Piège : ne jamais renvoyer les tables remplies par le relais (doublons) ; une base sans sync_base → tout recopier avant d'envoyer
+```
