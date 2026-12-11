@@ -997,8 +997,8 @@ Reste : traductions reprises du commentaire de #1236, pas relues par un locuteur
 ```
 
 ```
-EN COURS | #1272 Site · textes après #1235 et #1239 : « tous les comptes » pendant la bêta, et les 14 autres langues | 11/12
-Owner : Kl1600 | Sur la tâche : (relâchée)
+FAIT | #1272 Site · textes après #1235 et #1239 : « tous les comptes » pendant la bêta, et les 14 autres langues | 11/12
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait (branche issue/1272-…) : français et anglais : Tarifs (priceS, pricing.p, plus de « bêta privée / liste d'attente »), FAQ « Combien ça coûte ? », Abonnement (Billing.tsx), Mon espace (EspaceSite.tsx), Léo (guideKB price), doc Démarrer fr/en, llms.txt : « tous les comptes ont les maps illimitées sans payer » (billing.rs, #1239).
-Reste : les 14 autres langues (25 fichiers en tout, au-dessus de 20) : traductions prêtes dans un commentaire de #1272, à reprendre dans une issue de suite.
+Vérifié : Tarifs et Abonnement en fr et en (serveur local, captures). Les 14 autres langues, Auth.tsx et Access.tsx : #1276 (traductions dans un commentaire de #1272).
 ```
