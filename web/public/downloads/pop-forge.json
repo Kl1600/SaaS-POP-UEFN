@@ -1,1 +1,1 @@
-{"version": "0.3.101", "date": "2026-12-11", "notes": "· Si la copie locale de vos maps est abîmée, Forge la met de côté au démarrage et en recopie une neuve depuis POP, au lieu de rester en erreur."}
+{"version": "0.3.102", "date": "2026-12-11", "notes": "· Vos agents travaillent les tâches, le plan, les pages et les tableaux directement dans Forge ; les changements partent sur POP en 2 secondes.\n· Si l'équipe a changé la même chose entre-temps, sa version est gardée et Forge note le conflit."}
