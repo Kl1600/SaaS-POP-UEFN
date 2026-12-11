@@ -1,0 +1,380 @@
+//! Serveur POP local de Forge (#1215, `KB/ARCHI-FORGE-LOCAL.md` §8 tâche 5) : Forge fait tourner le même
+//! `pop-server` (bibliothèque, #1212) en mode local sur `127.0.0.1:47811`, avec sa base
+//! `%APPDATA%\app.pop.forge\pop-local.db`, et la remplit depuis le VPS (synchronisation descendante) :
+//! - les catalogues (compte, studios, membres, maps, agents du compte, assets…), `GET /api/sync/catalogues` ;
+//! - les données de chaque map reliée, `GET /api/sync/maps/{mid}?depuis=…`, toutes les 15 s.
+//!
+//! Forge s'identifie avec le jeton du relais de chaque projet relié (#1227) : jamais avec la session de la fenêtre.
+//! À cette étape, rien n'est servi aux IA depuis cette base : le MCP local (#1205) relaie toujours au VPS.
+//! Si le port est pris, Forge le dit et reste sur le mandataire seul.
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicU8, Ordering},
+        OnceLock,
+    },
+    time::Duration,
+};
+use tauri::{AppHandle, Manager};
+
+/// Port du serveur local (47810 est le MCP local de #1205).
+pub const PORT: u16 = 47811;
+
+/// Délai entre deux synchronisations : une tâche changée sur le site arrive en moins de 30 s.
+const TOUR: Duration = Duration::from_secs(15);
+
+const PAS_DEMARRE: u8 = 0;
+const ACTIF: u8 = 1;
+const PORT_PRIS: u8 = 2;
+const ERREUR: u8 = 3;
+static ETAT: AtomicU8 = AtomicU8::new(PAS_DEMARRE);
+
+/// À ajouter au titre de la fenêtre : rien tant que tout va bien.
+pub fn suffixe_titre() -> &'static str {
+    match ETAT.load(Ordering::Relaxed) {
+        PORT_PRIS => " · serveur local indisponible (port 47811 pris)",
+        ERREUR => " · serveur local en erreur (voir le journal)",
+        _ => "",
+    }
+}
+
+/// Ce que Forge garde d'une synchronisation à l'autre, à côté de la base.
+#[derive(Default, Serialize, Deserialize)]
+struct Curseurs {
+    /// Empreinte des derniers catalogues reçus.
+    #[serde(default)]
+    empreinte: String,
+    /// Map de chaque jeton de relais (empreinte du jeton → id de la map), une fois trouvée.
+    #[serde(default)]
+    maps: HashMap<String, i64>,
+    /// Dernier changement reçu, par map.
+    #[serde(default)]
+    depuis: HashMap<i64, i64>,
+}
+
+fn lire_curseurs(f: &Path) -> Curseurs {
+    std::fs::read_to_string(f)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn ecrire_curseurs(f: &Path, c: &Curseurs) {
+    if let Ok(t) = serde_json::to_string_pretty(c) {
+        let _ = std::fs::write(f, t);
+    }
+}
+
+/// Adresse SQLite d'un fichier (barres obliques, comme sqlx les attend sous Windows).
+fn url_sqlite(f: &Path) -> String {
+    format!("sqlite://{}", f.display()).replace('\\', "/")
+}
+
+/// Démarre le serveur local et sa synchronisation ; rend la main tout de suite.
+pub async fn demarrer(app: AppHandle) {
+    static UNE_FOIS: OnceLock<()> = OnceLock::new();
+    if UNE_FOIS.set(()).is_err() {
+        return;
+    }
+    let Ok(dossier) = app.path().app_config_dir() else {
+        echec("dossier de configuration de Forge introuvable");
+        return;
+    };
+    if let Err(e) = lancer(app, dossier).await {
+        echec(&e);
+    }
+}
+
+fn echec(e: &str) {
+    ETAT.store(ERREUR, Ordering::Relaxed);
+    pop_link::journal::erreur("serveur-local", e);
+}
+
+async fn lancer(app: AppHandle, dossier: PathBuf) -> Result<(), String> {
+    let web = dossier.join("web-local");
+    std::fs::create_dir_all(&web).map_err(|e| format!("{}: {e}", web.display()))?;
+    let base = dossier.join("pop-local.db");
+    let curseurs = dossier.join("pop-local-sync.json");
+    // Base neuve (première fois, ou supprimée) : tout est à recopier.
+    if !base.exists() {
+        let _ = std::fs::remove_file(&curseurs);
+    }
+    let listener = match tokio::net::TcpListener::bind(("127.0.0.1", PORT)).await {
+        Ok(l) => l,
+        Err(e) => {
+            ETAT.store(PORT_PRIS, Ordering::Relaxed);
+            pop_link::journal::erreur(
+                "serveur-local",
+                &format!("port {PORT} pris ({e}) : Forge reste sur le MCP relayé au VPS"),
+            );
+            return Ok(());
+        }
+    };
+    let url = url_sqlite(&base);
+    // Les migrations passent ici une seule fois : le serveur ouvre ensuite la même base, déjà à jour.
+    let db = pop_server::open_db(&url)
+        .await
+        .map_err(|e| format!("base locale {} : {e}", base.display()))?;
+    let cfg = pop_server::Config::local(url, PORT, web.display().to_string(), crate::serveur(&app));
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = pop_server::serve(cfg, listener).await {
+            echec(&format!("arrêt du serveur local : {e}"));
+        }
+    });
+    ETAT.store(ACTIF, Ordering::Relaxed);
+    pop_link::journal::info(
+        "serveur-local",
+        &format!(
+            "POP local sur http://127.0.0.1:{PORT}, base {}",
+            base.display()
+        ),
+    );
+    tauri::async_runtime::spawn(boucle(app, db, curseurs));
+    Ok(())
+}
+
+/// Synchronisation descendante, tant que Forge tourne. Une erreur est notée une fois (pas à chaque tour).
+async fn boucle(app: AppHandle, db: sqlx::SqlitePool, fichier: PathBuf) {
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .build()
+        .unwrap_or_default();
+    // Le serveur local ouvre la même base au démarrage (graines des catalogues) : on attend qu'il réponde pour ne
+    // pas écrire en même temps (« database is locked »).
+    for _ in 0..120 {
+        if http
+            .get(format!("http://127.0.0.1:{PORT}/api/me"))
+            .send()
+            .await
+            .is_ok()
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    let mut c = lire_curseurs(&fichier);
+    let mut en_attente: HashMap<i64, Vec<Value>> = HashMap::new();
+    let mut derniere_erreur = String::new();
+    loop {
+        match tour(&app, &db, &http, &mut c, &mut en_attente).await {
+            Ok(n) => {
+                if !derniere_erreur.is_empty() || n > 0 {
+                    pop_link::journal::info(
+                        "serveur-local",
+                        &format!("synchronisation : {n} changement(s) reçu(s)"),
+                    );
+                }
+                derniere_erreur.clear();
+            }
+            Err(e) => {
+                if e != derniere_erreur {
+                    pop_link::journal::erreur("serveur-local", &format!("synchronisation : {e}"));
+                    derniere_erreur = e;
+                }
+            }
+        }
+        ecrire_curseurs(&fichier, &c);
+        tokio::time::sleep(TOUR).await;
+    }
+}
+
+fn empreinte(jeton: &str) -> String {
+    use sha1::{Digest, Sha1};
+    let h = Sha1::digest(jeton.as_bytes());
+    h.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+async fn get(http: &reqwest::Client, url: &str, jeton: &str) -> Result<(u16, Value), String> {
+    let r = http
+        .get(url)
+        .bearer_auth(jeton)
+        .send()
+        .await
+        .map_err(|e| format!("{url} : {e}"))?;
+    let code = r.status().as_u16();
+    let v = r.json::<Value>().await.unwrap_or(Value::Null);
+    Ok((code, v))
+}
+
+/// Un tour : catalogues si besoin, puis les changements de chaque map reliée. Rend le nombre de changements reçus.
+async fn tour(
+    app: &AppHandle,
+    db: &sqlx::SqlitePool,
+    http: &reqwest::Client,
+    c: &mut Curseurs,
+    en_attente: &mut HashMap<i64, Vec<Value>>,
+) -> Result<usize, String> {
+    let cfg = pop_link::load().map_err(|e| format!("configuration du relais : {e}"))?;
+    let liens = crate::liens_de(&cfg);
+    if liens.is_empty() {
+        return Ok(0);
+    }
+    let serveur = crate::serveur(app);
+    let serveur = serveur.trim_end_matches('/');
+    // Catalogues : rien n'est renvoyé si l'empreinte est la bonne. Le jeton d'un relais retiré du VPS ne bloque pas :
+    // on essaie ceux des autres projets reliés.
+    let mut cat = None;
+    let mut code = 0;
+    for l in &liens {
+        let (k, v) = get(
+            http,
+            &format!("{serveur}/api/sync/catalogues?empreinte={}", c.empreinte),
+            &l.token,
+        )
+        .await?;
+        code = k;
+        if k == 200 {
+            cat = Some(v);
+            break;
+        }
+    }
+    let Some(cat) = cat else {
+        return Err(format!("catalogues : HTTP {code}"));
+    };
+    if cat["inchange"] != true {
+        pop_server::sync_api::ecrire_catalogues(db, &cat["donnees"])
+            .await
+            .map_err(|e| format!("écriture des catalogues : {e:?}"))?;
+        c.empreinte = cat["empreinte"].as_str().unwrap_or("").to_string();
+    }
+    let maps: Vec<(i64, String)> = sqlx::query_as("SELECT id, name FROM maps")
+        .fetch_all(db)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut recus = 0;
+    // Une map en erreur (#1231 : réponse 500 du VPS) n'empêche pas les autres d'être recopiées.
+    let mut erreurs = Vec::new();
+    for l in &liens {
+        let cle = empreinte(&l.token);
+        let mid = match c.maps.get(&cle) {
+            Some(m) => *m,
+            None => match trouver_map(http, serveur, &l.token, &l.map, &maps).await {
+                Ok(Some(m)) => {
+                    c.maps.insert(cle, m);
+                    m
+                }
+                // Relais d'une map qu'on ne voit pas (studio quitté…) : on passe.
+                Ok(None) => continue,
+                Err(e) => {
+                    erreurs.push(format!("{} : {e}", l.map));
+                    continue;
+                }
+            },
+        };
+        match map(db, http, serveur, &l.token, mid, c, en_attente).await {
+            Ok(n) => recus += n,
+            Err(e) => erreurs.push(e),
+        }
+    }
+    if erreurs.is_empty() {
+        Ok(recus)
+    } else {
+        Err(format!(
+            "{recus} changement(s) reçu(s), mais {}",
+            erreurs.join(" ; ")
+        ))
+    }
+}
+
+/// Map d'un jeton de relais : celle qui porte le nom du lien d'abord, puis les autres (le VPS refuse les maps qui ne
+/// sont pas celle du relais).
+async fn trouver_map(
+    http: &reqwest::Client,
+    serveur: &str,
+    jeton: &str,
+    nom: &str,
+    maps: &[(i64, String)],
+) -> Result<Option<i64>, String> {
+    let mut ordre: Vec<i64> = maps.iter().filter(|m| m.1 == nom).map(|m| m.0).collect();
+    ordre.extend(maps.iter().filter(|m| m.1 != nom).map(|m| m.0));
+    for mid in ordre {
+        let (code, _) = get(
+            http,
+            &format!("{serveur}/api/sync/maps/{mid}?depuis={}", i64::MAX),
+            jeton,
+        )
+        .await?;
+        if code == 200 {
+            return Ok(Some(mid));
+        }
+    }
+    Ok(None)
+}
+
+/// Reçoit tous les changements d'une map depuis le dernier curseur, par lots.
+async fn map(
+    db: &sqlx::SqlitePool,
+    http: &reqwest::Client,
+    serveur: &str,
+    jeton: &str,
+    mid: i64,
+    c: &mut Curseurs,
+    en_attente: &mut HashMap<i64, Vec<Value>>,
+) -> Result<usize, String> {
+    let mut recus = 0;
+    loop {
+        let depuis = c.depuis.get(&mid).copied().unwrap_or(0);
+        let (code, r) = get(
+            http,
+            &format!("{serveur}/api/sync/maps/{mid}?depuis={depuis}"),
+            jeton,
+        )
+        .await?;
+        if code != 200 {
+            return Err(format!("map {mid} : HTTP {code}"));
+        }
+        // Ceux qui attendaient leur parent sont réessayés avec ce lot.
+        let mut lot = en_attente.remove(&mid).unwrap_or_default();
+        lot.extend(r["changements"].as_array().cloned().unwrap_or_default());
+        let (faits, erreurs) = pop_server::sync_api::appliquer_recus(db, &lot)
+            .await
+            .map_err(|e| format!("map {mid} : {e:?}"))?;
+        recus += faits;
+        if !erreurs.is_empty() {
+            let uids: Vec<&str> = erreurs.iter().map(String::as_str).collect();
+            let restants: Vec<Value> = lot
+                .into_iter()
+                .filter(|ch| {
+                    uids.iter()
+                        .any(|e| e.contains(ch["uid"].as_str().unwrap_or("\u{0}")))
+                })
+                .collect();
+            en_attente.insert(mid, restants);
+        }
+        let curseur = r["curseur"].as_i64().unwrap_or(depuis);
+        c.depuis.insert(mid, curseur);
+        if r["fin"] != false || curseur == depuis {
+            return Ok(recus);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adresse_de_la_base() {
+        assert_eq!(
+            url_sqlite(Path::new(
+                r"C:\Users\x\AppData\Roaming\app.pop.forge\pop-local.db"
+            )),
+            "sqlite://C:/Users/x/AppData/Roaming/app.pop.forge/pop-local.db"
+        );
+    }
+
+    #[test]
+    fn curseurs_illisibles_repartent_de_zero() {
+        let f = std::env::temp_dir().join("pop-forge-curseurs-test.json");
+        std::fs::write(&f, "pas du json").unwrap();
+        assert!(lire_curseurs(&f).depuis.is_empty());
+        let mut c = Curseurs::default();
+        c.depuis.insert(79, 120);
+        ecrire_curseurs(&f, &c);
+        assert_eq!(lire_curseurs(&f).depuis[&79], 120);
+        let _ = std::fs::remove_file(&f);
+    }
+}

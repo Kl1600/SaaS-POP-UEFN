@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.98 · 11/12/2026
+- Forge garde sur votre PC une copie de vos maps reliées (tâches, plan, pages), mise à jour depuis POP toutes les 15 s : c'est la base du travail sans connexion qui arrive.
+- Si le port 47811 est déjà pris, le titre de la fenêtre le dit et Forge fonctionne comme avant.
+
 ## 0.3.97 · 10/12/2026
 - Agents en direct : choisissez le modèle de l'IA (par exemple opus, sonnet ou haiku pour Claude) au lancement (« + Agent ») et dans la conversation de l'agent.
 - Changer de modèle garde la conversation ; le choix est gardé pour chaque agent sur ce PC.
