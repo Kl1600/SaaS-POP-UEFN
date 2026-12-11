@@ -672,6 +672,8 @@ pub async fn catalogues(
     a: Appelant,
     Query(q): Query<Empreinte>,
 ) -> ApiResult<Value> {
+    // Qui appelle, et la map du relais (#1255) : hors de l'empreinte, qui ne dépend que des catalogues.
+    let relais = a.relais;
     let u = a.u;
     let mut c = st.db.acquire().await?;
     let mes = "IN (SELECT studio_id FROM memberships WHERE user_id = ?)";
@@ -706,10 +708,12 @@ pub async fn catalogues(
     donnees["api_tokens"] = serde_json::from_str(&agents).unwrap_or(Value::Null);
     let empreinte = hex::encode(Sha256::digest(donnees.to_string().as_bytes()));
     if q.empreinte == empreinte {
-        return Ok(Json(json!({ "inchange": true, "empreinte": empreinte })));
+        return Ok(Json(
+            json!({ "inchange": true, "empreinte": empreinte, "compte": u.id, "relais": relais }),
+        ));
     }
     Ok(Json(
-        json!({ "inchange": false, "empreinte": empreinte, "donnees": donnees }),
+        json!({ "inchange": false, "empreinte": empreinte, "donnees": donnees, "compte": u.id, "relais": relais }),
     ))
 }
 
@@ -1405,11 +1409,68 @@ mod tests {
             .unwrap();
         assert_eq!(r.status(), 200);
         let v: Value = serde_json::from_str(&r.text().await.unwrap()).unwrap();
+        // #1255 : par le jeton du relais, le compte et la map de ce relais.
+        assert_eq!(
+            (v["compte"].clone(), v["relais"].clone()),
+            (json!(a.id), json!(mid))
+        );
         let agents = v["donnees"]["api_tokens"].as_array().unwrap();
         assert_eq!(agents.len(), 1);
         assert_eq!(agents[0]["token_hash"], "empreinte-agent");
         assert!(agents[0].get("token").is_none());
         assert!(!v.to_string().contains("jeton-relais"));
+    }
+
+    /// #1255 : les catalogues disent qui appelle et, avec le jeton d'un relais, sa map ; l'empreinte n'en dépend pas.
+    #[tokio::test]
+    async fn compte_et_map_du_relais() {
+        let (st, a, _, mid) = monde().await;
+        let Json(r) = catalogues(
+            State(st.clone()),
+            session(&a),
+            Query(Empreinte {
+                empreinte: String::new(),
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r["compte"], a.id);
+        assert_eq!(r["relais"], Value::Null);
+        let e = r["empreinte"].clone();
+        let par_relais = Appelant {
+            u: a.clone(),
+            relais: Some(mid),
+        };
+        let Json(r) = catalogues(
+            State(st.clone()),
+            par_relais,
+            Query(Empreinte {
+                empreinte: String::new(),
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r["compte"], a.id);
+        assert_eq!(r["relais"], mid);
+        assert_eq!(r["empreinte"], e);
+        let par_relais = Appelant {
+            u: a.clone(),
+            relais: Some(mid),
+        };
+        let Json(r) = catalogues(
+            State(st.clone()),
+            par_relais,
+            Query(Empreinte {
+                empreinte: e.as_str().unwrap().into(),
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r["inchange"], true);
+        assert_eq!(
+            (r["compte"].clone(), r["relais"].clone()),
+            (json!(a.id), json!(mid))
+        );
     }
 
     /// #1227, critère 4 : une base vide qui reçoit catalogues et changements a la map, ses tâches, leurs sous-tâches
