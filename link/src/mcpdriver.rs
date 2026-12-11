@@ -52,6 +52,9 @@ fn editeur_occupe(e: &anyhow::Error) -> bool {
 /// Vide : le dossier POP par défaut (calculé par le script). Sans slash au début : relatif à la racine.
 fn dossier_import(folder: &str, racine: &str, projet: &str) -> Result<String> {
     let f = folder.trim().trim_end_matches('/');
+    if f.contains([':', '\\']) {
+        bail!("Dossier d'import invalide ({f}) : un dossier du projet UEFN, comme /<projet>/POP, pas un chemin Windows. Rien n'a été importé.");
+    }
     if f.is_empty() || racine.is_empty() {
         return Ok(f.to_string());
     }
@@ -2735,6 +2738,10 @@ mod t {
             e.contains("hors du projet") && e.contains("/53e6/POP"),
             "{e}"
         );
+        let e = d("C:/Program Files/Git/GrassCutter/POP", "53e6", p)
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("pas un chemin Windows"), "{e}");
         assert!(super::editeur_occupe(&anyhow::anyhow!(
             "Not run: the Unreal Editor is running a slow task"
         )));
