@@ -333,3 +333,11 @@ Fait : champ « Modèle de … » (+ Agent et conversation de l'agent), gardé p
 Sources : code.claude.com/docs/en/model-config (alias default, opus, sonnet, haiku…) ; learn.chatgpt.com/docs/cli/reference (-c, --model ; codex debug models) et learn.chatgpt.com/docs/config-file/config-sample (clé model) ; cursor.com/docs/cli/reference/parameters (--model, agent models ; copie du 26/06/2026, la page redirige maintenant) ; antigravity.google/docs/cli/reference (--model, agy models)
 Reste : aucune liste lue dans l'outil installé (formats non documentés) : alias de Claude proposés + champ libre ; essai avec le vrai Claude dans Forge (Kl1600)
 ```
+
+```
+FAIT | #1215 Forge hybride · Forge lance le serveur local et recopie les données du VPS | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : forge/src/local.rs : pop-server local sur 127.0.0.1:47811, pop-local.db recopiée toutes les 15 s (jeton du relais) ; Forge 0.3.98 testé sur le vrai PC (105 tâches de GrassCutter)
+Reste : #1206 relais vers le serveur local et outils servis en local
+Piège : une map en erreur ne doit pas arrêter le tour ; attendre que le serveur local réponde avant d'écrire (database is locked)
+```

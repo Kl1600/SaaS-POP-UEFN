@@ -599,3 +599,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : site.rs injecte titre, description, Open Graph et hreflang dans index.html (langue : ?lang, /docs/{fr,en}, Accept-Language) ; /robots.txt, /sitemap.xml ; adresse hors liste APP → 404 et NotFound.tsx
 Reste : aperçu Discord à voir après déploiement ; nouvelle route de l'appli → l'ajouter à APP
 ```
+
+```
+FAIT | #1231 Bug · /api/sync/maps répond 500 quand la map a un modèle 3D (aperçu en BLOB) | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : colonnes BLOB en {"hex": …} dans sync_api (json_object refuse un BLOB), remises en BLOB à l'arrivée ; déployé
+Reste : rien
+Piège : json_object refuse les BLOB : regarder le type des colonnes avant de rendre une ligne en JSON
+```
