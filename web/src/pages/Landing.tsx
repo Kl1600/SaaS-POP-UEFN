@@ -12,8 +12,6 @@ import LangPicker from '../components/LangPicker'
 import { api } from '../api'
 import { compteARebours, type EtatJam } from '../jamRebours'
 import { useI18n, resetHtmlLang } from '../i18n'
-import { ACCES as ACCES_FR } from '../i18n/fr'
-import en, { ACCES as ACCES_EN } from '../i18n/en'
 import { NOUVEAUTES } from '../nouveautes'
 import { MenuMobile, LienPourPC, estMobile } from '../components/SiteMobile'
 
@@ -95,10 +93,9 @@ export default function Landing() {
   const { me } = useApp()
   const { t, lang } = useI18n()
   const v = t.v
-  // Parcours d'accès (#1236) : traduit en français et en anglais ; les autres langues l'affichent en anglais (#1238).
-  const traduit = lang.code === 'fr' || lang.code === 'en'
-  const acces = { join: traduit ? t.nav.join : en.nav.join, ...(lang.code === 'fr' ? ACCES_FR : ACCES_EN) }
-  const questions = traduit ? t.faq.items : t.faq.items.map((x, i) => i === 5 ? en.faq.items[5] : x)
+  // Parcours d'accès (#1236), traduit dans toutes les langues de la vitrine (#1238).
+  const acces = { join: t.nav.join, ...t.acces }
+  const questions = t.faq.items
   const [faq, setFaq] = useState<number | null>(0)
   const [onglet, setOnglet] = useState(0)
   const [scrolled, setScrolled] = useState(false)
