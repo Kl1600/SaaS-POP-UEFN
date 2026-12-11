@@ -1,1 +1,1 @@
-{"version": "0.3.100", "date": "2026-12-11", "notes": "· Vos agents lisent le niveau UEFN (acteurs, vérifications, fichiers Verse) directement dans Forge, sans passer par pop-uefn.com : réponses plus rapides.\n· Les actions lancées depuis le site arrivent toujours dans UEFN."}
+{"version": "0.3.101", "date": "2026-12-11", "notes": "· Si la copie locale de vos maps est abîmée, Forge la met de côté au démarrage et en recopie une neuve depuis POP, au lieu de rester en erreur."}
