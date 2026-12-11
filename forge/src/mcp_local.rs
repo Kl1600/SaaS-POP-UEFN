@@ -86,6 +86,27 @@ const OUTILS_DE_LA_MAP: &[&str] = &[
     "propose_scenario",
 ];
 
+/// Actions UEFN d'écriture exécutées par le serveur local (#1256) : journal, annulation et verrous Lore dans Forge, le
+/// relais du PC les exécute, et le journal (`uefn_actions`) remonte au VPS. Restent au VPS : `lore_checkin` (il ferme
+/// des tâches) et les outils qui passent par S3, Blender ou les catalogues globaux.
+const OUTILS_UEFN: &[&str] = &[
+    "update_actors",
+    "duplicate_actors",
+    "delete_actors",
+    "place_device",
+    "place_mesh",
+    "set_island_settings",
+    "write_verse_file",
+    "create_widget",
+    "compile_verse",
+    "save_level",
+    "push_to_session",
+    "start_session",
+    "stop_session",
+    "undo_action",
+    "read_journal",
+];
+
 /// Outils relayés au VPS qui changent la map ou la tâche d'un agent : la copie locale des agents est à refaire avant
 /// de servir de nouveau en local (#1216).
 const CHANGENT_L_AGENT: &[&str] = &[
@@ -115,6 +136,7 @@ fn appel(corps: &[u8]) -> Option<(String, serde_json::Value)> {
 fn outil_local(corps: &[u8]) -> Option<String> {
     let (nom, args) = appel(corps)?;
     let local = OUTILS_LOCAUX.contains(&nom.as_str())
+        || OUTILS_UEFN.contains(&nom.as_str())
         || (OUTILS_DE_LA_MAP.contains(&nom.as_str())
             && !(nom == "create_task" && args["claim"] == true)
             && !(nom == "set_task_status" && args["status"] == "done"));
@@ -243,7 +265,9 @@ async fn relayer(State(e): State<Etat>, methode: Method, h: HeaderMap, corps: By
                             &format!("{outil} : servi par le serveur local"),
                         );
                         // Une écriture part au VPS sans attendre le prochain envoi (#1216).
-                        if OUTILS_DE_LA_MAP.contains(&outil.as_str()) {
+                        if OUTILS_DE_LA_MAP.contains(&outil.as_str())
+                            || OUTILS_UEFN.contains(&outil.as_str())
+                        {
                             crate::local::envoyer_bientot();
                         }
                         return (StatusCode::OK, entetes, b).into_response();
@@ -324,7 +348,7 @@ mod tests {
             outil_local(appel("check_level").as_bytes()).as_deref(),
             Some("check_level")
         );
-        assert_eq!(outil_local(appel("update_actors").as_bytes()), None);
+        assert_eq!(outil_local(appel("lore_checkin").as_bytes()), None);
         assert_eq!(outil_local(appel("claim_task").as_bytes()), None);
         assert_eq!(outil_local(br#"{"method":"tools/list"}"#), None);
         assert_eq!(outil_local(b"pas du json"), None);
@@ -372,6 +396,29 @@ mod tests {
         };
         assert_eq!(creer(false).as_deref(), Some("create_task"));
         assert_eq!(creer(true), None);
+        // #1256 : le cœur des actions UEFN en local ; lore_checkin et les outils S3 / Blender / catalogues au VPS.
+        for n in [
+            "update_actors",
+            "delete_actors",
+            "write_verse_file",
+            "undo_action",
+            "start_session",
+        ] {
+            assert_eq!(
+                outil_local(appel(n, v.clone()).as_bytes()).as_deref(),
+                Some(n)
+            );
+        }
+        for n in [
+            "lore_checkin",
+            "capture_island",
+            "import_asset",
+            "catalog_scan",
+            "dress_zone",
+            "blender_build",
+        ] {
+            assert_eq!(outil_local(appel(n, v.clone()).as_bytes()), None, "{n}");
+        }
         for n in ["claim_task", "use_map", "read_messages", "next_task"] {
             assert_eq!(outil_local(appel(n, v.clone()).as_bytes()), None, "{n}");
         }

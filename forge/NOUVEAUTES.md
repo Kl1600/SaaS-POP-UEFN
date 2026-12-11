@@ -3,6 +3,10 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.103 · 11/12/2026
+- Les actions de vos agents dans UEFN (déplacer, poser, supprimer des acteurs, écrire du Verse, compiler, lancer la session) partent de Forge, sans passer par pop-uefn.com ; leur journal arrive sur le site.
+- Les verrous Lore des autres membres sont respectés dans Forge aussi.
+
 ## 0.3.102 · 11/12/2026
 - Vos agents travaillent les tâches, le plan, les pages et les tableaux directement dans Forge ; les changements partent sur POP en 2 secondes.
 - Si l'équipe a changé la même chose entre-temps, sa version est gardée et Forge note le conflit.
