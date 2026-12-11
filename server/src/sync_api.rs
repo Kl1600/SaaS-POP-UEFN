@@ -705,12 +705,21 @@ pub async fn catalogues(
     // Agents du compte (#1227) : l'empreinte de leur clé, pour que le serveur local de Forge les reconnaisse ; jamais
     // la clé elle-même (POP ne la garde pas).
     let agents: String = sqlx::query_scalar(
-        "SELECT COALESCE(json_group_array(json_object('id', id, 'user_id', user_id, 'map_id', map_id, 'name', name,          'token_hash', token_hash, 'kind', kind, 'scope', scope, 'role', role, 'forge', forge, 'expires_at', expires_at,          'created_at', created_at)), '[]') FROM api_tokens WHERE user_id = ?",
+        "SELECT COALESCE(json_group_array(json_object('id', id, 'user_id', user_id, 'map_id', map_id, 'name', name,          'token_hash', token_hash, 'kind', kind, 'scope', scope, 'role', role, 'forge', forge, 'expires_at', expires_at,          'created_at', created_at, 'task_id', (SELECT sync_uid FROM tasks WHERE id = api_tokens.task_id),          'task_since', task_since, 'fini_at', fini_at)), '[]') FROM api_tokens WHERE user_id = ?",
     )
     .bind(u.id)
     .fetch_one(&mut *c)
     .await?;
     donnees["api_tokens"] = serde_json::from_str(&agents).unwrap_or(Value::Null);
+    // Verrous Lore des maps du compte (#1281), posés sur le VPS par le webhook Lore : Forge les respecte aussi.
+    donnees["file_locks"] = tableau(
+        &mut c,
+        "file_locks",
+        &["id"],
+        &format!("WHERE map_id IN (SELECT id FROM maps WHERE studio_id {mes})"),
+        &id,
+    )
+    .await?;
     let empreinte = hex::encode(Sha256::digest(donnees.to_string().as_bytes()));
     if q.empreinte == empreinte {
         return Ok(Json(
@@ -739,7 +748,11 @@ const CATALOGUES: &[&str] = &[
 /// Écrit dans cette base les catalogues rendus par `GET /api/sync/catalogues` (#1227, pour le serveur local de Forge) :
 /// mêmes id que le VPS ; une ligne qui existe déjà est mise à jour, jamais remplacée (un REPLACE la supprimerait,
 /// et avec elle, en cascade, tout ce qui en dépend). Un compte copié n'a pas de mot de passe dans Forge.
-pub async fn ecrire_catalogues(db: &sqlx::SqlitePool, donnees: &Value) -> Result<(), AppError> {
+///
+/// La tâche que tient un agent (#1281) arrive en `sync_uid` : si cette tâche n'est pas encore dans la base, l'agent
+/// est écrit sans tâche et la fonction rend `false` (catalogues incomplets : à réécrire après la copie des maps).
+pub async fn ecrire_catalogues(db: &sqlx::SqlitePool, donnees: &Value) -> Result<bool, AppError> {
+    let mut complet = true;
     let mut tx = db.begin().await?;
     for t in CATALOGUES {
         let Some(lignes) = donnees[*t].as_array() else {
@@ -756,6 +769,18 @@ pub async fn ecrire_catalogues(db: &sqlx::SqlitePool, donnees: &Value) -> Result
             .collect();
         for l in lignes {
             let Some(o) = l.as_object() else { continue };
+            let mut o = o.clone();
+            if *t == "api_tokens" {
+                if let Some(Value::String(uid)) = o.get("task_id").cloned() {
+                    let id: Option<i64> =
+                        sqlx::query_scalar("SELECT id FROM tasks WHERE sync_uid = ?")
+                            .bind(&uid)
+                            .fetch_optional(&mut *tx)
+                            .await?;
+                    complet &= id.is_some();
+                    o.insert("task_id".into(), id.map(Value::from).unwrap_or(Value::Null));
+                }
+            }
             let mut cols: Vec<String> = o
                 .keys()
                 .filter(|k| infos.iter().any(|(n, _)| n == *k) && k.as_str() != "password_hash")
@@ -789,8 +814,39 @@ pub async fn ecrire_catalogues(db: &sqlx::SqlitePool, donnees: &Value) -> Result
             q.execute(&mut *tx).await?;
         }
     }
+    // Verrous Lore (#1281) : ceux des maps reçues sont remplacés par la liste du VPS (un verrou levé disparaît).
+    if let (Some(verrous), Some(maps)) =
+        (donnees["file_locks"].as_array(), donnees["maps"].as_array())
+    {
+        for m in maps.iter().filter_map(|m| m["id"].as_i64()) {
+            sqlx::query("DELETE FROM file_locks WHERE map_id = ?")
+                .bind(m)
+                .execute(&mut *tx)
+                .await?;
+        }
+        for v in verrous {
+            // Membre absent de cette base (ancien membre…) : le verrou reste, sans nom.
+            let membre: Option<i64> = match v["user_id"].as_i64() {
+                Some(u) => {
+                    sqlx::query_scalar("SELECT id FROM users WHERE id = ?")
+                        .bind(u)
+                        .fetch_optional(&mut *tx)
+                        .await?
+                }
+                None => None,
+            };
+            sqlx::query("INSERT OR REPLACE INTO file_locks (map_id, path, user_id, task_number, since) VALUES (?, ?, ?, ?, COALESCE(?, datetime('now')))")
+                .bind(v["map_id"].as_i64())
+                .bind(v["path"].as_str())
+                .bind(membre)
+                .bind(v["task_number"].as_i64())
+                .bind(v["since"].as_str())
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
     tx.commit().await?;
-    Ok(())
+    Ok(complet)
 }
 
 /// Applique un changement reçu de `GET /api/sync/maps` (voir [`appliquer_recus`]).
@@ -1490,6 +1546,109 @@ mod tests {
             (r["compte"].clone(), r["relais"].clone()),
             (json!(a.id), json!(mid))
         );
+    }
+
+    /// #1281, critères 1 à 3 : la tâche tenue par chaque agent et les verrous Lore arrivent dans la base de Forge, où
+    /// check_ecriture et snapshot les voient ; une prise ou un verrou levé change l'empreinte.
+    #[tokio::test]
+    async fn prises_et_verrous_dans_forge() {
+        let (st, a, b, mid) = monde().await;
+        let sid: i64 = sqlx::query_scalar("SELECT studio_id FROM maps WHERE id = ?")
+            .bind(mid)
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')")
+            .bind(sid)
+            .bind(b.id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let t5 = tache(&st, mid, 5).await;
+        tache(&st, mid, 6).await;
+        let moi: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, name, token_hash, map_id) VALUES (?, 'Agent A', 'ha', ?) RETURNING id")
+            .bind(a.id).bind(mid).fetch_one(&st.db).await.unwrap();
+        let autre: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, name, token_hash, map_id) VALUES (?, 'Agent A2', 'hb', ?) RETURNING id")
+            .bind(a.id).bind(mid).fetch_one(&st.db).await.unwrap();
+        let cat = |st: AppState, e: String| {
+            let a = a.clone();
+            async move {
+                let Json(r) = catalogues(State(st), session(&a), Query(Empreinte { empreinte: e }))
+                    .await
+                    .unwrap();
+                r
+            }
+        };
+        let e0 = cat(st.clone(), String::new()).await["empreinte"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        // Critère 3 : une prise change l'empreinte.
+        for (ag, n) in [(moi, 5), (autre, 6)] {
+            sqlx::query("UPDATE api_tokens SET task_id = (SELECT id FROM tasks WHERE map_id = ? AND number = ?), task_since = datetime('now') WHERE id = ?")
+                .bind(mid).bind(n).bind(ag).execute(&st.db).await.unwrap();
+        }
+        let r = cat(st.clone(), e0.clone()).await;
+        assert_eq!(r["inchange"], false);
+        let agents = r["donnees"]["api_tokens"].as_array().unwrap();
+        let mien = agents.iter().find(|x| x["id"] == moi).unwrap();
+        assert_eq!(mien["task_id"], json!(t5));
+        assert!(mien["task_since"].is_string());
+        // Critère 1 : écrit dans la base de Forge (après la copie de la map), check_ecriture voit les prises.
+        let local = crate::test_state().await;
+        assert!(
+            !ecrire_catalogues(&local.db, &r["donnees"]).await.unwrap(),
+            "tâches pas encore copiées : incomplet"
+        );
+        let Json(ch) = tirer(
+            State(st.clone()),
+            session(&a),
+            Path(mid),
+            Query(Depuis { depuis: 0 }),
+        )
+        .await
+        .unwrap();
+        appliquer_recus(&local.db, ch["changements"].as_array().unwrap())
+            .await
+            .unwrap();
+        assert!(ecrire_catalogues(&local.db, &r["donnees"]).await.unwrap());
+        crate::agents::check_ecriture(&local, moi, mid, Some(5))
+            .await
+            .unwrap();
+        assert!(
+            crate::agents::check_ecriture(&local, moi, mid, Some(6))
+                .await
+                .is_err(),
+            "tâche 6 tenue par un autre agent"
+        );
+        // Critère 2 : un verrou Lore posé sur le VPS par un autre membre arrive dans Forge, puis disparaît quand il est levé.
+        sqlx::query("INSERT INTO file_locks (map_id, path, user_id, task_number) VALUES (?, 'Content/Decor.umap', ?, 6)")
+            .bind(mid).bind(b.id).execute(&st.db).await.unwrap();
+        let e1 = r["empreinte"].as_str().unwrap().to_string();
+        let r = cat(st.clone(), e1.clone()).await;
+        assert_eq!(r["inchange"], false, "un verrou change l'empreinte");
+        ecrire_catalogues(&local.db, &r["donnees"]).await.unwrap();
+        let snap = crate::uefn::snapshot(&local, mid).await.unwrap();
+        assert!(
+            snap.locks
+                .iter()
+                .any(|l| l["target"] == "Content/Decor.umap" && l["by"] == b.email),
+            "{:?}",
+            snap.locks
+        );
+        sqlx::query("DELETE FROM file_locks")
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let e2 = r["empreinte"].as_str().unwrap().to_string();
+        let r = cat(st.clone(), e2).await;
+        assert_eq!(r["inchange"], false, "un verrou levé change l'empreinte");
+        ecrire_catalogues(&local.db, &r["donnees"]).await.unwrap();
+        assert!(crate::uefn::snapshot(&local, mid)
+            .await
+            .unwrap()
+            .locks
+            .is_empty());
     }
 
     /// #1227, critère 4 : une base vide qui reçoit catalogues et changements a la map, ses tâches, leurs sous-tâches
