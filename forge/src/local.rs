@@ -31,6 +31,14 @@ const ACTIF: u8 = 1;
 const PORT_PRIS: u8 = 2;
 const ERREUR: u8 = 3;
 static ETAT: AtomicU8 = AtomicU8::new(PAS_DEMARRE);
+/// Vrai quand la base locale est recopiée et qu'au moins un relais y est relié (#1206) : le MCP local peut alors lui
+/// envoyer les outils de lecture.
+static PRET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Le serveur local peut répondre aux outils de lecture (#1206).
+pub fn pret() -> bool {
+    ETAT.load(Ordering::Relaxed) == ACTIF && PRET.load(Ordering::Relaxed)
+}
 
 /// À ajouter au titre de la fenêtre : rien tant que tout va bien.
 pub fn suffixe_titre() -> &'static str {
@@ -53,6 +61,9 @@ struct Curseurs {
     /// Dernier changement reçu, par map.
     #[serde(default)]
     depuis: HashMap<i64, i64>,
+    /// Compte du relais, d'après les catalogues (#1255).
+    #[serde(default)]
+    compte: Option<i64>,
 }
 
 fn lire_curseurs(f: &Path) -> Curseurs {
@@ -234,6 +245,9 @@ async fn tour(
     let Some(cat) = cat else {
         return Err(format!("catalogues : HTTP {code}"));
     };
+    if let Some(id) = cat["compte"].as_i64() {
+        c.compte = Some(id);
+    }
     if cat["inchange"] != true {
         pop_server::sync_api::ecrire_catalogues(db, &cat["donnees"])
             .await
@@ -251,7 +265,8 @@ async fn tour(
         let cle = empreinte(&l.token);
         let mid = match c.maps.get(&cle) {
             Some(m) => *m,
-            None => match trouver_map(http, serveur, &l.token, &l.map, &maps).await {
+            None => match map_du_relais(http, serveur, &l.token, &c.empreinte, &l.map, &maps).await
+            {
                 Ok(Some(m)) => {
                     c.maps.insert(cle, m);
                     m
@@ -265,7 +280,16 @@ async fn tour(
             },
         };
         match map(db, http, serveur, &l.token, mid, c, en_attente).await {
-            Ok(n) => recus += n,
+            Ok(n) => {
+                recus += n;
+                // La map est là : le relais de ce projet se relie aussi au serveur local (#1206).
+                if let Some(compte) = c.compte {
+                    match relier(app, db, l, mid, compte).await {
+                        Ok(()) => PRET.store(true, Ordering::Relaxed),
+                        Err(e) => erreurs.push(format!("{} : {e}", l.map)),
+                    }
+                }
+            }
             Err(e) => erreurs.push(e),
         }
     }
@@ -277,6 +301,54 @@ async fn tour(
             erreurs.join(" ; ")
         ))
     }
+}
+
+/// Map d'un jeton de relais : les catalogues la donnent (#1255) ; sinon (ancien POP), on la cherche.
+async fn map_du_relais(
+    http: &reqwest::Client,
+    serveur: &str,
+    jeton: &str,
+    empreinte: &str,
+    nom: &str,
+    maps: &[(i64, String)],
+) -> Result<Option<i64>, String> {
+    let (code, v) = get(
+        http,
+        &format!("{serveur}/api/sync/catalogues?empreinte={empreinte}"),
+        jeton,
+    )
+    .await?;
+    if code == 200 {
+        if let Some(m) = v["relais"].as_i64() {
+            return Ok(Some(m));
+        }
+    }
+    trouver_map(http, serveur, jeton, nom, maps).await
+}
+
+/// Enregistre le relais d'un projet dans la base locale (même empreinte de jeton que sur le VPS) et démarre sa
+/// liaison miroir vers le serveur local.
+async fn relier(
+    app: &AppHandle,
+    db: &sqlx::SqlitePool,
+    l: &pop_link::ProjLink,
+    mid: i64,
+    compte: i64,
+) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let h: String = Sha256::digest(l.token.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    sqlx::query("INSERT OR IGNORE INTO relay_devices (map_id, user_id, name, token_hash) VALUES (?, ?, 'POP Forge', ?)")
+        .bind(mid)
+        .bind(compte)
+        .bind(h)
+        .execute(db)
+        .await
+        .map_err(|e| format!("relais local : {e}"))?;
+    crate::relay::miroir(app, l, &format!("http://127.0.0.1:{PORT}"));
+    Ok(())
 }
 
 /// Map d'un jeton de relais : celle qui porte le nom du lien d'abord, puis les autres (le VPS refuse les maps qui ne
