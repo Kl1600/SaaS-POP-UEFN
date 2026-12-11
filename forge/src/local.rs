@@ -108,8 +108,8 @@ async fn ouvrir_saine(url: &str) -> Result<sqlx::SqlitePool, String> {
     pop_server::open_db(url).await.map_err(|e| e.to_string())
 }
 
-/// Date et heure UTC lisibles pour un nom de fichier : `2026-12-11_17h41m06` (jamais six chiffres de suite, que le
-/// journal pourrait prendre pour un code d'appairage à masquer).
+/// Date et heure UTC lisibles pour un nom de fichier : `2026-12-11.17h41m06`. Les points coupent le nom en mots courts :
+/// le journal masque les mots de 20 caractères ou plus qui ont des chiffres (il les prend pour des jetons).
 fn horodatage() -> String {
     let s = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -127,18 +127,18 @@ fn horodatage() -> String {
     let mois = if mp < 10 { mp + 3 } else { mp - 9 };
     let an = yoe + ere * 400 + i64::from(mois <= 2);
     format!(
-        "{an:04}-{mois:02}-{jour:02}_{:02}h{:02}m{:02}",
+        "{an:04}-{mois:02}-{jour:02}.{:02}h{:02}m{:02}",
         sec / 3600,
         sec % 3600 / 60,
         sec % 60
     )
 }
 
-/// Renomme la base abîmée et ses fichiers -wal et -shm en `….corrompue-<date>` (rien n'est effacé, pour pouvoir
+/// Renomme la base abîmée et ses fichiers -wal et -shm en `….corrompue.<date>` (rien n'est effacé, pour pouvoir
 /// l'examiner), et oublie les curseurs : tout sera recopié. Rend le nom donné à la base, ou une erreur si le fichier
 /// n'a pas pu être renommé (encore ouvert par un autre programme…).
 fn mettre_de_cote(base: &Path, curseurs: &Path) -> Result<String, String> {
-    let suffixe = format!("corrompue-{}", horodatage());
+    let suffixe = format!("corrompue.{}", horodatage());
     let nom = base
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
@@ -532,7 +532,7 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         let base = d.join("pop-local.db");
         let curseurs = d.join("pop-local-sync.json");
-        std::fs::write(&base, b"SQLite format 3  pas une vraie base").unwrap();
+        std::fs::write(&base, b"SQLite format 3\0 pas une vraie base").unwrap();
         std::fs::write(d.join("pop-local.db-wal"), b"").unwrap();
         std::fs::write(&curseurs, b"{}").unwrap();
         let rt = tokio::runtime::Runtime::new().unwrap();
@@ -558,10 +558,17 @@ mod tests {
     #[test]
     fn horodatage_lisible() {
         let h = horodatage();
-        assert_eq!(h.len(), "2026-12-11_17h41m06".len(), "{h}");
+        assert_eq!(h.len(), "2026-12-11.17h41m06".len(), "{h}");
         assert!(
-            h.starts_with("20") && h.contains('_') && h.contains('h') && h.contains('m'),
+            h.starts_with("20") && h.contains('.') && h.contains('h') && h.contains('m'),
             "{h}"
+        );
+        // Aucun « mot » (lettres, chiffres, - et _) de 20 caractères ou plus : le journal ne le masque pas.
+        let nom = format!("pop-local.db.corrompue.{h}");
+        assert!(
+            nom.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+                .all(|m| m.len() < 20),
+            "{nom}"
         );
     }
 
