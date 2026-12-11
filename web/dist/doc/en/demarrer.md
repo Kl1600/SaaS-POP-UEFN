@@ -11,7 +11,7 @@ POP Forge is open to everyone, free during the beta: on [pop-uefn.com](https://p
 | Free | €0 | all of POP Forge on one map |
 | Forge Pro | €24.99 per month | unlimited maps, Analysis and the Discover tab |
 
-During the beta, beta accounts get unlimited maps without paying. To have your map built in UEFN, you also need your AI (Claude Code, Codex, Cursor or Gemini), with your own subscription, which is not included in POP; everything else works without an external AI.
+During the beta, every account gets unlimited maps without paying. To have your map built in UEFN, you also need your AI (Claude Code, Codex, Cursor or Gemini), with your own subscription, which is not included in POP; everything else works without an external AI.
 
 ## 2. Choose: solo or studio
 

@@ -44,7 +44,7 @@ POP Forge est ouvert à tous, gratuit pendant la bêta : sur [pop-uefn.com](http
 | Gratuit | 0 € | tout POP Forge sur une map |
 | Forge Pro | 24,99 € par mois | maps illimitées, Analyse et l'onglet Discover |
 
-Pendant la bêta, les comptes bêta ont les maps illimitées sans payer. Pour faire construire la map dans UEFN, il faut aussi votre IA (Claude Code, Codex, Cursor ou Gemini), avec votre propre abonnement, qui n'est pas compris dans POP ; tout le reste marche sans IA externe.
+Pendant la bêta, tous les comptes ont les maps illimitées sans payer. Pour faire construire la map dans UEFN, il faut aussi votre IA (Claude Code, Codex, Cursor ou Gemini), avec votre propre abonnement, qui n'est pas compris dans POP ; tout le reste marche sans IA externe.
 
 ## 2. Choisir : seul ou en studio
 
@@ -368,7 +368,7 @@ POP Forge is open to everyone, free during the beta: on [pop-uefn.com](https://p
 | Free | €0 | all of POP Forge on one map |
 | Forge Pro | €24.99 per month | unlimited maps, Analysis and the Discover tab |
 
-During the beta, beta accounts get unlimited maps without paying. To have your map built in UEFN, you also need your AI (Claude Code, Codex, Cursor or Gemini), with your own subscription, which is not included in POP; everything else works without an external AI.
+During the beta, every account gets unlimited maps without paying. To have your map built in UEFN, you also need your AI (Claude Code, Codex, Cursor or Gemini), with your own subscription, which is not included in POP; everything else works without an external AI.
 
 ## 2. Choose: solo or studio
 
