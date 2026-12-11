@@ -43,12 +43,12 @@ const TABLES_PC: &[&str] = &[
 /// `comments.target` : type de la cible → table synchronisée.
 const CIBLES: &[(&str, &str)] = &[("task", "tasks"), ("page", "pages"), ("board", "boards")];
 
-fn synchronisee(t: &str) -> Option<&'static str> {
+pub(crate) fn synchronisee(t: &str) -> Option<&'static str> {
     TABLES.iter().map(|(n, _)| *n).find(|n| *n == t)
 }
 
 /// Colonnes d'une table, et pour chacune la table synchronisée qu'elle désigne (clé étrangère).
-struct Colonnes {
+pub(crate) struct Colonnes {
     noms: Vec<String>,
     refs: HashMap<String, &'static str>,
     /// Clés étrangères vers une table qui n'est pas synchronisée (users, api_tokens, maps…), id du VPS.
@@ -57,7 +57,7 @@ struct Colonnes {
     blobs: Vec<String>,
 }
 
-async fn colonnes(c: &mut SqliteConnection, t: &str) -> Result<Colonnes, AppError> {
+pub(crate) async fn colonnes(c: &mut SqliteConnection, t: &str) -> Result<Colonnes, AppError> {
     let types: Vec<(String, String)> =
         sqlx::query_as(sql!("SELECT name, type FROM pragma_table_info('{t}')"))
             .fetch_all(&mut *c)
@@ -99,7 +99,7 @@ fn interne(c: &str) -> bool {
 }
 
 /// La ligne `uid` de `t` en JSON, clés étrangères en sync_uid ; None si elle n'existe pas.
-async fn ligne(
+pub(crate) async fn ligne(
     c: &mut SqliteConnection,
     t: &str,
     cols: &Colonnes,
@@ -216,6 +216,11 @@ impl FromRequestParts<AppState> for Appelant {
 }
 
 impl Appelant {
+    /// Appel avec une session du site (tests, autres modules).
+    pub(crate) fn session(u: AuthUser) -> Appelant {
+        Appelant { u, relais: None }
+    }
+
     /// Contexte de la map, avec les droits du compte ; refusé pour un relais d'une autre map.
     async fn map(&self, st: &AppState, mid: i64) -> Result<MapCtx, AppError> {
         if self.relais.is_some_and(|m| m != mid) {
@@ -322,7 +327,7 @@ async fn valeur(
     Ok(v.clone())
 }
 
-fn lier<'q>(
+pub(crate) fn lier<'q>(
     q: sqlx::query::Query<'q, Sqlite, sqlx::sqlite::SqliteArguments>,
     v: Value,
 ) -> sqlx::query::Query<'q, Sqlite, sqlx::sqlite::SqliteArguments> {
@@ -800,6 +805,12 @@ async fn recevoir(c: &mut SqliteConnection, ch: &Value) -> Result<(), AppError> 
             .bind(uid)
             .execute(&mut *c)
             .await?;
+        // Plus de base pour une ligne supprimée (#1270).
+        sqlx::query("DELETE FROM sync_base WHERE tbl = ? AND uid = ?")
+            .bind(t)
+            .bind(uid)
+            .execute(&mut *c)
+            .await?;
         return Ok(());
     }
     let Some(ligne) = ch["ligne"].as_object() else {
@@ -861,6 +872,14 @@ async fn recevoir(c: &mut SqliteConnection, ch: &Value) -> Result<(), AppError> 
         q = lier(q, v);
     }
     q.bind(version).bind(uid).execute(&mut *c).await?;
+    // Base de la ligne (#1270) : la version du VPS, pour savoir plus tard ce que Forge a changé.
+    sqlx::query("INSERT OR REPLACE INTO sync_base (tbl, uid, version, ligne) VALUES (?, ?, ?, ?)")
+        .bind(t)
+        .bind(uid)
+        .bind(version)
+        .bind(Value::Object(ligne.clone()).to_string())
+        .execute(&mut *c)
+        .await?;
     Ok(())
 }
 
