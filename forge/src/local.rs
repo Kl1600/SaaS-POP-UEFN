@@ -84,6 +84,88 @@ fn url_sqlite(f: &Path) -> String {
     format!("sqlite://{}", f.display()).replace('\\', "/")
 }
 
+/// Vérifie que la base est lisible (`PRAGMA quick_check`, #1267) avec une connexion à part, fermée avant de rendre la
+/// main (sous Windows, un fichier encore ouvert ne peut pas être renommé), puis l'ouvre. Une erreur si elle est abîmée.
+async fn ouvrir_saine(url: &str) -> Result<sqlx::SqlitePool, String> {
+    use std::str::FromStr;
+    let opts = sqlx::sqlite::SqliteConnectOptions::from_str(url)
+        .map_err(|e| e.to_string())?
+        .create_if_missing(true);
+    let essai = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(opts)
+        .await
+        .map_err(|e| e.to_string())?;
+    let r: Result<String, _> = sqlx::query_scalar("PRAGMA quick_check")
+        .fetch_one(&essai)
+        .await;
+    essai.close().await;
+    match r {
+        Ok(ok) if ok == "ok" => {}
+        Ok(autre) => return Err(format!("contrôle : {autre}")),
+        Err(e) => return Err(e.to_string()),
+    }
+    pop_server::open_db(url).await.map_err(|e| e.to_string())
+}
+
+/// Date et heure UTC lisibles pour un nom de fichier : `2026-12-11.17h41m06`. Les points coupent le nom en mots courts :
+/// le journal masque les mots de 20 caractères ou plus qui ont des chiffres (il les prend pour des jetons).
+fn horodatage() -> String {
+    let s = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let (jours, sec) = (s.div_euclid(86_400), s.rem_euclid(86_400));
+    // Jours depuis 1970 → date (algorithme « civil from days » de H. Hinnant).
+    let z = jours + 719_468;
+    let ere = z.div_euclid(146_097);
+    let doe = z - ere * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let jour = doy - (153 * mp + 2) / 5 + 1;
+    let mois = if mp < 10 { mp + 3 } else { mp - 9 };
+    let an = yoe + ere * 400 + i64::from(mois <= 2);
+    format!(
+        "{an:04}-{mois:02}-{jour:02}.{:02}h{:02}m{:02}",
+        sec / 3600,
+        sec % 3600 / 60,
+        sec % 60
+    )
+}
+
+/// Renomme la base abîmée et ses fichiers -wal et -shm en `….corrompue.<date>` (rien n'est effacé, pour pouvoir
+/// l'examiner), et oublie les curseurs : tout sera recopié. Rend le nom donné à la base, ou une erreur si le fichier
+/// n'a pas pu être renommé (encore ouvert par un autre programme…).
+fn mettre_de_cote(base: &Path, curseurs: &Path) -> Result<String, String> {
+    let suffixe = format!("corrompue.{}", horodatage());
+    let nom = base
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "pop-local.db".into());
+    for ext in ["", "-wal", "-shm"] {
+        let f = base.with_file_name(format!("{nom}{ext}"));
+        if !f.exists() {
+            continue;
+        }
+        let vers = base.with_file_name(format!("{nom}{ext}.{suffixe}"));
+        // Windows peut garder le fichier un instant après sa fermeture : quelques essais.
+        let mut fait = false;
+        for _ in 0..20 {
+            if std::fs::rename(&f, &vers).is_ok() {
+                fait = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        if !fait && ext.is_empty() {
+            return Err(format!("{} n'a pas pu être renommé", f.display()));
+        }
+    }
+    let _ = std::fs::remove_file(curseurs);
+    Ok(format!("{nom}.{suffixe}"))
+}
+
 /// Démarre le serveur local et sa synchronisation ; rend la main tout de suite.
 pub async fn demarrer(app: AppHandle) {
     static UNE_FOIS: OnceLock<()> = OnceLock::new();
@@ -126,9 +208,24 @@ async fn lancer(app: AppHandle, dossier: PathBuf) -> Result<(), String> {
     };
     let url = url_sqlite(&base);
     // Les migrations passent ici une seule fois : le serveur ouvre ensuite la même base, déjà à jour.
-    let db = pop_server::open_db(&url)
-        .await
-        .map_err(|e| format!("base locale {} : {e}", base.display()))?;
+    let db = match ouvrir_saine(&url).await {
+        Ok(db) => db,
+        // Base abîmée (#1267) : c'est une copie du VPS ; on la met de côté (rien n'est effacé) et on repart d'une
+        // base neuve, recopiée au tour suivant.
+        Err(e) => {
+            let mis_de_cote = mettre_de_cote(&base, &curseurs)
+                .map_err(|m| format!("base locale illisible ({e}) et {m} : fermez Forge, puis supprimez ou renommez ce fichier"))?;
+            pop_link::journal::erreur(
+                "serveur-local",
+                &format!(
+                    "base locale illisible ({e}) : mise de côté ({mis_de_cote}), nouvelle copie depuis POP"
+                ),
+            );
+            pop_server::open_db(&url)
+                .await
+                .map_err(|e| format!("base locale {} : {e}", base.display()))?
+        }
+    };
     let cfg = pop_server::Config::local(url, PORT, web.display().to_string(), crate::serveur(&app));
     tauri::async_runtime::spawn(async move {
         if let Err(e) = pop_server::serve(cfg, listener).await {
@@ -427,6 +524,53 @@ async fn map(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1267 : une base abîmée est mise de côté (pas effacée), et la suivante s'ouvre neuve et saine.
+    #[test]
+    fn base_abimee_mise_de_cote() {
+        let d = std::env::temp_dir().join(format!("pop-1267-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let base = d.join("pop-local.db");
+        let curseurs = d.join("pop-local-sync.json");
+        std::fs::write(&base, b"SQLite format 3\0 pas une vraie base").unwrap();
+        std::fs::write(d.join("pop-local.db-wal"), b"").unwrap();
+        std::fs::write(&curseurs, b"{}").unwrap();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let url = url_sqlite(&base);
+        assert!(rt.block_on(ouvrir_saine(&url)).is_err());
+        let nom = mettre_de_cote(&base, &curseurs).unwrap();
+        assert!(
+            !nom.chars()
+                .collect::<Vec<_>>()
+                .windows(6)
+                .any(|w| w.iter().all(char::is_ascii_digit)),
+            "{nom}"
+        );
+        assert!(!base.exists() && !curseurs.exists());
+        assert!(d.join(&nom).exists(), "{nom}");
+        assert!(d
+            .join(nom.replace("pop-local.db", "pop-local.db-wal"))
+            .exists());
+        assert!(rt.block_on(ouvrir_saine(&url)).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn horodatage_lisible() {
+        let h = horodatage();
+        assert_eq!(h.len(), "2026-12-11.17h41m06".len(), "{h}");
+        assert!(
+            h.starts_with("20") && h.contains('.') && h.contains('h') && h.contains('m'),
+            "{h}"
+        );
+        // Aucun « mot » (lettres, chiffres, - et _) de 20 caractères ou plus : le journal ne le masque pas.
+        let nom = format!("pop-local.db.corrompue.{h}");
+        assert!(
+            nom.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+                .all(|m| m.len() < 20),
+            "{nom}"
+        );
+    }
 
     #[test]
     fn adresse_de_la_base() {
