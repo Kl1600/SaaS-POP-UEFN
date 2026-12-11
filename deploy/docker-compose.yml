@@ -13,7 +13,6 @@ services:
       # Caddy remplace X-Forwarded-For par l'adresse réelle du visiteur : POP lit le dernier élément.
       POP_TRUST_PROXY: "1"
       POP_ADMIN_EMAILS: ${POP_ADMIN_EMAILS:-}
-      POP_OPEN_SIGNUP: ${POP_OPEN_SIGNUP:-0}
       POP_ANALYTICS: ${POP_ANALYTICS:-1}
       POP_SMTP_HOST: ${POP_SMTP_HOST:-}
       POP_SMTP_PORT: ${POP_SMTP_PORT:-587}

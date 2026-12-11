@@ -88,7 +88,7 @@ Sur un VPS : suivre **[deploy/README.md](deploy/README.md)** (Hetzner CPX02 : im
 
 ## Ce qui fonctionne
 
-- **Comptes et studios** : inscription, connexion, plusieurs studios et plusieurs maps, rôles (propriétaire, admin, membre, freelance, invité en lecture), invitations par lien.
+- **Comptes et studios** : inscription (ouverte à tous par défaut, refermable dans Administration → Vue générale, #1236), connexion, plusieurs studios et plusieurs maps, rôles (propriétaire, admin, membre, freelance, invité en lecture), invitations par lien.
 - **Vue d'ensemble** : tuiles, « À faire aujourd'hui », journal d'activité, mini-calendrier des jalons.
 - **Pages** : éditeur par blocs (menu « / », raccourcis Markdown, glisser-déposer, dupliquer, transformer), mentions @, pages imbriquées, favoris, commentaires par bloc avec « Résoudre », historique des versions horodatées (SHA-256) avec restauration et export daté, partage privé / équipe / lien en lecture, export Markdown et PDF (impression), bases de données dans une page avec vues Tableau, Kanban, Calendrier, Chronologie, Galerie, Liste. 8 modèles UEFN.
 - **Tableau blanc** : canevas infini, zoom, mini-carte, grille et magnétisme, lasso, post-it en 4 nuances de gris, texte, formes, connecteurs droits / coudés / courbes, stylo, surligneur, gomme, cadres (présentation), images et fond « plan de map », commentaires épinglés, formes UEFN, minuteur commun, vote par points avec classement, idées cachées, regroupement, carte mentale au clavier, suivre un membre, curseurs nommés, post-it → tâches, cadre → page, export PNG / SVG / PDF, 8 modèles.
@@ -126,7 +126,6 @@ Paramètres du compte → « IA connectées » donne la commande ou le fichier �
 | `DATABASE_URL` | `sqlite://pop-data.db` | Base SQLite |
 | `POP_PUBLIC_URL` | `http://127.0.0.1:8080` | Adresse publique utilisée dans les e-mails |
 | `POP_ADMIN_EMAILS` | — | E-mails des administrateurs de la plateforme (séparés par des virgules), effectifs une fois l'adresse vérifiée. Sinon : `pop-server admin ajouter <e-mail>` sur la machine du serveur. |
-| `POP_OPEN_SIGNUP` | `0` | `1` = inscriptions ouvertes à tous (sinon : liste d’attente + lien d’accès validé dans Administration) |
 | `POP_TRUST_PROXY` | vide | `1` derrière Caddy ou Nginx (dernier élément de `X-Forwarded-For`), `cloudflare` derrière Cloudflare seul (`cf-connecting-ip`). Vide sans proxy |
 | `POP_SMTP_HOST`, `POP_SMTP_PORT`, `POP_SMTP_USER`, `POP_SMTP_PASS`, `POP_SMTP_FROM` | — | Envoi d'e-mails (vérification d'adresse, invitations, mot de passe oublié). Sans eux, les liens s'affichent à copier et les adresses sont considérées comme vérifiées : **obligatoires en production** |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | — | « Continuer avec Google » à la connexion et à l'inscription (#932). Client OAuth « Application Web » chez Google, adresse de retour `{POP_PUBLIC_URL}/api/auth/google/retour`. Sans eux, le bouton n'apparaît pas |
