@@ -26,3 +26,11 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : Dockerfile copie docker-compose.yml, Caddyfile, litestream.yml, deployer.sh dans /app/deploy ; deployer.sh les extrait (docker create + cp), remplace ceux qui ont changé (ancien en .avant-deploiement), pose deployer.sh.nouveau, liste par nom les variables sans valeur dans le .env. Testé avec docker simulé (3 cas)
 Reste : copier une fois le nouveau deployer.sh sur le serveur (scp), sinon l'ancien script ne synchronise rien
 ```
+
+```
+FAIT | #1286 Forge hybride · Étude : l'interface dans Forge (routes, session locale, direct) | 12/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : KB/ARCHI-FORGE-INTERFACE.md : LOCAL servi en local, VPS/MIXTE relayés par le serveur local (session VPS tenue par Forge), session locale, hub partagé, 5 tâches
+Reste : créer les issues des tâches 1 à 4 du §7 ; #1207 devient la 5e
+Bloque : rien
+```
