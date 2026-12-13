@@ -599,3 +599,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : site.rs injecte titre, description, Open Graph et hreflang dans index.html (langue : ?lang, /docs/{fr,en}, Accept-Language) ; /robots.txt, /sitemap.xml ; adresse hors liste APP → 404 et NotFound.tsx
 Reste : aperçu Discord à voir après déploiement ; nouvelle route de l'appli → l'ajouter à APP
 ```
+
+```
+FAIT | #1289 Forge hybride · Relais des routes VPS par le serveur local de Forge | 13/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : server/src/relais_vps.rs : classe Local/Vps/Mixte/Navigateur par route ; relais avec Config::session_vps, sans Set-Cookie, session locale exigée ; 503 « Hors ligne » ; remplace ROUTES_VPS
+Reste : #1292 remplit session_vps ; nouvelle route web → l'ajouter au classement (test classement_de_l_annexe)
+Piège : sans entrée dans classe(), une route est locale par défaut
+```
