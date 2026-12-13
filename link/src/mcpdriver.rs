@@ -441,7 +441,7 @@ impl Mcp {
     }
 
     /// Comme `python`, mais attend que l'éditeur ait fini une tâche longue (« slow task », #1252) au lieu d'échouer.
-    async fn python_patient(&mut self, code: &str) -> Result<String> {
+    pub async fn python_patient(&mut self, code: &str) -> Result<String> {
         let (pause, max) = self.occupe;
         let debut = std::time::Instant::now();
         loop {
@@ -1020,8 +1020,9 @@ ITEMS = json.loads({})
     pub async fn delete_assets(&mut self, paths: &[String]) -> Result<()> {
         let args = serde_json::to_string(paths)?;
         let code = format!("ARGS = {}\n{}", serde_json::to_string(&args)?, PY_ASSET_DEL);
-        // Le refus « utilisé » est un message pour l'humain : sans la trace Python d'UEFN.
-        self.python(&code).await.map(|_| ()).map_err(|e| {
+        // Le refus « utilisé » est un message pour l'humain : sans la trace Python d'UEFN. Juste après une création
+        // (un matériau compile ses shaders, #1310), l'éditeur peut être occupé : on attend qu'il soit libre.
+        self.python_patient(&code).await.map(|_| ()).map_err(|e| {
             let t = format!("{e:#}");
             match t.split_once("POP: ") {
                 Some((_, m)) => anyhow!("{}", m.split("\nTraceback").next().unwrap_or(m).trim()),
@@ -2271,8 +2272,10 @@ print('IMPORTED=' + json.dumps(paths))
 "#;
 
 /// Retire des assets importés, seulement s'ils ne sont utilisés nulle part (annulation d'un import).
-const PY_ASSET_DEL: &str = r#"import unreal, json
+const PY_ASSET_DEL: &str = r#"import unreal, json, gc
 lib = unreal.EditorAssetLibrary
+# UEFN refuse de supprimer un asset que Python tient encore (un matériau créé juste avant, #1310).
+gc.collect()
 pkgs = [p.split('.')[0] for p in json.loads(ARGS)]
 # Les assets d'un même import se référencent entre eux (un mesh FBX et ses matériaux) : seuls comptent les autres.
 for pkg in pkgs:

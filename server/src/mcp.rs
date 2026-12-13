@@ -342,6 +342,7 @@ fn tools() -> Value {
         tool("place_mesh", "Pose un mesh dans le niveau (décor : sol, mur, bloc, mesh importé). Soit shape : forme de base d'1 m de côté (plan, cube, sphere, cylindre, cone ; un plan de 20 m × 20 m = shape plan, scale [20, 20, 1]), soit mesh : chemin d'un mesh du Content Browser (ex. un mesh importé par import_asset). Facultatifs : name, folder, location [x, y, z] en cm, rotation [pitch, yaw, roll] en degrés, scale [x, y, z], color : couleur unie du blockout, un rôle de la palette (sol, mur, couverture, chemin, plateforme, eau, vegetation, equipe-a, equipe-b, objectif, danger, interactif, interdit) ou #RRGGBB ; lisez la compétence blockout avant un blockout. Journalisé et annulable. Un mesh importé est aussi utilisable en Verse (Scene Graph) : voir KB « mesh importé en Verse ».", json!({ "shape": { "type": "string", "enum": ["plan", "cube", "sphere", "cylindre", "cone"] }, "mesh": { "type": "string" }, "name": { "type": "string" }, "folder": { "type": "string" }, "location": { "type": "array", "items": { "type": "number" } }, "rotation": { "type": "array", "items": { "type": "number" } }, "scale": { "type": "array", "items": { "type": "number" } }, "color": { "type": "string", "description": "Rôle de la palette de blockout ou #RRGGBB" }, "task": task }), &[]),
         tool("get_island_settings", "Lit les réglages de l'île (appareil Réglages de l'île) : nom, libellé, valeur actuelle et valeurs permises. UEFN 44.00 en a 286 : donnez category (ex. \"World.Ambiance\" pour l'ambiance, \"Player.Health\"…) ou names (noms à lire, ex. [\"MaxPlayers\"]) ; sans les deux, la liste des catégories.", json!({ "names": { "type": "array", "items": { "type": "string" } }, "category": { "type": "string" } }), &[]),
         tool("set_island_settings", "Change des réglages de l'île, ex. settings {\"MaxPlayers\": \"16\"}. Chaque nom et chaque valeur sont vérifiés avant l'envoi (get_island_settings donne les valeurs permises). Journalisé et annulable (l'annulation remet les anciennes valeurs).", json!({ "settings": { "type": "object" }, "task": task }), &["settings"]),
+        tool("build_material", "Crée un matériau UEFN complet d'après une description JSON (#1310) : nodes posés, réglés, reliés, branchés sur les entrées du matériau, compilé et enregistré dans /<projet>/POP/Materiaux/, sans action de l'humain dans l'éditeur de matériaux. Lisez d'abord la compétence « materiaux-uefn » si elle existe. nodes : [{ id (lettres, chiffres, _), type (classe UEFN sans « MaterialExpression » : Multiply, Add, Divide, Sine, Floor, Frac, Power, DotProduct, LinearInterpolate, ComponentMask, AppendVector, Time, TextureCoordinate, ObjectPositionWS, WorldPosition, Constant, Constant2Vector, ScalarParameter, VectorParameter, TextureSampleParameter2D…), props { Propriété: valeur } (noms du texte copié d'UEFN : ConstB, Period, R, G, ParameterName, DefaultValue, Texture = chemin de l'asset, SamplerSource = SSM_Clamp_WorldGroupSettings… ; couleur = [r, g, b, a]), pos [x, y], comment }]. Pièges : Sine a Period = 1 par défaut (6.283185 pour des radians) ; un ComponentMask n'a que les canaux donnés (R, G…). links : [{ from: \"id\" ou \"id.sortie\" (RGB, R, G…), to: \"id.entrée\" (A, B, Input, Alpha, Base, Exp, UVs…) }]. outputs : { BaseColor, Roughness, Specular, Metallic, EmissiveColor, Opacity, OpacityMask, Normal, WorldPositionOffset…: \"id\" ou \"id.sortie\" }. settings : { two_sided, blend_mode (Opaque, Masked, Translucent…), shading_model (DefaultLit, Unlit, TwoSidedFoliage…) }. Tout est vérifié avant de créer : une erreur (type, propriété, entrée inconnus) rend le bon nom et rien n'est créé ; un matériau qui ne compile pas est retiré. Un nom déjà pris est refusé ; replace: true reconstruit sur place un matériau créé par POP (ses instances et meshes gardent leur lien). Journalisé et annulable : l'annulation retire le matériau neuf, ou remet la version d'avant. Rend le chemin et les paramètres (visibles ensuite dans le digest des assets Verse).", json!({ "name": { "type": "string", "description": "Nom du matériau, ex. M_Herbe" }, "nodes": { "type": "array", "items": { "type": "object" } }, "links": { "type": "array", "items": { "type": "object" } }, "outputs": { "type": "object" }, "settings": { "type": "object" }, "replace": { "type": "boolean" }, "task": task }), &["name", "nodes"]),
         tool("import_asset", "Importe un fichier (FBX, OBJ, PNG, JPG, TGA, WAV, OGG, MP3 ; 200 Mo au plus) dans le projet UEFN ouvert. local_path : chemin du fichier sur le PC d'UEFN (ex. le FBX rendu par blender_build, après avoir vérifié son aperçu et ses dimensions, et seulement si l'humain le veut ; un mesh par objet du FBX, collisions UCX_ comprises ; ses textures T_*.png sont importées dans le même dossier, suivez la consigne rendue) ; ou asset_id : un asset de la bibliothèque POP (trouvé avec search_library ; un asset en dossier importe tous ses fichiers, mesh et textures) ; ou url : adresse sur le serveur POP. folder : dossier du Content Browser (facultatif, sinon /<projet>/POP). Journalisé ; l'annulation retire l'asset s'il n'est pas utilisé.", json!({ "asset_id": { "type": "integer" }, "local_path": { "type": "string" }, "url": { "type": "string" }, "filename": { "type": "string" }, "folder": { "type": "string" }, "task": task }), &[]),
         tool("duplicate_actors", "Duplique des acteurs. Passez tous les ids en UN SEUL appel : un appel par acteur est très lent dans UEFN.", json!({ "ids": ids }), &["ids"]),
         tool("delete_actors", "Supprime des acteurs. Passez tous les ids à supprimer en UN SEUL appel (list_actors les donne) : un appel par acteur est très lent dans UEFN. La suppression est faite aussitôt, journalisée et restaurable depuis le journal (undo_action) ; jamais sur un acteur verrouillé dans Lore par un autre.", json!({ "ids": ids }), &["ids"]),
@@ -1222,6 +1223,7 @@ const OUTILS_UEFN: &[&str] = &[
     "apply_device_config",
     "set_island_settings",
     "import_asset",
+    "build_material",
     "duplicate_actors",
     "delete_actors",
     "undo_action",
@@ -1956,6 +1958,10 @@ async fn call_outil(
                 json!({ "ids": [id], "changes": { "options": options } }),
             )
             .await
+        }
+        "build_material" => {
+            ctx.can_edit()?;
+            exec(st, o(), "material_build", a.clone()).await
         }
         "import_asset" => {
             exec(
@@ -3014,6 +3020,99 @@ mod tests_import {
         assert_eq!(
             retrait, 1,
             "les assets importés sont retirés aussitôt (#1034)"
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests_materiau {
+    use super::*;
+
+    /// build_material (#1310) : forme vérifiée, journal, et `replace` seulement sur un matériau créé par POP, dont
+    /// l'annulation reconstruit la version d'avant.
+    #[tokio::test]
+    async fn construire_et_reconstruire() {
+        let st = crate::test_state().await;
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash) VALUES ('ia@a.fr', 'Yanis', 'x') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')")
+            .bind(sid)
+            .bind(uid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let u = AuthUser {
+            id: uid,
+            email: "ia@a.fr".into(),
+            name: "Yanis".into(),
+            sid: String::new(),
+        };
+        let v1 = json!({
+            "name": "M_Herbe",
+            "nodes": [{ "id": "t", "type": "Time" }, { "id": "s", "type": "Sine", "props": { "Period": 6.283185 } }],
+            "links": [{ "from": "t", "to": "s.Input" }],
+            "outputs": { "WorldPositionOffset": "s" },
+            "task": 98
+        });
+        let mut sans_type = v1.clone();
+        sans_type["nodes"][0]["type"] = json!("");
+        assert!(call(&st, &u, mid, "build_material", sans_type)
+            .await
+            .is_err());
+        call(&st, &u, mid, "build_material", v1.clone())
+            .await
+            .unwrap();
+        let (id, resume, args): (i64, String, String) = sqlx::query_as(
+            "SELECT id, summary, args FROM uefn_actions WHERE action = 'material_build'",
+        )
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        assert_eq!(resume, "Matériau M_Herbe : 2 nodes, 1 liens, 1 entrée(s)");
+        assert!(!args.contains("\"task\""), "{args}");
+        // Rien de construit par POP sous ce nom (l'action est encore en attente) : pas de reconstruction.
+        let mut v2 = v1.clone();
+        v2["replace"] = json!(true);
+        v2["nodes"][1]["props"]["Period"] = json!(1.0);
+        let e = call(&st, &u, mid, "build_material", v2.clone())
+            .await
+            .unwrap_err();
+        assert!(
+            format!("{e:?}").contains("n’a pas été créé par POP"),
+            "{e:?}"
+        );
+        sqlx::query("UPDATE uefn_actions SET status = 'done' WHERE id = ?")
+            .bind(id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        call(&st, &u, mid, "build_material", v2).await.unwrap();
+        let (resume, undo): (String, String) = sqlx::query_as(
+            "SELECT summary, undo FROM uefn_actions WHERE action = 'material_build' ORDER BY id DESC LIMIT 1",
+        )
+        .fetch_one(&st.db)
+        .await
+        .unwrap();
+        assert!(resume.ends_with("(reconstruit sur place)"), "{resume}");
+        let undo: Value = serde_json::from_str(&undo).unwrap();
+        assert_eq!(undo["action"], "material_build");
+        assert_eq!(undo["args"]["replace"], json!(true));
+        assert_eq!(
+            undo["args"]["nodes"][1]["props"]["Period"],
+            json!(6.283185),
+            "l'annulation remet la version d'avant"
         );
     }
 }
