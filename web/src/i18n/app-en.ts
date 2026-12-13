@@ -6048,5 +6048,8 @@ const EN: Record<string, string> = {
  "Modifier le message": "Edit the message",
  "Échap pour annuler": "Esc to cancel",
  "Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour modifier un message.": "Update Forge (Settings → Check for updates) to edit a message.",
+  "Hors ligne : cette partie de POP demande pop-uefn.com ; elle reviendra à la reconnexion.": "Offline: this part of POP needs pop-uefn.com; it will come back when you reconnect.",
+  "Non connecté.": "Not signed in.",
+  "Requête trop grosse.": "Request too large.",
 }
 export default EN

@@ -78,6 +78,7 @@ mod privstats;
 mod promos;
 mod questions;
 mod ranger;
+pub mod relais_vps;
 mod resume;
 mod retours;
 mod roles;
@@ -1111,8 +1112,10 @@ pub struct Config {
     pub bind: std::net::IpAddr,
     /// Dossier de l'interface (`web/dist`).
     pub web_dir: String,
-    /// Adresse du VPS, pour le mode `Local` (synchronisation, tâches suivantes du chantier).
+    /// Adresse du VPS, pour le mode `Local` (synchronisation, relais des routes VPS).
     pub vps_url: Option<String>,
+    /// Session VPS que tient Forge, pour le relais des routes VPS en mode `Local` (#1289, #1292).
+    pub session_vps: relais_vps::SessionVps,
 }
 
 impl Config {
@@ -1132,6 +1135,7 @@ impl Config {
                 .unwrap_or([127, 0, 0, 1].into()),
             web_dir: std::env::var("POP_WEB_DIR").unwrap_or_else(|_| "../web/dist".into()),
             vps_url: None,
+            session_vps: Default::default(),
         }
     }
 
@@ -1144,6 +1148,7 @@ impl Config {
             bind: [127, 0, 0, 1].into(),
             web_dir,
             vps_url: Some(vps_url),
+            session_vps: Default::default(),
         }
     }
 
@@ -1191,38 +1196,6 @@ fn taches_de_fond(mode: Mode) -> &'static [&'static str] {
     }
 }
 
-/// Routes propres au VPS, refusées en mode `Local` : inscription et mot de passe, connexion Google et Discord,
-/// Stripe et abonnement, administration, OAuth des IA, webhooks, liste d'attente, analyse du marché.
-const ROUTES_VPS: &[&str] = &[
-    "/api/auth/register",
-    "/api/auth/forgot",
-    "/api/auth/reset",
-    "/api/auth/google",
-    "/api/auth/discord",
-    "/api/billing",
-    "/api/admin",
-    "/api/hooks/",
-    "/api/waitlist",
-    "/api/analytics/",
-    "/oauth/",
-    "/.well-known/oauth",
-];
-
-fn route_vps(path: &str) -> bool {
-    ROUTES_VPS.iter().any(|p| path.starts_with(p))
-}
-
-async fn local_seulement(req: Request<Body>, next: Next) -> Response {
-    if route_vps(req.uri().path()) {
-        return (
-            StatusCode::NOT_FOUND,
-            Json(json!({ "error": "Cette page est sur pop-uefn.com, pas dans POP Forge." })),
-        )
-            .into_response();
-    }
-    next.run(req).await
-}
-
 /// Construit l'état et le routeur, puis sert les requêtes sur `listener` (port déjà réservé, utile pour Forge et
 /// les tests). Le mode de `cfg` vaut pour tout le processus.
 pub async fn serve(cfg: Config, listener: tokio::net::TcpListener) -> anyhow::Result<()> {
@@ -1267,7 +1240,17 @@ pub async fn serve(cfg: Config, listener: tokio::net::TcpListener) -> anyhow::Re
         .route("/sitemap.xml", get(site::sitemap))
         .fallback(move |req: Request<Body>| site::servir(web.clone(), req));
     if local {
-        app = app.layer(middleware::from_fn(local_seulement));
+        // Mode Local (#1289) : chaque route est servie, relayée au VPS ou refusée selon sa classe.
+        let relais = relais_vps::Relais {
+            http: reqwest::Client::builder()
+                .connect_timeout(std::time::Duration::from_secs(5))
+                .timeout(std::time::Duration::from_secs(60))
+                .build()?,
+            vps: cfg.vps_url.clone().unwrap_or_default(),
+            session: cfg.session_vps.clone(),
+            st: st.clone(),
+        };
+        app = app.layer(middleware::from_fn_with_state(relais, relais_vps::relayer));
     }
     let app = app
         .layer(middleware::from_fn(csrf))
@@ -1373,31 +1356,6 @@ mod routeur {
     fn routes_sans_doublon() {
         let _ = super::api();
     }
-    /// Mode local (#1212) : les routes du VPS sont reconnues, celles de la map ne le sont pas.
-    #[test]
-    fn routes_du_vps_en_mode_local() {
-        for p in [
-            "/api/auth/register",
-            "/api/billing/checkout",
-            "/api/admin/overview",
-            "/api/hooks/stripe",
-            "/api/waitlist",
-            "/oauth/authorize",
-            "/.well-known/oauth-protected-resource/mcp",
-        ] {
-            assert!(super::route_vps(p), "{p}");
-        }
-        for p in [
-            "/api/me",
-            "/api/maps/3/tasks",
-            "/mcp",
-            "/api/relay/ws",
-            "/forge",
-        ] {
-            assert!(!super::route_vps(p), "{p}");
-        }
-    }
-
     /// Mode local : seule la sauvegarde de la base tourne en fond ; le VPS garde toutes ses tâches.
     #[test]
     fn taches_de_fond_selon_le_mode() {
