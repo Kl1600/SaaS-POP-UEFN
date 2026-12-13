@@ -599,3 +599,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : site.rs injecte titre, description, Open Graph et hreflang dans index.html (langue : ?lang, /docs/{fr,en}, Accept-Language) ; /robots.txt, /sitemap.xml ; adresse hors liste APP → 404 et NotFound.tsx
 Reste : aperçu Discord à voir après déploiement ; nouvelle route de l'appli → l'ajouter à APP
 ```
+
+```
+FAIT | #1291 Forge hybride · Direct après une réception (hub partagé) | 13/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : Config::hub (HubPartage) utilisé par serve ; sync_api::notifier_recus (refresh par sorte de table) et notifier_compte (refresh me)
+Reste : #1207 appelle notifier_recus après chaque appliquer_recus et notifier_compte après des catalogues changés
+Bloque : rien
+```
