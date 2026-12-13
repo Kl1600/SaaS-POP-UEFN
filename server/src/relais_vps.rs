@@ -23,9 +23,13 @@ use axum_extra::extract::cookie::CookieJar;
 use serde_json::json;
 use std::sync::{Arc, RwLock};
 
-/// Cookie de session VPS que tient Forge (#1292), partagé avec le serveur local. Jamais affiché (`Debug` le masque).
+/// Rappel donné par Forge : appelé avec le jeton de reprise VPS à garder (ou `None` à la déconnexion), #1299.
+pub type Rappel = Arc<dyn Fn(Option<String>) + Send + Sync>;
+
+/// Cookie de session VPS que tient Forge (#1292), partagé avec le serveur local, et rappel pour ranger le jeton de
+/// reprise. Jamais affiché (`Debug` le masque).
 #[derive(Clone, Default)]
-pub struct SessionVps(pub Arc<RwLock<Option<String>>>);
+pub struct SessionVps(pub Arc<RwLock<Option<String>>>, Arc<RwLock<Option<Rappel>>>);
 
 impl std::fmt::Debug for SessionVps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -47,6 +51,20 @@ impl SessionVps {
 
     fn lire(&self) -> Option<String> {
         self.0.read().ok().and_then(|s| s.clone())
+    }
+
+    /// Forge donne la fonction qui range le jeton de reprise (fichier chiffré du PC).
+    pub fn quand_reprise(&self, f: Rappel) {
+        if let Ok(mut r) = self.1.write() {
+            *r = Some(f);
+        }
+    }
+
+    fn reprise(&self, jeton: Option<String>) {
+        let f = self.1.read().ok().and_then(|r| r.clone());
+        if let Some(f) = f {
+            f(jeton);
+        }
     }
 }
 
@@ -238,6 +256,13 @@ pub async fn relayer(State(r): State<Relais>, req: Request, next: Next) -> Respo
         .path_and_query()
         .map(|p| p.as_str().to_string())
         .unwrap_or_else(|| req.uri().path().to_string());
+    // Connexion et déconnexion dans Forge (#1299).
+    if m == Method::POST && req.uri().path() == "/api/auth/login" {
+        return connexion(&r, req).await;
+    }
+    if m == Method::POST && req.uri().path() == "/api/auth/logout" {
+        return deconnexion(&r, req, next).await;
+    }
     match classe(&m, req.uri().path()) {
         Classe::Local => next.run(req).await,
         Classe::LocalPuisVps => local_puis_vps(&r, req, next).await,
@@ -279,6 +304,137 @@ pub async fn relayer(State(r): State<Relais>, req: Request, next: Next) -> Respo
             }
         }
     }
+}
+
+/// Valeur du cookie de session dans les `Set-Cookie` d'une réponse du VPS.
+fn cookie_de(h: &reqwest::header::HeaderMap) -> Option<String> {
+    h.get_all("set-cookie").iter().find_map(|v| {
+        let v = v.to_str().ok()?;
+        let (nom, reste) = v.split_once('=')?;
+        (nom == auth::COOKIE || nom == auth::SECURE_COOKIE)
+            .then(|| reste.split(';').next().unwrap_or("").to_string())
+            .filter(|t| !t.is_empty())
+    })
+}
+
+/// `POST /api/auth/login` dans Forge (#1299) : vérifiée par le VPS (« Rester connecté » forcé). Réussie : Forge garde
+/// le cookie du VPS, reçoit un jeton de reprise (`forge-jeton`, par le rappel), et la page reçoit une session locale.
+async fn connexion(r: &Relais, req: Request) -> Response {
+    let Ok(corps) = to_bytes(req.into_body(), 64 * 1024).await else {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(json!({ "error": "Requête trop grosse." })),
+        )
+            .into_response();
+    };
+    let mut v: serde_json::Value = serde_json::from_slice(&corps).unwrap_or(json!({}));
+    v["remember"] = json!(true);
+    let vps = r.vps.trim_end_matches('/').to_string();
+    let rep = match r
+        .http
+        .post(format!("{vps}/api/auth/login"))
+        .header("x-pop", "1")
+        .json(&v)
+        .send()
+        .await
+    {
+        Ok(x) => x,
+        Err(_) => return hors_ligne(),
+    };
+    let code = StatusCode::from_u16(rep.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    let cookie = cookie_de(rep.headers());
+    let texte = rep.bytes().await.unwrap_or_default();
+    let renvoyer = |code: StatusCode, texte: &[u8], jar: Option<CookieJar>| {
+        let mut out =
+            (code, [("content-type", "application/json")], texte.to_vec()).into_response();
+        if let Some(jar) = jar {
+            let entetes = jar.into_response().into_parts().0.headers;
+            for c in entetes.get_all("set-cookie") {
+                out.headers_mut().append("set-cookie", c.clone());
+            }
+        }
+        out
+    };
+    let (true, Some(cookie)) = (code.is_success(), cookie) else {
+        // Refusée (ou double authentification demandée) : rien n'est gardé.
+        return renvoyer(code, &texte, None);
+    };
+    r.session.mettre(Some(cookie.clone()));
+    let nom = auth::cookie_name(vps.starts_with("https://"));
+    let entete = format!("{nom}={cookie}");
+    if let Ok(x) = r
+        .http
+        .post(format!("{vps}/api/auth/forge-jeton"))
+        .header("x-pop", "1")
+        .header("cookie", &entete)
+        .send()
+        .await
+    {
+        if let Ok(j) = x.json::<serde_json::Value>().await {
+            if let Some(j) = j["jeton"].as_str() {
+                r.session.reprise(Some(j.to_string()));
+            }
+        }
+    }
+    // Compte du VPS, puis session locale pour la page.
+    let moi = match r
+        .http
+        .get(format!("{vps}/api/me"))
+        .header("cookie", &entete)
+        .send()
+        .await
+    {
+        Ok(x) => x.json::<serde_json::Value>().await.unwrap_or(json!({})),
+        Err(_) => json!({}),
+    };
+    let Some(id) = moi["user"]["id"].as_i64() else {
+        return renvoyer(code, &texte, None);
+    };
+    let _ = sqlx::query(
+        "INSERT OR IGNORE INTO users (id, email, name, password_hash) VALUES (?, ?, ?, '!')",
+    )
+    .bind(id)
+    .bind(moi["user"]["email"].as_str().unwrap_or(""))
+    .bind(moi["user"]["name"].as_str().unwrap_or(""))
+    .execute(&r.st.db)
+    .await;
+    match auth::open_session_opt(
+        &r.st,
+        CookieJar::new(),
+        id,
+        "127.0.0.1",
+        "POP Forge",
+        false,
+        true,
+    )
+    .await
+    {
+        Ok(jar) => renvoyer(code, &texte, Some(jar)),
+        Err(_) => renvoyer(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            br#"{"error":"Session locale impossible."}"#,
+            None,
+        ),
+    }
+}
+
+/// `POST /api/auth/logout` dans Forge (#1299) : session locale fermée (gestionnaire habituel), session VPS fermée
+/// aussi (au mieux) et oubliée, jeton de reprise effacé (rappel avec `None`).
+async fn deconnexion(r: &Relais, req: Request, next: Next) -> Response {
+    let rep = next.run(req).await;
+    if let Some(cookie) = r.session.lire() {
+        let nom = auth::cookie_name(r.vps.starts_with("https://"));
+        let _ = r
+            .http
+            .post(format!("{}/api/auth/logout", r.vps.trim_end_matches('/')))
+            .header("x-pop", "1")
+            .header("cookie", format!("{nom}={cookie}"))
+            .send()
+            .await;
+    }
+    r.session.mettre(None);
+    r.session.reprise(None);
+    rep
 }
 
 /// Préférence du compte (#1290) : écrite dans Forge, puis envoyée au VPS ; si l'envoi échoue, gardée en attente
