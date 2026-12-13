@@ -599,3 +599,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : site.rs injecte titre, description, Open Graph et hreflang dans index.html (langue : ?lang, /docs/{fr,en}, Accept-Language) ; /robots.txt, /sitemap.xml ; adresse hors liste APP → 404 et NotFound.tsx
 Reste : aperçu Discord à voir après déploiement ; nouvelle route de l'appli → l'ajouter à APP
 ```
+
+```
+FAIT | #1290 Forge hybride · /api/me servi par le serveur local | 13/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0102 (compte_local) ; catalogues avec le /api/me du VPS (moi) ; me_local en mode Local ; préférences en local puis envoyées, en attente hors ligne
+Reste : #1292 doit renvoyer relais_vps::en_attente() à la reconnexion
+Piège : ne jamais tenir une connexion du pool en appelant une fonction qui en prend une autre (test_state n'en a qu'une)
+```
