@@ -31,6 +31,6 @@ Reste : copier une fois le nouveau deployer.sh sur le serveur (scp), sinon l'anc
 FAIT | #1286 Forge hybride · Étude : l'interface dans Forge (routes, session locale, direct) | 12/12
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : KB/ARCHI-FORGE-INTERFACE.md : LOCAL servi en local, VPS/MIXTE relayés par le serveur local (session VPS tenue par Forge), session locale, hub partagé, 5 tâches
-Reste : créer les issues des tâches 1 à 4 du §7 ; #1207 devient la 5e
+Reste : #1289, #1290, #1291 (serveur), #1292 (relais), puis #1207
 Bloque : rien
 ```
