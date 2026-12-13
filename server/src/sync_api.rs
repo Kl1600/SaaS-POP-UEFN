@@ -680,6 +680,8 @@ pub async fn catalogues(
     // Qui appelle, et la map du relais (#1255) : hors de l'empreinte, qui ne dépend que des catalogues.
     let relais = a.relais;
     let u = a.u;
+    // Le /api/me du VPS, pour que Forge le serve tel quel (#1290) ; calculé avant de prendre une connexion.
+    let Json(moi) = crate::auth::me_json(&st, u.clone()).await?;
     let mut c = st.db.acquire().await?;
     let mes = "IN (SELECT studio_id FROM memberships WHERE user_id = ?)";
     let id = [u.id];
@@ -720,6 +722,7 @@ pub async fn catalogues(
         &id,
     )
     .await?;
+    donnees["moi"] = moi;
     let empreinte = hex::encode(Sha256::digest(donnees.to_string().as_bytes()));
     if q.empreinte == empreinte {
         return Ok(Json(
@@ -812,6 +815,39 @@ pub async fn ecrire_catalogues(db: &sqlx::SqlitePool, donnees: &Value) -> Result
                 q = lier(q, v);
             }
             q.execute(&mut *tx).await?;
+        }
+    }
+    // /api/me du VPS (#1290) : gardé tel quel, et ses préférences recopiées sur le compte local, sauf celles écrites
+    // dans Forge et pas encore envoyées (« attente:… »).
+    if let Some(moi) = donnees["moi"].as_object() {
+        sqlx::query("INSERT OR REPLACE INTO compte_local (cle, valeur) VALUES ('me_vps', ?)")
+            .bind(Value::Object(moi.clone()).to_string())
+            .execute(&mut *tx)
+            .await?;
+        if let Some(id) = moi.get("user").and_then(|u| u["id"].as_i64()) {
+            let attente: Vec<String> =
+                sqlx::query_scalar("SELECT cle FROM compte_local WHERE cle LIKE 'attente:%'")
+                    .fetch_all(&mut *tx)
+                    .await?;
+            if !attente.iter().any(|c| c.ends_with("/ui-prefs")) {
+                sqlx::query("UPDATE users SET ui_prefs = ? WHERE id = ?")
+                    .bind(
+                        moi.get("ui_prefs")
+                            .cloned()
+                            .unwrap_or(json!({}))
+                            .to_string(),
+                    )
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            if !attente.iter().any(|c| c.ends_with("/current-map")) {
+                sqlx::query("UPDATE users SET current_map_id = ? WHERE id = ?")
+                    .bind(moi.get("current_map").and_then(Value::as_i64))
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
         }
     }
     // Verrous Lore (#1281) : ceux des maps reçues sont remplacés par la liste du VPS (un verrou levé disparaît).
@@ -1649,6 +1685,75 @@ mod tests {
             .unwrap()
             .locks
             .is_empty());
+    }
+
+    /// #1290, critères 1 et 2 : le /api/me de Forge (catalogues écrits dans une autre base) rend les mêmes studios,
+    /// maps, plan, préférences et map courante que le VPS ; et il ne crée pas d'espace perso.
+    #[tokio::test]
+    async fn api_me_dans_forge() {
+        let (st, a, _, mid) = monde().await;
+        sqlx::query(
+            "UPDATE users SET ui_prefs = '{\"theme\":\"sombre\"}', current_map_id = ? WHERE id = ?",
+        )
+        .bind(mid)
+        .bind(a.id)
+        .execute(&st.db)
+        .await
+        .unwrap();
+        let Json(vps) = crate::auth::me_json(&st, a.clone()).await.unwrap();
+        let Json(cat) = catalogues(
+            State(st.clone()),
+            session(&a),
+            Query(Empreinte {
+                empreinte: String::new(),
+            }),
+        )
+        .await
+        .unwrap();
+        let local = crate::test_state().await;
+        ecrire_catalogues(&local.db, &cat["donnees"]).await.unwrap();
+        let studios_avant: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM studios")
+            .fetch_one(&local.db)
+            .await
+            .unwrap();
+        let Json(forge) = crate::auth::me_local(&local, a.clone()).await.unwrap();
+        for champ in [
+            "studios",
+            "plan",
+            "ui_prefs",
+            "current_map",
+            "trial_until",
+            "forge",
+            "limite_maps",
+        ] {
+            assert_eq!(forge[champ], vps[champ], "{champ}");
+        }
+        assert_eq!(forge["ui_prefs"]["theme"], "sombre");
+        assert_eq!(forge["current_map"], mid);
+        let studios_apres: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM studios")
+            .fetch_one(&local.db)
+            .await
+            .unwrap();
+        assert_eq!(
+            studios_avant, studios_apres,
+            "aucun espace perso créé en local"
+        );
+        // Sans copie du VPS (base qui n'a jamais reçu de catalogues) : rien n'est créé non plus.
+        let vide = crate::test_state().await;
+        sqlx::query(
+            "INSERT INTO users (id, email, name, password_hash) VALUES (?, 'a@pop.fr', 'A', '!')",
+        )
+        .bind(a.id)
+        .execute(&vide.db)
+        .await
+        .unwrap();
+        let Json(m) = crate::auth::me_local(&vide, a.clone()).await.unwrap();
+        assert_eq!(m["studios"], json!([]));
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM studios")
+            .fetch_one(&vide.db)
+            .await
+            .unwrap();
+        assert_eq!(n, 0);
     }
 
     /// #1227, critère 4 : une base vide qui reçoit catalogues et changements a la map, ses tâches, leurs sous-tâches
