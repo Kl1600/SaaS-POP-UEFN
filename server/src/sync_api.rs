@@ -1024,6 +1024,49 @@ pub async fn appliquer_recus(
     Ok((faits, erreurs))
 }
 
+/// Message temps réel attendu par l'interface (`useLive`, `web/src/state.tsx`) quand une table change (#1291).
+fn message_de(table: &str) -> Option<Value> {
+    let what = match table {
+        "tasks" | "task_deps" | "subtasks" | "comments" | "task_events" | "task_progress"
+        | "deleted_tasks" => "tasks",
+        "pages" | "page_versions" => "pages",
+        "boards" => "boards",
+        "plan_floors" | "plan_objects" | "plan_validations" => "plan2d",
+        "milestones" => "plan",
+        "style_briefs" | "style_refs" => "brief",
+        "scenarios" | "scenario_steps" => "scenarios",
+        "map_questions" => "questions",
+        "map_thumbnails" => "miniatures",
+        "level_audits" => "audit",
+        "uefn_actions" => return Some(json!({ "t": "uefn", "what": "journal" })),
+        _ => return None,
+    };
+    Some(json!({ "t": "refresh", "what": what }))
+}
+
+/// Prévient l'interface de la map `mid` des changements reçus du VPS (#1291) : un message par sorte de table, sans
+/// doublon. Rend les messages envoyés.
+pub fn notifier_recus(hub: &crate::ws::Hub, mid: i64, changements: &[Value]) -> Vec<Value> {
+    let mut envoyes: Vec<Value> = Vec::new();
+    for ch in changements {
+        let Some(m) = message_de(ch["table"].as_str().unwrap_or("")) else {
+            continue;
+        };
+        if !envoyes.contains(&m) {
+            hub.send(mid, m.clone());
+            envoyes.push(m);
+        }
+    }
+    envoyes
+}
+
+/// Prévient l'interface que le compte a changé (catalogues recopiés, #1291) : `refresh me` sur chaque map.
+pub fn notifier_compte(hub: &crate::ws::Hub, maps: &[i64]) {
+    for m in maps {
+        hub.send(*m, json!({ "t": "refresh", "what": "me" }));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1754,6 +1797,48 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(n, 0);
+    }
+
+    /// #1291, critère 2 : des changements reçus sur des tâches et une page de la map 79 donnent exactement
+    /// « refresh tasks » et « refresh pages » sur la map 79, rien sur les autres.
+    #[tokio::test]
+    async fn direct_apres_reception() {
+        let hub = crate::ws::Hub::default();
+        let mut m79 = hub.subscribe(79);
+        let mut m80 = hub.subscribe(80);
+        let ch = |t: &str| json!({ "table": t, "uid": "u", "op": "update", "version": 2 });
+        let envoyes = notifier_recus(
+            &hub,
+            79,
+            &[
+                ch("tasks"),
+                ch("subtasks"),
+                ch("pages"),
+                ch("tasks"),
+                ch("api_tokens"),
+            ],
+        );
+        assert_eq!(
+            envoyes,
+            vec![
+                json!({ "t": "refresh", "what": "tasks" }),
+                json!({ "t": "refresh", "what": "pages" })
+            ]
+        );
+        let mut recus = vec![];
+        while let Ok(m) = m79.try_recv() {
+            recus.push(serde_json::from_str::<Value>(&m).unwrap());
+        }
+        assert_eq!(recus, envoyes);
+        assert!(m80.try_recv().is_err(), "rien sur une autre map");
+        // Journal UEFN et compte.
+        assert_eq!(
+            notifier_recus(&hub, 79, &[ch("uefn_actions")]),
+            vec![json!({ "t": "uefn", "what": "journal" })]
+        );
+        notifier_compte(&hub, &[80]);
+        let m: Value = serde_json::from_str(&m80.try_recv().unwrap()).unwrap();
+        assert_eq!(m, json!({ "t": "refresh", "what": "me" }));
     }
 
     /// #1227, critère 4 : une base vide qui reçoit catalogues et changements a la map, ses tâches, leurs sous-tâches

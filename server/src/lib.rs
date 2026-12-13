@@ -101,7 +101,7 @@ mod uefn;
 mod verify;
 mod verse;
 mod widgets;
-mod ws;
+pub mod ws;
 
 use axum::{
     body::Body,
@@ -1116,6 +1116,18 @@ pub struct Config {
     pub vps_url: Option<String>,
     /// Session VPS que tient Forge, pour le relais des routes VPS en mode `Local` (#1289, #1292).
     pub session_vps: relais_vps::SessionVps,
+    /// Canal temps réel partagé avec l'appelant (#1291) : Forge y envoie les changements reçus du VPS.
+    pub hub: HubPartage,
+}
+
+/// Hub temps réel fourni par l'appelant (Forge), sinon un hub neuf (#1291).
+#[derive(Clone, Default)]
+pub struct HubPartage(pub Arc<ws::Hub>);
+
+impl std::fmt::Debug for HubPartage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HubPartage")
+    }
 }
 
 impl Config {
@@ -1136,6 +1148,7 @@ impl Config {
             web_dir: std::env::var("POP_WEB_DIR").unwrap_or_else(|_| "../web/dist".into()),
             vps_url: None,
             session_vps: Default::default(),
+            hub: Default::default(),
         }
     }
 
@@ -1149,6 +1162,7 @@ impl Config {
             web_dir,
             vps_url: Some(vps_url),
             session_vps: Default::default(),
+            hub: Default::default(),
         }
     }
 
@@ -1206,7 +1220,7 @@ pub async fn serve(cfg: Config, listener: tokio::net::TcpListener) -> anyhow::Re
     let local = cfg.mode == Mode::Local;
     let st = AppState {
         db,
-        hub: Arc::new(ws::Hub::default()),
+        hub: cfg.hub.0.clone(),
         limiter: Arc::new(Mutex::new(HashMap::new())),
         board_lock: Arc::new(tokio::sync::Mutex::new(())),
         secure_cookies: !local && https_mode(),
