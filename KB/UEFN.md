@@ -84,6 +84,19 @@ concernée ; corrigez une ligne fausse en le disant.
 - Python voit aussi le sous-objet : `acteur.get_editor_property('script')` (classe Verse `herbe_coupe`).
 - POP (relais) : `get_actor` rend les références par l'identifiant de l'acteur ; `update_actors` `props` accepte
   ces identifiants et des nombres en texte (« 0,2 ») ; un nom inconnu est refusé avant l'envoi.
+- Références et sous-objets (testé le 13/12/2026, GrassCutter, #1303) :
+  - un lien vers un **autre appareil Verse** (`Dangers : dangers_tondeuse`) s'écrit avec le chemin de l'**acteur**
+    (`{"refPath": "<id acteur>"}`) et se relit pareil ; un acteur d'une autre classe est refusé (« is not a
+    dangers_tondeuse ») ;
+  - un tel lien **ne se vide pas** par l'API : `null`, `{"refPath": null}`, `""`, `ResetProperties` et Python
+    `set_editor_property('__verse_0x…_Dangers', None)` répondent sans erreur mais gardent l'ancien lien ;
+  - un tableau de structs ou de classes `<concrete>` (`[]terrain_dangers`) contient des **sous-objets instanciés**
+    (`<Script>.__verse_0x7E1A71B9_Terrains___verse_0x7E1A71B9_Terrains`) : leurs champs se lisent et s'écrivent avec
+    ces chemins comme `instance` (`SetProperties` directement sur le sous-objet) ; les chemins pointés (`terrains[0].x`)
+    sont refusés (« paths do not cross object references ») ;
+  - **pas de nouvel élément** par l'API : `{"refPath": "/<projet>/_Verse.terrain_dangers", …}` est refusé (« expected
+    shape: existing terrain_dangers ») ; on ajoute un élément dans le panneau Détails ;
+  - noms internes (T3D, Python) : `__verse_0x<hash>_<NomVerse>` ; Python ne trouve pas les noms Verse simples.
 
 ## Réglages @editable d'un appareil Verse (testé le 18/11/2026, projet TestPopHub, #6)
 

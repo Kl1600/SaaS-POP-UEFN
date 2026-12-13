@@ -495,32 +495,184 @@ impl Mcp {
         Ok(Some((script, s)))
     }
 
-    /// Valeurs des réglages `noms` du sous-objet `Script`, telles que POP les montre (références → identifiant).
+    /// Valeurs des réglages `noms` du sous-objet `Script`, telles que POP les montre : une référence devient
+    /// l'identifiant de l'acteur, un sous-objet instancié (struct ou classe `<concrete>`, #1303) l'objet de ses champs.
     async fn lire_script(
         &mut self,
         script: &str,
         noms: &[String],
     ) -> Result<serde_json::Map<String, Value>> {
+        self.lire_objet(script.to_string(), Some(noms.to_vec()), 0)
+            .await
+    }
+
+    /// Valeurs brutes d'`ObjectToolset.GetProperties` sur un objet.
+    async fn proprietes(&mut self, obj: &str, noms: &[String]) -> Result<Value> {
         let get = self
             .known("obj_get")
             .ok_or_else(|| anyhow!("UEFN n'expose pas ObjectToolset.GetProperties."))?;
         let txt = self
             .call_tool(
                 &get,
-                json!({ "instance": { "refPath": script }, "properties": noms }),
+                json!({ "instance": { "refPath": obj }, "properties": noms }),
             )
             .await?;
-        let v: Value = serde_json::from_str(txt.trim()).map_err(|_| {
+        serde_json::from_str(txt.trim()).map_err(|_| {
             anyhow!(
                 "réglages Verse illisibles : {}",
                 txt.chars().take(200).collect::<String>()
             )
-        })?;
-        Ok(v.as_object()
-            .into_iter()
-            .flatten()
-            .map(|(k, x)| (k.clone(), valeur_lue(x)))
-            .collect())
+        })
+    }
+
+    /// Schéma `{nom: {type, …}}` des propriétés d'un objet.
+    async fn schema_objet(&mut self, obj: &str) -> Result<Value> {
+        let t = self
+            .known("obj_schema")
+            .ok_or_else(|| anyhow!("UEFN n'expose pas ObjectToolset.GetPropertySchema."))?;
+        let txt = self
+            .call_tool(&t, json!({ "instance": { "refPath": obj } }))
+            .await?;
+        let s: Value = serde_json::from_str(txt.trim()).unwrap_or(json!({}));
+        Ok(s.get("properties").cloned().unwrap_or(s))
+    }
+
+    /// Lit les propriétés `noms` (toutes si `None`) d'un objet ; ses sous-objets instanciés sont lus à leur tour
+    /// (3 niveaux au plus).
+    fn lire_objet(
+        &mut self,
+        obj: String,
+        noms: Option<Vec<String>>,
+        niveau: u8,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<serde_json::Map<String, Value>>> + Send + '_>,
+    > {
+        Box::pin(async move {
+            let noms = match noms {
+                Some(n) => n,
+                None => self
+                    .schema_objet(&obj)
+                    .await?
+                    .as_object()
+                    .map(|m| m.keys().cloned().collect())
+                    .unwrap_or_default(),
+            };
+            if noms.is_empty() {
+                return Ok(serde_json::Map::new());
+            }
+            let brut = self.proprietes(&obj, &noms).await?;
+            let mut out = serde_json::Map::new();
+            for (k, x) in brut.as_object().into_iter().flatten() {
+                let v = match x {
+                    Value::Array(a)
+                        if niveau < 3 && a.iter().any(|e| sous_objet(&obj, e).is_some()) =>
+                    {
+                        let mut l = vec![];
+                        for e in a {
+                            l.push(match sous_objet(&obj, e) {
+                                Some(p) => {
+                                    Value::Object(self.lire_objet(p, None, niveau + 1).await?)
+                                }
+                                None => valeur_lue(e),
+                            });
+                        }
+                        Value::Array(l)
+                    }
+                    e if niveau < 3 && sous_objet(&obj, e).is_some() => {
+                        let p = sous_objet(&obj, e).unwrap_or_default();
+                        Value::Object(self.lire_objet(p, None, niveau + 1).await?)
+                    }
+                    e => valeur_lue(e),
+                };
+                out.insert(k.clone(), v);
+            }
+            Ok(out)
+        })
+    }
+
+    /// Écrit des réglages Verse sur `obj` (le `Script`, ou un sous-objet instancié, #1303). Les valeurs simples et
+    /// les références partent en un appel (sur l'appareil `appareil` pour le Script, comme le veut UEFN) ; un
+    /// sous-objet donné comme objet de champs (`{"boutons": [...]}`, ou une liste pour un tableau) est écrit champ
+    /// par champ sur l'élément qui existe déjà : UEFN ne crée ni ne retire d'élément par l'API.
+    fn ecrire_objet(
+        &mut self,
+        obj: String,
+        appareil: Option<String>,
+        schema: Value,
+        valeurs: serde_json::Map<String, Value>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + '_>> {
+        Box::pin(async move {
+            let mut plats = serde_json::Map::new();
+            let mut vides = vec![];
+            for (k, v) in &valeurs {
+                let s = schema.get(k).ok_or_else(|| {
+                    anyhow!("pas de réglage @editable nommé {k} (voir get_actor).")
+                })?;
+                if champs_de_sous_objet(v) {
+                    let actuel = self.proprietes(&obj, std::slice::from_ref(k)).await?;
+                    let actuel = &actuel[k];
+                    let cibles: Vec<(Option<String>, &Value)> = match (actuel, v) {
+                        (Value::Array(a), Value::Array(n)) => {
+                            if a.len() != n.len() {
+                                bail!(
+                                    "réglage Verse {k} : {} élément(s) dans UEFN, {} donné(s). UEFN ne crée ni ne retire d'élément de ce tableau par l'API : modifiez les éléments existants, ou ajoutez-en dans le panneau Détails.",
+                                    a.len(),
+                                    n.len()
+                                );
+                            }
+                            a.iter().map(|e| sous_objet(&obj, e)).zip(n.iter()).collect()
+                        }
+                        (e, n) if n.is_object() => vec![(sous_objet(&obj, e), n)],
+                        _ => bail!("réglage Verse {k} : forme inattendue (objet de champs ou liste d'objets)."),
+                    };
+                    for (p, champs) in cibles {
+                        let p = p.ok_or_else(|| {
+                            anyhow!("réglage Verse {k} : pas d'élément à modifier dans UEFN (ajoutez-le dans le panneau Détails).")
+                        })?;
+                        let sch = self.schema_objet(&p).await?;
+                        let champs = champs.as_object().cloned().unwrap_or_default();
+                        self.ecrire_objet(p, None, sch, champs)
+                            .await
+                            .map_err(|e| anyhow!("{k} : {e}"))?;
+                    }
+                    continue;
+                }
+                let x = valeur_a_ecrire(s, v).map_err(|e| anyhow!("réglage Verse {k} : {e}"))?;
+                if v.is_null() && s["type"] == "object" {
+                    vides.push(k.clone());
+                }
+                plats.insert(k.clone(), x);
+            }
+            if plats.is_empty() {
+                return Ok(());
+            }
+            let set = self
+                .known("obj_set")
+                .ok_or_else(|| anyhow!("UEFN n'expose pas ObjectToolset.SetProperties."))?;
+            let noms: Vec<String> = plats.keys().cloned().collect();
+            let (cible, valeurs) = match &appareil {
+                Some(a) => (a.clone(), json!({ "Script": plats })),
+                None => (obj.clone(), Value::Object(plats)),
+            };
+            let r = self
+                .call_tool(
+                    &set,
+                    json!({ "instance": { "refPath": cible }, "values": valeurs.to_string() }),
+                )
+                .await
+                .map_err(|e| anyhow!("{}", erreur_verse(&e.to_string())))?;
+            if r.trim() == "false" {
+                bail!("UEFN a refusé ces réglages Verse : {}", noms.join(", "));
+            }
+            // UEFN répond « true » sans vider un lien vers un appareil (constaté le 13/12, #1303) : on relit.
+            if !vides.is_empty() {
+                let relu = self.proprietes(&obj, &vides).await?;
+                if let Some(k) = vides.iter().find(|k| !relu[k.as_str()].is_null()) {
+                    bail!("UEFN ne sait pas vider le lien « {k} » par l'API (il garde l'ancien) : choisissez un autre acteur, ou videz-le dans le panneau Détails.");
+                }
+            }
+            Ok(())
+        })
     }
 
     /// Catalogue des appareils de la version d'UEFN ouverte (#119). Depuis UEFN 44.00 (#999), les appareils sont des
@@ -635,26 +787,22 @@ impl Mcp {
                     if verse && self.known("verse_props_set").is_none() {
                         match self.script_verse(&id).await? {
                             Some((script, schema)) => {
-                                let mut a_ecrire = serde_json::Map::new();
-                                for (k, v) in &m {
-                                    if let Some(s) = schema.get(k) {
-                                        let x = valeur_a_ecrire(s, v)
-                                            .map_err(|e| anyhow!("réglage Verse {k} : {e}"))?;
-                                        a_ecrire.insert(k.clone(), x);
-                                    }
-                                }
+                                let a_ecrire: serde_json::Map<String, Value> = m
+                                    .iter()
+                                    .filter(|(k, _)| schema.get(k.as_str()).is_some())
+                                    .map(|(k, v)| (k.clone(), v.clone()))
+                                    .collect();
                                 if !a_ecrire.is_empty() {
                                     let noms: Vec<String> = a_ecrire.keys().cloned().collect();
+                                    // Valeurs d'avant (sous-objets compris, #1303) : l'annulation les réécrit.
                                     let anciennes = self.lire_script(&script, &noms).await?;
-                                    let set = self.known("obj_set").ok_or_else(|| {
-                                        anyhow!("UEFN n'expose pas ObjectToolset.SetProperties.")
-                                    })?;
-                                    let valeurs = json!({ "Script": a_ecrire }).to_string();
-                                    let r = self.call_tool(&set, json!({ "instance": { "refPath": id }, "values": valeurs })).await
-                                        .map_err(|e| anyhow!("réglages Verse : {e}"))?;
-                                    if r.trim() == "false" {
-                                        bail!("UEFN a refusé ces réglages Verse : {}", noms.join(", "));
-                                    }
+                                    self.ecrire_objet(
+                                        script.clone(),
+                                        Some(id.clone()),
+                                        schema.clone(),
+                                        a_ecrire.clone(),
+                                    )
+                                    .await?;
                                     let e = avant.entry(id.clone()).or_insert_with(|| json!({}));
                                     for (k, x) in anciennes {
                                         e[k] = x;
@@ -1720,6 +1868,48 @@ fn valeur_lue(v: &Value) -> Value {
         Value::Array(a) => Value::Array(a.iter().map(valeur_lue).collect()),
         x => x.clone(),
     }
+}
+
+/// Chemin d'un sous-objet instancié de `owner` (élément de `[]terrain_dangers`…, #1303) : une référence dont le
+/// chemin est sous celui de l'objet. Une référence vers un acteur du niveau n'en est pas un.
+fn sous_objet(owner: &str, v: &Value) -> Option<String> {
+    let p = v
+        .as_object()
+        .filter(|m| m.len() == 1)?
+        .get("refPath")?
+        .as_str()?;
+    p.starts_with(&format!("{owner}.")).then(|| p.to_string())
+}
+
+/// Valeur donnée comme les champs d'un sous-objet (`{"boutons": [...]}`) ou une liste de ces objets (#1303),
+/// et pas comme une référence (`{"refPath": …}` ou un identifiant).
+fn champs_de_sous_objet(v: &Value) -> bool {
+    let champs = |x: &Value| x.as_object().is_some_and(|m| !m.contains_key("refPath"));
+    match v {
+        Value::Array(a) => !a.is_empty() && a.iter().all(champs),
+        x => champs(x),
+    }
+}
+
+/// Refus d'UEFN sur un réglage Verse, en français, avec le texte d'UEFN à la suite (#1303).
+fn erreur_verse(m: &str) -> String {
+    let pourquoi = if m.contains(" is not a") {
+        "cet acteur n'est pas du type attendu par ce réglage"
+    } else if m.contains("Nothing found at") {
+        "aucun acteur avec cet identifiant dans le niveau"
+    } else if m.contains("outside")
+        || m.contains("bounds")
+        || m.contains("maximum")
+        || m.contains("minimum")
+    {
+        "valeur hors des limites déclarées en Verse"
+    } else {
+        "valeur refusée"
+    };
+    format!(
+        "UEFN a refusé ce réglage Verse : {pourquoi}. Rien n'a changé. (UEFN : {})",
+        m.lines().next().unwrap_or(m).trim()
+    )
 }
 
 /// Valeur à écrire dans un réglage Verse d'après son schéma (#1082) : un nombre ou un booléen donné en texte
@@ -3239,5 +3429,205 @@ mod tests_reglages_verse_reel {
         let p3 = m.device_props(&id, "").await.unwrap();
         println!("remis : casesParCote = {}", p3["casesParCote"]);
         assert_eq!(p3["casesParCote"], n);
+    }
+}
+
+#[cfg(test)]
+mod tests_sous_objets_verse {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    /// UEFN simulé avec `dangers_tondeuse` (#1303) : `terrains` = un sous-objet `terrain_dangers`, `lien` = une
+    /// référence vers un autre appareil, que UEFN ne sait pas vider (il répond true et garde l'ancienne).
+    async fn faux() -> (Mcp, Arc<Mutex<Vec<Value>>>) {
+        let ecrits: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let e2 = ecrits.clone();
+        let objets = json!({
+            "/L.D.s_0": { "terrains": [{ "refPath": "/L.D.s_0.T0" }], "lien": { "refPath": "/L.H" }, "n": 1 },
+            "/L.D.s_0.T0": { "nombre": 3, "boutons": [{ "refPath": "/L.B1" }] }
+        });
+        let schemas = json!({
+            "/L.D.s_0": { "terrains": { "type": "array", "items": { "type": "object", "title": "/P/_Verse.terrain_dangers" } }, "lien": { "type": "object", "title": "/P/_Verse.herbe" }, "n": { "type": "integer" } },
+            "/L.D.s_0.T0": { "nombre": { "type": "integer" }, "boutons": { "type": "array", "items": { "type": "object", "title": "/Script/Engine.Actor" } } }
+        });
+        let app = axum::Router::new().route(
+            "/mcp",
+            axum::routing::post(move |axum::Json(b): axum::Json<Value>| {
+                let (ecrits, objets, schemas) = (e2.clone(), objets.clone(), schemas.clone());
+                async move {
+                    let a = &b["params"]["arguments"];
+                    let args = &a["arguments"];
+                    let inst = args["instance"]["refPath"].as_str().unwrap_or("").to_string();
+                    let ret = match a["tool_name"].as_str().unwrap_or("") {
+                        "GetProperties" if args["properties"] == json!(["Script"]) => {
+                            json!({ "returnValue": json!({ "Script": { "refPath": "/L.D.s_0" } }).to_string() })
+                        }
+                        "GetPropertySchema" => json!({ "returnValue": schemas[&inst].to_string() }),
+                        "GetProperties" => {
+                            let mut o = serde_json::Map::new();
+                            for n in args["properties"].as_array().into_iter().flatten() {
+                                let n = n.as_str().unwrap_or("");
+                                o.insert(n.into(), objets[&inst][n].clone());
+                            }
+                            json!({ "returnValue": Value::Object(o).to_string() })
+                        }
+                        "SetProperties" => {
+                            ecrits.lock().unwrap().push(args.clone());
+                            json!({ "returnValue": true })
+                        }
+                        _ => json!(""),
+                    };
+                    let texte = if ret.is_string() { String::new() } else { ret.to_string() };
+                    axum::Json(json!({ "jsonrpc": "2.0", "id": b["id"], "result": { "content": [{ "type": "text", "text": texte }] } }))
+                }
+            }),
+        );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/mcp", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.ok() });
+        let mut m = Mcp::new(url, Default::default());
+        let ts = "EditorToolset.ObjectToolset";
+        m.tools = vec![
+            json!({ "name": "PythonScriptingTools.execute_python", "tool": "execute_python", "toolset": "editor_toolset.toolsets.python_scripting.PythonScriptingTools" }),
+            json!({ "name": "EditorToolset.ObjectToolset.GetProperties", "tool": "GetProperties", "toolset": ts }),
+            json!({ "name": "EditorToolset.ObjectToolset.SetProperties", "tool": "SetProperties", "toolset": ts }),
+            json!({ "name": "EditorToolset.ObjectToolset.GetPropertySchema", "tool": "GetPropertySchema", "toolset": ts }),
+        ];
+        (m, ecrits)
+    }
+
+    #[test]
+    fn reperes() {
+        assert_eq!(
+            sous_objet("/L.D.s_0", &json!({ "refPath": "/L.D.s_0.T0" })).as_deref(),
+            Some("/L.D.s_0.T0")
+        );
+        assert_eq!(sous_objet("/L.D.s_0", &json!({ "refPath": "/L.B1" })), None);
+        assert_eq!(sous_objet("/L.D.s_0", &json!("/L.D.s_0.T0")), None);
+        assert!(champs_de_sous_objet(&json!({ "nombre": 2 })));
+        assert!(champs_de_sous_objet(&json!([{ "nombre": 2 }])));
+        assert!(!champs_de_sous_objet(&json!({ "refPath": "/L.B1" })));
+        assert!(!champs_de_sous_objet(&json!(["/L.B1"])));
+        assert!(!champs_de_sous_objet(&json!([])));
+        assert!(
+            erreur_verse("'/L.B' is not a dangers_tondeuse; 'Dangers' takes…")
+                .contains("pas du type attendu")
+        );
+        assert!(erreur_verse("Nothing found at '/x' to assign").contains("aucun acteur"));
+    }
+
+    /// Lecture : les éléments de `terrains` sont développés en objets de champs, les références en identifiants.
+    #[tokio::test]
+    async fn lecture_des_sous_objets() {
+        let _calme = super::t::CALME.lock().await;
+        let (mut m, _) = faux().await;
+        let p = m.device_props("/L.D", "dangers tondeuse").await.unwrap();
+        assert_eq!(
+            p["terrains"],
+            json!([{ "nombre": 3, "boutons": ["/L.B1"] }])
+        );
+        assert_eq!(p["lien"], "/L.H");
+        assert_eq!(p["n"], 1);
+    }
+
+    /// Écriture : les champs d'un élément partent sur le sous-objet lui-même ; l'avant contient l'élément entier ;
+    /// un nombre d'éléments différent et un lien vidé (que UEFN garde) sont refusés clairement.
+    #[tokio::test]
+    async fn ecriture_des_sous_objets() {
+        let _calme = super::t::CALME.lock().await;
+        let (mut m, ecrits) = faux().await;
+        let avant = m
+            .patch(&json!([{ "id": "/L.D", "changes": { "props": { "terrains": [{ "boutons": ["/L.B1", "/L.B2"] }], "n": 2 } } }]))
+            .await
+            .unwrap();
+        let e = ecrits.lock().unwrap().clone();
+        assert_eq!(e.len(), 2, "{e:?}");
+        let sous = e
+            .iter()
+            .find(|x| x["instance"]["refPath"] == "/L.D.s_0.T0")
+            .expect("écrit sur le sous-objet");
+        let v: Value = serde_json::from_str(sous["values"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            v,
+            json!({ "boutons": [{ "refPath": "/L.B1" }, { "refPath": "/L.B2" }] })
+        );
+        let dev = e
+            .iter()
+            .find(|x| x["instance"]["refPath"] == "/L.D")
+            .expect("écrit sur l'appareil");
+        let v: Value = serde_json::from_str(dev["values"].as_str().unwrap()).unwrap();
+        assert_eq!(v, json!({ "Script": { "n": 2 } }));
+        assert_eq!(
+            avant["/L.D"]["terrains"],
+            json!([{ "nombre": 3, "boutons": ["/L.B1"] }])
+        );
+        assert_eq!(avant["/L.D"]["n"], 1);
+        let err = m
+            .patch(&json!([{ "id": "/L.D", "changes": { "props": { "terrains": [{ "nombre": 1 }, { "nombre": 2 }] } } }]))
+            .await
+            .unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("1 élément(s) dans UEFN, 2 donné(s)"),
+            "{err}"
+        );
+        let err = m
+            .patch(&json!([{ "id": "/L.D", "changes": { "props": { "lien": null } } }]))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("ne sait pas vider"), "{err}");
+    }
+}
+
+/// À lancer à la main, UEFN 44.00 ouvert sur GrassCutter (#1303) : `POP_DANGERS=<id de dangers tondeuse>
+/// POP_HERBE=<id de herbe coupe> cargo test uefn_reel_sous_objets -- --ignored --nocapture`. Relie herbe coupe à
+/// dangers tondeuse, puis retire un bouton du terrain 0 et le remet (l'état d'arrivée est celui de départ).
+#[cfg(test)]
+mod tests_sous_objets_reel {
+    use super::*;
+
+    #[tokio::test]
+    #[ignore]
+    async fn uefn_reel_sous_objets() {
+        let d = std::env::var("POP_DANGERS").expect("POP_DANGERS");
+        let h = std::env::var("POP_HERBE").expect("POP_HERBE");
+        let mut m = Mcp::new("http://127.0.0.1:8000/mcp".into(), Default::default());
+        m.occupe = (Duration::from_secs(10), Duration::from_secs(300));
+        m.connect().await.expect("UEFN injoignable");
+        m.patch(&json!([{ "id": h, "changes": { "props": { "dangers": d } } }]))
+            .await
+            .expect("lien herbe → dangers");
+        let ph = m.device_props(&h, "").await.unwrap();
+        println!("herbe coupe.dangers = {}", ph["dangers"]);
+        assert_eq!(ph["dangers"], json!(d));
+        let p = m.device_props(&d, "").await.expect("lecture");
+        println!("terrains = {}", p["terrains"]);
+        let t0 = p["terrains"][0].clone();
+        let boutons = t0["boutons"].as_array().cloned().unwrap_or_default();
+        assert!(!boutons.is_empty(), "terrain 0 sans bouton");
+        let moins: Vec<Value> = boutons[..boutons.len() - 1].to_vec();
+        let avant = m
+            .patch(&json!([{ "id": d, "changes": { "props": { "terrains": [{ "boutons": moins }] } } }]))
+            .await
+            .expect("écriture");
+        let p2 = m.device_props(&d, "").await.unwrap();
+        println!("après : {}", p2["terrains"]);
+        assert_eq!(
+            p2["terrains"][0]["boutons"].as_array().map(|a| a.len()),
+            Some(boutons.len() - 1)
+        );
+        m.patch(
+            &json!([{ "id": d, "changes": { "props": { "terrains": avant[&d]["terrains"] } } }]),
+        )
+        .await
+        .expect("remise");
+        let p3 = m.device_props(&d, "").await.unwrap();
+        println!("remis : {}", p3["terrains"]);
+        assert_eq!(p3["terrains"], p["terrains"]);
+        let err = m
+            .patch(&json!([{ "id": h, "changes": { "props": { "dangers": boutons[0] } } }]))
+            .await
+            .unwrap_err();
+        println!("mauvais type : {err}");
     }
 }
