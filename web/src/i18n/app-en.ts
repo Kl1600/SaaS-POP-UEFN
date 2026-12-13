@@ -6051,5 +6051,6 @@ const EN: Record<string, string> = {
   "Hors ligne : cette partie de POP demande pop-uefn.com ; elle reviendra à la reconnexion.": "Offline: this part of POP needs pop-uefn.com; it will come back when you reconnect.",
   "Non connecté.": "Not signed in.",
   "Requête trop grosse.": "Request too large.",
+  "Session locale impossible.": "Local session unavailable.",
 }
 export default EN

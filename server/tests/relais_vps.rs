@@ -280,3 +280,166 @@ async fn preferences_en_attente() {
     drop(v);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #1299 : connexion par le serveur local (session VPS gardée pour Forge, jeton de reprise rangé, session locale pour
+/// la page), refus, et déconnexion des deux côtés.
+#[tokio::test]
+async fn connexion_et_deconnexion() {
+    use axum::{
+        http::StatusCode,
+        routing::{get, post},
+        Json,
+    };
+    let recus: Recus = Default::default();
+    let r2 = recus.clone();
+    let note = move |m: &str, u: &str, h: &HeaderMap, corps: String| {
+        let c = h
+            .get("cookie")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        r2.lock()
+            .unwrap()
+            .push((m.into(), u.into(), c, String::new(), corps));
+    };
+    let (n1, n2, n3) = (note.clone(), note.clone(), note.clone());
+    let app = Router::new()
+        .route(
+            "/api/auth/login",
+            post(move |h: HeaderMap, corps: String| async move {
+                n1("POST", "/api/auth/login", &h, corps.clone());
+                if corps.contains("\"bon\"") {
+                    (
+                        [("set-cookie", "pop_session=cookie-vps; Path=/; HttpOnly")],
+                        Json(serde_json::json!({ "ok": true })),
+                    )
+                        .into_response()
+                } else {
+                    (
+                        StatusCode::UNAUTHORIZED,
+                        Json(serde_json::json!({ "error": "Mot de passe incorrect." })),
+                    )
+                        .into_response()
+                }
+            }),
+        )
+        .route(
+            "/api/auth/forge-jeton",
+            post(move |h: HeaderMap| async move {
+                n2("POST", "/api/auth/forge-jeton", &h, String::new());
+                Json(serde_json::json!({ "jeton": "jeton-reprise" }))
+            }),
+        )
+        .route(
+            "/api/me",
+            get(|| async {
+                Json(serde_json::json!({ "user": { "id": 7, "email": "b@pop.fr", "name": "B" } }))
+            }),
+        )
+        .route(
+            "/api/auth/logout",
+            post(move |h: HeaderMap| async move {
+                n3("POST", "/api/auth/logout", &h, String::new());
+                Json(serde_json::json!({ "ok": true }))
+            }),
+        );
+    use axum::response::IntoResponse;
+    let lv = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let vps = format!("http://{}", lv.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(lv, app).await.unwrap() });
+    let dir = std::env::temp_dir().join(format!("pop-connexion-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = format!("sqlite://{}", dir.join("pop-local.db").display()).replace('\\', "/");
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", l.local_addr().unwrap());
+    let cfg = Config::local(db.clone(), 0, dir.display().to_string(), vps);
+    let session_vps = cfg.session_vps.clone();
+    let reprises: Arc<Mutex<Vec<Option<String>>>> = Default::default();
+    let rr = reprises.clone();
+    session_vps.quand_reprise(Arc::new(move |j| rr.lock().unwrap().push(j)));
+    tokio::spawn(serve(cfg, l));
+    let http = reqwest::Client::new();
+    for _ in 0..100 {
+        if http.get(format!("{base}/api/me")).send().await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let login = |mdp: &'static str| {
+        http.post(format!("{base}/api/auth/login"))
+            .header("x-pop", "1")
+            .header("content-type", "application/json")
+            .body(format!(
+                r#"{{"email":"b@pop.fr","password":"{mdp}","remember":false}}"#
+            ))
+            .send()
+    };
+    // Critère 2 : refusée par le VPS → rien n'est gardé.
+    let r = login("faux").await.unwrap();
+    assert_eq!(r.status(), 401);
+    assert!(r.headers().get("set-cookie").is_none());
+    assert_eq!(format!("{session_vps:?}"), "SessionVps(aucune)");
+    assert!(reprises.lock().unwrap().is_empty());
+    // Critère 1 : réussie → session VPS gardée, jeton de reprise rangé, session locale pour la page.
+    let r = login("bon").await.unwrap();
+    assert_eq!(r.status(), 200);
+    let local = r
+        .headers()
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        local.starts_with("pop_session=") && !local.contains("cookie-vps"),
+        "{local}"
+    );
+    let cookie = local.split(';').next().unwrap().to_string();
+    assert_eq!(format!("{session_vps:?}"), "SessionVps(ouverte)");
+    assert_eq!(
+        *reprises.lock().unwrap(),
+        vec![Some("jeton-reprise".to_string())]
+    );
+    {
+        let v = recus.lock().unwrap();
+        let l = v.iter().rfind(|x| x.1 == "/api/auth/login").unwrap();
+        assert!(
+            l.4.contains("\"remember\":true"),
+            "« Rester connecté » forcé : {}",
+            l.4
+        );
+        let j = v.iter().find(|x| x.1 == "/api/auth/forge-jeton").unwrap();
+        assert_eq!(j.2, "pop_session=cookie-vps");
+    }
+    let r = http
+        .get(format!("{base}/api/me"))
+        .header("cookie", &cookie)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    // Critère 3 : déconnexion → session locale fermée, session VPS fermée et oubliée, jeton effacé.
+    let r = http
+        .post(format!("{base}/api/auth/logout"))
+        .header("cookie", &cookie)
+        .header("x-pop", "1")
+        .send()
+        .await
+        .unwrap();
+    assert!(r.status().is_success());
+    let r = http
+        .get(format!("{base}/api/me"))
+        .header("cookie", &cookie)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401);
+    assert_eq!(format!("{session_vps:?}"), "SessionVps(aucune)");
+    assert_eq!(reprises.lock().unwrap().last().cloned(), Some(None));
+    assert!(recus
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|x| x.1 == "/api/auth/logout" && x.2 == "pop_session=cookie-vps"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
