@@ -1,1 +1,1 @@
-{"version": "0.3.104", "date": "2026-12-13", "notes": "· Vos agents relisent et règlent de nouveau les réglages @editable de vos appareils Verse avec UEFN 44.00 (nombres, textes, booléens, liens vers d'autres acteurs), et l'annulation remet les anciennes valeurs."}
+{"version": "0.3.105", "date": "2026-12-13", "notes": "· Correction interne des vérifications automatiques du relais, sans changement visible."}
