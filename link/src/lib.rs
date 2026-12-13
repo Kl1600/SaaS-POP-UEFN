@@ -11,6 +11,7 @@ mod files;
 pub mod galerie;
 pub mod journal;
 pub mod lowmesh;
+mod materiau;
 mod mcpdriver;
 mod modulaire;
 pub mod poste;
@@ -893,6 +894,11 @@ impl Link {
             "terrain_restore" => {
                 self.need_uefn()?;
                 out = terrain::remettre(&mut self.mcp, a).await?;
+            }
+            // Matériau construit d'après une description JSON (#1310).
+            "material_build" => {
+                self.need_uefn()?;
+                out = materiau::construire(&mut self.mcp, a).await?;
             }
             "modular_build" | "dress_build" => {
                 self.need_uefn()?;

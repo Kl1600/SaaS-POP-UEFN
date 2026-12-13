@@ -1719,6 +1719,34 @@ async fn prepare(
             ))
         }
 
+        "material_build" => {
+            // Matériau construit d'après une description JSON (#1310). Neuf : l'annulation retire l'asset (connu
+            // après la réponse du relais). `replace` : seulement sur un matériau créé par POP, dont le journal garde la
+            // description ; l'annulation reconstruit sur place cette version d'avant.
+            let (propre, resume) = crate::materiau::verifier(args)?;
+            *args = propre;
+            let nom = args["name"].as_str().unwrap_or("").to_string();
+            check_lock(&format!("POP/Materiaux/{nom}"))?;
+            check_lock(&format!("POP/Materiaux/{nom}.uasset"))?;
+            if args["replace"].as_bool() != Some(true) {
+                return Ok((resume, Value::Null, None));
+            }
+            let avant: Option<(String,)> = sqlx::query_as("SELECT args FROM uefn_actions WHERE map_id = ? AND action = 'material_build' AND status = 'done' AND json_extract(args, '$.name') = ? ORDER BY id DESC LIMIT 1")
+                .bind(mid)
+                .bind(&nom)
+                .fetch_optional(&st.db)
+                .await?;
+            let undo = match avant.and_then(|(a,)| serde_json::from_str::<Value>(&a).ok()) {
+                Some(mut a) => {
+                    a["replace"] = json!(true);
+                    Some(json!({ "action": "material_build", "args": a }))
+                }
+                None if o.source == "undo" => None,
+                None => return Err(bad(format!("Le matériau {nom} n’a pas été créé par POP (ou sa création a été annulée) : POP ne saurait pas remettre sa version d’avant, il ne le reconstruit donc pas. Donnez un autre nom, ou demandez à votre humain de le supprimer dans UEFN."))),
+            };
+            Ok((resume, Value::Null, undo))
+        }
+
         "modular_undo" => {
             let ids = args["ids"].as_array().map(Vec::len).unwrap_or(0);
             let show = args["show"].as_array().map(Vec::len).unwrap_or(0);
@@ -2200,6 +2228,7 @@ async fn run_action(
             | "modular_undo"
             | "terrain_paint"
             | "terrain_restore"
+            | "material_build"
     ) {
         // Démarrer une session peut prendre plusieurs minutes (chargement du niveau) ; un kit modulaire pose jusqu'à
         // 1 200 pièces en un script.
@@ -2278,6 +2307,16 @@ async fn run_action(
                         json!({ "action": "terrain_restore", "args": { "backup": data["backup"] } })
                             .to_string(),
                     );
+                }
+                // Un matériau neuf (#1310) s'annule en le retirant ; reconstruit sur place, l'annulation vient de
+                // `prepare` (la version d'avant).
+                if action == "material_build" && data["replaced"] == json!(false) {
+                    if let Some(p) = data["path"].as_str() {
+                        extra_undo = Some(
+                            json!({ "action": "asset_delete", "args": { "paths": [p] } })
+                                .to_string(),
+                        );
+                    }
                 }
                 if action == "asset_import" {
                     if let Some(p) = data.get("imported") {

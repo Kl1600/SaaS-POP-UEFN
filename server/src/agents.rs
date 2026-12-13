@@ -220,6 +220,7 @@ pub(crate) async fn etape(
         "dress_zone",
         "paint_terrain",
         "import_asset",
+        "build_material",
         "set_island_settings",
     ]) {
         Some("écrit")
@@ -851,6 +852,7 @@ pub const OUTILS_ECRITURE: &[&str] = &[
     "apply_device_config",
     "set_island_settings",
     "import_asset",
+    "build_material",
     "duplicate_actors",
     "delete_actors",
     "undo_action",

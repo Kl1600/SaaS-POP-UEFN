@@ -349,3 +349,11 @@ Fait : mcpdriver.rs : dossier /<projet>/… ou relatif ramené sous la racine du
 Constat : vu sur GrassCutter (#98, journal 4515-4518) ; import réel vérifié sur GrassCutter
 Reste : slow task pas reproduit avec le vrai UEFN (test simulé)
 ```
+
+```
+FAIT | #1310 Relais · Matériaux : build_material | 13/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : outil MCP build_material (server/src/materiau.rs : forme ; link/src/materiau.py : vérification sur nodes temporaires, construction, compilation, enregistrement dans /<montage>/POP/Materiaux/) ; neuf → annulation asset_delete ; replace → reconstruit sur place après un essai à part, annulation = version d'avant tirée du journal (seulement un matériau créé par POP) ; Forge 0.3.106
+Constat : M_Herbe de #98 (38 nodes, 36 liens) reproduit sur GrassCutter, 36/36 fils relus, compile, paramètres dans le digest Verse ; tout retiré ensuite
+Reste : capture d'écran du graphe pas faite (fenêtre d'UEFN pas accessible à computer-use) ; compétence et exemples dans #1312
+```

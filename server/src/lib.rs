@@ -57,6 +57,7 @@ mod lore_message;
 mod lots;
 mod mail;
 mod manage;
+mod materiau;
 mod mcp;
 mod mcp_sse;
 mod messages;

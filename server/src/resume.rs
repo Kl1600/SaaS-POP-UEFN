@@ -33,6 +33,7 @@ const NIVEAU: &[&str] = &[
     "delete_actors",
     "set_island_settings",
     "import_asset",
+    "build_material",
     "create_widget",
 ];
 /// Outils qui organisent les tâches.

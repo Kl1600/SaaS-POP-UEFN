@@ -628,3 +628,28 @@ avant la sortie de v44.00 (issue à part).
 - Day Sequence (`BP_DaySequenceModifier_Device_C`) : 62 options, dont heure (`DayNightCycleTime`, 0 à 24), soleil
   (`OverrideSunlight`, `SunlightIntensity`, `SunlightColor`), brouillard (`OverrideFog`, `FogDensity`, `FogColor`), ciel
   (`OverrideSky`, `SkyGradient*Color`) et nuages (`OverrideClouds`, `CloudCoverage`). Couleurs au format `(R=,G=,B=,A=)`.
+
+## Matériaux construits par Python (#1310, **vérifié avec le vrai UEFN le 13/12/2026**, GrassCutter)
+
+- `unreal.MaterialEditingLibrary` marche dans UEFN : `create_material_expression`, `connect_material_expressions`,
+  `connect_material_property`, `recompile_material`, `get_material_error_expressions`, `delete_all_material_expressions`,
+  `layout_material_expressions` ; `AssetTools.create_asset(nom, dossier, unreal.Material, unreal.MaterialFactoryNew())`.
+  `build_material` s'en sert : `M_Herbe` de #98 (38 nodes, 36 liens, 4 entrées) recréé sans toucher au graphe.
+- Noms d'entrées et de sorties lisibles **sans créer d'asset**, sur un node temporaire (`unreal.MaterialExpressionSine()`) :
+  `get_material_expression_input_names` / `get_material_expression_output_names`. Ce sont les noms affichés : `UVs`
+  (pas `Coordinates`), `Exp` (pas `Exponent`), `Base`, `Alpha`, `Input`, `VectorInput` (Normalize).
+- Classes : `Dot` s'appelle `DotProduct`, `Lerp` `LinearInterpolate`.
+- **Piège** : un `ComponentMask` posé dans un matériau a **R et G cochés d'office** (un node temporaire les a à faux).
+  Avec seulement `G=True`, il sort RG, et une texture qui reçoit `Append(U, RG)` en UV ne compile pas.
+  `build_material` met à faux les canaux non donnés.
+- Propriétés en snake_case (`const_b`, `parameter_name`, `default_value`, `sampler_source`, `period`) ;
+  `desc` = bulle de commentaire (`b_comment_bubble_visible` n'existe pas en Python).
+- Réglages : `two_sided`, `blend_mode` (`unreal.BlendMode.BLEND_*`), `shading_model` (`MSM_*`).
+- Après `recompile_material`, l'éditeur compile les shaders (« slow task ») : l'appel MCP suivant est refusé quelques
+  secondes ; le relais attend (`python_patient`). Supprimer l'asset juste après échoue aussi tant que Python en tient
+  une référence : `gc.collect()` avant.
+- `EditorAssetLibrary.consolidate_assets` + `rename_asset` pour remettre une sauvegarde a laissé un matériau cassé
+  (1 node) : ne pas s'en servir. `replace` reconstruit sur place (instances et meshes gardent leur lien).
+- Paramètres visibles dans le digest des assets Verse après une compilation Verse
+  (`%LOCALAPPDATA%\UnrealEditorFortnite\Saved\VerseProject\<projet>\Digests\<id>-Assets\…digest.verse`) :
+  `M_X := class(material)` avec `var Vitesse:float`…
