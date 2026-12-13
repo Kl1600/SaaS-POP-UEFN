@@ -4,7 +4,9 @@
 //! - [`Classe::Local`] : servie par le serveur local (données copiées dans Forge) ;
 //! - [`Classe::Vps`] : relayée au VPS avec la session VPS que tient Forge ; hors ligne, 503 « Hors ligne » ;
 //! - [`Classe::Mixte`] : lecture relayée au VPS quand il répond, sinon servie en local avec ce qu'il y a ;
-//! - [`Classe::Navigateur`] : pages du site (compte, abonnement, admin, inscription), refusées dans Forge.
+//! - [`Classe::Navigateur`] : pages du site (compte, abonnement, admin, inscription), refusées dans Forge ;
+//! - [`Classe::LocalPuisVps`] : préférences du compte (#1290), écrites dans Forge puis envoyées au VPS ; hors ligne,
+//!   gardées « en attente » (`compte_local`) jusqu'à leur envoi.
 //!
 //! Une route relayée demande une session locale valide (sauf la connexion) : un programme du PC ne peut pas se servir
 //! de la session VPS de Forge en appelant 127.0.0.1. La réponse du VPS revient telle quelle, sans `Set-Cookie`.
@@ -54,6 +56,7 @@ pub enum Classe {
     Vps,
     Mixte,
     Navigateur,
+    LocalPuisVps,
 }
 
 /// Familles `/api/maps/{mid}/…` qui demandent le VPS (lancement, argent, équipe, messages, agents…).
@@ -107,7 +110,8 @@ pub fn classe(m: &Method, chemin: &str) -> Classe {
             ["me"] if m == Method::DELETE => Navigateur,
             ["me", "profile" | "password" | "security" | "sessions" | "export" | "first-password"
             | "verify-email", ..] => Navigateur,
-            // /api/me et les préférences : servies en local (#1290).
+            // /api/me servi en local, préférences écrites en local puis envoyées (#1290).
+            ["me", "ui-prefs" | "current-map"] if m == Method::PUT => LocalPuisVps,
             ["me"] | ["me", "ui-prefs" | "current-map"] => Local,
             ["me", "tokens"] if lecture => Local,
             ["me", ..] | ["tokens", ..] => Vps,
@@ -236,6 +240,7 @@ pub async fn relayer(State(r): State<Relais>, req: Request, next: Next) -> Respo
         .unwrap_or_else(|| req.uri().path().to_string());
     match classe(&m, req.uri().path()) {
         Classe::Local => next.run(req).await,
+        Classe::LocalPuisVps => local_puis_vps(&r, req, next).await,
         Classe::Navigateur => (
             StatusCode::NOT_FOUND,
             Json(json!({ "error": "Cette page est sur pop-uefn.com, pas dans POP Forge." })),
@@ -276,6 +281,60 @@ pub async fn relayer(State(r): State<Relais>, req: Request, next: Next) -> Respo
     }
 }
 
+/// Préférence du compte (#1290) : écrite dans Forge, puis envoyée au VPS ; si l'envoi échoue, gardée en attente
+/// (`compte_local`, clé `attente:<chemin>`), et les catalogues ne l'écrasent pas.
+async fn local_puis_vps(r: &Relais, req: Request, next: Next) -> Response {
+    let m = req.method().clone();
+    let chemin = req.uri().path().to_string();
+    let (parts, corps) = req.into_parts();
+    let Ok(corps) = to_bytes(corps, 1024 * 1024).await else {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(json!({ "error": "Requête trop grosse." })),
+        )
+            .into_response();
+    };
+    let h = parts.headers.clone();
+    let rep = next
+        .run(Request::from_parts(parts, Body::from(corps.clone())))
+        .await;
+    if !rep.status().is_success() {
+        return rep;
+    }
+    let envoyee = match r.session.lire() {
+        Some(_) => transmettre(r, &m, &chemin, &h, &corps)
+            .await
+            .is_some_and(|x| x.status().is_success()),
+        None => false,
+    };
+    let cle = format!("attente:{chemin}");
+    let _ = if envoyee {
+        sqlx::query("DELETE FROM compte_local WHERE cle = ?")
+            .bind(&cle)
+            .execute(&r.st.db)
+            .await
+    } else {
+        sqlx::query("INSERT OR REPLACE INTO compte_local (cle, valeur) VALUES (?, ?)")
+            .bind(&cle)
+            .bind(String::from_utf8_lossy(&corps).to_string())
+            .execute(&r.st.db)
+            .await
+    };
+    rep
+}
+
+/// Préférences du compte écrites dans Forge et pas encore envoyées (chemin, corps JSON), pour les renvoyer au VPS à la
+/// reconnexion (#1292).
+pub async fn en_attente(db: &sqlx::SqlitePool) -> Result<Vec<(String, String)>, sqlx::Error> {
+    let l: Vec<(String, String)> =
+        sqlx::query_as("SELECT cle, valeur FROM compte_local WHERE cle LIKE 'attente:%'")
+            .fetch_all(db)
+            .await?;
+    Ok(l.into_iter()
+        .map(|(c, v)| (c.trim_start_matches("attente:").to_string(), v))
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -314,8 +373,8 @@ mod tests {
             ("POST", "/api/auth/forge-reprise", Local),
             ("POST", "/api/auth/logout", Local),
             ("GET", "/api/me", Local),
-            ("PUT", "/api/me/ui-prefs", Local),
-            ("PUT", "/api/me/current-map", Local),
+            ("PUT", "/api/me/ui-prefs", LocalPuisVps),
+            ("PUT", "/api/me/current-map", LocalPuisVps),
             ("GET", "/api/me/tokens", Local),
             ("GET", "/api/maps/79", Local),
             ("GET", "/api/maps/79/tasks", Local),

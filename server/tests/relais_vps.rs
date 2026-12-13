@@ -194,3 +194,89 @@ async fn relais_des_routes_vps() {
     assert!(r.text().await.unwrap().contains("Hors ligne"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #1290, critère 3 : une préférence écrite dans Forge hors ligne est gardée en attente, une copie des catalogues ne
+/// la remet pas à l'ancienne, et elle part au VPS dès qu'il y a une session.
+#[tokio::test]
+async fn preferences_en_attente() {
+    let recus: Recus = Default::default();
+    let vps = faux_vps(recus.clone()).await;
+    let dir = std::env::temp_dir().join(format!("pop-prefs-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = format!("sqlite://{}", dir.join("pop-local.db").display()).replace('\\', "/");
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", l.local_addr().unwrap());
+    let cfg = Config::local(db.clone(), 0, dir.display().to_string(), vps);
+    let session_vps = cfg.session_vps.clone();
+    tokio::spawn(serve(cfg, l));
+    let http = reqwest::Client::new();
+    for _ in 0..100 {
+        if http.get(format!("{base}/api/me")).send().await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let pool = sqlx::SqlitePool::connect(&db).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, email, name, password_hash) VALUES (7, 'b@pop.fr', 'B', '!')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let empreinte = {
+        use sha2::Digest;
+        sha2::Sha256::digest(b"session-prefs")
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    };
+    sqlx::query("INSERT INTO sessions (token_hash, user_id, expires_at, remember) VALUES (?, 7, datetime('now', '+1 day'), 1)")
+        .bind(&empreinte)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let put = |theme: &'static str| {
+        http.put(format!("{base}/api/me/ui-prefs"))
+            .header("cookie", "pop_session=session-prefs")
+            .header("x-pop", "1")
+            .header("content-type", "application/json")
+            .body(format!(r#"{{"theme":"{theme}"}}"#))
+            .send()
+    };
+    let prefs = || async {
+        sqlx::query_scalar::<_, String>("SELECT ui_prefs FROM users WHERE id = 7")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    // Hors ligne (pas de session VPS) : écrite en local, gardée en attente.
+    assert!(put("clair").await.unwrap().status().is_success());
+    assert!(prefs().await.contains("clair"));
+    let attente = pop_server::relais_vps::en_attente(&pool).await.unwrap();
+    assert_eq!(attente.len(), 1);
+    assert_eq!(attente[0].0, "/api/me/ui-prefs");
+    // Une copie des catalogues avec l'ancienne valeur du VPS ne l'écrase pas.
+    pop_server::sync_api::ecrire_catalogues(
+        &pool,
+        &serde_json::json!({ "moi": { "user": { "id": 7 }, "ui_prefs": { "theme": "ancien" }, "current_map": null } }),
+    )
+    .await
+    .unwrap();
+    assert!(prefs().await.contains("clair"));
+    // En ligne : envoyée au VPS, plus rien en attente.
+    session_vps.mettre(Some("jeton-vps".into()));
+    assert!(put("bleu").await.unwrap().status().is_success());
+    assert!(prefs().await.contains("bleu"));
+    assert!(pop_server::relais_vps::en_attente(&pool)
+        .await
+        .unwrap()
+        .is_empty());
+    let v = recus.lock().unwrap();
+    assert_eq!(v.len(), 1);
+    assert_eq!(
+        (v[0].0.as_str(), v[0].1.as_str(), v[0].4.as_str()),
+        ("PUT", "/api/me/ui-prefs", r#"{"theme":"bleu"}"#)
+    );
+    drop(v);
+    let _ = std::fs::remove_dir_all(&dir);
+}

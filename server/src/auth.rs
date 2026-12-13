@@ -447,10 +447,63 @@ pub async fn me(
         (Some(1), Some(t)) => jar.add(cookie_session(&st, t, true)),
         _ => jar,
     };
+    if crate::mode_local() {
+        return Ok((jar, me_local(&st, u).await?));
+    }
     Ok((jar, me_json(&st, u).await?))
 }
 
-async fn me_json(st: &AppState, u: AuthUser) -> ApiResult<Value> {
+/// `/api/me` dans POP Forge (#1290) : le `/api/me` du VPS reçu avec les catalogues (plan, essai, analyse…), avec les
+/// valeurs que Forge tient lui-même (préférences, map courante). Aucun espace perso créé ici. Sans copie du VPS : le
+/// compte, ses studios et ses maps de la base locale.
+pub(crate) async fn me_local(st: &AppState, u: AuthUser) -> ApiResult<Value> {
+    let copie: Option<String> =
+        sqlx::query_scalar("SELECT valeur FROM compte_local WHERE cle = 'me_vps'")
+            .fetch_optional(&st.db)
+            .await?;
+    let mut me = copie
+        .and_then(|c| serde_json::from_str::<Value>(&c).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({ "studios": [], "plan": "starter", "forge": true }));
+    if me["studios"]
+        .as_array()
+        .map(|s| s.is_empty())
+        .unwrap_or(true)
+    {
+        let studios: Vec<(i64, String, String, i64)> = sqlx::query_as(
+            "SELECT s.id, s.name, m.role, s.personal FROM memberships m JOIN studios s ON s.id = m.studio_id WHERE m.user_id = ? ORDER BY s.personal DESC, s.id",
+        )
+        .bind(u.id)
+        .fetch_all(&st.db)
+        .await?;
+        let mut out = vec![];
+        for (sid, sname, role, personal) in studios {
+            let maps: Vec<(i64, String, String, Option<String>, String)> = sqlx::query_as(
+                "SELECT id, name, genre, release_date, status FROM maps WHERE studio_id = ? ORDER BY id",
+            )
+            .bind(sid)
+            .fetch_all(&st.db)
+            .await?;
+            out.push(json!({
+                "id": sid, "name": sname, "role": role, "personal": personal == 1, "analyse": false,
+                "maps": maps.into_iter().map(|(id, name, genre, rd, status)| json!({"id": id, "name": name, "genre": genre, "release_date": rd, "status": status})).collect::<Vec<_>>()
+            }));
+        }
+        me["studios"] = json!(out);
+    }
+    let ui_prefs: Option<String> = sqlx::query_scalar("SELECT ui_prefs FROM users WHERE id = ?")
+        .bind(u.id)
+        .fetch_optional(&st.db)
+        .await?;
+    me["ui_prefs"] = ui_prefs
+        .and_then(|p| serde_json::from_str(&p).ok())
+        .unwrap_or_else(|| json!({}));
+    me["current_map"] = json!(crate::courante::lire(st, u.id).await?);
+    me["user"] = json!(u);
+    Ok(Json(me))
+}
+
+pub(crate) async fn me_json(st: &AppState, u: AuthUser) -> ApiResult<Value> {
     let st = st.clone();
     // Chaque compte a d'office son espace perso (maps faites seul) : pas de formulaire à l'arrivée.
     crate::studio::ensure_personal(&st, u.id).await?;
