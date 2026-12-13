@@ -2910,24 +2910,34 @@ fn piece_posable(class: &str) -> bool {
 /// Annulation d'un changement d'options d'appareils (#1094) : chaque option reprend la valeur d'avant relevée par le
 /// relais (`avant` : `{id: {option: valeur}}`). Une option dont l'ancienne valeur reste inconnue est retirée de
 /// l'annulation : renvoyer « — » à UEFN serait refusé et ferait échouer toute l'annulation.
+///
+/// Réglages @editable Verse aussi (`props`, #1082) : là, un null d'avant rendu par le relais est une vraie valeur
+/// (référence vide) et il est remis.
 fn remettre_options(patches: &mut Value, avant: &Value) {
     for p in patches.as_array_mut().into_iter().flatten() {
         let id = p["id"].as_str().unwrap_or("").to_string();
-        let Some(opts) = p
-            .get_mut("changes")
-            .and_then(|c| c.get_mut("options"))
-            .and_then(|o| o.as_object_mut())
-        else {
-            continue;
-        };
-        for (k, v) in opts.iter_mut() {
-            if let Some(a) = avant[&id].get(k).filter(|a| !a.is_null()) {
-                *v = a.clone();
+        for field in ["options", "props"] {
+            let Some(opts) = p
+                .get_mut("changes")
+                .and_then(|c| c.get_mut(field))
+                .and_then(|o| o.as_object_mut())
+            else {
+                continue;
+            };
+            let mut remises = std::collections::HashSet::new();
+            for (k, v) in opts.iter_mut() {
+                if let Some(a) = avant[&id]
+                    .get(k)
+                    .filter(|a| field == "props" || !a.is_null())
+                {
+                    *v = a.clone();
+                    remises.insert(k.clone());
+                }
             }
-        }
-        opts.retain(|_, v| !v.is_null());
-        if opts.is_empty() {
-            p["changes"].as_object_mut().map(|c| c.remove("options"));
+            opts.retain(|k, v| !v.is_null() || remises.contains(k));
+            if opts.is_empty() {
+                p["changes"].as_object_mut().map(|c| c.remove(field));
+            }
         }
     }
 }
@@ -2952,6 +2962,23 @@ mod tests {
         );
         assert_eq!(u[1]["changes"], json!({ "name": "B" }));
         assert_eq!(u[2]["changes"], json!({ "name": "C" }));
+    }
+
+    /// #1082 : un réglage Verse reprend sa valeur d'avant, null compris (référence vide) ; un réglage dont
+    /// l'ancienne valeur est inconnue n'est pas renvoyé.
+    #[test]
+    fn annulation_des_reglages_verse() {
+        let mut u = json!([
+            { "id": "/v", "changes": { "props": { "casesParCote": 20, "dangers": "/L.D", "Inconnu": null }, "options": { "Enabled": null } } },
+            { "id": "/w", "changes": { "props": { "X": null } } }
+        ]);
+        let avant = json!({ "/v": { "casesParCote": 14, "dangers": null, "Enabled": "True" } });
+        remettre_options(&mut u, &avant);
+        assert_eq!(
+            u[0]["changes"],
+            json!({ "props": { "casesParCote": 14, "dangers": null }, "options": { "Enabled": "True" } })
+        );
+        assert_eq!(u[1]["changes"], json!({}));
     }
 
     /// #1042 : les meshes importés du kit cartoon sont posables, comme les Blueprints des kits Fortnite.

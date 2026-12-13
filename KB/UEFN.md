@@ -70,6 +70,21 @@ concernée ; corrigez une ligne fausse en le disant.
 - Projet de test : VaultRush, Lore actif (`GetRevisionControlStatus`), 1 175 acteurs, un seul appareil Verse, sans
   réglage `@editable`.
 
+## UEFN 44.00 : réglages @editable par `ObjectToolset` (testé le 13/12/2026, GrassCutter, #1082)
+
+- `EditorToolset.ObjectToolset.GetProperties { instance: { refPath: <appareil> }, properties: ["Script"] }` →
+  `{"Script": {"refPath": "<appareil>.herbe_coupe_0"}}` ; `null` si le Verse du projet n'est pas compilé.
+- `GetPropertySchema { instance: <Script> }` → `{nom: {type}}` : `number`, `integer`, `boolean`, `array` (`items`),
+  référence → `{"type": "object", "title": "/Script/Engine.Actor"}` ou la classe Verse (`/<projet>/_Verse.dangers_tondeuse`).
+  Les noms gardent leur casse Verse (`casesParCote`), contrairement à l'ancien `ListDeviceProperties`.
+- `GetProperties { instance: <Script>, properties: [noms] }` → valeurs ; une référence vaut `{"refPath": …}` ou `null`,
+  un tableau de références une liste de `{refPath}`. `properties: []` renvoie `{}` : il faut donner les noms.
+- `SetProperties { instance: <appareil>, values: "{\"Script\": {nom: valeur}}" }` (JSON dans une chaîne, sur l'appareil,
+  pas sur le Script) → `true`. Une référence s'écrit `{"refPath": "<id>"}`, `{"refPath": null}` l'efface.
+- Python voit aussi le sous-objet : `acteur.get_editor_property('script')` (classe Verse `herbe_coupe`).
+- POP (relais) : `get_actor` rend les références par l'identifiant de l'acteur ; `update_actors` `props` accepte
+  ces identifiants et des nombres en texte (« 0,2 ») ; un nom inconnu est refusé avant l'envoi.
+
 ## Réglages @editable d'un appareil Verse (testé le 18/11/2026, projet TestPopHub, #6)
 
 - Appareil de test `pop_test_device` : `@editable` `Nombre : int`, `Actif : logic`, `Texte : string`,
