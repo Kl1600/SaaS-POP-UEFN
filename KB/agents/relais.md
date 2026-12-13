@@ -3,6 +3,14 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #1082 Relais : réglages @editable des appareils Verse avec UEFN 44.00 (ObjectToolset) | 13/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : lecture/écriture par le sous-objet Script (GetProperties, GetPropertySchema, SetProperties), annulation des props ; Forge 0.3.104
+Reste : références vers des acteurs au-delà du simple lien, structs imbriquées : #1303
+Bloque : rien
+```
+
+```
 FAIT | #1019 Forge : UEFN ne se lance pas à cause d'un client Fortnite ouvert, « UEFN démarre… » reste bloqué | 08/12
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : fenêtre d'UEFN suivie (fermée + processus = se_ferme), état fortnite, bandeau « UEFN est fermé » ; Forge 0.3.89

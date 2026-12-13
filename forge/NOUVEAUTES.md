@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.104 · 13/12/2026
+- Vos agents relisent et règlent de nouveau les réglages @editable de vos appareils Verse avec UEFN 44.00 (nombres, textes, booléens, liens vers d'autres acteurs), et l'annulation remet les anciennes valeurs.
+
 ## 0.3.103 · 11/12/2026
 - Les actions de vos agents dans UEFN (déplacer, poser, supprimer des acteurs, écrire du Verse, compiler, lancer la session) partent de Forge, sans passer par pop-uefn.com ; leur journal arrive sur le site.
 - Les verrous Lore des autres membres sont respectés dans Forge aussi.

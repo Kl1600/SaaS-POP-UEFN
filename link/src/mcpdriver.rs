@@ -107,6 +107,7 @@ const USEFUL_TOOLSETS: &[&str] = &[
     "SessionToolset",
     "DeviceToolset",
     "CreativeDeviceSubsystem",
+    "ObjectToolset",
     "RevisionControl",
     "LevelToolset",
     "ActorToolset",
@@ -128,6 +129,11 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("verse_props_list", "device", "ListDeviceProperties"),
     ("verse_props_get", "device", "GetDeviceProperties"),
     ("verse_props_set", "device", "SetDeviceProperty"),
+    // UEFN 44.00 (#1082) : les réglages @editable d'un appareil Verse se lisent et s'écrivent sur son sous-objet
+    // `Script` avec les outils génériques d'objets (les trois outils ci-dessus n'existent plus).
+    ("obj_get", "objecttoolset", "GetProperties"),
+    ("obj_set", "objecttoolset", "SetProperties"),
+    ("obj_schema", "objecttoolset", "GetPropertySchema"),
     ("checkin", "revision", "CheckIn"),
     ("lore_status", "revision", "GetRevisionControlStatus"),
 ];
@@ -456,7 +462,65 @@ impl Mcp {
 
     /// Outils d'appareils d'UEFN (DeviceToolset) disponibles.
     fn device_tools(&self) -> bool {
-        self.known("props_set").is_some() || self.known("verse_props_set").is_some()
+        self.known("props_set").is_some()
+            || self.known("verse_props_set").is_some()
+            || self.known("obj_set").is_some()
+    }
+
+    /// Sous-objet `Script` d'un appareil Verse (UEFN 44.00, #1082) et schéma de ses réglages @editable
+    /// (`{nom: {type, …}}`). `None` : pas d'outil d'objets, ou l'acteur n'a pas de `Script` (appareil classique,
+    /// ou Verse du projet pas compilé).
+    async fn script_verse(&mut self, id: &str) -> Result<Option<(String, Value)>> {
+        let (Some(get), Some(schema)) = (self.known("obj_get"), self.known("obj_schema")) else {
+            return Ok(None);
+        };
+        let Ok(txt) = self
+            .call_tool(
+                &get,
+                json!({ "instance": { "refPath": id }, "properties": ["Script"] }),
+            )
+            .await
+        else {
+            return Ok(None);
+        };
+        let v: Value = serde_json::from_str(txt.trim()).unwrap_or(Value::Null);
+        let Some(script) = v["Script"]["refPath"].as_str().map(String::from) else {
+            return Ok(None);
+        };
+        let txt = self
+            .call_tool(&schema, json!({ "instance": { "refPath": script } }))
+            .await?;
+        let s: Value = serde_json::from_str(txt.trim()).unwrap_or(json!({}));
+        let s = s.get("properties").cloned().unwrap_or(s);
+        Ok(Some((script, s)))
+    }
+
+    /// Valeurs des réglages `noms` du sous-objet `Script`, telles que POP les montre (références → identifiant).
+    async fn lire_script(
+        &mut self,
+        script: &str,
+        noms: &[String],
+    ) -> Result<serde_json::Map<String, Value>> {
+        let get = self
+            .known("obj_get")
+            .ok_or_else(|| anyhow!("UEFN n'expose pas ObjectToolset.GetProperties."))?;
+        let txt = self
+            .call_tool(
+                &get,
+                json!({ "instance": { "refPath": script }, "properties": noms }),
+            )
+            .await?;
+        let v: Value = serde_json::from_str(txt.trim()).map_err(|_| {
+            anyhow!(
+                "réglages Verse illisibles : {}",
+                txt.chars().take(200).collect::<String>()
+            )
+        })?;
+        Ok(v.as_object()
+            .into_iter()
+            .flatten()
+            .map(|(k, x)| (k.clone(), valeur_lue(x)))
+            .collect())
     }
 
     /// Catalogue des appareils de la version d'UEFN ouverte (#119). Depuis UEFN 44.00 (#999), les appareils sont des
@@ -565,6 +629,50 @@ impl Mcp {
                             .get(&id)
                             .map(|c| c.contains("verse") || c.contains("scriptdevice"))
                             .unwrap_or(false);
+                    // UEFN 44.00 (#1082) : réglages @editable écrits sur le sous-objet `Script`, en un appel ;
+                    // ceux que le schéma ne connaît pas sont des options classiques de l'appareil.
+                    let mut m = m;
+                    if verse && self.known("verse_props_set").is_none() {
+                        match self.script_verse(&id).await? {
+                            Some((script, schema)) => {
+                                let mut a_ecrire = serde_json::Map::new();
+                                for (k, v) in &m {
+                                    if let Some(s) = schema.get(k) {
+                                        let x = valeur_a_ecrire(s, v)
+                                            .map_err(|e| anyhow!("réglage Verse {k} : {e}"))?;
+                                        a_ecrire.insert(k.clone(), x);
+                                    }
+                                }
+                                if !a_ecrire.is_empty() {
+                                    let noms: Vec<String> = a_ecrire.keys().cloned().collect();
+                                    let anciennes = self.lire_script(&script, &noms).await?;
+                                    let set = self.known("obj_set").ok_or_else(|| {
+                                        anyhow!("UEFN n'expose pas ObjectToolset.SetProperties.")
+                                    })?;
+                                    let valeurs = json!({ "Script": a_ecrire }).to_string();
+                                    let r = self.call_tool(&set, json!({ "instance": { "refPath": id }, "values": valeurs })).await
+                                        .map_err(|e| anyhow!("réglages Verse : {e}"))?;
+                                    if r.trim() == "false" {
+                                        bail!("UEFN a refusé ces réglages Verse : {}", noms.join(", "));
+                                    }
+                                    let e = avant.entry(id.clone()).or_insert_with(|| json!({}));
+                                    for (k, x) in anciennes {
+                                        e[k] = x;
+                                    }
+                                    m.retain(|k, _| !a_ecrire.contains_key(k));
+                                }
+                            }
+                            None if key == "props" => bail!(
+                                "Réglages Verse illisibles sur cet acteur : ce n'est pas un appareil Verse, ou le Verse du projet n'est pas compilé (compile_verse)."
+                            ),
+                            None => {}
+                        }
+                        if key == "props" {
+                            if let Some(k) = m.keys().next() {
+                                bail!("L'appareil Verse n'a pas de réglage @editable nommé {k} (voir get_actor).");
+                            }
+                        }
+                    }
                     // Options classiques à écrire, avec l'erreur du réglage Verse tenté d'abord.
                     let mut classiques: Vec<(String, String, Option<anyhow::Error>)> = vec![];
                     for (k, v) in &m {
@@ -592,8 +700,12 @@ impl Mcp {
                     // Valeurs d'avant (#1093), relevées avant d'écrire : l'annulation les remet.
                     let noms: Vec<String> = classiques.iter().map(|c| c.0.clone()).collect();
                     let anciennes = self.valeurs_options(&id, &noms).await;
-                    if !anciennes.is_empty() {
-                        avant.insert(id.clone(), Value::Object(anciennes));
+                    let e = avant.entry(id.clone()).or_insert_with(|| json!({}));
+                    for (k, x) in anciennes {
+                        e[k] = x;
+                    }
+                    if e.as_object().is_some_and(|o| o.is_empty()) {
+                        avant.remove(&id);
                     }
                     let t = self
                         .known("props_set")
@@ -1219,6 +1331,21 @@ ITEMS = json.loads({})
                 }
             }
         }
+        // UEFN 44.00 (#1082) : réglages @editable lus sur le sous-objet `Script` de l'appareil Verse.
+        if self.known("verse_props_get").is_none() {
+            if let Some((script, schema)) = self.script_verse(id).await? {
+                ok = true;
+                let noms: Vec<String> = schema
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(k, _)| k.clone())
+                    .collect();
+                if !noms.is_empty() {
+                    out.extend(self.lire_script(&script, &noms).await?);
+                }
+            }
+        }
         if !ok {
             return Err(first_err.unwrap_or_else(|| anyhow!("UEFN n'expose pas d'outil pour lire les options des appareils (voir pop-link diagnostic).")));
         }
@@ -1582,6 +1709,46 @@ fn trop_d_options(err: &str) -> Option<anyhow::Error> {
     Some(anyhow!(
         "Cet appareil a trop d'options pour les lire d'un coup : donnez un filtre de nom ou une catégorie. Catégories : {categories}"
     ))
+}
+
+/// Valeur d'un réglage Verse lue par `ObjectToolset` (#1082) : une référence `{refPath}` devient l'identifiant de
+/// l'acteur (celui de POP), dans les tableaux aussi.
+fn valeur_lue(v: &Value) -> Value {
+    match v {
+        Value::Object(m) if m.len() == 1 && m.contains_key("refPath") => m["refPath"].clone(),
+        Value::Array(a) => Value::Array(a.iter().map(valeur_lue).collect()),
+        x => x.clone(),
+    }
+}
+
+/// Valeur à écrire dans un réglage Verse d'après son schéma (#1082) : un nombre ou un booléen donné en texte
+/// (« 0.2 », « true ») est converti, et un identifiant d'acteur redevient une référence `{refPath}` (null l'efface).
+fn valeur_a_ecrire(schema: &Value, v: &Value) -> Result<Value> {
+    let t = schema["type"].as_str().unwrap_or("");
+    Ok(match (t, v) {
+        ("array", Value::Array(a)) => Value::Array(
+            a.iter()
+                .map(|x| valeur_a_ecrire(&schema["items"], x))
+                .collect::<Result<_>>()?,
+        ),
+        ("number", Value::String(s)) => json!(s
+            .trim()
+            .replace(',', ".")
+            .parse::<f64>()
+            .map_err(|_| anyhow!("nombre attendu, reçu « {s} »"))?),
+        ("integer", Value::String(s)) => json!(s
+            .trim()
+            .parse::<i64>()
+            .map_err(|_| anyhow!("nombre entier attendu, reçu « {s} »"))?),
+        ("boolean", Value::String(s)) => match s.trim().to_lowercase().as_str() {
+            "true" | "vrai" | "1" => json!(true),
+            "false" | "faux" | "0" => json!(false),
+            _ => bail!("true ou false attendu, reçu « {s} »"),
+        },
+        ("object", Value::String(s)) => json!({ "refPath": s }),
+        ("object", Value::Null) => json!({ "refPath": null }),
+        (_, x) => x.clone(),
+    })
 }
 
 fn unwrap_return(txt: &str) -> String {
@@ -2371,6 +2538,9 @@ mod t {
             "session_output",
             "props_get",
             "props_set",
+            "obj_get",
+            "obj_set",
+            "obj_schema",
             "checkin",
             "lore_status",
         ] {
@@ -2898,5 +3068,169 @@ print('POP_OK ' + unreal.SystemLibrary.get_engine_version())",
             }
         }
         panic!("éditeur toujours occupé");
+    }
+}
+
+#[cfg(test)]
+mod tests_reglages_verse {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    /// UEFN 44.00 simulé : Python muet, et `ObjectToolset` qui répond comme le vrai (#1082, GrassCutter, 13/12).
+    async fn faux_objets() -> (Mcp, Arc<Mutex<Vec<Value>>>) {
+        let ecrits: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let e2 = ecrits.clone();
+        let app = axum::Router::new().route(
+            "/mcp",
+            axum::routing::post(move |axum::Json(b): axum::Json<Value>| {
+                let ecrits = e2.clone();
+                async move {
+                    let a = &b["params"]["arguments"];
+                    let args = &a["arguments"];
+                    let ret = match a["tool_name"].as_str().unwrap_or("") {
+                        "GetProperties" if args["properties"] == json!(["Script"]) => {
+                            if args["instance"]["refPath"] == "/L.V" {
+                                json!({ "returnValue": "{\"Script\":{\"refPath\":\"/L.V.herbe_0\"}}" })
+                            } else {
+                                json!({ "returnValue": "{\"Script\":null}" })
+                            }
+                        }
+                        "GetPropertySchema" => json!({ "returnValue": "{\"casesParCote\":{\"type\":\"integer\"},\"intervalle\":{\"type\":\"number\"},\"zoneVente\":{\"type\":\"object\",\"title\":\"/Script/Engine.Actor\"},\"boutons\":{\"type\":\"array\",\"items\":{\"type\":\"object\"}}}" }),
+                        "GetProperties" => json!({ "returnValue": "{\"casesParCote\":14,\"intervalle\":0.5,\"zoneVente\":{\"refPath\":\"/L.Z\"},\"boutons\":[{\"refPath\":\"/L.B1\"}]}" }),
+                        "SetProperties" => {
+                            ecrits.lock().unwrap().push(args.clone());
+                            json!({ "returnValue": true })
+                        }
+                        _ => json!(""),
+                    };
+                    let texte = if ret.is_string() { String::new() } else { ret.to_string() };
+                    axum::Json(json!({ "jsonrpc": "2.0", "id": b["id"], "result": { "content": [{ "type": "text", "text": texte }] } }))
+                }
+            }),
+        );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/mcp", l.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(l, app).await.ok() });
+        let mut m = Mcp::new(url, Default::default());
+        let ts = "EditorToolset.ObjectToolset";
+        m.tools = vec![
+            json!({ "name": "PythonScriptingTools.execute_python", "tool": "execute_python", "toolset": "editor_toolset.toolsets.python_scripting.PythonScriptingTools" }),
+            json!({ "name": "EditorToolset.ObjectToolset.GetProperties", "tool": "GetProperties", "toolset": ts }),
+            json!({ "name": "EditorToolset.ObjectToolset.SetProperties", "tool": "SetProperties", "toolset": ts }),
+            json!({ "name": "EditorToolset.ObjectToolset.GetPropertySchema", "tool": "GetPropertySchema", "toolset": ts }),
+        ];
+        (m, ecrits)
+    }
+
+    #[test]
+    fn conversions() {
+        assert_eq!(valeur_lue(&json!({ "refPath": "/L.Z" })), json!("/L.Z"));
+        assert_eq!(
+            valeur_lue(&json!([{ "refPath": "/a" }, null])),
+            json!(["/a", null])
+        );
+        assert_eq!(valeur_lue(&json!(3.5)), json!(3.5));
+        let n = json!({ "type": "number" });
+        assert_eq!(valeur_a_ecrire(&n, &json!("0,2")).unwrap(), json!(0.2));
+        assert_eq!(valeur_a_ecrire(&n, &json!(1)).unwrap(), json!(1));
+        assert!(valeur_a_ecrire(&n, &json!("abc")).is_err());
+        assert_eq!(
+            valeur_a_ecrire(&json!({ "type": "integer" }), &json!("14")).unwrap(),
+            json!(14)
+        );
+        assert_eq!(
+            valeur_a_ecrire(&json!({ "type": "boolean" }), &json!("False")).unwrap(),
+            json!(false)
+        );
+        let r = json!({ "type": "object", "title": "/Script/Engine.Actor" });
+        assert_eq!(
+            valeur_a_ecrire(&r, &json!("/L.Z")).unwrap(),
+            json!({ "refPath": "/L.Z" })
+        );
+        assert_eq!(
+            valeur_a_ecrire(&r, &Value::Null).unwrap(),
+            json!({ "refPath": null })
+        );
+        let t = json!({ "type": "array", "items": { "type": "object" } });
+        assert_eq!(
+            valeur_a_ecrire(&t, &json!(["/a", "/b"])).unwrap(),
+            json!([{ "refPath": "/a" }, { "refPath": "/b" }])
+        );
+    }
+
+    /// Lecture : les réglages @editable de l'appareil Verse, références rendues par leur identifiant.
+    #[tokio::test]
+    async fn lecture_par_script() {
+        let (mut m, _) = faux_objets().await;
+        let p = m.device_props("/L.V", "herbe coupe").await.unwrap();
+        assert_eq!(p["casesParCote"], 14);
+        assert_eq!(p["intervalle"], 0.5);
+        assert_eq!(p["zoneVente"], "/L.Z");
+        assert_eq!(p["boutons"], json!(["/L.B1"]));
+    }
+
+    /// Écriture : un seul SetProperties sur l'appareil avec `Script`, valeurs converties ; les valeurs d'avant
+    /// sont rendues pour l'annulation ; un nom inconnu est refusé avec un message clair.
+    #[tokio::test]
+    async fn ecriture_par_script() {
+        let (mut m, ecrits) = faux_objets().await;
+        let avant = m
+            .patch(&json!([{ "id": "/L.V", "changes": { "props": { "casesParCote": "20", "zoneVente": "/L.Z2" } } }]))
+            .await
+            .unwrap();
+        let e = ecrits.lock().unwrap().clone();
+        assert_eq!(e.len(), 1);
+        assert_eq!(e[0]["instance"]["refPath"], "/L.V");
+        let v: Value = serde_json::from_str(e[0]["values"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            v,
+            json!({ "Script": { "casesParCote": 20, "zoneVente": { "refPath": "/L.Z2" } } })
+        );
+        assert_eq!(avant["/L.V"]["casesParCote"], 14);
+        assert_eq!(avant["/L.V"]["zoneVente"], "/L.Z");
+        let err = m
+            .patch(&json!([{ "id": "/L.V", "changes": { "props": { "Inexistant": 1 } } }]))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("Inexistant"), "{err}");
+        let err = m
+            .patch(&json!([{ "id": "/L.X", "changes": { "props": { "a": 1 } } }]))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("compilé"), "{err}");
+    }
+}
+
+/// À lancer à la main, UEFN 44.00 ouvert sur GrassCutter avec son serveur MCP (#1082) :
+/// `POP_VERSE_DEVICE=<id de l'appareil> cargo test uefn_reel_reglages_verse -- --ignored --nocapture`.
+/// Lit les réglages, change `casesParCote` (+1), le relit, puis remet l'ancienne valeur comme le fait l'annulation.
+#[cfg(test)]
+mod tests_reglages_verse_reel {
+    use super::*;
+
+    #[tokio::test]
+    #[ignore]
+    async fn uefn_reel_reglages_verse() {
+        let id = std::env::var("POP_VERSE_DEVICE").expect("POP_VERSE_DEVICE");
+        let mut m = Mcp::new("http://127.0.0.1:8000/mcp".into(), Default::default());
+        m.connect().await.expect("UEFN injoignable");
+        let p = m.device_props(&id, "").await.expect("lecture");
+        println!("lu : {p}");
+        let n = p["casesParCote"].as_i64().expect("casesParCote");
+        let avant = m
+            .patch(&json!([{ "id": id, "changes": { "props": { "casesParCote": n + 1 } } }]))
+            .await
+            .expect("écriture");
+        println!("avant : {avant}");
+        assert_eq!(avant[&id]["casesParCote"], n);
+        let p2 = m.device_props(&id, "").await.unwrap();
+        println!("relu : casesParCote = {}", p2["casesParCote"]);
+        assert_eq!(p2["casesParCote"], n + 1);
+        m.patch(&json!([{ "id": id, "changes": { "props": { "casesParCote": avant[&id]["casesParCote"] } } }]))
+            .await
+            .expect("remise");
+        let p3 = m.device_props(&id, "").await.unwrap();
+        println!("remis : casesParCote = {}", p3["casesParCote"]);
+        assert_eq!(p3["casesParCote"], n);
     }
 }
