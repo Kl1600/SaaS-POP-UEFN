@@ -599,3 +599,11 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : site.rs injecte titre, description, Open Graph et hreflang dans index.html (langue : ?lang, /docs/{fr,en}, Accept-Language) ; /robots.txt, /sitemap.xml ; adresse hors liste APP → 404 et NotFound.tsx
 Reste : aperçu Discord à voir après déploiement ; nouvelle route de l'appli → l'ajouter à APP
 ```
+
+```
+FAIT | #1299 Forge hybride · Connexion et déconnexion par le serveur local (session VPS gardée pour Forge) | 13/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : relais_vps : login vérifié par le VPS, cookie VPS gardé, jeton de reprise par SessionVps::quand_reprise, session locale pour la page ; logout des deux côtés
+Reste : #1292 (Forge range le jeton et reprend la session au lancement, derrière POP_FORGE_INTERFACE)
+Bloque : rien
+```
