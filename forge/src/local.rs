@@ -84,6 +84,103 @@ pub fn suffixe_titre() -> &'static str {
     }
 }
 
+/// Interface servie par le serveur local (#1292, derrière un interrupteur jusqu'à #1207) : `POP_FORGE_INTERFACE` donne
+/// un dossier d'interface (avec `index.html`, par exemple `web/dist` du dépôt). Sans lui, la fenêtre parle au VPS.
+pub fn dossier_interface() -> Option<PathBuf> {
+    let d = PathBuf::from(std::env::var_os("POP_FORGE_INTERFACE")?);
+    d.join("index.html").is_file().then_some(d)
+}
+
+/// Vrai quand l'interface locale est prête : session VPS reprise (ou absente) et code de la session locale rendu à la
+/// page. La fenêtre s'ouvre alors sur le serveur local.
+static INTERFACE_PRETE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Adresse de l'interface locale, si elle est prête.
+pub fn interface_locale() -> Option<String> {
+    INTERFACE_PRETE
+        .load(Ordering::Relaxed)
+        .then(|| format!("http://127.0.0.1:{PORT}"))
+}
+
+/// Attend l'interface locale (30 s au plus) : faux sans interrupteur ou si le serveur local n'a pas démarré (la
+/// fenêtre reste alors sur le VPS).
+pub async fn attendre_interface() -> bool {
+    if dossier_interface().is_none() {
+        return false;
+    }
+    for _ in 0..300 {
+        if matches!(ETAT.load(Ordering::Relaxed), PORT_PRIS | ERREUR) {
+            return false;
+        }
+        if INTERFACE_PRETE.load(Ordering::Relaxed) {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    false
+}
+
+/// Attend que le serveur local réponde (12 s au plus).
+async fn attendre_serveur(http: &reqwest::Client) {
+    for _ in 0..120 {
+        if http
+            .get(format!("http://127.0.0.1:{PORT}/api/me"))
+            .send()
+            .await
+            .is_ok()
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Au lancement, avec l'interface locale (#1292) : Forge rouvre la session VPS avec le jeton de reprise du PC, puis
+/// donne à la page le code de sa session locale. Sans jeton (ou refusé), la page demandera de se connecter.
+async fn reprendre_session(
+    session: pop_server::relais_vps::SessionVps,
+    db: sqlx::SqlitePool,
+    vps: String,
+) {
+    use pop_server::relais_vps::{reprendre, Reprise};
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .unwrap_or_default();
+    attendre_serveur(&http).await;
+    let code = match crate::session::vps_lire() {
+        None => {
+            pop_link::journal::info(
+                "serveur-local",
+                "interface locale : pas de session à reprendre",
+            );
+            None
+        }
+        Some(jeton) => match reprendre(&http, &vps, &session, &db, &jeton).await {
+            Reprise::Ouverte { code } => {
+                pop_link::journal::info("serveur-local", "interface locale : session POP reprise");
+                Some(code)
+            }
+            Reprise::Refusee => {
+                pop_link::journal::info(
+                    "serveur-local",
+                    "interface locale : session POP expirée, connexion demandée",
+                );
+                None
+            }
+            Reprise::HorsLigne => {
+                pop_link::journal::erreur(
+                    "serveur-local",
+                    "interface locale : POP injoignable, session non reprise",
+                );
+                None
+            }
+        },
+    };
+    crate::session::interface_locale(code);
+    INTERFACE_PRETE.store(true, Ordering::Relaxed);
+}
+
 /// Ce que Forge garde d'une synchronisation à l'autre, à côté de la base.
 #[derive(Default, Serialize, Deserialize)]
 struct Curseurs {
@@ -226,8 +323,15 @@ fn echec(e: &str) {
 }
 
 async fn lancer(app: AppHandle, dossier: PathBuf) -> Result<(), String> {
-    let web = dossier.join("web-local");
-    std::fs::create_dir_all(&web).map_err(|e| format!("{}: {e}", web.display()))?;
+    let interface = dossier_interface();
+    let web = match &interface {
+        Some(d) => d.clone(),
+        None => {
+            let w = dossier.join("web-local");
+            std::fs::create_dir_all(&w).map_err(|e| format!("{}: {e}", w.display()))?;
+            w
+        }
+    };
     let base = dossier.join("pop-local.db");
     let curseurs = dossier.join("pop-local-sync.json");
     // Base neuve (première fois, ou supprimée) : tout est à recopier.
@@ -266,6 +370,20 @@ async fn lancer(app: AppHandle, dossier: PathBuf) -> Result<(), String> {
         }
     };
     let cfg = pop_server::Config::local(url, PORT, web.display().to_string(), crate::serveur(&app));
+    if interface.is_some() {
+        // La session VPS est à Forge : le jeton de reprise reçu (connexion, reprise) ou effacé (déconnexion) est rangé
+        // dans le fichier chiffré du PC.
+        cfg.session_vps.quand_reprise(std::sync::Arc::new(|j| {
+            if let Err(e) = crate::session::vps_ecrire(j) {
+                pop_link::journal::erreur("serveur-local", &format!("jeton de reprise : {e}"));
+            }
+        }));
+        tauri::async_runtime::spawn(reprendre_session(
+            cfg.session_vps.clone(),
+            db.clone(),
+            crate::serveur(&app),
+        ));
+    }
     tauri::async_runtime::spawn(async move {
         if let Err(e) = pop_server::serve(cfg, listener).await {
             echec(&format!("arrêt du serveur local : {e}"));

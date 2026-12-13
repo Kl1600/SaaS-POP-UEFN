@@ -491,6 +491,118 @@ pub async fn en_attente(db: &sqlx::SqlitePool) -> Result<Vec<(String, String)>, 
         .collect())
 }
 
+/// Issue de la reprise de session au lancement de Forge (#1292).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Reprise {
+    /// Session VPS rouverte ; `code` est le code de reprise de la session locale, à rendre à la page (`jeton_lire`).
+    Ouverte { code: String },
+    /// Jeton refusé (session effacée, compte désactivé) : la page demandera de se connecter.
+    Refusee,
+    /// VPS injoignable : rien n'a changé.
+    HorsLigne,
+}
+
+/// Lancement de Forge avec un jeton de reprise (#1292, `KB/ARCHI-FORGE-INTERFACE.md` §4) :
+/// 1. `POST /api/auth/forge-reprise` sur le VPS : Forge garde le cookie (`session`) et le nouveau jeton (rappel) ;
+/// 2. renvoie au VPS les préférences du compte restées en attente ([`en_attente`]) ;
+/// 3. ouvre une session locale pour le compte, avec un code de reprise que la page présente à
+///    `POST /api/auth/forge-reprise` du serveur local (pas de mot de passe local).
+pub async fn reprendre(
+    http: &reqwest::Client,
+    vps: &str,
+    session: &SessionVps,
+    db: &sqlx::SqlitePool,
+    jeton: &str,
+) -> Reprise {
+    let vps = vps.trim_end_matches('/');
+    let rep = match http
+        .post(format!("{vps}/api/auth/forge-reprise"))
+        .header("x-pop", "1")
+        .json(&json!({ "jeton": jeton }))
+        .send()
+        .await
+    {
+        Ok(x) => x,
+        Err(_) => return Reprise::HorsLigne,
+    };
+    if rep.status().is_server_error() {
+        return Reprise::HorsLigne;
+    }
+    let cookie = cookie_de(rep.headers());
+    let corps = rep.json::<serde_json::Value>().await.unwrap_or(json!({}));
+    let (Some(cookie), Some(nouveau)) = (cookie, corps["jeton"].as_str()) else {
+        session.mettre(None);
+        session.reprise(None);
+        return Reprise::Refusee;
+    };
+    session.mettre(Some(cookie.clone()));
+    session.reprise(Some(nouveau.to_string()));
+    let entete = format!(
+        "{}={cookie}",
+        auth::cookie_name(vps.starts_with("https://"))
+    );
+    // Préférences écrites hors ligne : envoyées maintenant.
+    for (chemin, valeur) in en_attente(db).await.unwrap_or_default() {
+        let ok = http
+            .put(format!("{vps}{chemin}"))
+            .header("x-pop", "1")
+            .header("cookie", &entete)
+            .header("content-type", "application/json")
+            .body(valeur)
+            .send()
+            .await
+            .is_ok_and(|x| x.status().is_success());
+        if ok {
+            let _ = sqlx::query("DELETE FROM compte_local WHERE cle = ?")
+                .bind(format!("attente:{chemin}"))
+                .execute(db)
+                .await;
+        }
+    }
+    let moi = match http
+        .get(format!("{vps}/api/me"))
+        .header("cookie", &entete)
+        .send()
+        .await
+    {
+        Ok(x) => x.json::<serde_json::Value>().await.unwrap_or(json!({})),
+        Err(_) => json!({}),
+    };
+    let Some(id) = moi["user"]["id"].as_i64() else {
+        return Reprise::HorsLigne;
+    };
+    let _ = sqlx::query(
+        "INSERT OR IGNORE INTO users (id, email, name, password_hash) VALUES (?, ?, ?, '!')",
+    )
+    .bind(id)
+    .bind(moi["user"]["email"].as_str().unwrap_or(""))
+    .bind(moi["user"]["name"].as_str().unwrap_or(""))
+    .execute(db)
+    .await;
+    // Une seule session de reprise locale à la fois : celle des lancements précédents ne sert plus.
+    let _ = sqlx::query(
+        "DELETE FROM sessions WHERE (resume_hash IS NOT NULL AND user_agent = 'POP Forge') OR expires_at <= datetime('now')",
+    )
+    .execute(db)
+    .await;
+    let code = auth::random_token();
+    let ok = sqlx::query(
+        "INSERT INTO sessions (token_hash, user_id, expires_at, ip, user_agent, created_at, last_seen, remember, resume_hash) \
+         VALUES (?, ?, datetime('now', '+30 days'), '127.0.0.1', 'POP Forge', datetime('now'), datetime('now'), 1, ?)",
+    )
+    .bind(auth::sha256_hex(&auth::random_token()))
+    .bind(id)
+    .bind(auth::sha256_hex(&code))
+    .execute(db)
+    .await
+    .is_ok();
+    if ok {
+        Reprise::Ouverte { code }
+    } else {
+        Reprise::HorsLigne
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

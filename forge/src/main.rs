@@ -213,7 +213,7 @@ fn autorise(app: &AppHandle, url: &Url) -> bool {
     {
         return true;
     }
-    if page_pop(&serveur(app), url) {
+    if page_pop(&serveur_fenetre(app), url) {
         return true;
     }
     if matches!(url.scheme(), "http" | "https") {
@@ -237,7 +237,7 @@ async fn fenetre_terminal(
         let _ = w.unminimize();
         return w.set_focus().map_err(|e| e.to_string());
     }
-    let mut u = normalize(&serveur(&app))?;
+    let mut u = normalize(&serveur_fenetre(&app))?;
     u.set_path("/forge/terminal");
     u.set_query(Some(&format!("map={map}&agent={agent}")));
     let h = app.clone();
@@ -315,6 +315,12 @@ fn serveur(app: &AppHandle) -> String {
     serveur_de(load(app).server)
 }
 
+/// Adresse de l'interface dans la fenêtre : le serveur local quand l'interface locale est prête (#1292, interrupteur
+/// `POP_FORGE_INTERFACE`), sinon le POP de Forge.
+fn serveur_fenetre(app: &AppHandle) -> String {
+    local::interface_locale().unwrap_or_else(|| serveur(app))
+}
+
 fn serveur_de(enregistree: Option<String>) -> String {
     enregistree.unwrap_or_else(|| POP_DEFAUT.to_string())
 }
@@ -340,6 +346,17 @@ async fn start(app: AppHandle, change: bool) -> Result<Start, String> {
             error: None,
             defaut,
         });
+    }
+    // Interface locale (#1292) : la fenêtre s'ouvre sur le serveur local, qui relaie au VPS ce qui doit l'être.
+    if local::attendre_interface().await {
+        if let Some(l) = local::interface_locale() {
+            ouvrir(&app, &normalize(&l)?)?;
+            return Ok(Start {
+                address: server,
+                error: None,
+                defaut,
+            });
+        }
     }
     let u = normalize(&server)?;
     match check(&u).await {
@@ -1766,7 +1783,7 @@ fn on_menu(app: &AppHandle, id: &str) {
             }
         }
         "accueil" => {
-            if let Ok(u) = normalize(&serveur(app)) {
+            if let Ok(u) = normalize(&serveur_fenetre(app)) {
                 let _ = ouvrir(app, &u);
             }
         }
