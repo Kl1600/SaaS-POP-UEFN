@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.105 · 13/12/2026
+- Correction interne des vérifications automatiques du relais, sans changement visible.
+
 ## 0.3.104 · 13/12/2026
 - Vos agents relisent et règlent de nouveau les réglages @editable de vos appareils Verse avec UEFN 44.00 (nombres, textes, booléens, liens vers d'autres acteurs), et l'annulation remet les anciennes valeurs.
 

@@ -2594,7 +2594,7 @@ mod t {
     }
 
     /// Tests qui dépendent du calme global d'un lancement de session (#803) : jamais en même temps (#835).
-    static CALME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    pub(super) static CALME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     /// Faux serveur MCP d'UEFN (#803) : StartSession dure 400 ms ; on note chaque requête reçue.
     async fn faux_uefn(connecte: bool) -> (String, Arc<Mutex<Vec<String>>>) {
@@ -3161,6 +3161,8 @@ mod tests_reglages_verse {
     /// Lecture : les réglages @editable de l'appareil Verse, références rendues par leur identifiant.
     #[tokio::test]
     async fn lecture_par_script() {
+        // Pas en même temps qu'un lancement de session simulé, qui bloque toute requête (#1307).
+        let _calme = super::t::CALME.lock().await;
         let (mut m, _) = faux_objets().await;
         let p = m.device_props("/L.V", "herbe coupe").await.unwrap();
         assert_eq!(p["casesParCote"], 14);
@@ -3173,6 +3175,8 @@ mod tests_reglages_verse {
     /// sont rendues pour l'annulation ; un nom inconnu est refusé avec un message clair.
     #[tokio::test]
     async fn ecriture_par_script() {
+        // Pas en même temps qu'un lancement de session simulé, qui bloque toute requête (#1307).
+        let _calme = super::t::CALME.lock().await;
         let (mut m, ecrits) = faux_objets().await;
         let avant = m
             .patch(&json!([{ "id": "/L.V", "changes": { "props": { "casesParCote": "20", "zoneVente": "/L.Z2" } } }]))
