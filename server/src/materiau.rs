@@ -168,6 +168,161 @@ pub fn verifier(a: &Value) -> Result<(Value, String), AppError> {
     ))
 }
 
+fn texte(v: &Value, max: usize) -> Option<&str> {
+    v.as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control))
+}
+
+/// `create_material_instance` (#1311) : nom, parent (facultatif pour une instance existante), valeurs de paramètres.
+pub fn verifier_instance(a: &Value) -> Result<(Value, String), AppError> {
+    let nom = a["name"].as_str().unwrap_or("").trim();
+    if !mot(nom, 64) {
+        return Err(bad(
+            "create_material_instance : name = nom de l'instance, lettres, chiffres et _ seulement (ex. MI_Herbe_Doree).",
+        ));
+    }
+    let parent = match &a["parent"] {
+        Value::Null => None,
+        v => Some(texte(v, 300).ok_or_else(|| {
+            bad("create_material_instance : parent = nom ou chemin du matériau (ex. M_Herbe).")
+        })?),
+    };
+    let mut params = Map::new();
+    match &a["params"] {
+        Value::Null => {}
+        Value::Object(o) if o.len() <= 50 => {
+            for (k, v) in o {
+                let ok = texte(&json!(k), 64).is_some()
+                    && match v {
+                        Value::Number(_) => true,
+                        Value::String(_) => texte(v, 300).is_some(),
+                        Value::Array(l) => {
+                            (3..=4).contains(&l.len()) && l.iter().all(Value::is_number)
+                        }
+                        _ => false,
+                    };
+                if !ok {
+                    return Err(bad(format!(
+                        "create_material_instance : paramètre « {k} » : nombre, couleur « #RRGGBB » ou [r, g, b, a], ou chemin de texture."
+                    )));
+                }
+                params.insert(k.clone(), v.clone());
+            }
+        }
+        _ => {
+            return Err(bad(
+                "create_material_instance : params = { Paramètre: valeur } (50 au plus).",
+            ))
+        }
+    }
+    let resume = match parent {
+        Some(p) => format!(
+            "Instance {nom} de {} : {} paramètre(s)",
+            p.rsplit('/').next().unwrap_or(p),
+            params.len()
+        ),
+        None => format!("Instance {nom} : {} paramètre(s)", params.len()),
+    };
+    Ok((
+        json!({ "name": nom, "parent": parent, "params": params }),
+        resume,
+    ))
+}
+
+/// `set_mesh_material` (#1311) : meshes (chemins, noms ou motifs « Touffe4_* »), emplacement, matériau. `items` : la
+/// forme de l'annulation (un matériau par mesh, tel que le relais l'a rendu).
+pub fn verifier_mesh(a: &Value) -> Result<(Value, String), AppError> {
+    if let Some(items) = a["items"].as_array() {
+        if items.is_empty() || items.len() > 200 {
+            return Err(bad("set_mesh_material : 1 à 200 meshes."));
+        }
+        for it in items {
+            if texte(&it["mesh"], 300).is_none()
+                || !it["slot"].is_u64()
+                || !(it["material"].is_null() || texte(&it["material"], 300).is_some())
+            {
+                return Err(bad("set_mesh_material : élément à remettre invalide."));
+            }
+        }
+        return Ok((
+            json!({ "items": items }),
+            format!("Matériaux remis sur {} mesh(es)", items.len()),
+        ));
+    }
+    let meshes: Vec<&str> = a["meshes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| texte(m, 300))
+        .collect();
+    if meshes.is_empty()
+        || meshes.len() > 100
+        || meshes.len() != a["meshes"].as_array().map(Vec::len).unwrap_or(0)
+    {
+        return Err(bad(
+            "set_mesh_material : meshes = 1 à 100 chemins, noms ou motifs de static meshes (ex. [\"Touffe4_*\"]).",
+        ));
+    }
+    let slot = match &a["slot"] {
+        Value::Null => json!(0),
+        Value::Number(n) if n.is_u64() => a["slot"].clone(),
+        v if texte(v, 64).is_some() => v.clone(),
+        _ => {
+            return Err(bad(
+                "set_mesh_material : slot = nom ou numéro de l'emplacement de matériau.",
+            ))
+        }
+    };
+    let materiau = texte(&a["material"], 300).ok_or_else(|| {
+        bad("set_mesh_material : material = nom ou chemin du matériau ou de l'instance.")
+    })?;
+    let resume = format!(
+        "{} sur l'emplacement {} de {}",
+        materiau.rsplit('/').next().unwrap_or(materiau),
+        match &slot {
+            Value::String(s) => s.clone(),
+            v => v.to_string(),
+        },
+        meshes.join(", ")
+    );
+    Ok((
+        json!({ "meshes": meshes, "slot": slot, "material": materiau }),
+        resume,
+    ))
+}
+
+/// Annulation d'une instance ou d'un matériau de mesh (#1311), d'après la réponse du relais : instance neuve → retirée ;
+/// existante → valeurs (et parent, s'il a changé) d'avant ; meshes → matériau d'avant, mesh par mesh.
+pub fn annulation(action: &str, args: &Value, data: &Value) -> Option<Value> {
+    match action {
+        "material_instance" if data["created"] == json!(true) => {
+            Some(json!({ "action": "asset_delete", "args": { "paths": [data["path"]] } }))
+        }
+        "material_instance" => {
+            let params: Map<String, Value> = data["before"]
+                .as_object()?
+                .iter()
+                .filter(|(_, v)| !v.is_null())
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            let parent = if args["parent"].is_null() {
+                Value::Null
+            } else {
+                data["parent_before"].clone()
+            };
+            Some(
+                json!({ "action": "material_instance", "args": { "name": args["name"], "parent": parent, "params": params } }),
+            )
+        }
+        "mesh_material" => {
+            let avant = data["before"].as_array().filter(|a| !a.is_empty())?;
+            Some(json!({ "action": "mesh_material", "args": { "items": avant } }))
+        }
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::verifier;
@@ -216,5 +371,58 @@ mod tests {
         let mut a = exemple();
         a["nodes"][1]["id"] = json!("t");
         assert!(verifier(&a).is_err(), "id en double accepté");
+    }
+
+    #[test]
+    fn instance_et_mesh() {
+        use super::{verifier_instance, verifier_mesh};
+        let (a, r) = verifier_instance(&json!({ "name": "MI_Herbe_Doree", "parent": "M_Herbe", "params": { "Amplitude": 8, "Degrade": "POP/T_Herbe_Doree", "Teinte": "#FFCC00" } })).unwrap();
+        assert_eq!(r, "Instance MI_Herbe_Doree de M_Herbe : 3 paramètre(s)");
+        assert_eq!(a["params"]["Amplitude"], json!(8));
+        assert!(verifier_instance(&json!({ "name": "MI X" })).is_err());
+        assert!(verifier_instance(&json!({ "name": "MI_X", "params": { "A": true } })).is_err());
+        let (a, r) = verifier_mesh(
+            &json!({ "meshes": ["Touffe4_*"], "slot": "Herbe", "material": "MI_Herbe" }),
+        )
+        .unwrap();
+        assert_eq!(r, "MI_Herbe sur l'emplacement Herbe de Touffe4_*");
+        assert_eq!(a["slot"], json!("Herbe"));
+        assert!(verifier_mesh(&json!({ "meshes": [], "material": "M" })).is_err());
+        assert!(verifier_mesh(&json!({ "meshes": ["A"] })).is_err());
+        let (_, r) =
+            verifier_mesh(&json!({ "items": [{ "mesh": "/p/A", "slot": 0, "material": null }] }))
+                .unwrap();
+        assert_eq!(r, "Matériaux remis sur 1 mesh(es)");
+    }
+
+    #[test]
+    fn annulations() {
+        use super::annulation;
+        let u = annulation(
+            "material_instance",
+            &json!({ "name": "MI_A" }),
+            &json!({ "created": true, "path": "/p/POP/Materiaux/MI_A" }),
+        )
+        .unwrap();
+        assert_eq!(
+            u,
+            json!({ "action": "asset_delete", "args": { "paths": ["/p/POP/Materiaux/MI_A"] } })
+        );
+        let u = annulation(
+            "material_instance",
+            &json!({ "name": "MI_A", "parent": "M_B" }),
+            &json!({ "created": false, "before": { "Amplitude": 6.0, "Degrade": null }, "parent_before": "/p/M_A" }),
+        )
+        .unwrap();
+        assert_eq!(u["args"]["params"], json!({ "Amplitude": 6.0 }));
+        assert_eq!(u["args"]["parent"], json!("/p/M_A"));
+        let u = annulation(
+            "mesh_material",
+            &json!({}),
+            &json!({ "before": [{ "mesh": "/p/T", "slot": 1, "material": null }] }),
+        )
+        .unwrap();
+        assert_eq!(u["args"]["items"][0]["slot"], json!(1));
+        assert!(annulation("mesh_material", &json!({}), &json!({ "before": [] })).is_none());
     }
 }

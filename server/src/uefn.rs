@@ -1747,6 +1747,37 @@ async fn prepare(
             Ok((resume, Value::Null, undo))
         }
 
+        "material_instance" => {
+            // Instance de matériau (#1311) : neuve, l'annulation la retire ; existante, elle remet les valeurs d'avant
+            // (rendues par le relais).
+            let (propre, resume) = crate::materiau::verifier_instance(args)?;
+            *args = propre;
+            let nom = args["name"].as_str().unwrap_or("").to_string();
+            check_lock(&format!("POP/Materiaux/{nom}"))?;
+            check_lock(&format!("POP/Materiaux/{nom}.uasset"))?;
+            Ok((resume, Value::Null, None))
+        }
+
+        "mesh_material" => {
+            // Matériau d'un emplacement de static mesh (#1311) : change l'asset mesh, donc toutes ses copies posées ;
+            // l'annulation remet le matériau d'avant de chaque mesh (rendu par le relais).
+            let (propre, resume) = crate::materiau::verifier_mesh(args)?;
+            *args = propre;
+            let cibles: Vec<String> = args["meshes"]
+                .as_array()
+                .or(args["items"].as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|m| m.as_str().or(m["mesh"].as_str()).map(String::from))
+                .filter(|m| !m.contains('*'))
+                .collect();
+            for m in &cibles {
+                check_lock(m)?;
+                check_lock(&format!("{m}.uasset"))?;
+            }
+            Ok((resume, Value::Null, None))
+        }
+
         "modular_undo" => {
             let ids = args["ids"].as_array().map(Vec::len).unwrap_or(0);
             let show = args["show"].as_array().map(Vec::len).unwrap_or(0);
@@ -2229,6 +2260,8 @@ async fn run_action(
             | "terrain_paint"
             | "terrain_restore"
             | "material_build"
+            | "material_instance"
+            | "mesh_material"
     ) {
         // Démarrer une session peut prendre plusieurs minutes (chargement du niveau) ; un kit modulaire pose jusqu'à
         // 1 200 pièces en un script.
@@ -2317,6 +2350,10 @@ async fn run_action(
                                 .to_string(),
                         );
                     }
+                }
+                // Instances et matériaux de meshes (#1311) : l'annulation vient de ce que le relais a rendu.
+                if let Some(u) = crate::materiau::annulation(action, args, data) {
+                    extra_undo = Some(u.to_string());
                 }
                 if action == "asset_import" {
                     if let Some(p) = data.get("imported") {

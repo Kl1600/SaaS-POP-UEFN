@@ -34,6 +34,8 @@ const NIVEAU: &[&str] = &[
     "set_island_settings",
     "import_asset",
     "build_material",
+    "create_material_instance",
+    "set_mesh_material",
     "create_widget",
 ];
 /// Outils qui organisent les tâches.

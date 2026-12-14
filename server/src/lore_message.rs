@@ -113,7 +113,7 @@ pub fn composer(lignes: &[Ligne]) -> String {
                     "actor_organize" => "rangement",
                     "terrain_paint" | "terrain_restore" => "terrain",
                     "asset_import" => "import",
-                    "material_build" => "materiau",
+                    "material_build" | "material_instance" | "mesh_material" => "materiau",
                     "asset_delete" => "asset_suppr",
                     _ => "autre",
                 };
@@ -179,8 +179,8 @@ pub fn composer(lignes: &[Ligne]) -> String {
     if n("materiau") > 0 {
         parts.push(pluriel(
             n("materiau"),
-            "matériau construit",
-            "matériaux construits",
+            "matériau modifié",
+            "matériaux modifiés",
         ));
     }
     if n("asset_suppr") > 0 {

@@ -8,6 +8,21 @@ use anyhow::{anyhow, bail, Result};
 use serde_json::Value;
 
 const PY: &str = include_str!("materiau.py");
+/// Instances de matériau et matériau d'un emplacement de mesh (#1311).
+const PY_INSTANCE: &str = include_str!("instance.py");
+
+/// `material_instance` (create_material_instance) et `mesh_material` (set_mesh_material, aussi son annulation).
+pub async fn instance(m: &mut Mcp, mode: &str, a: &Value) -> Result<Value> {
+    let mut a = a.clone();
+    a["mode"] = Value::from(mode);
+    let code = format!(
+        "import json
+A = json.loads({})
+{PY_INSTANCE}",
+        serde_json::to_string(&a.to_string())?
+    );
+    lire_avec(&m.python_patient(&code).await?, "INST=")
+}
 
 /// `material_build` : rend le chemin du matériau, `replaced`, le nombre de nodes et de liens et ses paramètres.
 pub async fn construire(m: &mut Mcp, a: &Value) -> Result<Value> {
@@ -21,9 +36,13 @@ pub async fn construire(m: &mut Mcp, a: &Value) -> Result<Value> {
 
 /// Dernière ligne `MAT={…}` (réussite) ou `ECHEC="…"` (refus en français) du script.
 fn lire(out: &str) -> Result<Value> {
+    lire_avec(out, "MAT=")
+}
+
+fn lire_avec(out: &str, prefixe: &str) -> Result<Value> {
     for l in out.lines().rev() {
         let l = l.trim();
-        if let Some(v) = l.strip_prefix("MAT=") {
+        if let Some(v) = l.strip_prefix(prefixe) {
             return Ok(serde_json::from_str(v)?);
         }
         if let Some(e) = l.strip_prefix("ECHEC=") {
@@ -32,7 +51,7 @@ fn lire(out: &str) -> Result<Value> {
         }
     }
     Err(anyhow!(
-        "UEFN n'a pas confirmé la création du matériau : {}",
+        "UEFN n'a pas confirmé l'action sur le matériau : {}",
         out.trim()
     ))
 }
@@ -73,6 +92,18 @@ mod tests {
             m.delete_assets(&[p]).await.unwrap();
             println!("retiré");
         }
+    }
+
+    #[test]
+    fn script_instance_bien_forme() {
+        assert!(super::PY_INSTANCE.contains(
+            "
+import unreal, json, re, fnmatch, gc
+"
+        ));
+        assert!(super::PY_INSTANCE.contains("print('INST=' + json.dumps("));
+        let v = super::lire_avec("INST={\"path\": \"/x/POP/Materiaux/MI_A\"}", "INST=").unwrap();
+        assert_eq!(v["path"], json!("/x/POP/Materiaux/MI_A"));
     }
 
     /// Le script garde ses imports au premier niveau (UEFN refuse les autres) et finit toujours par MAT= ou ECHEC=.

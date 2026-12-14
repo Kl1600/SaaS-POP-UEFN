@@ -134,6 +134,8 @@ pub const ROLES: &[Role] = &[
                 "get_island_settings",
                 "import_asset",
                 "build_material",
+                "create_material_instance",
+                "set_mesh_material",
                 "save_level",
                 "undo_action",
             ],
