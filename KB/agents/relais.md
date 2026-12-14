@@ -3,6 +3,15 @@
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
 ```
+FAIT | #1303 Relais : réglages @editable Verse vers des acteurs (références, tableaux, structs imbriquées) | 14/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : sous-objets instanciés lus (développés) et écrits champ par champ, refus traduits, lien Verse non vidable détecté ; get_actor (MCP) relit les @editable d'un appareil Verse dans UEFN au lieu de l'instantané ; Forge 0.3.109
+Constat : 14/12, GrassCutter, par le MCP local de Forge : session de test « 3 bouton(s) « Ramasser », 1 poubelle(s) » ; annulation d'un réglage props remise à la vraie valeur. Un appel MCP juste après claim_task part au VPS (copie des agents à refaire) : sur un VPS pas redéployé, l'annulation d'un props y est fausse
+Reste : ajout d'élément impossible par l'API (KB/UEFN.md) ; le workflow « relais Windows » ne se déclenche pas sur server/ alors que Forge l'embarque
+Bloque : rien
+```
+
+```
 FAIT | #1082 Relais : réglages @editable des appareils Verse avec UEFN 44.00 (ObjectToolset) | 13/12
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : lecture/écriture par le sous-objet Script (GetProperties, GetPropertySchema, SetProperties), annulation des props ; Forge 0.3.104
