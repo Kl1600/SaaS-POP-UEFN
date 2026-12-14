@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.107 · 14/12/2026
+- Vos agents créent les instances d'un matériau (couleurs, nombres, textures) et posent un matériau sur l'emplacement de vos meshes, sans passer par Verse ; l'annulation remet tout comme avant.
+
 ## 0.3.106 · 13/12/2026
 - Vos agents créent des matériaux UEFN complets (nodes réglés, reliés et compilés) sans que vous touchiez à l'éditeur de matériaux ; l'annulation les retire ou remet la version d'avant.
 

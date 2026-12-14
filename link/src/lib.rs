@@ -900,6 +900,15 @@ impl Link {
                 self.need_uefn()?;
                 out = materiau::construire(&mut self.mcp, a).await?;
             }
+            // Instances de matériau et matériau d'un emplacement de mesh (#1311).
+            "material_instance" => {
+                self.need_uefn()?;
+                out = materiau::instance(&mut self.mcp, "instance", a).await?;
+            }
+            "mesh_material" => {
+                self.need_uefn()?;
+                out = materiau::instance(&mut self.mcp, "mesh", a).await?;
+            }
             "modular_build" | "dress_build" => {
                 self.need_uefn()?;
                 out = modulaire::poser(&mut self.mcp, a).await?;

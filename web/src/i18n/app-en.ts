@@ -6067,5 +6067,14 @@ const EN: Record<string, string> = {
   "build_material : settings = {0}.": "build_material: settings = {0}.",
   "build_material : {0} liens au plus.": "build_material: {0} links at most.",
   "Le matériau {0} n’a pas été créé par POP (ou sa création a été annulée) : POP ne saurait pas remettre sa version d’avant, il ne le reconstruit donc pas. Donnez un autre nom, ou demandez à votre humain de le supprimer dans UEFN.": "The material {0} was not created by POP (or its creation was undone): POP could not restore its previous version, so it does not rebuild it. Choose another name, or ask your human to delete it in UEFN.",
+  "create_material_instance : name = nom de l'instance, lettres, chiffres et _ seulement (ex. MI_Herbe_Doree).": "create_material_instance: name = instance name, letters, digits and _ only (e.g. MI_Grass_Golden).",
+  "create_material_instance : params = {0} (50 au plus).": "create_material_instance: params = {0} (50 at most).",
+  "create_material_instance : paramètre « {0} » : nombre, couleur « #RRGGBB » ou [r, g, b, a], ou chemin de texture.": "create_material_instance: parameter “{0}”: number, colour “#RRGGBB” or [r, g, b, a], or texture path.",
+  "create_material_instance : parent = nom ou chemin du matériau (ex. M_Herbe).": "create_material_instance: parent = material name or path (e.g. M_Grass).",
+  "set_mesh_material : 1 à 200 meshes.": "set_mesh_material: 1 to 200 meshes.",
+  "set_mesh_material : material = nom ou chemin du matériau ou de l'instance.": "set_mesh_material: material = name or path of the material or instance.",
+  "set_mesh_material : meshes = 1 à 100 chemins, noms ou motifs de static meshes (ex. [\"Touffe4_*\"]).": "set_mesh_material: meshes = 1 to 100 static mesh paths, names or patterns (e.g. [\"Tuft4_*\"]).",
+  "set_mesh_material : slot = nom ou numéro de l'emplacement de matériau.": "set_mesh_material: slot = material slot name or number.",
+  "set_mesh_material : élément à remettre invalide.": "set_mesh_material: invalid item to restore.",
 }
 export default EN

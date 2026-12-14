@@ -653,3 +653,15 @@ avant la sortie de v44.00 (issue à part).
 - Paramètres visibles dans le digest des assets Verse après une compilation Verse
   (`%LOCALAPPDATA%\UnrealEditorFortnite\Saved\VerseProject\<projet>\Digests\<id>-Assets\…digest.verse`) :
   `M_X := class(material)` avec `var Vitesse:float`…
+
+## Instances de matériau et matériau d'un mesh (#1311, **vérifié avec le vrai UEFN le 14/12/2026**, GrassCutter)
+
+- `set_material_instance_scalar/vector/texture_parameter_value` rendent **`False` même quand la valeur est prise** :
+  relire avec `get_material_instance_*_parameter_value` pour savoir si c'est fait.
+- Paramètres du parent : `get_scalar/vector/texture_parameter_names(parent)`.
+- `StaticMesh.get_material(i)` / `set_material(i, mat)` sur l'asset, emplacements dans `static_materials`
+  (`material_slot_name`) ; `save_loaded_asset` ensuite. Toutes les copies posées du mesh changent.
+- L'annulation d'un changement de valeurs remet les valeurs d'avant **comme valeurs propres** de l'instance (même
+  rendu, mais la case reste cochée dans le panneau Détails si la valeur venait du parent).
+- Testé : 3 instances de `M_Herbe` (normale, dorée, arc-en-ciel ; `#FFCC00` → 1 / 0,6038 / 0 en linéaire), pose sur
+  l'emplacement `Herbe` des 16 `Touffe4_*` puis retour : relevé identique avant et après. Tout a été retiré.

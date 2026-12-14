@@ -343,6 +343,8 @@ fn tools() -> Value {
         tool("get_island_settings", "Lit les réglages de l'île (appareil Réglages de l'île) : nom, libellé, valeur actuelle et valeurs permises. UEFN 44.00 en a 286 : donnez category (ex. \"World.Ambiance\" pour l'ambiance, \"Player.Health\"…) ou names (noms à lire, ex. [\"MaxPlayers\"]) ; sans les deux, la liste des catégories.", json!({ "names": { "type": "array", "items": { "type": "string" } }, "category": { "type": "string" } }), &[]),
         tool("set_island_settings", "Change des réglages de l'île, ex. settings {\"MaxPlayers\": \"16\"}. Chaque nom et chaque valeur sont vérifiés avant l'envoi (get_island_settings donne les valeurs permises). Journalisé et annulable (l'annulation remet les anciennes valeurs).", json!({ "settings": { "type": "object" }, "task": task }), &["settings"]),
         tool("build_material", "Crée un matériau UEFN complet d'après une description JSON (#1310) : nodes posés, réglés, reliés, branchés sur les entrées du matériau, compilé et enregistré dans /<projet>/POP/Materiaux/, sans action de l'humain dans l'éditeur de matériaux. Lisez d'abord la compétence « materiaux-uefn » si elle existe. nodes : [{ id (lettres, chiffres, _), type (classe UEFN sans « MaterialExpression » : Multiply, Add, Divide, Sine, Floor, Frac, Power, DotProduct, LinearInterpolate, ComponentMask, AppendVector, Time, TextureCoordinate, ObjectPositionWS, WorldPosition, Constant, Constant2Vector, ScalarParameter, VectorParameter, TextureSampleParameter2D…), props { Propriété: valeur } (noms du texte copié d'UEFN : ConstB, Period, R, G, ParameterName, DefaultValue, Texture = chemin de l'asset, SamplerSource = SSM_Clamp_WorldGroupSettings… ; couleur = [r, g, b, a]), pos [x, y], comment }]. Pièges : Sine a Period = 1 par défaut (6.283185 pour des radians) ; un ComponentMask n'a que les canaux donnés (R, G…). links : [{ from: \"id\" ou \"id.sortie\" (RGB, R, G…), to: \"id.entrée\" (A, B, Input, Alpha, Base, Exp, UVs…) }]. outputs : { BaseColor, Roughness, Specular, Metallic, EmissiveColor, Opacity, OpacityMask, Normal, WorldPositionOffset…: \"id\" ou \"id.sortie\" }. settings : { two_sided, blend_mode (Opaque, Masked, Translucent…), shading_model (DefaultLit, Unlit, TwoSidedFoliage…) }. Tout est vérifié avant de créer : une erreur (type, propriété, entrée inconnus) rend le bon nom et rien n'est créé ; un matériau qui ne compile pas est retiré. Un nom déjà pris est refusé ; replace: true reconstruit sur place un matériau créé par POP (ses instances et meshes gardent leur lien). Journalisé et annulable : l'annulation retire le matériau neuf, ou remet la version d'avant. Rend le chemin et les paramètres (visibles ensuite dans le digest des assets Verse).", json!({ "name": { "type": "string", "description": "Nom du matériau, ex. M_Herbe" }, "nodes": { "type": "array", "items": { "type": "object" } }, "links": { "type": "array", "items": { "type": "object" } }, "outputs": { "type": "object" }, "settings": { "type": "object" }, "replace": { "type": "boolean" }, "task": task }), &["name", "nodes"]),
+        tool("create_material_instance", "Crée une instance de matériau (MI_…) dans /<projet>/POP/Materiaux/, ou change les valeurs d'une instance existante (#1311). parent : nom (cherché dans le projet) ou chemin du matériau, ex. M_Herbe (obligatoire pour une instance neuve). params : { Paramètre: valeur } : nombre (scalaire), couleur « #RRGGBB » (sRGB, convertie) ou [r, g, b, a] (linéaire), chemin ou nom de texture. Un paramètre absent du parent est refusé avec la liste des paramètres. Journalisé et annulable : l'annulation retire l'instance neuve, ou remet les valeurs d'avant. Rend le chemin et les paramètres du parent.", json!({ "name": { "type": "string", "description": "Nom de l'instance, ex. MI_Herbe_Doree" }, "parent": { "type": "string" }, "params": { "type": "object" }, "task": task }), &["name"]),
+        tool("set_mesh_material", "Pose un matériau ou une instance sur un emplacement de matériau de static meshes (#1311), sans passer par Verse. Change l'asset mesh : toutes ses copies posées dans le niveau changent. meshes : 1 à 100 chemins, noms ou motifs avec * (ex. [\"Touffe4_*\"], 200 meshes au plus en tout). slot : nom (ex. Herbe) ou numéro de l'emplacement (0 par défaut) ; un emplacement inconnu est refusé avec la liste des emplacements. material : nom ou chemin. Journalisé et annulable : l'annulation remet le matériau d'avant de chaque mesh.", json!({ "meshes": { "type": "array", "items": { "type": "string" } }, "slot": { "type": ["string", "integer"] }, "material": { "type": "string" }, "task": task }), &["meshes", "material"]),
         tool("import_asset", "Importe un fichier (FBX, OBJ, PNG, JPG, TGA, WAV, OGG, MP3 ; 200 Mo au plus) dans le projet UEFN ouvert. local_path : chemin du fichier sur le PC d'UEFN (ex. le FBX rendu par blender_build, après avoir vérifié son aperçu et ses dimensions, et seulement si l'humain le veut ; un mesh par objet du FBX, collisions UCX_ comprises ; ses textures T_*.png sont importées dans le même dossier, suivez la consigne rendue) ; ou asset_id : un asset de la bibliothèque POP (trouvé avec search_library ; un asset en dossier importe tous ses fichiers, mesh et textures) ; ou url : adresse sur le serveur POP. folder : dossier du Content Browser (facultatif, sinon /<projet>/POP). Journalisé ; l'annulation retire l'asset s'il n'est pas utilisé.", json!({ "asset_id": { "type": "integer" }, "local_path": { "type": "string" }, "url": { "type": "string" }, "filename": { "type": "string" }, "folder": { "type": "string" }, "task": task }), &[]),
         tool("duplicate_actors", "Duplique des acteurs. Passez tous les ids en UN SEUL appel : un appel par acteur est très lent dans UEFN.", json!({ "ids": ids }), &["ids"]),
         tool("delete_actors", "Supprime des acteurs. Passez tous les ids à supprimer en UN SEUL appel (list_actors les donne) : un appel par acteur est très lent dans UEFN. La suppression est faite aussitôt, journalisée et restaurable depuis le journal (undo_action) ; jamais sur un acteur verrouillé dans Lore par un autre.", json!({ "ids": ids }), &["ids"]),
@@ -1224,6 +1226,8 @@ const OUTILS_UEFN: &[&str] = &[
     "set_island_settings",
     "import_asset",
     "build_material",
+    "create_material_instance",
+    "set_mesh_material",
     "duplicate_actors",
     "delete_actors",
     "undo_action",
@@ -1962,6 +1966,19 @@ async fn call_outil(
         "build_material" => {
             ctx.can_edit()?;
             exec(st, o(), "material_build", a.clone()).await
+        }
+        "create_material_instance" => {
+            ctx.can_edit()?;
+            exec(st, o(), "material_instance", a.clone()).await
+        }
+        "set_mesh_material" => {
+            ctx.can_edit()?;
+            let mut a = a.clone();
+            // `items` est réservé à l'annulation (remise mesh par mesh).
+            if let Some(champs) = a.as_object_mut() {
+                champs.remove("items");
+            }
+            exec(st, o(), "mesh_material", a).await
         }
         "import_asset" => {
             exec(
