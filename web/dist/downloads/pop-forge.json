@@ -1,1 +1,1 @@
-{"version": "0.3.107", "date": "2026-12-14", "notes": "· Vos agents créent les instances d'un matériau (couleurs, nombres, textures) et posent un matériau sur l'emplacement de vos meshes, sans passer par Verse ; l'annulation remet tout comme avant."}
+{"version": "0.3.108", "date": "2026-12-14", "notes": "· Préparation de l'interface dans Forge (essai, désactivé par défaut) : Forge garde lui-même votre session POP."}
