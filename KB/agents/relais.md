@@ -365,3 +365,11 @@ Fait : link/src/instance.py (parent et paramètres vérifiés, couleurs #RRGGBB 
 Constat : 3 instances de l'herbe et pose sur les 16 Touffe4_* vérifiées sur GrassCutter, tout remis comme avant ; UEFN rend False aux set_*_parameter_value (valeur relue)
 Reste : passage complet par le journal de POP (Forge) non testé avec UEFN
 ```
+
+```
+FAIT | #1292 Forge hybride · Sessions dans Forge (derrière POP_FORGE_INTERFACE) | 14/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : relais_vps::reprendre (forge-reprise VPS, cookie gardé, jeton tourné rangé, préférences en attente renvoyées, session locale + code de reprise) ; session.rs sert le code local à la page, le fichier DPAPI garde le jeton VPS ; seul un 401 efface le jeton (un 429 le garde) ; Forge 0.3.108
+Constat : essai dans le vrai Forge 0.3.108 le 14/12 : jeton du 28/11 refusé → effacé, page de connexion ; connexion → session.jeton recréé et session locale ; relance → « session POP reprise », jeton renouvelé, Réglages montre le compte ; déconnexion → jeton effacé, 0 session locale, page de connexion ; sans l'interrupteur, comme avant
+Reste : avec l'interface locale, Forge.tsx compare l'adresse du relais à location.origin (bandeau « ancienne adresse » à tort, projets vus non reliés) : noté sur #1207
+```
