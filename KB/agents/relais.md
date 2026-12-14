@@ -382,3 +382,76 @@ Fait : relais_vps::reprendre (forge-reprise VPS, cookie gardé, jeton tourné ra
 Constat : essai dans le vrai Forge 0.3.108 le 14/12 : jeton du 28/11 refusé → effacé, page de connexion ; connexion → session.jeton recréé et session locale ; relance → « session POP reprise », jeton renouvelé, Réglages montre le compte ; déconnexion → jeton effacé, 0 session locale, page de connexion ; sans l'interrupteur, comme avant
 Reste : avec l'interface locale, Forge.tsx compare l'adresse du relais à location.origin (bandeau « ancienne adresse » à tort, projets vus non reliés) : noté sur #1207
 ```
+
+```
+FAIT | #562 #563 Blender à part ; import GLB préparé | 28/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : blender_run hors boucle (link/src/lib.rs) ; GLB derrière POP_IMPORT_GLB=1, étapes dans KB/UEFN.md
+Reste : vérifier GLB dans le vrai UEFN
+Bloque : rien
+```
+
+```
+FAIT | #763 Relais : les acteurs déplacés par une IA ne sont jamais enregistrés | 29/11 18:00
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : modify() sur l'acteur (et son composant racine) avant tout changement dans PY_PATCH, PY_POSER, PY_MESH ; vérifié avec le vrai UEFN (paquet marqué puis réécrit) ; Forge 0.3.54 ; piège noté dans KB/UEFN.md
+Reste : refaire un déplacement par Forge 0.3.54 installé puis rouvrir UEFN (étape 2 de la PR #764). GrassCutter : 986 acteurs restaurés à la main le 29/11 ; réglages de l'île de 16:30 (brouillard, lumière) perdus
+Bloque : rien
+```
+
+```
+FAIT | #914 Level design · Kits de props et décoration avec galerie dans le brief | 04/12
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : 10 kits (server/data/kits_props.json), 116 pièces validées par envoi en session (TestPopHub) et ajoutées au catalogue ; scène témoin capturée puis retirée par kit (web/public/kits/Props_*) ; brief.props_kits (migration 0088, 2 au plus), galerie dans le brief ; list_kits → prop_kits ; scatter_props sans props → pièces du kit (kit ou brief)
+Piège : l'ensemble Helios « Farm » est presque entièrement refusé par Epic ; l'envoi échoue tant que la session n'a pas fini de charger (KB/UEFN.md)
+Reste : dress_zone ne tire pas encore ses pièces du kit de props du brief (hors périmètre)
+Bloque : rien
+```
+
+```
+FAIT | #1205 Forge hybride · Forge sert le MCP en local et les agents s'y connectent | 10/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : forge/src/mcp_local.rs : 127.0.0.1:47810/mcp relayé au POP choisi ; configs Claude/Codex/Gemini/Cursor dessus ; Forge 0.3.94 testé sur le vrai PC
+Reste : #1215 servir des outils en local
+Piège : Forge ne compile pas sans les en-têtes C de VS (whisper-rs-sys) ; tester un module à part, compilation complète par « relais Windows »
+```
+
+```
+FAIT | #1215 Forge hybride · Forge lance le serveur local et recopie les données du VPS | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : forge/src/local.rs : pop-server local sur 127.0.0.1:47811, pop-local.db recopiée toutes les 15 s (jeton du relais) ; Forge 0.3.98 testé sur le vrai PC (105 tâches de GrassCutter)
+Reste : #1206 relais vers le serveur local et outils servis en local
+Piège : une map en erreur ne doit pas arrêter le tour ; attendre que le serveur local réponde avant d'écrire (database is locked)
+```
+
+```
+FAIT | #1206 Forge hybride · Les outils de lecture UEFN répondent depuis Forge (relais connecté aussi au serveur local) | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : link Handle::ajouter_miroir ; relais enregistrés dans pop-local.db ; MCP local → serveur local pour list_actors, check_level… (repli VPS) ; testé avec le vrai UEFN
+Reste : #1216 ; bugs vus : list_actors coupé à 300 sans le dire, pop-local.db corrompue une fois (cause inconnue)
+Piège : rebase sur main : retirer les commits « installateur recompilé (CI) », le workflow les refait
+```
+
+```
+FAIT | #1267 Bug · La base locale de Forge (pop-local.db) s'est corrompue ; Forge ne s'en remet pas seul | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : au démarrage, quick_check ; base abîmée renommée …corrompue.<date> (rien n'est effacé) et recopiée ; testé sur le vrai fichier abîmé
+Reste : cause du 11/12 non trouvée (arrêt brutal et lecture concurrente écartés)
+Piège : sous Windows, fermer le pool avant de renommer ; le journal masque les mots de 20+ caractères avec chiffres
+```
+
+```
+FAIT | #1216 Forge hybride · Les changements faits dans Forge remontent au VPS | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : envoi toutes les 2 s avant la réception ; tâches, plan, pages, tableaux… servis en local ; copie des agents refaite après use_map / prise ; testé avec un agent et pop-uefn.com
+Reste : #1256 actions UEFN d'écriture ; une réception écrase encore la valeur locale d'un champ en conflit (gardée dans sync_conflits, pour #1217)
+Piège : ne jamais renvoyer les tables remplies par le relais (doublons) ; une base sans sync_base → tout recopier avant d'envoyer
+```
+
+```
+FAIT | #1256 Forge hybride · Les actions UEFN d'écriture s'exécutent dans Forge, journal copié au VPS | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : cœur des actions UEFN (acteurs, réglages, Verse, session, annulation, journal) servi par Forge, journal envoyé au VPS ; testé avec le vrai UEFN (verrou Lore simulé)
+Reste : #1208 hors ligne ; lore_checkin, captures, imports, kits, habillage restent au VPS
+Piège : Forge < 0.3.103 ne sait pas écrire les catalogues de #1281 (task_id en uid) : il repasse tout par le VPS jusqu'à la mise à jour
+```

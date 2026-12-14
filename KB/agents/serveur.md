@@ -599,3 +599,114 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : site.rs injecte titre, description, Open Graph et hreflang dans index.html (langue : ?lang, /docs/{fr,en}, Accept-Language) ; /robots.txt, /sitemap.xml ; adresse hors liste APP → 404 et NotFound.tsx
 Reste : aperçu Discord à voir après déploiement ; nouvelle route de l'appli → l'ajouter à APP
 ```
+
+```
+FAIT | #120 Apprendre d'une map à l'autre | 28/11
+Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
+Fait : server/src/apprendre.rs, migration 0070, MCP propose_lesson ; ForgeApprendre dans la Bibliothèque
+Reste : rien
+Bloque : rien
+```
+
+```
+FAIT | #787 Verrou Lore d'un acteur détecté par le fichier (paquet) | 07/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : relais PY_VERROUS (une requête Lore groupée), check_lock serveur par __ExternalActors__/…, Forge 0.3.81
+Reste : critères 1-2 jamais vus marcher : verrou de KL invisible chez benybens (04/12) ; Lore injoignable = aucun refus
+```
+
+```
+FAIT | #1212 Forge hybride · pop-server en bibliothèque avec un mode local | 10/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : server/src/lib.rs (run, serve, Config::from_env / Config::local) ; mode Local : 127.0.0.1, sauvegarde seule, ni e-mail ni Stripe, routes VPS en 404
+Reste : #1213 migration de synchronisation
+Piège : le mode vaut pour tout le processus (OnceLock) : un test du mode Local va dans server/tests/, jamais dans les tests du crate
+```
+
+```
+FAIT | #1213 Forge hybride · Migration de synchronisation : uid, version et journal des changements | 10/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0098 (sync_uid, sync_version, sync_at sur 26 tables, sync_log, sync_pause) ; triggers créés par server/src/sync.rs
+Reste : #1214 API de synchronisation ; 0098 pas essayée sur une copie de la production (accord de benybens)
+Piège : appliquer des changements reçus → UPDATE sync_pause SET pause = 1 dans la même transaction, sinon ils repartent
+```
+
+```
+FAIT | #1214 Forge hybride · API de synchronisation du VPS, avec fusion et conflits | 10/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : server/src/sync_api.rs : GET/POST /api/sync/maps/{mid} (fusion par champ avec « avant », conflits), GET /api/sync/catalogues (empreinte)
+Reste : #1215 client dans Forge (appels réels pas encore testés)
+Piège : INSERT … RETURNING ne voit pas le sync_uid du trigger : relire la ligne ; une FK voyage en sync_uid
+```
+
+```
+FAIT | #1227 Forge hybride · Copie initiale d'une map et accès de Forge à la synchronisation par le jeton du relais | 10/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0099 (lignes existantes dans sync_log) ; /api/sync accepte le Bearer du relais (sa map seulement) ; agents dans les catalogues ; sync_api::ecrire_catalogues et appliquer_recus
+Reste : #1215 client dans Forge
+Piège : catalogues en ON CONFLICT DO UPDATE, jamais REPLACE (supprimerait en cascade)
+```
+
+```
+FAIT | #1231 Bug · /api/sync/maps répond 500 quand la map a un modèle 3D (aperçu en BLOB) | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : colonnes BLOB en {"hex": …} dans sync_api (json_object refuse un BLOB), remises en BLOB à l'arrivée ; déployé
+Reste : rien
+Piège : json_object refuse les BLOB : regarder le type des colonnes avant de rendre une ligne en JSON
+```
+
+```
+FAIT | #1255 Forge hybride · Catalogues : dire quel compte appelle et la map du relais | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : GET /api/sync/catalogues rend compte et relais (map du relais), hors de l'empreinte
+Reste : déployer avant #1206 (Forge s'en sert) ; #1206
+Bloque : rien
+```
+
+```
+FAIT | #1270 Forge hybride · Préparer l'envoi des changements de Forge et traiter la réponse du VPS (base de chaque ligne) | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0101 (sync_base, sync_conflits, sync_envoi) ; sync_envoi::a_envoyer et apres_envoi ; base tenue par appliquer_recus
+Reste : #1216 boucle d'envoi dans Forge
+Piège : un champ en conflit ne doit plus partir (il écraserait l'équipe) ; un changement refusé arrête le curseur pour être renvoyé
+```
+
+```
+FAIT | #1281 Forge hybride · Catalogues : tâche tenue par chaque agent et verrous Lore des maps | 11/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : catalogues avec task_id (uid), task_since, fini_at des agents et file_locks des maps ; ecrire_catalogues rend false si une tâche manque
+Reste : #1256 (Forge doit réécrire les catalogues quand ecrire_catalogues rend false)
+Piège : les catalogues sont écrits avant la copie des maps : une tâche tenue peut ne pas exister encore
+```
+
+```
+FAIT | #1289 Forge hybride · Relais des routes VPS par le serveur local de Forge | 13/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : server/src/relais_vps.rs : classe Local/Vps/Mixte/Navigateur par route ; relais avec Config::session_vps, sans Set-Cookie, session locale exigée ; 503 « Hors ligne » ; remplace ROUTES_VPS
+Reste : #1292 remplit session_vps ; nouvelle route web → l'ajouter au classement (test classement_de_l_annexe)
+Piège : sans entrée dans classe(), une route est locale par défaut
+```
+
+```
+FAIT | #1290 Forge hybride · /api/me servi par le serveur local | 13/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0102 (compte_local) ; catalogues avec le /api/me du VPS (moi) ; me_local en mode Local ; préférences en local puis envoyées, en attente hors ligne
+Reste : #1292 doit renvoyer relais_vps::en_attente() à la reconnexion
+Piège : ne jamais tenir une connexion du pool en appelant une fonction qui en prend une autre (test_state n'en a qu'une)
+```
+
+```
+FAIT | #1291 Forge hybride · Direct après une réception (hub partagé) | 13/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : Config::hub (HubPartage) utilisé par serve ; sync_api::notifier_recus (refresh par sorte de table) et notifier_compte (refresh me)
+Reste : #1207 appelle notifier_recus après chaque appliquer_recus et notifier_compte après des catalogues changés
+Bloque : rien
+```
+
+```
+FAIT | #1299 Forge hybride · Connexion et déconnexion par le serveur local (session VPS gardée pour Forge) | 13/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : relais_vps : login vérifié par le VPS, cookie VPS gardé, jeton de reprise par SessionVps::quand_reprise, session locale pour la page ; logout des deux côtés
+Reste : #1292 (Forge range le jeton et reprend la session au lancement, derrière POP_FORGE_INTERFACE)
+Bloque : rien
+```
