@@ -525,7 +525,8 @@ pub async fn reprendre(
         Ok(x) => x,
         Err(_) => return Reprise::HorsLigne,
     };
-    if rep.status().is_server_error() {
+    // Seul un refus du jeton (401) l'efface : une limite de débit (429) ou une erreur du VPS le garde.
+    if rep.status() != reqwest::StatusCode::UNAUTHORIZED && !rep.status().is_success() {
         return Reprise::HorsLigne;
     }
     let cookie = cookie_de(rep.headers());

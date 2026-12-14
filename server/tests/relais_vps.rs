@@ -467,6 +467,12 @@ async fn reprise_au_lancement() {
                         Json(serde_json::json!({ "jeton": "jeton-2" })),
                     )
                         .into_response()
+                } else if corps.contains("\"jeton-limite\"") {
+                    (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        Json(serde_json::json!({ "error": "Trop de tentatives." })),
+                    )
+                        .into_response()
                 } else {
                     (
                         StatusCode::UNAUTHORIZED,
@@ -520,6 +526,12 @@ async fn reprise_au_lancement() {
         .execute(&pool)
         .await
         .unwrap();
+    // Limite de débit (429) : pas un refus, le jeton rangé est gardé.
+    assert_eq!(
+        reprendre(&http, &vps, &session_vps, &pool, "jeton-limite").await,
+        Reprise::HorsLigne
+    );
+    assert!(reprises.lock().unwrap().is_empty());
     // Jeton refusé : rien n'est gardé, le jeton rangé est effacé.
     assert_eq!(
         reprendre(&http, &vps, &session_vps, &pool, "vieux").await,
