@@ -82,6 +82,14 @@ def en_json(v):
     return v
 
 
+def meme(a, b):
+    if isinstance(b, float):
+        return a is not None and abs(float(a) - b) < 1e-4
+    if isinstance(b, unreal.LinearColor):
+        return a is not None and all(abs(getattr(a, c) - getattr(b, c)) < 1e-4 for c in 'rgba')
+    return a is not None and b is not None and paquet(a) == paquet(b)
+
+
 def instance():
     nom = str(A.get('name') or '')
     if not re.fullmatch(r'[A-Za-z0-9_]{1,64}', nom):
@@ -150,9 +158,16 @@ def instance():
             'couleur': mel.set_material_instance_vector_parameter_value,
             'texture': mel.set_material_instance_texture_parameter_value,
         }
+        lire = {
+            'scalaire': mel.get_material_instance_scalar_parameter_value,
+            'couleur': mel.get_material_instance_vector_parameter_value,
+            'texture': mel.get_material_instance_texture_parameter_value,
+        }
         for k, sorte, val in plan:
-            if not ecrire[sorte](mi, k, val):
-                raise Exception('UEFN a refusé la valeur de %s' % k)
+            # UEFN rend « faux » même quand la valeur est prise : on la relit.
+            ecrire[sorte](mi, k, val)
+            if not meme(lire[sorte](mi, k), val):
+                raise Exception('UEFN n’a pas pris la valeur de %s' % k)
         mel.update_material_instance(mi)
         if not eal.save_loaded_asset(mi):
             raise Exception('UEFN n’a pas enregistré l’instance')
@@ -161,7 +176,19 @@ def instance():
             mi = None
             gc.collect()
             eal.delete_asset(chemin)
-        raise Exception('%s ; %s' % (x, 'rien n’est resté' if not eal.does_asset_exist(chemin) or existe else '%s est resté, supprimez-le dans UEFN' % chemin))
+            reste = 'rien n’est resté' if not eal.does_asset_exist(chemin) else '%s est resté, supprimez-le dans UEFN' % chemin
+        else:
+            # Instance existante : on remet les valeurs d'avant.
+            for k, sorte, _ in plan:
+                try:
+                    v = avant.get(k)
+                    if v is not None:
+                        ecrire[sorte](mi, k, float(v) if sorte == 'scalaire' else lineaire(v) if sorte == 'couleur' else eal.load_asset(v))
+                except Exception:
+                    pass
+            mel.update_material_instance(mi)
+            reste = 'valeurs d’avant remises'
+        raise Exception('%s ; %s' % (x, reste))
     return {
         'path': chemin, 'created': not existe, 'parent': paquet(parent),
         'set': {k: en_json(v) for k, _, v in plan}, 'before': avant,

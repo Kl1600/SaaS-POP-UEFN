@@ -94,13 +94,40 @@ mod tests {
         }
     }
 
+    /// Sur le vrai UEFN (ignoré) : `POP_SCENARIO` = fichier JSON [[mode, args], …] (mode : instance ou mesh) ; chaque
+    /// réponse (ou erreur) est affichée ; `"items"` ou `"params": "$before"` reprend le `before` de la réponse précédente.
+    #[tokio::test]
+    #[ignore]
+    async fn instances_vrai_uefn() {
+        let mut m = crate::mcpdriver::Mcp::new(
+            crate::mcpdriver::find_url(None, std::path::Path::new(".")),
+            Default::default(),
+        );
+        m.connect().await.unwrap();
+        let etapes: Vec<(String, serde_json::Value)> = serde_json::from_str(
+            &std::fs::read_to_string(std::env::var("POP_SCENARIO").unwrap()).unwrap(),
+        )
+        .unwrap();
+        let mut avant = json!(null);
+        for (mode, mut a) in etapes {
+            for champ in ["items", "params"] {
+                if a[champ] == json!("$before") {
+                    a[champ] = avant.clone();
+                }
+            }
+            match super::instance(&mut m, &mode, &a).await {
+                Ok(r) => {
+                    println!("OK {mode} : {r}");
+                    avant = r["before"].clone();
+                }
+                Err(e) => println!("REFUS {mode} : {e:#}"),
+            }
+        }
+    }
+
     #[test]
     fn script_instance_bien_forme() {
-        assert!(super::PY_INSTANCE.contains(
-            "
-import unreal, json, re, fnmatch, gc
-"
-        ));
+        assert!(super::PY_INSTANCE.contains("\nimport unreal, json, re, fnmatch, gc\n"));
         assert!(super::PY_INSTANCE.contains("print('INST=' + json.dumps("));
         let v = super::lire_avec("INST={\"path\": \"/x/POP/Materiaux/MI_A\"}", "INST=").unwrap();
         assert_eq!(v["path"], json!("/x/POP/Materiaux/MI_A"));

@@ -357,3 +357,11 @@ Fait : outil MCP build_material (server/src/materiau.rs : forme ; link/src/mater
 Constat : M_Herbe de #98 (38 nodes, 36 liens) reproduit sur GrassCutter, 36/36 fils relus, compile, paramètres dans le digest Verse ; tout retiré ensuite
 Reste : capture d'écran du graphe pas faite (fenêtre d'UEFN pas accessible à computer-use) ; compétence et exemples dans #1312
 ```
+
+```
+FAIT | #1311 Relais · Matériaux : create_material_instance et set_mesh_material | 14/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : link/src/instance.py (parent et paramètres vérifiés, couleurs #RRGGBB en linéaire, motifs « Touffe4_* », emplacements par nom ou numéro) ; annulation calculée par server/src/materiau.rs::annulation ; Forge 0.3.107
+Constat : 3 instances de l'herbe et pose sur les 16 Touffe4_* vérifiées sur GrassCutter, tout remis comme avant ; UEFN rend False aux set_*_parameter_value (valeur relue)
+Reste : passage complet par le journal de POP (Forge) non testé avec UEFN
+```
