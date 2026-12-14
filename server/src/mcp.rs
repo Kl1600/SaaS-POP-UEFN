@@ -1703,10 +1703,30 @@ async fn call_outil(
         }
         "get_actor" => {
             let snap = snapshot(st, mid).await?;
-            snap.actors
+            let mut x = snap
+                .actors
                 .into_iter()
                 .find(|x| x["id"] == a["id"])
-                .ok_or(AppError::NotFound)
+                .ok_or(AppError::NotFound)?;
+            // #1303 : les réglages @editable d'un appareil Verse se relisent dans UEFN ; l'instantané ne les a que
+            // si la page les a déjà lus. Relais absent ou lecture impossible : l'instantané.
+            if x["type"] == "verse_device" && st.relays.status(mid, user.id) == "connected" {
+                if let Ok(r) = crate::uefn::relay_call(
+                    st,
+                    mid,
+                    user.id,
+                    "actor_props",
+                    &json!({ "id": x["id"], "name": x["name"] }),
+                    45,
+                )
+                .await
+                {
+                    if r["props"].is_object() {
+                        x["props"] = r["props"].clone();
+                    }
+                }
+            }
+            Ok(x)
         }
         "get_device_options" => {
             let id = a["id"]
