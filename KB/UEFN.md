@@ -678,3 +678,47 @@ avant la sortie de v44.00 (issue à part).
   rendu, mais la case reste cochée dans le panneau Détails si la valeur venait du parent).
 - Testé : 3 instances de `M_Herbe` (normale, dorée, arc-en-ciel ; `#FFCC00` → 1 / 0,6038 / 0 en linéaire), pose sur
   l'emplacement `Herbe` des 16 `Touffe4_*` puis retour : relevé identique avant et après. Tout a été retiré.
+
+## Notes rattrapées des 21-22/11/2026 (UEFN 43.x, GrassCutter, #10, #13, #20)
+
+Écrites à l'époque dans des PR de KB jamais fusionnées, reportées le 14/12/2026. Elles datent d'UEFN 43.x : l'API
+`SetDeviceProperty` / `GetDeviceProperties` qu'elles citent n'existe plus en 44.00 (voir #1082 et #1303 plus haut).
+Le point sur `modify()` est déjà couvert (#763) ; les listes `@editable` d'acteurs se règlent maintenant par
+`update_actors` (#1303), plus par des tags.
+
+- **Hauteur des appareils** : lire l'emprise réelle (`a.get_actor_bounds(False)`) et poser sur le **dessus** du sol,
+  pas sur le pivot. Une dalle `CP_ColorGrass_Solid` (échelle Z 1) va de `z = -8` à `z = +4`.
+- **Bouton (`Device_Button_V2_C`)** : maillage de 46 cm **centré sur le pivot** (à `z = 0`, à moitié dans le sol),
+  sphère de collision de 25 cm, `InteractionRadius` à 0 par défaut (bornes 0 à 2,5) : très dur à déclencher. Retenu :
+  pivot à `z = 100` et `options: { "InteractionRadius": "2.5" }`.
+- **Spawn Pad (`BP_Creative_Player_Spawner_Prop_C`)** : avec un roulis de 180°, son `FortPlayerStartCreative` passe sous
+  le sol (`z = -116`) et le joueur tombe sous la carte. Contrôle : roulis 0, départ joueur au-dessus du sol (`z = +120`
+  pour un pad posé à `z = 4`).
+- **Props du jeu de base refusés en session** (`/Game/Building/ActorBlueprints/Prop/`) : ils se posent sans erreur,
+  puis la session refuse de démarrer (`Disallowed reference`). Refusés : `Utility_Lawnmower_01`, `Tree_Pine_01`,
+  `Tree_Small_1`, `Recreation_Park_Swing01`, `Recreation_Park_Slide01`. Acceptés : `Tree_04`, `Tree_Small_2`,
+  `Tree_Bush_1a`, `Gnome01/02`, `Prop_Llama_LawnOrnament`, `Picnic_Table`, `Recreation_ParkBench_01`, `MetalBleachers`,
+  `LAb_Stadium_Floodlight`, `Golf_Flag_Pin`, `GolfCourse_Golf_Bag`, `Car_Tractor`.
+- **Un asset du projet ne peut pas référencer un asset de Fortnite** (`/Game/Creative/…`, `/CRG_Props/…`) : matériau
+  avec une texture Fortnite, ou instance dont le parent est un matériau Fortnite → « illegally references », et
+  `PushChanges` échoue (`Validation failed`) ; le serveur MCP d'UEFN a cessé de répondre plusieurs minutes. Les assets
+  créés en Python ne sont validés qu'à l'envoi : vérifier le Message Log (« Asset Check ») avant.
+- **Modèle importé (FBX) en prop** : `import_asset` crée un `StaticMesh`, pas un prop. Un Blueprint de parent
+  `unreal.BuildingProp` dont le `static_mesh_component` du CDO reçoit le maillage est posable par `place_device`, avec le
+  chemin **du Blueprint** (`…/BP_X.BP_X`), pas celui de sa classe (`…_C`, refusé).
+- **Objet qui suit le joueur** : un `creative_prop` déplacé en boucle (`MoveTo`) traîne et saccade ; pas d'attache pour
+  les props. Ce qui marche : une entité de la Scene Graph avec le composant du maillage importé (classe du digest des
+  assets, ex. `POP.SM_X{Entity := E}`), ajoutée à `GetSimulationEntity[]`, puis
+  `E.SetOrigin(entity_origin{Entity := Perso.GetEntity[]})` et `E.SetLocalTransform(…)` (`/Verse.org/SpatialMath`).
+  Couper la physique du maillage (`Collidable`, `Queryable`, `CanAffectNavigation` à `false`, de nouveau après
+  `AddEntities`), sinon il bloque le personnage. Seuls les maillages importés ont une classe Verse.
+- **Couleur d'un prop de galerie** : `editor_only_set_instance_material_vector_parameter("BlueprintColor", …)` sur
+  `CP_Grass_Tall_01` ne teinte que le premier de ses 9 composants. `creative_prop.SetMaterial` n'accepte qu'un matériau
+  entièrement fait dans le projet ; le matériau d'origine ne se remet pas par le Verse.
+- **`creative_prop` ou pas** : `CP_P_Atmospheric_Sparkles` n'en est pas un ; `CP_ArtDeco_Gold_Bar_Pile` en est un.
+  Sous 43.x, un `@editable` de type `creative_prop` pointait vers un sous-objet `<appareil>.<classe>_0.Devices_creative_prop_N`
+  (champ `SavedActor` vers l'acteur), pas vers l'acteur : à revérifier avec 44.00.
+- **Props des galeries** : environ 100 000 `FortPlaysetPropItemDefinition` dans l'Asset Registry ; la classe à poser est
+  le `BlueprintGeneratedClass` du même nom (ex. `/CRG_Props/SetupAssets/Blueprints/CP_Grass_Tall_01.CP_Grass_Tall_01_C`),
+  que `place_device` accepte. `CP_Grass_Tall_01` fait environ 5 × 5 × 2 m.
+- **`duplicate_actors`** (22/11) : une seule copie par identifiant distinct, même s'il est répété (voir #1304).

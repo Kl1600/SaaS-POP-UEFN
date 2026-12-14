@@ -1009,3 +1009,35 @@ Owner : Kl1600 | Sur la tâche : Claude Code, pour Kl1600
 Fait : 14 langues (traductions du commentaire de #1272) : étapes IA, bandeau « Votre IA », suppressions annulables, prix « tous les comptes pendant la bêta », FAQ « Faut-il une IA externe ? » ajoutée (8 éléments comme fr/en). Auth.tsx : le message « liste » de Google/Discord (envoyé seulement inscriptions fermées, admin::signup_allowed) dit « inscriptions fermées pour le moment ». Access.tsx : Analyse et Marché = Forge Pro, y compris pendant la bêta (billing::user_analyse), plus de « demandez à l'équipe POP ».
 Reste : traductions pas relues par un locuteur natif.
 ```
+
+```
+FAIT | #891 Forge · Agents : une question d'agent (ask_user) passe inaperçue quand sa discussion est ouverte | 30/11
+Owner : benybens | Sur la tâche : Claude Code, pour Yassine
+Fait : discussion ouverte, les questions de l'agent passent en bas du fil (prop `bas` de Terminal et TerminalDirect, carte `fil` encadrée avec icône) et le fil y défile ; fermée, elles restent dans la bulle au-dessus de la tête. L'annonce « X vous pose une question » sort aussi sur la page Agents ; « Voir » passe par `voirQuestion` (QuestionsIA.tsx, gardée jusqu'au montage de la page) et ouvre la discussion sur la question. Répondue : ligne « Vous avez répondu : … » jusqu'à la phrase suivante de l'agent. Testé en local : Forge dans le navigateur en posant un faux `window.__TAURI__` depuis la console puis un popstate (la CSP bloque un script en ligne), agent MCP par /mcp.
+Reste : essai avec un agent en direct (Claude dans le vrai POP Forge sous Windows)
+```
+
+```
+FAIT | #1142 Forge · Messages d'agents : pop-up, icône des non lus, réponse, « Forcer la libération » | 08/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0096 (vu_at) ; courrier.rs (GET /agents/courrier, POST /agents/courrier/vu, POST /agents/{aid}/forcer) ; CourrierAgents.tsx à côté de la cloche ; forçage après 15 min sans réponse, ou tout de suite si l'humain est hors ligne (Hub::en_ligne) et l'agent inactif depuis 5 min
+Piège : le verrou Lore n'est pas rendu (POP n'en a que le reflet) : #1152 (test deux PC, lore lock query/release) puis #1153
+Piège : un rebase avec GIT_EDITOR=true efface les lignes « #N : … » des messages de commit ; utiliser git -c core.commentChar=';' rebase
+Reste : #1152, #1153 ; la ligne grise « Journal : libération forcée » dans la discussion n'a été vérifiée qu'en lisant le code
+```
+
+```
+FAIT | #1157 Forge · « Relancer » un agent de Forge arrêté | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : relancerAgentForge (nouveau secret de la clé + direct_ouvrir, même agent) et bandeau AgentArrete au-dessus de la zone d'écriture (vue de tâche, PosteAgent) ; agent coupé : bouton grisé
+Piège : la page Agents masque un agent de Forge qui ne tourne pas, sauf s'il porte la tâche visée (ForgeAgents.tsx:366) ; « Reprendre » (direct_reprendre) ne vaut que pour les agents interrompus par une fermeture de Forge
+Reste : vérifier avec un vrai Claude Code que l'agent relancé lit ses messages en attente ; #1156 (list_agents « actif » faux pour un agent coupé)
+```
+
+```
+FAIT | #1155 Forge · « Demander la libération » d'un clic sur une tâche réservée par l'agent d'un autre membre | 09/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : migration 0097 (to_user_id) ; tâches avec holder_agent_id / holder_owner_id / holder_owner ; POST /agents/{aid}/demander ; read_messages from_user et message_agent to_user ; réponse de l'humain to_user ; carte DemanderLiberation dans ForgeTache ; pop-up : réponses « → vous »
+Piège : la page Agents ne montre que ses propres agents : le bouton est sur la vue de la tâche seulement
+Reste : rien
+```
