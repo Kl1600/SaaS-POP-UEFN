@@ -443,3 +443,176 @@ async fn connexion_et_deconnexion() {
         .any(|x| x.1 == "/api/auth/logout" && x.2 == "pop_session=cookie-vps"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #1292 : au lancement, Forge rouvre la session VPS avec son jeton de reprise (cookie gardé, nouveau jeton rangé),
+/// renvoie les préférences en attente et ouvre une session locale que la page reprend sans mot de passe.
+#[tokio::test]
+async fn reprise_au_lancement() {
+    use axum::{
+        http::StatusCode,
+        response::IntoResponse,
+        routing::{get, post, put},
+        Json,
+    };
+    use pop_server::relais_vps::{reprendre, Reprise};
+    let puts: Arc<Mutex<Vec<(String, String)>>> = Default::default();
+    let p2 = puts.clone();
+    let app = Router::new()
+        .route(
+            "/api/auth/forge-reprise",
+            post(|corps: String| async move {
+                if corps.contains("\"bon-jeton\"") {
+                    (
+                        [("set-cookie", "pop_session=cookie-vps; Path=/; HttpOnly")],
+                        Json(serde_json::json!({ "jeton": "jeton-2" })),
+                    )
+                        .into_response()
+                } else if corps.contains("\"jeton-limite\"") {
+                    (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        Json(serde_json::json!({ "error": "Trop de tentatives." })),
+                    )
+                        .into_response()
+                } else {
+                    (
+                        StatusCode::UNAUTHORIZED,
+                        Json(serde_json::json!({ "error": "Session expirée." })),
+                    )
+                        .into_response()
+                }
+            }),
+        )
+        .route(
+            "/api/me",
+            get(|| async {
+                Json(serde_json::json!({ "user": { "id": 7, "email": "b@pop.fr", "name": "B" } }))
+            }),
+        )
+        .route(
+            "/api/me/ui-prefs",
+            put(move |h: HeaderMap, corps: String| async move {
+                let c = h
+                    .get("cookie")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_string();
+                p2.lock().unwrap().push((c, corps));
+                Json(serde_json::json!({ "ok": true }))
+            }),
+        );
+    let lv = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let vps = format!("http://{}", lv.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(lv, app).await.unwrap() });
+    let dir = std::env::temp_dir().join(format!("pop-reprise-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = format!("sqlite://{}", dir.join("pop-local.db").display()).replace('\\', "/");
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", l.local_addr().unwrap());
+    let cfg = Config::local(db.clone(), 0, dir.display().to_string(), vps.clone());
+    let session_vps = cfg.session_vps.clone();
+    let reprises: Arc<Mutex<Vec<Option<String>>>> = Default::default();
+    let rr = reprises.clone();
+    session_vps.quand_reprise(Arc::new(move |j| rr.lock().unwrap().push(j)));
+    tokio::spawn(serve(cfg, l));
+    let http = reqwest::Client::new();
+    for _ in 0..100 {
+        if http.get(format!("{base}/api/me")).send().await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let pool = sqlx::SqlitePool::connect(&db).await.unwrap();
+    sqlx::query("INSERT INTO compte_local (cle, valeur) VALUES ('attente:/api/me/ui-prefs', '{\"theme\":\"sombre\"}')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Limite de débit (429) : pas un refus, le jeton rangé est gardé.
+    assert_eq!(
+        reprendre(&http, &vps, &session_vps, &pool, "jeton-limite").await,
+        Reprise::HorsLigne
+    );
+    assert!(reprises.lock().unwrap().is_empty());
+    // Jeton refusé : rien n'est gardé, le jeton rangé est effacé.
+    assert_eq!(
+        reprendre(&http, &vps, &session_vps, &pool, "vieux").await,
+        Reprise::Refusee
+    );
+    assert_eq!(format!("{session_vps:?}"), "SessionVps(aucune)");
+    assert_eq!(*reprises.lock().unwrap(), vec![None]);
+    // VPS injoignable : hors ligne.
+    assert_eq!(
+        reprendre(
+            &http,
+            "http://127.0.0.1:9",
+            &session_vps,
+            &pool,
+            "bon-jeton"
+        )
+        .await,
+        Reprise::HorsLigne
+    );
+    // Critère 1 : jeton valide → cookie gardé, nouveau jeton rangé, préférence en attente envoyée.
+    let Reprise::Ouverte { code } = reprendre(&http, &vps, &session_vps, &pool, "bon-jeton").await
+    else {
+        panic!("reprise refusée")
+    };
+    assert_eq!(format!("{session_vps:?}"), "SessionVps(ouverte)");
+    assert_eq!(
+        reprises.lock().unwrap().last().cloned(),
+        Some(Some("jeton-2".to_string()))
+    );
+    assert_eq!(
+        *puts.lock().unwrap(),
+        vec![(
+            "pop_session=cookie-vps".to_string(),
+            "{\"theme\":\"sombre\"}".to_string()
+        )]
+    );
+    assert!(pop_server::relais_vps::en_attente(&pool)
+        .await
+        .unwrap()
+        .is_empty());
+    // Critère 2 : la page reprend la session locale avec le code, sans mot de passe.
+    let r = http
+        .post(format!("{base}/api/auth/forge-reprise"))
+        .header("x-pop", "1")
+        .json(&serde_json::json!({ "jeton": code }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    let cookie = r
+        .headers()
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+    let moi: serde_json::Value = http
+        .get(format!("{base}/api/me"))
+        .header("cookie", &cookie)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(moi["user"]["id"], 7, "{moi}");
+    // Un nouveau lancement remplace la session de reprise locale : l'ancien code ne sert plus.
+    let Reprise::Ouverte { code: code2 } =
+        reprendre(&http, &vps, &session_vps, &pool, "bon-jeton").await
+    else {
+        panic!("seconde reprise refusée")
+    };
+    assert_ne!(code, code2);
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions WHERE resume_hash IS NOT NULL")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    drop(pool);
+    let _ = std::fs::remove_dir_all(&dir);
+}

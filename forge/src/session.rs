@@ -2,7 +2,30 @@
 //! perdre son cookie (fermeture brutale, mise à jour) ; au lancement, la page de POP présente ce jeton pour rouvrir la
 //! session sans redemander les identifiants. Sous Windows, le fichier est chiffré pour l'utilisateur (DPAPI) ; il est
 //! rangé dans « %LOCALAPPDATA%\POP Forge », que l'installateur et ses mises à jour ne touchent pas.
-use std::path::PathBuf;
+//!
+//! Interface locale (#1292, interrupteur `POP_FORGE_INTERFACE`) : le fichier garde le jeton de reprise **du VPS**, que
+//! Forge présente lui-même au lancement ([`vps_lire`], [`vps_ecrire`]) ; la page, servie par le serveur local, reçoit à
+//! la place le code de reprise de sa session locale, gardé en mémoire seulement ([`jeton_lire`], [`jeton_ecrire`]).
+use std::{
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+};
+
+/// Vrai quand la page est servie par le serveur local de Forge (#1292).
+static INTERFACE_LOCALE: AtomicBool = AtomicBool::new(false);
+/// Code de reprise de la session locale, pour la page (jamais écrit sur le disque).
+static CODE_LOCAL: Mutex<Option<String>> = Mutex::new(None);
+
+/// Passe la page en interface locale (#1292) : `jeton_lire`/`jeton_ecrire` servent alors le code local.
+pub fn interface_locale(code: Option<String>) {
+    INTERFACE_LOCALE.store(true, Ordering::Relaxed);
+    if let Ok(mut c) = CODE_LOCAL.lock() {
+        *c = code;
+    }
+}
 
 fn fichier() -> PathBuf {
     pop_link::blender::dossier()
@@ -60,18 +83,37 @@ fn chiffrer(d: &[u8], _proteger: bool) -> Option<Vec<u8>> {
     Some(d.to_vec())
 }
 
-/// Le jeton gardé, s'il y en a un.
+/// Le jeton de reprise de la page, s'il y en a un.
 #[tauri::command]
 pub fn jeton_lire() -> Option<String> {
+    if INTERFACE_LOCALE.load(Ordering::Relaxed) {
+        return CODE_LOCAL.lock().ok().and_then(|c| c.clone());
+    }
+    vps_lire()
+}
+
+/// Garde le jeton de la page (ou l'efface avec `None`, à la déconnexion).
+#[tauri::command]
+pub fn jeton_ecrire(jeton: Option<String>) -> Result<(), String> {
+    if INTERFACE_LOCALE.load(Ordering::Relaxed) {
+        if let Ok(mut c) = CODE_LOCAL.lock() {
+            *c = jeton.filter(|j| !j.is_empty());
+        }
+        return Ok(());
+    }
+    vps_ecrire(jeton)
+}
+
+/// Le jeton de reprise du VPS gardé sur le PC, s'il y en a un.
+pub fn vps_lire() -> Option<String> {
     let d = std::fs::read(fichier()).ok()?;
     String::from_utf8(chiffrer(&d, false)?)
         .ok()
         .filter(|s| !s.is_empty())
 }
 
-/// Garde le jeton (ou l'efface avec `None`, à la déconnexion).
-#[tauri::command]
-pub fn jeton_ecrire(jeton: Option<String>) -> Result<(), String> {
+/// Garde le jeton de reprise du VPS (ou l'efface avec `None`).
+pub fn vps_ecrire(jeton: Option<String>) -> Result<(), String> {
     let f = fichier();
     match jeton.filter(|j| !j.is_empty()) {
         None => {
@@ -103,5 +145,16 @@ mod tests {
         assert_eq!(jeton_lire().as_deref(), Some("abc"));
         jeton_ecrire(None).unwrap();
         assert_eq!(jeton_lire(), None);
+        // Interface locale (#1292) : la page lit et écrit le code local en mémoire ; le fichier reste celui du VPS.
+        vps_ecrire(Some("vps".into())).unwrap();
+        interface_locale(Some("local".into()));
+        assert_eq!(jeton_lire().as_deref(), Some("local"));
+        jeton_ecrire(Some("local-2".into())).unwrap();
+        assert_eq!(jeton_lire().as_deref(), Some("local-2"));
+        assert_eq!(vps_lire().as_deref(), Some("vps"));
+        jeton_ecrire(None).unwrap();
+        assert_eq!(jeton_lire(), None);
+        assert_eq!(vps_lire().as_deref(), Some("vps"));
+        vps_ecrire(None).unwrap();
     }
 }
