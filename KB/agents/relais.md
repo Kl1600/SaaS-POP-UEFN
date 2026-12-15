@@ -479,3 +479,11 @@ Fait : change_l_agent : create_task avec claim: true et set_task_status done, re
 Reste : essai dans Forge installé (Forge ne compile pas en local : test dans un crate à part)
 Piège : compiler forge/ en local : BINDGEN_EXTRA_CLANG_ARGS ne suffit plus (bindings whisper-rs-sys aux mauvaises tailles) ; tester les fonctions à part
 ```
+
+```
+FAIT | #1319 Bug · Forge : juste après claim_task, les appels MCP partent au VPS | 15/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : local::attendre_recopie (8 s au plus) avant de servir en local un outil pendant la copie des agents ; journal « envoyé à POP, la copie des agents n'est pas finie » sinon ; test attente_de_la_recopie
+Reste : essai dans Forge installé
+Piège : un claim_task qui échoue (VPS injoignable) ne demande pas de recopie : l'appel suivant n'attend pas
+```
