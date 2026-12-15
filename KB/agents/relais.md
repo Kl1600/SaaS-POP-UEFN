@@ -471,3 +471,11 @@ Fait : duplicate_actors count (1 à 50) et offset, id en double refusé, une act
 Reste : rien
 Piège : ResetDelay va par quarts de seconde : 0,2 s n'existe pas ; duplicate_actors d'UEFN 44 décale bien la copie (300 cm en X)
 ```
+
+```
+FAIT | #1318 Bug · Forge : create_task avec claim ne réserve pas la tâche pour le serveur local | 15/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : change_l_agent : create_task avec claim: true et set_task_status done, relayés au VPS, déclenchent la recopie des agents comme claim_task ; test recopie_des_agents
+Reste : essai dans Forge installé (Forge ne compile pas en local : test dans un crate à part)
+Piège : compiler forge/ en local : BINDGEN_EXTRA_CLANG_ARGS ne suffit plus (bindings whisper-rs-sys aux mauvaises tailles) ; tester les fonctions à part
+```
