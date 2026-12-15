@@ -2652,13 +2652,24 @@ fn french_option_error(m: &str) -> String {
     let key = rest.split(" : ").next().unwrap_or("").trim();
     let why = if m.contains("Reference to a device") {
         "il faut une référence à un appareil ou à un accessoire posé dans le niveau"
-    } else if m.contains("AllowedValues") || m.contains("not accept") || m.contains("rejecting") {
+    } else if m.contains("AllowedValues")
+        || m.contains("not accept")
+        || m.contains("rejecting")
+        || m.contains("not an allowed value")
+    {
         "cette valeur ne fait pas partie des valeurs acceptées"
     } else {
         "valeur invalide"
     };
+    // Valeurs permises les plus proches ajoutées par le relais (#1304) : gardées, c'est ce qui aide l'agent.
+    let proches = m
+        .find(". Les plus proches")
+        .or_else(|| m.find(". Les premières"))
+        .map(|i| m[i + 2..].trim_end_matches('.').to_string())
+        .map(|s| format!(" {s}."))
+        .unwrap_or_default();
     format!(
-        "UEFN a refusé la valeur de « {key} » : {why}. Rien n’a changé (détail dans le journal)."
+        "UEFN a refusé la valeur de « {key} » : {why}.{proches} Rien n’a changé (détail dans le journal)."
     )
 }
 
@@ -3157,6 +3168,19 @@ fn remettre_options(patches: &mut Value, avant: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1304 : le refus d'une valeur garde les valeurs permises les plus proches données par le relais.
+    #[test]
+    fn refus_avec_valeurs_proches() {
+        let m = "option ResetDelay : '0.2' is not an allowed value for option 'Reset Delay'. Allowed values: 118 values, listed by GetClassicDeviceOptionValues.. Les plus proches sur 118 valeurs permises : 0.25 (0.25 SECOND), 0.0 (INSTANT), 0.5 (0.5 SECOND)";
+        let f = french_option_error(m);
+        assert!(
+            f.contains("ne fait pas partie des valeurs acceptées"),
+            "{f}"
+        );
+        assert!(f.contains("Les plus proches sur 118 valeurs permises : 0.25 (0.25 SECOND), 0.0 (INSTANT), 0.5 (0.5 SECOND). Rien"), "{f}");
+        assert!(!french_option_error("option x : bad").contains("proches"));
+    }
 
     /// #1304 : copies multiples et décalées de duplicate_actors, id en double refusé.
     #[test]
