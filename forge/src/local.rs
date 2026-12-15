@@ -63,6 +63,24 @@ pub fn pret() -> bool {
         && FAIT.load(Ordering::Relaxed) >= DEMANDE.load(Ordering::Relaxed)
 }
 
+/// Prêt, sauf peut-être la recopie des agents (#1319) : base locale copiée et relais relié.
+pub fn pret_hors_recopie() -> bool {
+    ETAT.load(Ordering::Relaxed) == ACTIF && PRET.load(Ordering::Relaxed)
+}
+
+/// Attend la fin de la recopie des agents demandée par `agents_a_recopier`, au plus `max` (#1319) : un agent qui
+/// prend une tâche puis agit aussitôt est servi en local au lieu de partir au VPS. Vrai si la recopie est faite.
+pub async fn attendre_recopie(max: Duration) -> bool {
+    let fin = std::time::Instant::now() + max;
+    while FAIT.load(Ordering::Relaxed) < DEMANDE.load(Ordering::Relaxed) {
+        if std::time::Instant::now() >= fin {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    true
+}
+
 /// Un outil qui change la map ou la tâche de l'agent vient d'être relayé au VPS : recopier les catalogues tout de suite,
 /// et tout relayer d'ici là.
 pub fn agents_a_recopier() {
@@ -807,6 +825,26 @@ async fn map(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1319 : l'attente de la copie des agents rend la main dès qu'elle est faite, et pas après la limite.
+    #[tokio::test]
+    async fn attente_de_la_recopie() {
+        assert!(attendre_recopie(Duration::from_millis(10)).await);
+        agents_a_recopier();
+        let d = DEMANDE.load(Ordering::Relaxed);
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            FAIT.fetch_max(d, Ordering::Relaxed);
+        });
+        let t0 = std::time::Instant::now();
+        assert!(attendre_recopie(Duration::from_secs(5)).await);
+        assert!(t0.elapsed() < Duration::from_secs(2));
+        agents_a_recopier();
+        let t0 = std::time::Instant::now();
+        assert!(!attendre_recopie(Duration::from_millis(300)).await);
+        assert!(t0.elapsed() < Duration::from_secs(2));
+        FAIT.fetch_max(DEMANDE.load(Ordering::Relaxed), Ordering::Relaxed);
+    }
 
     /// #1267 : une base abîmée est mise de côté (pas effacée), et la suivante s'ouvre neuve et saine.
     #[test]

@@ -19,6 +19,9 @@ use std::sync::{
 };
 use tauri::AppHandle;
 
+/// Attente maximale de la copie des agents avant de servir un appel en local (#1319).
+const ATTENTE_RECOPIE: std::time::Duration = std::time::Duration::from_secs(8);
+
 /// Port du MCP local, fixe pour que les configurations des IA ne changent pas.
 pub const PORT: u16 = 47810;
 
@@ -247,6 +250,21 @@ async fn relayer(State(e): State<Etat>, methode: Method, h: HeaderMap, corps: By
             StatusCode::FORBIDDEN,
             "Le MCP local de POP Forge n'accepte pas les requêtes d'une page web.",
         );
+    }
+    // Juste après une prise de tâche ou un use_map relayés au VPS, la copie des agents est en cours : on l'attend
+    // (au plus ATTENTE_RECOPIE, #1319) au lieu d'envoyer l'appel au VPS ; sinon, il y part et le journal le dit.
+    if methode == Method::POST && crate::local::pret_hors_recopie() && !crate::local::pret() {
+        if let Some(outil) = outil_local(&corps) {
+            if !crate::local::attendre_recopie(ATTENTE_RECOPIE).await {
+                pop_link::journal::info(
+                    "mcp-local",
+                    &format!(
+                        "{outil} : envoyé à POP, la copie des agents n'est pas finie (après {} s)",
+                        ATTENTE_RECOPIE.as_secs()
+                    ),
+                );
+            }
+        }
     }
     // Outil de lecture et serveur local prêt : réponse depuis le PC (#1206). Au moindre problème (connexion,
     // agent ou map pas encore recopiés, erreur), l'appel part au VPS comme avant.
