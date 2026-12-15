@@ -717,4 +717,10 @@ Owner : benybens | Sur la tâche : Claude Code, pour benybens
 Fait : list_actors rend total, offset, tronque et suite (phrase qui donne l'offset suivant) ; offset et limit (1 à 300) ; description de l'outil ; testé avec le vrai UEFN (GrassCutter, 2709 acteurs)
 Reste : rien
 Piège : count reste le nombre d'acteurs de la page ; total est celui qui correspond au filtre
+
+FAIT | #1312 Compétence « materiaux-uefn » | 15/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : server/skills/materiaux-uefn.md (méthode, format, nodes vérifiés, pièges, exemple M_Herbe relu dans UEFN : 39 nodes, 37 liens, et ses 3 instances) ; KB/UEFN.md : lecture d'un graphe de matériau ; test exemple_de_la_competence
+Reste : essai par une IA qui ne lit que la compétence (fait ici par l'agent qui l'a écrite)
+Piège : le M_Herbe de #98 a 39 nodes, pas 38 : un OneMinus a été ajouté pour le V retourné des FBX de Blender
 ```
