@@ -2065,7 +2065,16 @@ async fn prepare(
                     ),
                 ))
             } else {
-                Ok((format!("Duplication : {names}"), json!(before), None))
+                // Copies multiples et décalées (#1304) : count copies de chaque acteur, la copie i à i × offset cm.
+                let (count, offset) = copies_demandees(&ids, args)?;
+                args["count"] = json!(count);
+                args["offset"] = json!(offset);
+                let fois = if count > 1 {
+                    format!(" ×{count}")
+                } else {
+                    String::new()
+                };
+                Ok((format!("Duplication{fois} : {names}"), json!(before), None))
             }
         }
         "write_file" | "delete_file" | "rename_file" => {
@@ -2510,6 +2519,56 @@ async fn run_action(
 /// Un réglage @editable garde son type : un entier reste entier, un booléen reste un booléen, un texte reste un
 /// texte. UEFN arrondirait 2,5 en 2 sans rien dire (vérifié le 18/11/2026) : POP refuse avant d'envoyer.
 /// Une valeur actuelle inconnue (null, référence) ne bloque rien : UEFN tranche.
+/// Après un envoi rapide (Verse seul, #1304) : avertissement si des actions sur des acteurs ont eu lieu depuis le
+/// dernier Push Changes complet (`push_session` sans `verse_only`), car elles ne sont pas dans la session.
+pub async fn avertissement_push_verse(db: &sqlx::SqlitePool, mid: i64) -> Option<String> {
+    let n: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM uefn_actions WHERE map_id = ? AND status = 'done' AND action LIKE 'actor_%' AND id > COALESCE((SELECT MAX(id) FROM uefn_actions WHERE map_id = ? AND action = 'push_session' AND status = 'done' AND COALESCE(json_extract(args, '$.verse_only'), 0) = 0), 0)",
+    )
+    .bind(mid)
+    .bind(mid)
+    .fetch_one(db)
+    .await
+    .ok()?;
+    (n > 0).then(|| format!("Envoi rapide : seul le Verse est parti en session. {n} action(s) sur des acteurs depuis le dernier Push Changes complet n'y sont pas : lancez push_to_session (ou Push Changes dans UEFN)."))
+}
+
+/// `count` (1 à 50, 1 par défaut) et `offset` ([x, y, z] en cm, [300, 0, 0] par défaut, comme UEFN) de
+/// `duplicate_actors` (#1304). Un id en double est refusé : pour plusieurs copies, `count`. 500 copies au plus.
+fn copies_demandees(ids: &[String], args: &Value) -> Result<(u64, [f64; 3]), AppError> {
+    let mut vus = std::collections::HashSet::new();
+    if let Some(d) = ids.iter().find(|i| !vus.insert(i.as_str())) {
+        return Err(bad(format!("Acteur en double dans ids : {d}. Pour plusieurs copies d'un même acteur, utilisez count.")));
+    }
+    let count = match &args["count"] {
+        Value::Null => 1,
+        v => v
+            .as_u64()
+            .filter(|n| (1..=50).contains(n))
+            .ok_or_else(|| bad("count : nombre de copies de 1 à 50."))?,
+    };
+    if ids.len() as u64 * count > 500 {
+        return Err(bad(format!(
+            "Trop de copies : {} acteurs × {count} (500 au plus par appel).",
+            ids.len()
+        )));
+    }
+    let offset = match &args["offset"] {
+        Value::Null => [300.0, 0.0, 0.0],
+        v => {
+            let l: Vec<f64> = v
+                .as_array()
+                .map(|a| a.iter().filter_map(|x| x.as_f64()).collect())
+                .unwrap_or_default();
+            if l.len() != 3 || v.as_array().map(|a| a.len()) != Some(3) {
+                return Err(bad("offset : [x, y, z] en cm."));
+            }
+            [l[0], l[1], l[2]]
+        }
+    };
+    Ok((count, offset))
+}
+
 /// Liste de textes d'une valeur JSON (les autres éléments sont ignorés).
 fn noms_de(v: &Value) -> Vec<String> {
     v.as_array()
@@ -3099,6 +3158,27 @@ fn remettre_options(patches: &mut Value, avant: &Value) {
 mod tests {
     use super::*;
 
+    /// #1304 : copies multiples et décalées de duplicate_actors, id en double refusé.
+    #[test]
+    fn copies_de_duplicate_actors() {
+        let ids = vec!["L.A".to_string(), "L.B".to_string()];
+        assert_eq!(
+            copies_demandees(&ids, &json!({})).unwrap(),
+            (1, [300.0, 0.0, 0.0])
+        );
+        assert_eq!(
+            copies_demandees(&ids, &json!({ "count": 3, "offset": [0, 250.5, 0] })).unwrap(),
+            (3, [0.0, 250.5, 0.0])
+        );
+        assert!(copies_demandees(&["L.A".into(), "L.A".into()], &json!({})).is_err());
+        assert!(copies_demandees(&ids, &json!({ "count": 0 })).is_err());
+        assert!(copies_demandees(&ids, &json!({ "count": 51 })).is_err());
+        assert!(copies_demandees(&ids, &json!({ "offset": [1, 2] })).is_err());
+        assert!(copies_demandees(&ids, &json!({ "offset": [1, "x", 3] })).is_err());
+        let beaucoup: Vec<String> = (0..20).map(|i| format!("L.{i}")).collect();
+        assert!(copies_demandees(&beaucoup, &json!({ "count": 30 })).is_err());
+    }
+
     /// #1302 : tags Verse voulus, nom invalide ou non déclaré refusé, retrait.
     #[test]
     fn tags_verse() {
@@ -3282,6 +3362,47 @@ mod tests {
 #[cfg(test)]
 mod tests_journal {
     use super::*;
+
+    /// #1304 : après un envoi rapide (Verse seul), avertissement s'il y a eu des actions d'acteurs depuis le dernier
+    /// Push Changes complet ; aucun juste après un Push Changes complet.
+    #[tokio::test]
+    async fn avertissement_apres_envoi_verse() {
+        let st = crate::test_state().await;
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash) VALUES ('p@a.fr', 'P', 'x') RETURNING id").fetch_one(&st.db).await.unwrap();
+        let ajoute = |action: &'static str, args: &'static str| {
+            let db = st.db.clone();
+            async move {
+                sqlx::query("INSERT INTO uefn_actions (map_id, user_id, action, args, summary, status) VALUES (?, ?, ?, ?, 's', 'done')")
+                    .bind(mid).bind(uid).bind(action).bind(args).execute(&db).await.unwrap();
+            }
+        };
+        assert!(avertissement_push_verse(&st.db, mid).await.is_none());
+        ajoute("actor_update", "{}").await;
+        ajoute("push_session", r#"{"verse_only":true}"#).await;
+        let m = avertissement_push_verse(&st.db, mid).await.unwrap();
+        assert!(
+            m.contains("1 action(s)") && m.contains("push_to_session"),
+            "{m}"
+        );
+        ajoute("push_session", "{}").await;
+        assert!(avertissement_push_verse(&st.db, mid).await.is_none());
+        ajoute("actor_duplicate", "{}").await;
+        ajoute("write_file", "{}").await;
+        assert!(avertissement_push_verse(&st.db, mid)
+            .await
+            .unwrap()
+            .contains("1 action(s)"));
+    }
 
     /// #788 : le journal se lit en entier par pages, et une modification garde la transformation complète.
     #[tokio::test]

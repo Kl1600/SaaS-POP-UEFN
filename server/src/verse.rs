@@ -265,6 +265,11 @@ pub async fn send(
             Ok(_) => {
                 step(&st, mid, &run, 4, "done", json!(null));
                 out["pushed"] = json!(true);
+                // #1304 : l'envoi rapide ne pousse que le Verse ; des acteurs changés depuis le dernier Push
+                // Changes complet n'arrivent pas en session.
+                if let Some(m) = crate::uefn::avertissement_push_verse(&st.db, mid).await {
+                    out["push_warning"] = json!(m);
+                }
             }
             Err(e) => {
                 step(&st, mid, &run, 4, "failed", json!(format!("{e}")));
