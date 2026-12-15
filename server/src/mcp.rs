@@ -323,7 +323,7 @@ fn tools() -> Value {
         }), &["name"]),
         tool("use_map", "Choisit la map de travail de cette IA (identifiant donné par list_maps). Tous les autres outils agissent ensuite sur cette map ; le choix est gardé par POP, même après un redémarrage de l'IA.", json!({ "map": { "type": "integer", "description": "Identifiant de la map (list_maps)" } }), &["map"]),
         tool("uefn_status", "État du relais et d'UEFN (connecté, fermé, hors ligne) et nombre d'actions en attente.", json!({}), &[]),
-        tool("list_actors", "Liste les acteurs du niveau. Filtre facultatif : texte cherché dans le nom, le type, le dossier, les tags (d'acteur et Verse) et les options. tags : tags d'acteur Unreal, invisibles pour Verse ; verse_tags : tags Verse (composant Verse Tag Markup), ceux que trouve FindCreativeObjectsWithTag.", json!({ "query": { "type": "string" } }), &[]),
+        tool("list_actors", "Liste les acteurs du niveau, 300 au plus par réponse (#1266) : total = nombre d'acteurs qui correspondent, tronque = true s'il en reste ; la suite avec offset (et limit, 1 à 300). Filtre facultatif : texte cherché dans le nom, le type, le dossier, les tags (d'acteur et Verse) et les options. tags : tags d'acteur Unreal, invisibles pour Verse ; verse_tags : tags Verse (composant Verse Tag Markup), ceux que trouve FindCreativeObjectsWithTag.", json!({ "query": { "type": "string" }, "offset": { "type": "integer" }, "limit": { "type": "integer" } }), &[]),
         tool("get_actor", "Détails d'un acteur : transformation, tags d'acteur (tags, invisibles pour Verse), tags Verse (verse_tags, lus par FindCreativeObjectsWithTag), composants (components : nom et classe, UEFN ouvert), options, propriétés Verse, liens d'événements. Les options d'un appareil classique (Day Sequence, Réglages de l'île…) se lisent avec get_device_options.", json!({ "id": { "type": "string" } }), &["id"]),
         tool("get_device_options", "Options d'un appareil classique posé (#1094), telles qu'UEFN les montre : name (le nom exact à passer à update_actors changes.options), label, category, value, value_label, active, allowed (valeurs permises) ou min / max. active: false : l'option dépend d'une autre (ex. FogDensity n'est active qu'avec OverrideFog = True) ; changez-les ensemble dans un même update_actors. filter : texte cherché dans le nom ou le libellé (ex. \"Fog\") ; category : une catégorie de l'appareil. Avec un filtre, chaque option a aussi sa description. Un appareil qui a trop d'options (Réglages de l'île) demande un filtre et donne ses catégories.", json!({ "id": { "type": "string" }, "filter": { "type": "string" }, "category": { "type": "string" } }), &["id"]),
         tool("update_actors", "Modifie un ou plusieurs acteurs avec les mêmes changes. Passez tous les ids visés en UN SEUL appel (ids: [\"…\", \"…\"]) : un appel par acteur est très lent dans UEFN. Pour supprimer des acteurs, utilisez delete_actors, pas cet outil. changes peut contenir name, folder, hidden, transform {location [x, y, z] en cm, rotation [tangage, lacet, roulis] en degrés comme les fiches, scale}, options {nom: valeur} (noms exacts et valeurs permises : get_device_options ; une option qui dépend d'une autre passe si les deux sont dans le même appel ; l'annulation remet les vraies valeurs d'avant), props {clé: valeur} (réglages @editable d'un appareil Verse : noms exacts et valeurs actuelles avec get_actor ; une référence à un acteur ou à un appareil Verse se donne par son id, un tableau de références par une liste d'ids ; un élément de structure ou de classe imbriquée (ex. terrains: [{boutons: [ids], poubelles: [ids]}]) se modifie par ses champs, un objet par élément existant (UEFN ne crée ni ne retire d'élément : panneau Détails) ; un lien vers un appareil Verse ne se vide pas ; l'annulation remet les valeurs d'avant), tags_add, tags_remove (tags d'acteur Unreal : Verse ne les voit PAS, FindCreativeObjectsWithTag ne les trouve pas), verse_tags_add, verse_tags_remove (#1302 : vrais tags Verse, noms de classes tag déclarées dans le projet « nom := class(tag){} » et compilées ; ajoute le composant Verse Tag Markup s'il manque, le retire quand il n'a plus de tag ; c'est ce que trouve FindCreativeObjectsWithTag ; en session après push_to_session), events.", json!({ "ids": ids, "changes": { "type": "object" }, "task": task }), &["ids", "changes"]),
@@ -1697,9 +1697,8 @@ async fn call_outil(
         "list_actors" => {
             let snap = snapshot(st, mid).await?;
             let q = a["query"].as_str().unwrap_or("").to_lowercase();
-            let list: Vec<Value> = snap.actors.iter().filter(|x| q.is_empty() || x.to_string().to_lowercase().contains(&q)).take(300)
-                .map(|x| json!({ "id": x["id"], "name": x["name"], "type": x["type"], "class": x["class"], "folder": x["folder"], "tags": x["tags"], "verse_tags": x["verse_tags"] })).collect();
-            Ok(json!({ "count": list.len(), "actors": list }))
+            let tous: Vec<&Value> = snap.actors.iter().filter(|x| q.is_empty() || x.to_string().to_lowercase().contains(&q)).collect();
+            Ok(page_acteurs(&tous, &a))
         }
         "get_actor" => {
             let snap = snapshot(st, mid).await?;
@@ -2205,6 +2204,57 @@ async fn aide_compilation(st: &AppState, mid: i64, r: &mut Value) {
 
 #[cfg(test)]
 mod tests {
+    /// #1266 : list_actors dit qu'il coupe la liste, et donne la suite sans doublon.
+    #[test]
+    fn page_de_list_actors() {
+        use super::*;
+        let acteurs: Vec<Value> = (0..705)
+            .map(|i| json!({ "id": format!("L.{i}"), "name": format!("A{i}") }))
+            .collect();
+        let tous: Vec<&Value> = acteurs.iter().collect();
+        let p1 = page_acteurs(&tous, &json!({}));
+        assert_eq!(
+            (
+                p1["count"].as_u64(),
+                p1["total"].as_u64(),
+                p1["tronque"].as_bool()
+            ),
+            (Some(300), Some(705), Some(true))
+        );
+        assert!(p1["suite"].as_str().unwrap().contains("offset: 300"));
+        let p2 = page_acteurs(&tous, &json!({ "offset": 300 }));
+        assert_eq!(p2["actors"][0]["id"], "L.300");
+        assert_ne!(p1["actors"][299]["id"], p2["actors"][0]["id"]);
+        let p3 = page_acteurs(&tous, &json!({ "offset": 600 }));
+        assert_eq!(
+            (p3["count"].as_u64(), p3["tronque"].as_bool()),
+            (Some(105), Some(false))
+        );
+        assert!(p3.get("suite").is_none());
+        let petit: Vec<&Value> = tous[..12].to_vec();
+        let p = page_acteurs(&petit, &json!({}));
+        assert_eq!(
+            (
+                p["count"].as_u64(),
+                p["total"].as_u64(),
+                p["tronque"].as_bool()
+            ),
+            (Some(12), Some(12), Some(false))
+        );
+        assert_eq!(
+            page_acteurs(&tous, &json!({ "limit": 5000 }))["count"].as_u64(),
+            Some(300)
+        );
+        assert_eq!(
+            page_acteurs(&tous, &json!({ "limit": 0 }))["count"].as_u64(),
+            Some(1)
+        );
+        assert_eq!(
+            page_acteurs(&tous, &json!({ "offset": 9999 }))["count"].as_u64(),
+            Some(0)
+        );
+    }
+
     /// #776 : nouveau secret pour sa propre clé de Forge seulement ; l'ancien ne marche plus.
     #[tokio::test]
     async fn nouveau_secret_de_sa_cle_forge() {
@@ -3384,6 +3434,31 @@ async fn lire_reglages_ile<'a>(
 }
 
 /// Options d'un appareil classique pour une IA (#1094) : ce qu'il faut pour écrire juste avec update_actors.
+/// Une page de `list_actors` (#1266) : `offset` (0 par défaut) et `limit` (1 à 300, 300 par défaut) ; `total` et
+/// `tronque` disent s'il reste des acteurs après cette page, et `suite` comment les lire.
+fn page_acteurs(tous: &[&Value], a: &Value) -> Value {
+    let total = tous.len();
+    let offset = a["offset"].as_u64().unwrap_or(0) as usize;
+    let limit = a["limit"].as_u64().unwrap_or(300).clamp(1, 300) as usize;
+    let list: Vec<Value> = tous
+        .iter()
+        .skip(offset)
+        .take(limit)
+        .map(|x| json!({ "id": x["id"], "name": x["name"], "type": x["type"], "class": x["class"], "folder": x["folder"], "tags": x["tags"], "verse_tags": x["verse_tags"] }))
+        .collect();
+    let fin = offset.saturating_add(list.len());
+    let tronque = fin < total;
+    let mut r = json!({ "count": list.len(), "total": total, "offset": offset, "tronque": tronque, "actors": list });
+    if tronque {
+        r["suite"] = json!(format!(
+            "Liste coupée : acteurs {} à {} sur {total}. La suite : list_actors avec offset: {fin} (même query).",
+            offset + 1,
+            fin
+        ));
+    }
+    r
+}
+
 fn options_view(id: &str, list: &Value, detail: bool) -> Value {
     let out: Vec<Value> = list
         .as_array()
