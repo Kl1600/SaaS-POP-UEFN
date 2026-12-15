@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.113 · 15/12/2026
+- Vos agents voient quels appareils Verse visent un acteur et sont prévenus d'un bouton relié deux fois ; nouvelle aide « Tags Verse et liens ».
+
 ## 0.3.112 · 15/12/2026
 - Nouvelle compétence « matériaux UEFN » : vos agents construisent un matériau complet du premier coup, avec ses variantes.
 

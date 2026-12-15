@@ -324,9 +324,9 @@ fn tools() -> Value {
         tool("use_map", "Choisit la map de travail de cette IA (identifiant donné par list_maps). Tous les autres outils agissent ensuite sur cette map ; le choix est gardé par POP, même après un redémarrage de l'IA.", json!({ "map": { "type": "integer", "description": "Identifiant de la map (list_maps)" } }), &["map"]),
         tool("uefn_status", "État du relais et d'UEFN (connecté, fermé, hors ligne) et nombre d'actions en attente.", json!({}), &[]),
         tool("list_actors", "Liste les acteurs du niveau, 300 au plus par réponse (#1266) : total = nombre d'acteurs qui correspondent, tronque = true s'il en reste ; la suite avec offset (et limit, 1 à 300). Filtre facultatif : texte cherché dans le nom, le type, le dossier, les tags (d'acteur et Verse) et les options. tags : tags d'acteur Unreal, invisibles pour Verse ; verse_tags : tags Verse (composant Verse Tag Markup), ceux que trouve FindCreativeObjectsWithTag.", json!({ "query": { "type": "string" }, "offset": { "type": "integer" }, "limit": { "type": "integer" } }), &[]),
-        tool("get_actor", "Détails d'un acteur : transformation, tags d'acteur (tags, invisibles pour Verse), tags Verse (verse_tags, lus par FindCreativeObjectsWithTag), composants (components : nom et classe, UEFN ouvert), options, propriétés Verse, liens d'événements. Les options d'un appareil classique (Day Sequence, Réglages de l'île…) se lisent avec get_device_options.", json!({ "id": { "type": "string" } }), &["id"]),
+        tool("get_actor", "Détails d'un acteur : transformation, tags d'acteur (tags, invisibles pour Verse), tags Verse (verse_tags, lus par FindCreativeObjectsWithTag), composants (components : nom et classe, UEFN ouvert), referenced_by (#1323 : réglages @editable des appareils Verse qui visent cet acteur ; relié deux fois = événements reçus deux fois), options, propriétés Verse, liens d'événements. Les options d'un appareil classique (Day Sequence, Réglages de l'île…) se lisent avec get_device_options.", json!({ "id": { "type": "string" } }), &["id"]),
         tool("get_device_options", "Options d'un appareil classique posé (#1094), telles qu'UEFN les montre : name (le nom exact à passer à update_actors changes.options), label, category, value, value_label, active, allowed (valeurs permises) ou min / max. active: false : l'option dépend d'une autre (ex. FogDensity n'est active qu'avec OverrideFog = True) ; changez-les ensemble dans un même update_actors. filter : texte cherché dans le nom ou le libellé (ex. \"Fog\") ; category : une catégorie de l'appareil. Avec un filtre, chaque option a aussi sa description. Un appareil qui a trop d'options (Réglages de l'île) demande un filtre et donne ses catégories.", json!({ "id": { "type": "string" }, "filter": { "type": "string" }, "category": { "type": "string" } }), &["id"]),
-        tool("update_actors", "Modifie un ou plusieurs acteurs avec les mêmes changes. Passez tous les ids visés en UN SEUL appel (ids: [\"…\", \"…\"]) : un appel par acteur est très lent dans UEFN. Pour supprimer des acteurs, utilisez delete_actors, pas cet outil. changes peut contenir name, folder, hidden, transform {location [x, y, z] en cm, rotation [tangage, lacet, roulis] en degrés comme les fiches, scale}, options {nom: valeur} (noms exacts et valeurs permises : get_device_options ; une option qui dépend d'une autre passe si les deux sont dans le même appel ; l'annulation remet les vraies valeurs d'avant), props {clé: valeur} (réglages @editable d'un appareil Verse : noms exacts et valeurs actuelles avec get_actor ; une référence à un acteur ou à un appareil Verse se donne par son id, un tableau de références par une liste d'ids ; un élément de structure ou de classe imbriquée (ex. terrains: [{boutons: [ids], poubelles: [ids]}]) se modifie par ses champs, un objet par élément existant (UEFN ne crée ni ne retire d'élément : panneau Détails) ; un lien vers un appareil Verse ne se vide pas ; l'annulation remet les valeurs d'avant), tags_add, tags_remove (tags d'acteur Unreal : Verse ne les voit PAS, FindCreativeObjectsWithTag ne les trouve pas), verse_tags_add, verse_tags_remove (#1302 : vrais tags Verse, noms de classes tag déclarées dans le projet « nom := class(tag){} » et compilées ; ajoute le composant Verse Tag Markup s'il manque, le retire quand il n'a plus de tag ; c'est ce que trouve FindCreativeObjectsWithTag ; en session après push_to_session), events.", json!({ "ids": ids, "changes": { "type": "object" }, "task": task }), &["ids", "changes"]),
+        tool("update_actors", "Modifie un ou plusieurs acteurs avec les mêmes changes. Passez tous les ids visés en UN SEUL appel (ids: [\"…\", \"…\"]) : un appel par acteur est très lent dans UEFN. Pour supprimer des acteurs, utilisez delete_actors, pas cet outil. changes peut contenir name, folder, hidden, transform {location [x, y, z] en cm, rotation [tangage, lacet, roulis] en degrés comme les fiches, scale}, options {nom: valeur} (noms exacts et valeurs permises : get_device_options ; une option qui dépend d'une autre passe si les deux sont dans le même appel ; l'annulation remet les vraies valeurs d'avant), props {clé: valeur} (réglages @editable d'un appareil Verse : noms exacts et valeurs actuelles avec get_actor ; une référence à un acteur ou à un appareil Verse se donne par son id, un tableau de références par une liste d'ids ; un élément de structure ou de classe imbriquée (ex. terrains: [{boutons: [ids], poubelles: [ids]}]) se modifie par ses champs, un objet par élément existant (UEFN ne crée ni ne retire d'élément : panneau Détails) ; un lien vers un appareil Verse ne se vide pas ; l'annulation remet les valeurs d'avant), props_add / props_remove (#1323 : { nom: [ids] } ajoutés à un tableau @editable ou retirés, sans renvoyer toute la liste ; un seul appareil par appel), tags_add, tags_remove (tags d'acteur Unreal : Verse ne les voit PAS, FindCreativeObjectsWithTag ne les trouve pas), verse_tags_add, verse_tags_remove (#1302 : vrais tags Verse, noms de classes tag déclarées dans le projet « nom := class(tag){} » et compilées ; ajoute le composant Verse Tag Markup s'il manque, le retire quand il n'a plus de tag ; c'est ce que trouve FindCreativeObjectsWithTag ; en session après push_to_session), events.", json!({ "ids": ids, "changes": { "type": "object" }, "task": task }), &["ids", "changes"]),
         tool("scatter_props", "Disperse de la végétation ou des détails de sol (herbe, cailloux, buissons) dans une zone ronde, en une seule action annulable (#118) ; pour habiller une zone selon son usage, utilisez dress_zone. props : 1 à 20 classes de props (…_C) du catalogue de POP (search_assets : vérifiées à l'envoi en session, avec leur taille), utilisées à tour de rôle ; une classe hors catalogue ou refusée par Epic est refusée. Sans props (#914) : les pièces du kit de props kit (list_kits, prop_kits), sinon du premier kit de props choisi dans le brief de style ; categories limite les catégories tirées du kit (par défaut vegetation_basse, vegetation_haute, rocher, sol) ; center [x, y, z] et radius en cm (100 à 100 000) ; count 1 à 300 ; min_spacing : écart minimal en cm entre deux éléments ; random_rotation (oui par défaut) ; seed pour retrouver la même dispersion ; folder (« Dispersion » par défaut).", json!({ "props": { "type": "array", "items": { "type": "string" } }, "center": { "type": "array", "items": { "type": "number" } }, "radius": { "type": "number" }, "count": { "type": "integer" }, "min_spacing": { "type": "number" }, "random_rotation": { "type": "boolean" }, "seed": { "type": "integer" }, "folder": { "type": "string" }, "kit": { "type": "string" }, "categories": { "type": "array", "items": { "type": "string" } }, "task": task }), &["center", "radius", "count"]),
         tool("list_kits", "Kits modulaires de Fortnite (#817) : pour chaque kit (ArtDeco_Bank : intérieur Art déco ; HLOD_City : immeubles de ville), ses pièces par rôle (mur, mur-porte, porte, fenetre, sol, plafond, escalier, escalier-large, garde-corps, etage-bas, etage-milieu, toit), avec taille et statut de validation, et les rôles des volumes de blockout qu'accepte build_modular. prop_kits (#914) : kits de props et décoration (Props_Desert, Props_Foret, Props_Rue…) avec aperçu, pièces (catégorie, taille, statut) et chosen s'ils sont choisis dans le brief. Les kits sont classés (#913) d'après keywords (mots du thème, en français ou en anglais : « désert pierre oasis ») s'il est donné, sinon d'après le brief de style de la map ; match.score et match.reason disent pourquoi. Pendant l'écriture du brief, proposez à votre humain les premiers kits avec leur raison. custom_kit (#1028) : le kit cartoon des maps 100 % custom, ses pièces et celles déjà importées dans ce projet (import_kit).", json!({ "keywords": { "type": "string" } }), &[]),
         tool("build_modular", "Remplace un blockout par les vraies pièces de construction d'un kit Fortnite (#817), en une seule action journalisée et annulable ; le blockout est masqué, pas supprimé. kit : voir list_kits. Volumes : soit folder (dossier du blockout dans le niveau : rôle lu dans le nom de chaque bloc, « Mur nord », « Escalier 1 », « Sol étage »…, sinon deviné par la forme), soit boxes : [{role, min [x, y, z], max [x, y, z] en cm, name, id (acteur de blockout à masquer), dir (escalier : +x, -x, +y ou -y ; deviné d'après le sol d'arrivée sinon)}]. Rôles : mur (pièces de 5,12 m au plus, rangées de 3,84 m), porte et fenetre (la case du mur qui les contient), sol et plafond (dalles qui remplissent la surface, le haut du volume = le niveau), escalier (jamais étiré : montée multiple de 3,84 m et 5,12 m de course par pièce, sinon refus), garde-corps, immeuble (kit HLOD_City : étages de 3,85 m, façades d'environ 10 m ; style Brick, Deco ou Sand). Les sols en hauteur reçoivent des garde-corps sur leurs bords libres (railings: false pour l'éviter). Refus avant tout envoi : montée d'escalier non entière, escalier qui débouche sur le vide, pièce du kit pas validée. out_folder (« Modulaire » par défaut) ; dry_run : rend le plan sans rien poser. Pièces posées indestructibles. Map 100 % custom (brief, mode custom) : seulement le kit « cartoon » (#1028), importé avant avec import_kit ; style : herbe (défaut), terre ou chemin pour les dalles ; il pose aussi les bordures et coins d'île sur les bords libres des sols du bas, et des clôtures en garde-corps.", json!({ "kit": { "type": "string" }, "style": { "type": "string" }, "folder": { "type": "string" }, "boxes": { "type": "array", "items": { "type": "object" } }, "railings": { "type": "boolean" }, "out_folder": { "type": "string" }, "dry_run": { "type": "boolean" }, "task": task }), &["kit"]),
@@ -1741,6 +1741,11 @@ async fn call_outil(
                         x["components"] = r["components"].clone();
                     }
                 }
+                // #1323 : les réglages @editable des appareils Verse qui visent cet acteur (liens inverses).
+                if let Some(id) = x["id"].as_str().map(String::from) {
+                    let liens = liens_vers(st, mid, user.id, &snapshot(st, mid).await?.actors, std::slice::from_ref(&id)).await;
+                    x["referenced_by"] = liens[&id].clone();
+                }
             }
             Ok(x)
         }
@@ -1765,13 +1770,61 @@ async fn call_outil(
             ))
         }
         "update_actors" => {
-            exec(
+            let mut changes = a["changes"].clone();
+            // #1323 : ajout et retrait d'éléments d'un tableau @editable sans renvoyer toute la liste.
+            if changes["props_add"].is_object() || changes["props_remove"].is_object() {
+                let ids = a["ids"].as_array().cloned().unwrap_or_default();
+                let [id] = ids.as_slice() else {
+                    return Err(bad("props_add / props_remove : un seul appareil Verse par appel (ids: [\"…\"])."));
+                };
+                let id = id.as_str().unwrap_or("");
+                let lu = crate::uefn::relay_call(st, mid, user.id, "actor_props", &json!({ "id": id }), 45).await?;
+                let props = tableaux_modifies(&lu["props"], &changes["props_add"], &changes["props_remove"])?;
+                let m = changes.as_object_mut().ok_or_else(|| bad("changes : un objet."))?;
+                m.remove("props_add");
+                m.remove("props_remove");
+                let mut tout = m.get("props").cloned().unwrap_or(json!({}));
+                for (k, v) in props.as_object().into_iter().flatten() {
+                    tout[k] = v.clone();
+                }
+                m.insert("props".into(), tout);
+            }
+            let mut r = exec(
                 st,
                 o(),
                 "actor_update",
-                json!({ "ids": a["ids"], "changes": a["changes"] }),
+                json!({ "ids": a["ids"], "changes": changes }),
             )
-            .await
+            .await?;
+            let mut avert: Vec<String> = vec![];
+            if changes["tags_add"].is_array() {
+                avert.push("tags_add pose un tag d'acteur Unreal : le code Verse ne le voit pas (FindCreativeObjectsWithTag ne le trouve pas). Pour Verse : verse_tags_add, ou un lien @editable (forge_help « tags-verse »).".into());
+            }
+            // Double lien (#1323) : un acteur relié par deux réglages @editable est abonné deux fois.
+            if let Some(p) = changes["props"].as_object() {
+                let snap = snapshot(st, mid).await?;
+                let connus: std::collections::HashSet<&str> = snap.actors.iter().filter_map(|x| x["id"].as_str()).collect();
+                let mut cibles: Vec<String> = vec![];
+                for v in p.values() {
+                    ids_dans(v, &mut cibles);
+                }
+                cibles.retain(|c| connus.contains(c.as_str()));
+                if !cibles.is_empty() {
+                    let liens = liens_vers(st, mid, user.id, &snap.actors, &cibles).await;
+                    for c in &cibles {
+                        let l = liens[c].as_array().cloned().unwrap_or_default();
+                        if l.len() > 1 {
+                            let nom = snap.actors.iter().find(|x| x["id"] == c.as_str()).and_then(|x| x["name"].as_str()).unwrap_or(c);
+                            let ou: Vec<String> = l.iter().map(|x| format!("{}.{}", x["device"].as_str().unwrap_or(""), x["field"].as_str().unwrap_or(""))).collect();
+                            avert.push(format!("{nom} est relié par {} réglages : {}. Si chacun s'abonne à ses événements, ils arriveront {} fois.", l.len(), ou.join(", "), l.len()));
+                        }
+                    }
+                }
+            }
+            if !avert.is_empty() && r.is_object() {
+                r["avertissements"] = json!(avert);
+            }
+            Ok(r)
         }
         "place_device" => {
             let avert = crate::catalogue_assets::controler(
@@ -2253,6 +2306,34 @@ mod tests {
             page_acteurs(&tous, &json!({ "offset": 9999 }))["count"].as_u64(),
             Some(0)
         );
+    }
+
+    /// #1323 : liens inverses dans les réglages @editable, et tableaux modifiés élément par élément.
+    #[test]
+    fn liens_et_tableaux_editable() {
+        use super::*;
+        let props = json!({ "BoutonRobotAchat": "L.B1", "Dangers": "L.D", "Terrains": [{ "Boutons": ["L.B2", "L.B1"], "Poubelles": [] }], "Lien": { "refPath": "L.B1" }, "Vie": 3 });
+        assert_eq!(
+            chemins_vers(&props, "L.B1"),
+            vec!["BoutonRobotAchat", "Lien", "Terrains[0].Boutons[1]"]
+        );
+        assert!(chemins_vers(&props, "L.X").is_empty());
+        let mut ids = vec![];
+        ids_dans(&props, &mut ids);
+        assert_eq!(ids, vec!["L.B1", "L.D", "L.B2"]);
+        let actuel = json!({ "Boutons": ["L.1", "L.2"], "Vie": 3 });
+        let r = tableaux_modifies(&actuel, &json!({ "Boutons": ["L.3", "L.1"] }), &json!(null))
+            .unwrap();
+        assert_eq!(r, json!({ "Boutons": ["L.1", "L.2", "L.3"] }));
+        let r = tableaux_modifies(
+            &actuel,
+            &json!({ "Boutons": "L.3" }),
+            &json!({ "Boutons": ["L.1"] }),
+        )
+        .unwrap();
+        assert_eq!(r, json!({ "Boutons": ["L.2", "L.3"] }));
+        assert!(tableaux_modifies(&actuel, &json!({ "Vie": [1] }), &json!(null)).is_err());
+        assert!(tableaux_modifies(&actuel, &json!({ "Absent": ["L.1"] }), &json!(null)).is_err());
     }
 
     /// #776 : nouveau secret pour sa propre clé de Forge seulement ; l'ancien ne marche plus.
@@ -3457,6 +3538,136 @@ fn page_acteurs(tous: &[&Value], a: &Value) -> Value {
         ));
     }
     r
+}
+
+/// Identifiants (textes) contenus dans une valeur de réglage, sous-objets et tableaux compris (#1323).
+fn ids_dans(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::String(s) => {
+            if !out.contains(s) {
+                out.push(s.clone())
+            }
+        }
+        Value::Array(l) => l.iter().for_each(|x| ids_dans(x, out)),
+        Value::Object(m) => {
+            if let Some(s) = m.get("refPath").and_then(|x| x.as_str()) {
+                ids_dans(&json!(s), out)
+            } else {
+                m.values().for_each(|x| ids_dans(x, out))
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Chemins des réglages de `props` qui visent `cible` (#1323) : « BoutonRobotAchat », « Terrains[0].Boutons[1] ».
+fn chemins_vers(props: &Value, cible: &str) -> Vec<String> {
+    fn walk(v: &Value, cible: &str, chemin: String, out: &mut Vec<String>) {
+        match v {
+            Value::String(s) if s == cible => out.push(chemin),
+            Value::Array(l) => {
+                for (i, x) in l.iter().enumerate() {
+                    walk(x, cible, format!("{chemin}[{i}]"), out)
+                }
+            }
+            Value::Object(m) => {
+                if m.get("refPath").and_then(|x| x.as_str()) == Some(cible) {
+                    out.push(chemin);
+                    return;
+                }
+                for (k, x) in m {
+                    let c = if chemin.is_empty() {
+                        k.clone()
+                    } else {
+                        format!("{chemin}.{k}")
+                    };
+                    walk(x, cible, c, out)
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = vec![];
+    walk(props, cible, String::new(), &mut out);
+    out
+}
+
+/// Pour chaque cible, les réglages @editable des appareils Verse du niveau qui la visent (#1323) :
+/// `{ cible: [{ device_id, device, field }] }`. Lus dans UEFN (30 appareils Verse au plus) ; un appareil illisible est
+/// sauté.
+async fn liens_vers(
+    st: &AppState,
+    mid: i64,
+    uid: i64,
+    acteurs: &[Value],
+    cibles: &[String],
+) -> Value {
+    let mut out = json!({});
+    for c in cibles {
+        out[c] = json!([]);
+    }
+    for d in acteurs
+        .iter()
+        .filter(|x| x["type"] == "verse_device")
+        .take(30)
+    {
+        let Ok(r) = crate::uefn::relay_call(
+            st,
+            mid,
+            uid,
+            "actor_props",
+            &json!({ "id": d["id"], "name": d["name"] }),
+            45,
+        )
+        .await
+        else {
+            continue;
+        };
+        for c in cibles {
+            if d["id"].as_str() == Some(c.as_str()) {
+                continue;
+            }
+            for f in chemins_vers(&r["props"], c) {
+                if let Some(l) = out[c].as_array_mut() {
+                    l.push(json!({ "device_id": d["id"], "device": d["name"], "field": f }));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Tableaux @editable après `props_add` / `props_remove` (#1323) : `{ nom: [ids] }` ajoutés (sans doublon) ou retirés
+/// de la valeur actuelle lue dans UEFN. Un réglage absent ou qui n'est pas un tableau est refusé.
+fn tableaux_modifies(actuel: &Value, ajout: &Value, retrait: &Value) -> Result<Value, AppError> {
+    let mut out = json!({});
+    for (src, ajoute) in [(ajout, true), (retrait, false)] {
+        for (k, v) in src.as_object().into_iter().flatten() {
+            let base = if out[k].is_array() {
+                out[k].clone()
+            } else {
+                actuel[k].clone()
+            };
+            let mut l = base.as_array().cloned().ok_or_else(|| {
+                bad(format!("« {k} » n'est pas un tableau @editable de cet appareil (get_actor pour voir ses réglages)."))
+            })?;
+            let elems: Vec<Value> = match v {
+                Value::Array(a) => a.clone(),
+                x => vec![x.clone()],
+            };
+            for e in elems {
+                if ajoute {
+                    if !l.contains(&e) {
+                        l.push(e);
+                    }
+                } else {
+                    l.retain(|x| x != &e);
+                }
+            }
+            out[k] = json!(l);
+        }
+    }
+    Ok(out)
 }
 
 fn options_view(id: &str, list: &Value, detail: bool) -> Value {
