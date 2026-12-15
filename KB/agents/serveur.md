@@ -710,3 +710,11 @@ Fait : relais_vps : login vérifié par le VPS, cookie VPS gardé, jeton de repr
 Reste : #1292 (Forge range le jeton et reprend la session au lancement, derrière POP_FORGE_INTERFACE)
 Bloque : rien
 ```
+
+```
+FAIT | #1266 Bug · list_actors s'arrête à 300 acteurs sans le dire | 15/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : list_actors rend total, offset, tronque et suite (phrase qui donne l'offset suivant) ; offset et limit (1 à 300) ; description de l'outil ; testé avec le vrai UEFN (GrassCutter, 2709 acteurs)
+Reste : rien
+Piège : count reste le nombre d'acteurs de la page ; total est celui qui correspond au filtre
+```
