@@ -463,3 +463,11 @@ Fait : update_actors verse_tags_add / verse_tags_remove (composant ajouté ou re
 Reste : l'Organiseur web pose encore « + tag du projet » en tag d'acteur (tags_add) ; #1323 (avertissements, liens inverses, aide)
 Piège : la propriété des tags est internal_tags (VerseTagTypeInfoContainer), pas tags ; voir KB/UEFN.md
 ```
+
+```
+FAIT | #1304 UEFN : duplicate_actors count et offset, options décimales, envoi Verse seul | 15/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : duplicate_actors count (1 à 50) et offset, id en double refusé, une action annulable ; options à valeurs nombreuses lues par GetClassicDeviceOptionValues, nombre réécrit (0.250000 → 0.25), valeurs les plus proches dans le refus ; push_to_session dit qu'il pousse tout, envoi Verse seul averti ; testé avec le vrai UEFN
+Reste : rien
+Piège : ResetDelay va par quarts de seconde : 0,2 s n'existe pas ; duplicate_actors d'UEFN 44 décale bien la copie (300 cm en X)
+```

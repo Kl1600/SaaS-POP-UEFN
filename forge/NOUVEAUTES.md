@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.114 · 15/12/2026
+- Copies multiples et alignées en une action ; les délais et autres options à valeurs nombreuses se règlent sans erreur de format.
+
 ## 0.3.113 · 15/12/2026
 - Vos agents voient quels appareils Verse visent un acteur et sont prévenus d'un bouton relié deux fois ; nouvelle aide « Tags Verse et liens ».
 

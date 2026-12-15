@@ -1,1 +1,1 @@
-{"version": "0.3.113", "date": "2026-12-15", "notes": "· Vos agents voient quels appareils Verse visent un acteur et sont prévenus d'un bouton relié deux fois ; nouvelle aide « Tags Verse et liens »."}
+{"version": "0.3.114", "date": "2026-12-15", "notes": "· Copies multiples et alignées en une action ; les délais et autres options à valeurs nombreuses se règlent sans erreur de format."}

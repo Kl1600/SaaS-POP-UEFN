@@ -707,6 +707,17 @@ avant la sortie de v44.00 (issue à part).
   rapide » au lieu de 0) ; après retrait et un nouveau push, il ne le trouve plus. Pas besoin d'un Push Changes complet.
 - Un composant retiré puis remis prend un autre nom (`VerseTagMarkup1`) : ne pas s'y fier, chercher par classe.
 
+## Copies multiples et options à valeurs nombreuses (#1304, **vérifié avec le vrai UEFN le 15/12/2026**, GrassCutter, UEFN 44.00)
+
+- `EditorActorSubsystem.duplicate_actors(src, None, Vector(dx, dy, dz))` pose la copie décalée de (dx, dy, dz) par
+  rapport à l'original (300 cm en X par défaut chez POP). Copies multiples : un appel par copie, décalage i × offset.
+- `ListClassicDeviceOptions` laisse `allowedValues` vide quand l'option en a trop (`numAllowedValues` : 118 pour
+  `ResetDelay` d'un bouton) : `CreativeDeviceTools.CreativeDeviceSubsystem.GetClassicDeviceOptionValues {devicePath,
+  optionName, labelFilter}` les rend (`[{value, label}]`).
+- Les valeurs s'écrivent comme dans cette liste : `0.25`, `1.0` ; `currentValue` est rendu `1.000000` mais
+  `SetClassicDeviceOption` refuse `0.250000` (« not an allowed value »). `ResetDelay` va par quarts de seconde : 0,2 s
+  n'existe pas. Le relais réécrit un nombre sous la forme `0.25` et, en cas de refus, donne les valeurs les plus proches.
+
 ## Notes rattrapées des 21-22/11/2026 (UEFN 43.x, GrassCutter, #10, #13, #20)
 
 Écrites à l'époque dans des PR de KB jamais fusionnées, reportées le 14/12/2026. Elles datent d'UEFN 43.x : l'API

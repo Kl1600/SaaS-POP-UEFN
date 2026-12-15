@@ -124,6 +124,8 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("session_output", "session", "GetVerseOutput"),
     ("props_get", "device", "ListClassicDeviceOptions"),
     ("props_set", "device", "SetClassicDeviceOption"),
+    // UEFN 44.00 (#1304) : les valeurs d'une option qui en a trop pour ListClassicDeviceOptions (ResetDelay : 118).
+    ("props_values", "device", "GetClassicDeviceOptionValues"),
     // UEFN 44.00 (#999) : catalogue des appareils posables (classiques et Verse).
     ("device_assets", "device", "ListDeviceAssets"),
     ("verse_props_list", "device", "ListDeviceProperties"),
@@ -890,7 +892,18 @@ impl Mcp {
                             match self.call_tool(&t, json!({ "devicePath": { "refPath": id }, "optionName": k, "value": val })).await {
                                 Ok(_) => avance = true,
                                 Err(e) if option_inactive(&e.to_string()) => inactives.push((k, val, Some(e))),
-                                Err(e) => bail!("option {k} : {}", err.map(|x| format!("{x} ; {e}")).unwrap_or_else(|| e.to_string())),
+                                Err(e) => {
+                                    // Nombre écrit autrement que les valeurs permises (« 0.250000 », 0.25) : on
+                                    // réessaie sous leur forme (« 0.25 »), sinon l'erreur donne les plus proches (#1304).
+                                    if let Some(n) = valeur_normalisee(&val).filter(|n| *n != val) {
+                                        if self.call_tool(&t, json!({ "devicePath": { "refPath": id }, "optionName": k, "value": n })).await.is_ok() {
+                                            avance = true;
+                                            continue;
+                                        }
+                                    }
+                                    let aide = self.valeurs_proches(&id, &k, &val).await;
+                                    bail!("option {k} : {}{aide}", err.map(|x| format!("{x} ; {e}")).unwrap_or_else(|| e.to_string()))
+                                }
                             }
                         }
                         if inactives.is_empty() {
@@ -995,13 +1008,67 @@ impl Mcp {
             )
             .await
             .map_err(|e| trop_d_options(&e.to_string()).unwrap_or(e))?;
-        let list: Value = serde_json::from_str(txt.trim()).map_err(|_| {
+        let mut list: Value = serde_json::from_str(txt.trim()).map_err(|_| {
             anyhow!(
                 "réponse illisible : {}",
                 txt.chars().take(200).collect::<String>()
             )
         })?;
+        // Lecture filtrée (#1304) : les valeurs que ListClassicDeviceOptions laisse de côté (trop nombreuses) sont
+        // lues une option à la fois, pour que l'agent voie le format exact (« 0.25 », pas « 0.250000 »).
+        if !nom.is_empty() {
+            if let Some(tv) = self.known("props_values") {
+                let n = list.as_array().map(|l| l.len()).unwrap_or(0);
+                for o in list
+                    .as_array_mut()
+                    .into_iter()
+                    .flatten()
+                    .take(if n <= 5 { n } else { 0 })
+                {
+                    let vide = o["allowedValues"].as_array().is_none_or(|a| a.is_empty());
+                    if vide && o["numAllowedValues"].as_u64().unwrap_or(0) > 0 {
+                        let opt = o["name"].as_str().unwrap_or("").to_string();
+                        if let Ok(t) = self.call_tool(&tv, json!({ "devicePath": { "refPath": id }, "optionName": opt, "labelFilter": "" })).await {
+                            if let Ok(v) = serde_json::from_str::<Value>(t.trim()) {
+                                if v.is_array() {
+                                    o["allowedValues"] = v;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Ok(list)
+    }
+
+    /// Les valeurs permises d'une option les plus proches de `val` (#1304), pour l'erreur d'une valeur refusée.
+    async fn valeurs_proches(&mut self, id: &str, opt: &str, val: &str) -> String {
+        let Some(tv) = self.known("props_values") else {
+            return String::new();
+        };
+        let Ok(t) = self
+            .call_tool(
+                &tv,
+                json!({ "devicePath": { "refPath": id }, "optionName": opt, "labelFilter": "" }),
+            )
+            .await
+        else {
+            return String::new();
+        };
+        let liste: Vec<(String, String)> = serde_json::from_str::<Value>(t.trim())
+            .ok()
+            .and_then(|v| v.as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .map(|x| {
+                (
+                    x["value"].as_str().unwrap_or("").to_string(),
+                    x["label"].as_str().unwrap_or("").to_string(),
+                )
+            })
+            .collect();
+        proches(&liste, val)
     }
 
     /// Pose un appareil et rend l'identifiant de l'acteur créé.
@@ -1200,8 +1267,18 @@ ITEMS = json.loads({})
         })
     }
 
-    pub async fn duplicate(&mut self, ids: &[String]) -> Result<Vec<String>> {
-        let code = format!("IDS = {}\n{}", serde_json::to_string(ids)?, PY_DUP);
+    pub async fn duplicate(
+        &mut self,
+        ids: &[String],
+        count: u64,
+        offset: [f64; 3],
+    ) -> Result<Vec<String>> {
+        let code = format!(
+            "IDS = {}\nCOUNT = {count}\nOFFSET = {}\n{}",
+            serde_json::to_string(ids)?,
+            serde_json::to_string(&offset)?,
+            PY_DUP
+        );
         let out = self.python(&code).await?;
         let line = out
             .lines()
@@ -1628,6 +1705,50 @@ ITEMS = json.loads({})
             .await
             .map(|_| ())
     }
+}
+
+/// Un nombre écrit sous la forme des valeurs permises d'UEFN (#1304) : « 0.250000 » ou 0.25 → « 0.25 », 1 → « 1.0 ».
+fn valeur_normalisee(val: &str) -> Option<String> {
+    let f: f64 = val.trim().parse().ok()?;
+    f.is_finite().then(|| format!("{f:?}"))
+}
+
+/// Texte d'aide d'une valeur refusée (#1304) : les 3 valeurs permises les plus proches d'un nombre, sinon les 10
+/// premières ; vide si la liste est vide.
+fn proches(liste: &[(String, String)], val: &str) -> String {
+    if liste.is_empty() {
+        return String::new();
+    }
+    let mut l: Vec<&(String, String)> = liste.iter().collect();
+    let n = val.trim().parse::<f64>().ok();
+    if let Some(n) = n {
+        l.sort_by(|a, b| {
+            let d = |x: &str| x.parse::<f64>().map(|v| (v - n).abs()).unwrap_or(f64::MAX);
+            d(&a.0).total_cmp(&d(&b.0))
+        });
+    }
+    let garde = if n.is_some() { 3 } else { 10 };
+    let txt: Vec<String> = l
+        .iter()
+        .take(garde)
+        .map(|(v, lab)| {
+            if lab.is_empty() || lab == v {
+                v.clone()
+            } else {
+                format!("{v} ({lab})")
+            }
+        })
+        .collect();
+    format!(
+        ". {} sur {} valeurs permises : {}",
+        if n.is_some() {
+            "Les plus proches"
+        } else {
+            "Les premières"
+        },
+        liste.len(),
+        txt.join(", ")
+    )
 }
 
 /// `GetSessionStatus` : « Connected » (session en cours), « Disconnected » sinon.
@@ -2611,10 +2732,16 @@ if targets:
 print('SEL=%d' % len(targets))
 "#;
 
+/// Copies `COUNT` fois des acteurs `IDS`, la copie i décalée de i × `OFFSET` cm par rapport à l'original (#1304 ;
+/// `duplicate_actors` d'UEFN 44.00 applique bien le décalage, vérifié le 15/12/2026 sur GrassCutter).
 const PY_DUP: &str = r#"import unreal, json
 sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 src = [a for a in sub.get_all_level_actors() if a.get_path_name() in IDS]
-new = sub.duplicate_actors(src, None, unreal.Vector(300, 0, 0))
+new = []
+for i in range(1, COUNT + 1):
+    for a in sub.duplicate_actors(src, None, unreal.Vector(OFFSET[0] * i, OFFSET[1] * i, OFFSET[2] * i)):
+        a.modify()
+        new.append(a)
 print(json.dumps([a.get_path_name() for a in new]))
 "#;
 
@@ -3243,6 +3370,35 @@ mod tests_tags_verse {
         assert!(
             PY_FICHE.contains("'verse_tags': verse_tags") && PY_FICHE.contains("internal_tags")
         );
+    }
+}
+
+#[cfg(test)]
+mod tests_valeurs_options {
+    use super::*;
+
+    /// #1304 : un nombre réécrit comme les valeurs permises d'UEFN (relevées le 15/12/2026 sur ResetDelay), et les
+    /// plus proches dans l'erreur.
+    #[test]
+    fn nombres_et_valeurs_proches() {
+        assert_eq!(valeur_normalisee("0.250000").as_deref(), Some("0.25"));
+        assert_eq!(valeur_normalisee("1").as_deref(), Some("1.0"));
+        assert_eq!(valeur_normalisee(" 2.5 ").as_deref(), Some("2.5"));
+        assert_eq!(valeur_normalisee("INSTANT"), None);
+        let l: Vec<(String, String)> = [
+            ("0.0", "INSTANT"),
+            ("0.25", "0.25 SECOND"),
+            ("0.5", "0.5 SECOND"),
+            ("1.0", "1 SECOND"),
+        ]
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+        let m = proches(&l, "0.2");
+        assert!(m.contains("0.25 (0.25 SECOND), 0.0 (INSTANT), 0.5"), "{m}");
+        assert!(m.contains("sur 4 valeurs"));
+        assert!(proches(&l, "rouge").contains("Les premières"));
+        assert_eq!(proches(&[], "1"), "");
     }
 }
 

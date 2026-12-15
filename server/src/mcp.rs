@@ -346,7 +346,7 @@ fn tools() -> Value {
         tool("create_material_instance", "Crée une instance de matériau (MI_…) dans /<projet>/POP/Materiaux/, ou change les valeurs d'une instance existante (#1311). parent : nom (cherché dans le projet) ou chemin du matériau, ex. M_Herbe (obligatoire pour une instance neuve). params : { Paramètre: valeur } : nombre (scalaire), couleur « #RRGGBB » (sRGB, convertie) ou [r, g, b, a] (linéaire), chemin ou nom de texture. Un paramètre absent du parent est refusé avec la liste des paramètres. Journalisé et annulable : l'annulation retire l'instance neuve, ou remet les valeurs d'avant. Rend le chemin et les paramètres du parent.", json!({ "name": { "type": "string", "description": "Nom de l'instance, ex. MI_Herbe_Doree" }, "parent": { "type": "string" }, "params": { "type": "object" }, "task": task }), &["name"]),
         tool("set_mesh_material", "Pose un matériau ou une instance sur un emplacement de matériau de static meshes (#1311), sans passer par Verse. Change l'asset mesh : toutes ses copies posées dans le niveau changent. meshes : 1 à 100 chemins, noms ou motifs avec * (ex. [\"Touffe4_*\"], 200 meshes au plus en tout). slot : nom (ex. Herbe) ou numéro de l'emplacement (0 par défaut) ; un emplacement inconnu est refusé avec la liste des emplacements. material : nom ou chemin. Journalisé et annulable : l'annulation remet le matériau d'avant de chaque mesh.", json!({ "meshes": { "type": "array", "items": { "type": "string" } }, "slot": { "type": ["string", "integer"] }, "material": { "type": "string" }, "task": task }), &["meshes", "material"]),
         tool("import_asset", "Importe un fichier (FBX, OBJ, PNG, JPG, TGA, WAV, OGG, MP3 ; 200 Mo au plus) dans le projet UEFN ouvert. local_path : chemin du fichier sur le PC d'UEFN (ex. le FBX rendu par blender_build, après avoir vérifié son aperçu et ses dimensions, et seulement si l'humain le veut ; un mesh par objet du FBX, collisions UCX_ comprises ; ses textures T_*.png sont importées dans le même dossier, suivez la consigne rendue) ; ou asset_id : un asset de la bibliothèque POP (trouvé avec search_library ; un asset en dossier importe tous ses fichiers, mesh et textures) ; ou url : adresse sur le serveur POP. folder : dossier du Content Browser (facultatif, sinon /<projet>/POP). Journalisé ; l'annulation retire l'asset s'il n'est pas utilisé.", json!({ "asset_id": { "type": "integer" }, "local_path": { "type": "string" }, "url": { "type": "string" }, "filename": { "type": "string" }, "folder": { "type": "string" }, "task": task }), &[]),
-        tool("duplicate_actors", "Duplique des acteurs. Passez tous les ids en UN SEUL appel : un appel par acteur est très lent dans UEFN.", json!({ "ids": ids }), &["ids"]),
+        tool("duplicate_actors", "Duplique des acteurs. Passez tous les ids en UN SEUL appel : un appel par acteur est très lent dans UEFN. count : nombre de copies de chaque acteur (1 à 50, 1 par défaut ; un id en double dans ids est refusé) ; offset : [x, y, z] en cm, la copie i est posée à i × offset de l'original ([300, 0, 0] par défaut). Une seule action : l'annulation retire toutes les copies.", json!({ "ids": ids, "count": { "type": "integer" }, "offset": { "type": "array", "items": { "type": "number" } } }), &["ids"]),
         tool("delete_actors", "Supprime des acteurs. Passez tous les ids à supprimer en UN SEUL appel (list_actors les donne) : un appel par acteur est très lent dans UEFN. La suppression est faite aussitôt, journalisée et restaurable depuis le journal (undo_action) ; jamais sur un acteur verrouillé dans Lore par un autre.", json!({ "ids": ids }), &["ids"]),
         tool("check_level", "Vérifie le niveau sur le dernier état connu : références d'appareils vers un acteur absent (bloquant), réglages non reliés, options réglées sans effet, tags Verse inutilisés. Chaque problème a sa gravité, l'acteur et une explication.", json!({}), &[]),
         tool("list_verse_files", "Liste les fichiers .verse du projet.", json!({}), &[]),
@@ -363,7 +363,7 @@ fn tools() -> Value {
         tool("start_session", "Démarre la session de test UEFN (peut prendre plusieurs minutes). Un seul appel : attendez sa réponse, ne le relancez jamais pendant un lancement (le relais refuse un second lancement et ne lance rien si la session tourne déjà). Faites save_level avant. Ensuite : push_to_session après une modification, session_output pour lire les Print et les erreurs.", json!({}), &[]),
         tool("stop_session", "Arrête la session de test UEFN.", json!({}), &[]),
         tool("session_output", "Lit la sortie Verse de la session de test : Print et erreurs, avec horodatage, fichier, ligne et runId de la partie. pattern : texte cherché (facultatif) ; max_results (100 par défaut) ; cursor : reprendre après la dernière lecture (renvoyé par l'appel précédent).", json!({ "pattern": { "type": "string" }, "max_results": { "type": "integer" }, "cursor": {} }), &[]),
-        tool("push_to_session", "Pousse les changements dans la session de test.", json!({}), &[]),
+        tool("push_to_session", "Pousse les changements dans la session de test : Push Changes complet (acteurs, composants, tags Verse et Verse). La compilation avec envoi rapide de l'éditeur Verse ne pousse que le Verse : après un changement d'acteurs, utilisez push_to_session.", json!({}), &[]),
         tool("save_level", "Enregistre le niveau dans UEFN.", json!({}), &[]),
         tool("lore_checkin", "Archive dans Lore avec un message. « #n ce qui a été fait » (ou « #3 #5 … ») au début : seulement quand chaque point de la tâche est rempli ; chaque tâche UEFN en cours citée au début passe alors à done, sauf si votre question ask_user attend encore sa réponse (tasks_kept_open le dit). Pour archiver une étape sans finir : « Étape #n : … » (sans #n au début).", json!({ "message": { "type": "string" } }), &["message"]),
         tool("list_tasks", "Liste les tâches de la map (numéro, titre, statut, étiquette, personne, jour prévu, dépendances en attente ; agent : l'agent qui la tient en ce moment, assigned_agent : celui à qui elle est attribuée). Filtres facultatifs : status (todo, doing, blocked, done), mine (vos tâches seulement), query (texte).", json!({ "status": { "type": "string" }, "mine": { "type": "boolean" }, "query": { "type": "string" } }), &[]),
@@ -2078,7 +2078,15 @@ async fn call_outil(
             )
             .await
         }
-        "duplicate_actors" => exec(st, o(), "actor_duplicate", json!({ "ids": a["ids"] })).await,
+        "duplicate_actors" => {
+            exec(
+                st,
+                o(),
+                "actor_duplicate",
+                json!({ "ids": a["ids"], "count": a["count"], "offset": a["offset"] }),
+            )
+            .await
+        }
         "delete_actors" => {
             ctx.require(Role::Member)?;
             let ids: Vec<String> = a["ids"]
@@ -2166,7 +2174,14 @@ async fn call_outil(
             )
             .await
         }
-        "push_to_session" => exec(st, o(), "push_session", json!({})).await,
+        "push_to_session" => {
+            let mut r = exec(st, o(), "push_session", json!({})).await?;
+            // #1304 : dire ce qui est parti, pour ne pas confondre avec l'envoi rapide (Verse seul) de l'éditeur Verse.
+            if r.is_object() {
+                r["pousse"] = json!("Push Changes complet : acteurs, composants, tags Verse et Verse sont dans la session.");
+            }
+            Ok(r)
+        }
         "save_level" => exec(st, o(), "save_level", json!({})).await,
         "lore_checkin" => exec(st, o(), "lore_checkin", json!({ "message": a["message"] })).await,
         "read_journal" => {
@@ -3688,6 +3703,14 @@ fn options_view(id: &str, list: &Value, detail: bool) -> Value {
             } else if o["minValue"].as_str().is_some_and(|m| !m.is_empty()) {
                 v["min"] = o["minValue"].clone();
                 v["max"] = o["maxValue"].clone();
+            }
+            // #1304 : trop de valeurs pour la liste complète (ResetDelay : 118) ; une lecture filtrée les donne.
+            if permises.is_empty() && o["numAllowedValues"].as_u64().unwrap_or(0) > 0 {
+                v["num_allowed"] = o["numAllowedValues"].clone();
+                v["allowed_hint"] = json!(format!(
+                    "{} valeurs permises : get_device_options avec filter: \"{}\" pour les lire (format exact, ex. 0.25).",
+                    o["numAllowedValues"], o["name"].as_str().unwrap_or("")
+                ));
             }
             if detail {
                 v["description"] = o["description"].clone();

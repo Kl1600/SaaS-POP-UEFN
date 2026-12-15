@@ -706,7 +706,15 @@ impl Link {
             }
             "actor_duplicate" => {
                 self.need_uefn()?;
-                let crees = self.mcp.duplicate(&ids).await?;
+                let o = |i: usize, d: f64| a["offset"][i].as_f64().unwrap_or(d);
+                let crees = self
+                    .mcp
+                    .duplicate(
+                        &ids,
+                        a["count"].as_u64().unwrap_or(1).clamp(1, 50),
+                        [o(0, 300.0), o(1, 0.0), o(2, 0.0)],
+                    )
+                    .await?;
                 out["created_ids"] = json!(crees);
                 self.changes(&mut out, &crees).await?;
             }
