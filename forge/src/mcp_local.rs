@@ -119,6 +119,18 @@ const CHANGENT_L_AGENT: &[&str] = &[
     "next_task",
 ];
 
+/// L'appel relayé au VPS change la tâche tenue par l'agent : les outils de `CHANGENT_L_AGENT`, une tâche créée et
+/// prise d'un coup (`create_task { claim: true }`, #1318) et le passage d'une tâche à « faite », qui la libère.
+fn change_l_agent(corps: &[u8]) -> bool {
+    appel(corps)
+        .map(|(n, a)| {
+            CHANGENT_L_AGENT.contains(&n.as_str())
+                || (n == "create_task" && a["claim"] == true)
+                || (n == "set_task_status" && a["status"] == "done")
+        })
+        .unwrap_or(false)
+}
+
 /// Nom de l'outil d'un appel `tools/call` (un seul message), et ses arguments.
 fn appel(corps: &[u8]) -> Option<(String, serde_json::Value)> {
     let v: serde_json::Value = serde_json::from_slice(corps).ok()?;
@@ -276,9 +288,7 @@ async fn relayer(State(e): State<Etat>, methode: Method, h: HeaderMap, corps: By
             }
         }
     }
-    let change_l_agent = appel(&corps)
-        .map(|(n, _)| CHANGENT_L_AGENT.contains(&n.as_str()))
-        .unwrap_or(false);
+    let change_l_agent = change_l_agent(&corps);
     let cible = url_selon(false, &crate::serveur(&e.app));
     let mut req = e.http.request(methode, &cible).body(corps);
     for n in VERS_POP {
@@ -422,6 +432,38 @@ mod tests {
         for n in ["claim_task", "use_map", "read_messages", "next_task"] {
             assert_eq!(outil_local(appel(n, v.clone()).as_bytes()), None, "{n}");
         }
+    }
+
+    /// #1318 : après une création avec prise (ou une tâche passée à « faite ») relayée au VPS, Forge recopie ses agents.
+    #[test]
+    fn recopie_des_agents() {
+        let appel = |n: &str, a: serde_json::Value| {
+            serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": n, "arguments": a } })
+                .to_string()
+        };
+        let oui = |n: &str, a: serde_json::Value| change_l_agent(appel(n, a).as_bytes());
+        assert!(oui(
+            "create_task",
+            serde_json::json!({ "title": "t", "claim": true })
+        ));
+        assert!(!oui("create_task", serde_json::json!({ "title": "t" })));
+        assert!(!oui(
+            "create_task",
+            serde_json::json!({ "title": "t", "claim": false })
+        ));
+        assert!(oui(
+            "set_task_status",
+            serde_json::json!({ "number": 3, "status": "done" })
+        ));
+        assert!(!oui(
+            "set_task_status",
+            serde_json::json!({ "number": 3, "status": "doing" })
+        ));
+        for n in ["claim_task", "use_map", "release_task", "next_task"] {
+            assert!(oui(n, serde_json::json!({})), "{n}");
+        }
+        assert!(!oui("update_actors", serde_json::json!({})));
+        assert!(!change_l_agent(b"pas du json"));
     }
 
     #[test]
