@@ -667,6 +667,17 @@ avant la sortie de v44.00 (issue à part).
   (`%LOCALAPPDATA%\UnrealEditorFortnite\Saved\VerseProject\<projet>\Digests\<id>-Assets\…digest.verse`) :
   `M_X := class(material)` avec `var Vitesse:float`…
 
+## Lire le graphe d'un matériau (#1312, **vérifié avec le vrai UEFN le 15/12/2026**, GrassCutter)
+
+- `MaterialEditingLibrary.get_material_expressions(m)` rend les nodes ; `get_inputs_for_material_expression(m, e)` leurs
+  entrées dans l'ordre de `get_material_expression_input_names(e)` (`None` si vide) ;
+  `get_input_node_output_name_for_material_expression(e, src)` la sortie utilisée (`RGB`, `XYZ`…, vide = la première) ;
+  `get_material_property_input_node(m, MaterialProperty.MP_…)` les sorties du matériau ; `get_material_expression_node_position`.
+  `m.get_editor_property('expressions')` est refusé (propriété protégée).
+- `M_Herbe` relu ainsi : 39 nodes (le `OneMinus` du V retourné ajouté après #98), 37 liens, 4 sorties. C'est l'exemple de la
+  compétence `materiaux-uefn`, que `build_material` accepte tel quel (test `exemple_de_la_competence`).
+- Piège des FBX venus de Blender : V inversé dans UEFN ; un masque pied → pointe tiré de `TexCoord.G` passe par `OneMinus`.
+
 ## Instances de matériau et matériau d'un mesh (#1311, **vérifié avec le vrai UEFN le 14/12/2026**, GrassCutter)
 
 - `set_material_instance_scalar/vector/texture_parameter_value` rendent **`False` même quand la valeur est prise** :

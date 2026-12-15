@@ -343,6 +343,34 @@ mod tests {
         })
     }
 
+    /// #1312 : l'exemple M_Herbe de la compétence « materiaux-uefn » (graphe relu dans le vrai UEFN) est accepté tel quel.
+    #[test]
+    fn exemple_de_la_competence() {
+        let md = include_str!("../skills/materiaux-uefn.md");
+        let debut = md
+            .find(
+                "```json
+{ \"name\": \"M_Herbe\"",
+            )
+            .expect("exemple M_Herbe")
+            + 8;
+        let fin = debut
+            + md[debut..]
+                .find(
+                    "
+```",
+                )
+                .unwrap();
+        let a: serde_json::Value =
+            serde_json::from_str(&md[debut..fin]).expect("JSON de l'exemple");
+        let (_, resume) = verifier(&a).expect("exemple accepté");
+        assert_eq!(resume, "Matériau M_Herbe : 39 nodes, 37 liens, 4 entrée(s)");
+        for l in md.lines().filter(|l| l.starts_with("{ \"name\": \"MI_")) {
+            let i: serde_json::Value = serde_json::from_str(l).unwrap();
+            super::verifier_instance(&i).expect("instance acceptée");
+        }
+    }
+
     #[test]
     fn description_valide() {
         let (a, r) = verifier(&exemple()).unwrap();
