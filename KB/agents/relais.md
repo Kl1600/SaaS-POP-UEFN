@@ -455,3 +455,11 @@ Fait : cœur des actions UEFN (acteurs, réglages, Verse, session, annulation, j
 Reste : #1208 hors ligne ; lore_checkin, captures, imports, kits, habillage restent au VPS
 Piège : Forge < 0.3.103 ne sait pas écrire les catalogues de #1281 (task_id en uid) : il repasse tout par le VPS jusqu'à la mise à jour
 ```
+
+```
+FAIT | #1302 UEFN : poser et lire les tags Verse (Verse Tag Markup) | 15/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : update_actors verse_tags_add / verse_tags_remove (composant ajouté ou retiré par SubobjectDataSubsystem), verse_tags dans les fiches (get_actor, list_actors, query), components dans get_actor ; testé avec le vrai UEFN (GrassCutter, session : 0 → 1 → 0 bouton trouvé)
+Reste : l'Organiseur web pose encore « + tag du projet » en tag d'acteur (tags_add) ; #1323 (avertissements, liens inverses, aide)
+Piège : la propriété des tags est internal_tags (VerseTagTypeInfoContainer), pas tags ; voir KB/UEFN.md
+```

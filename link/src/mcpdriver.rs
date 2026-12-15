@@ -756,6 +756,27 @@ impl Mcp {
     /// (`{id: {option: valeur}}`, #1093) : POP s'en sert pour annuler.
     pub async fn patch(&mut self, patches: &Value) -> Result<Value> {
         self.check_verrous(&ids_des(patches)).await?;
+        // Tags Verse (#1302) : une classe tag inconnue (Verse pas compilé, nom faux) refuse tout, avant le moindre changement.
+        let noms = noms_tags_verse(patches);
+        if !noms.is_empty() {
+            let code = format!(
+                "import json\nNOMS = json.loads({})\n{}",
+                serde_json::to_string(&serde_json::to_string(&noms)?)?,
+                PY_TAGS_VERIF
+            );
+            let out = self.python(&code).await?;
+            let manque: Vec<String> = out
+                .lines()
+                .find_map(|l| l.strip_prefix("MANQUE="))
+                .and_then(|m| serde_json::from_str(m).ok())
+                .unwrap_or_default();
+            if !manque.is_empty() {
+                bail!(
+                    "classe tag Verse introuvable dans UEFN : {}. Déclarez-la dans un fichier .verse (nom := class(tag){{}}) et compilez (compile_verse), ou vérifiez le nom exact.",
+                    manque.join(", ")
+                );
+            }
+        }
         // Options d'appareils : DeviceToolset d'UEFN quand il existe, sinon outil trouvé par mots-clés, sinon Python.
         let mut patches = patches.clone();
         let mut avant = serde_json::Map::new();
@@ -926,7 +947,7 @@ impl Mcp {
         );
         let out = self.python(&code).await?;
         if let Some(f) = out.lines().find_map(|l| l.strip_prefix("FAILED=")) {
-            bail!("UEFN a refusé ces options : {}", f.replace('|', " ; "));
+            bail!("UEFN a refusé ces changements : {}", f.replace('|', " ; "));
         }
         Ok(Value::Object(avant))
     }
@@ -1348,6 +1369,21 @@ ITEMS = json.loads({})
     }
 
     /// Options réelles d'un appareil (outil « Device » d'UEFN MCP).
+    /// Composants de l'acteur `id` (#1302) : `[{name, class}]`, pour `get_actor`.
+    pub async fn components(&mut self, id: &str) -> Result<Value> {
+        let code = format!("ID = {}\n{}", serde_json::to_string(id)?, PY_COMPOSANTS);
+        let out = self.python(&code).await?;
+        let v: Value = out
+            .lines()
+            .find_map(|l| l.strip_prefix("COMPOSANTS="))
+            .and_then(|m| serde_json::from_str(m).ok())
+            .ok_or_else(|| anyhow!("UEFN n'a pas rendu les composants de l'acteur."))?;
+        if v.is_null() {
+            bail!("Acteur introuvable dans le niveau : {id}");
+        }
+        Ok(v)
+    }
+
     pub async fn device_props(&mut self, id: &str, name: &str) -> Result<Value> {
         if self.device_tools() {
             return self.device_props_uefn(id).await;
@@ -2156,6 +2192,18 @@ print('CAPTURE=' + json.dumps({'secours': 1}))
 /// Fiche d'un acteur pour l'Organiseur (#686 : partagée par la liste complète et la liste par identifiants).
 pub(crate) const PY_FICHE: &str = r#"import unreal, json
 sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+# Tags Verse (#1302) : classes tag rangées dans le composant VerseTagMarkupComponent (propriété internal_tags,
+# struct VerseTagTypeInfoContainer), seuls lus par FindCreativeObjectsWithTag ; a.tags (tags d'acteur) n'en fait pas partie.
+def tags_verse(a):
+    out = []
+    try:
+        for comp in a.get_components_by_class(unreal.VerseTagMarkupComponent):
+            for ti in comp.get_editor_property('internal_tags').get_editor_property('internal_tags') or []:
+                c = ti.get_editor_property('internal_tag')
+                if c and c.get_name() not in out: out.append(c.get_name())
+    except Exception:
+        pass
+    return out
 def fiche(a):
     t = a.get_actor_transform(); l = t.translation; r = t.rotation.rotator(); s = t.scale3d
     cls = a.get_class().get_name()
@@ -2175,19 +2223,12 @@ def fiche(a):
         bounds = {'center': [bo.x, bo.y, bo.z], 'extent': [be.x, be.y, be.z]}
     except Exception:
         bounds = None
-    try:
-        for comp in a.get_components_by_class(unreal.ActorComponent):
-            if 'TagMarkup' in comp.get_class().get_name():
-                for t in comp.get_editor_property('tags') or []:
-                    n = t.get_name() if hasattr(t, 'get_name') else str(t)
-                    if n and n not in tags: tags.append(n)
-    except Exception:
-        pass
+    verse_tags = tags_verse(a)
     # Fichier de l'acteur (acteur externe) : c'est lui que Lore réserve, pas l'identifiant de l'acteur (#787).
     try: pk = a.get_package().get_name()
     except Exception: pk = ''
     return {'id': a.get_path_name(), 'package': pk, 'name': a.get_actor_label(), 'type': kind, 'class': cls, 'verse_class': vcls, 'folder': str(a.get_folder_path()),
-                'hidden': bool(a.is_temporarily_hidden_in_editor()), 'tags': tags, 'bounds': bounds,
+                'hidden': bool(a.is_temporarily_hidden_in_editor()), 'tags': tags, 'verse_tags': verse_tags, 'bounds': bounds,
                 'transform': {'location': [l.x, l.y, l.z], 'rotation': [r.pitch, r.yaw, r.roll], 'scale': [s.x, s.y, s.z]},
                 'options': {}, 'props': {}, 'events': []}
 "#;
@@ -2248,6 +2289,36 @@ else:
     print('SALE=' + json.dumps({'count': len(noms), 'unmarked': non}))
 "#;
 
+/// Classes tag Verse `NOMS` introuvables dans le projet ouvert (#1302) : `/<montage>/_Verse.<nom>`.
+const PY_TAGS_VERIF: &str = r#"
+import unreal, json
+M = unreal.EditorLevelLibrary.get_editor_world().get_path_name().split('/')[1]
+print('MANQUE=' + json.dumps([n for n in NOMS if unreal.load_object(None, '/' + M + '/_Verse.' + n) is None]))
+"#;
+
+/// Composants d'un acteur (#1302) : nom et classe, dans l'ordre d'UEFN.
+const PY_COMPOSANTS: &str = r#"
+import unreal, json
+sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+a = [x for x in sub.get_all_level_actors() if x.get_path_name() == ID]
+print('COMPOSANTS=' + json.dumps([{'name': c.get_name(), 'class': c.get_class().get_name()} for c in a[0].get_components_by_class(unreal.ActorComponent)] if a else None))
+"#;
+
+/// Noms des tags Verse demandés dans des patchs (#1302), sans doublon.
+fn noms_tags_verse(patches: &Value) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for p in patches.as_array().into_iter().flatten() {
+        for n in p["changes"]["verse_tags"].as_array().into_iter().flatten() {
+            if let Some(n) = n.as_str() {
+                if !out.iter().any(|x| x == n) {
+                    out.push(n.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
 const PY_PATCH: &str = r#"import unreal
 # Sans modify(), un acteur changé par Python n'est pas marqué comme modifié : ni enregistré, ni archivé par Lore,
 # ni envoyé en session, et perdu à la fermeture d'UEFN (#763, vérifié dans UEFN). Le composant racine porte la
@@ -2261,6 +2332,37 @@ def marquer(a):
 FAILED = []
 sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 by_id = {a.get_path_name(): a for a in sub.get_all_level_actors()}
+# Tags Verse (#1302, vérifié avec le vrai UEFN le 15/12/2026) : la liste voulue remplace celle du composant
+# VerseTagMarkupComponent, ajouté par SubobjectDataSubsystem s'il manque ; une liste vide retire le composant.
+MONTAGE = unreal.EditorLevelLibrary.get_editor_world().get_path_name().split('/')[1]
+def tags_verse_poser(a, noms):
+    ss = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+    BL = unreal.SubobjectDataBlueprintFunctionLibrary
+    comps = [x.get_path_name() for x in a.get_components_by_class(unreal.VerseTagMarkupComponent)]
+    hs = ss.k2_gather_subobject_data_for_instance(a)
+    poignees = {}
+    for h in hs[1:]:
+        o = BL.get_object(BL.get_data(h))
+        if o and o.get_path_name() in comps: poignees[o.get_path_name()] = (h, o)
+    if not noms:
+        for h, o in poignees.values(): ss.k2_delete_subobject_from_instance(hs[0], h)
+        return
+    classes = []
+    for n in noms:
+        k = unreal.load_object(None, '/' + MONTAGE + '/_Verse.' + n)
+        if k is None: raise Exception('classe tag introuvable : ' + n)
+        classes.append(k.get_path_name())
+    if poignees:
+        comp = list(poignees.values())[0][1]
+    else:
+        h, why = ss.add_new_subobject(unreal.AddNewSubobjectParams(parent_handle=hs[0], new_class=unreal.VerseTagMarkupComponent))
+        if not BL.is_handle_valid(h): raise Exception('UEFN refuse d\'ajouter le composant Verse Tag Markup (' + str(why) + ')')
+        comp = BL.get_object(BL.get_data(h))
+    comp.modify()
+    it = comp.get_editor_property('internal_tags')
+    if not it.import_text('(InternalTags=(' + ','.join('(InternalTag="' + k + '")' for k in classes) + '))'):
+        raise Exception('UEFN refuse la liste de tags')
+    comp.set_editor_property('internal_tags', it)
 with unreal.ScopedEditorTransaction('POP'):
     for p in PATCHES:
         a = by_id.get(p['id'])
@@ -2278,6 +2380,9 @@ with unreal.ScopedEditorTransaction('POP'):
             a.set_actor_rotation(unreal.Rotator(roll=r[2], pitch=r[0], yaw=r[1]), False)
             a.set_actor_scale3d(unreal.Vector(*t['scale']))
         if 'tags' in c: a.tags = [unreal.Name(x) for x in c['tags']]
+        if 'verse_tags' in c:
+            try: tags_verse_poser(a, c['verse_tags'])
+            except Exception as e: FAILED.append('tags Verse : ' + str(e))
         if 'events' in c: FAILED.append('liens d\'événements : réglez-les dans les options de l\'appareil (« Quand … envoyer un événement à »)')
         for k, v in list(c.get('options', {}).items()) + list(c.get('props', {}).items()):
             try: a.set_editor_property(k, v)
@@ -3111,6 +3216,33 @@ mod t {
         assert!(!super::editeur_occupe(&anyhow::anyhow!(
             "UEFN n'a rien importé"
         )));
+    }
+}
+
+#[cfg(test)]
+mod tests_tags_verse {
+    use super::*;
+
+    /// #1302 : noms des tags Verse demandés, sans doublon ; les scripts Python les posent et les lisent.
+    #[test]
+    fn tags_verse_des_patchs() {
+        let p = json!([
+            { "id": "/a", "changes": { "verse_tags": ["danger_ramasser", "danger_poubelle"] } },
+            { "id": "/b", "changes": { "verse_tags": ["danger_ramasser"], "tags": ["x"] } },
+            { "id": "/c", "changes": { "verse_tags": [] } },
+        ]);
+        assert_eq!(
+            noms_tags_verse(&p),
+            vec!["danger_ramasser", "danger_poubelle"]
+        );
+        assert!(noms_tags_verse(&json!([{ "id": "/a", "changes": { "name": "A" } }])).is_empty());
+        assert!(
+            PY_PATCH.contains("if 'verse_tags' in c:")
+                && PY_PATCH.contains("k2_delete_subobject_from_instance")
+        );
+        assert!(
+            PY_FICHE.contains("'verse_tags': verse_tags") && PY_FICHE.contains("internal_tags")
+        );
     }
 }
 

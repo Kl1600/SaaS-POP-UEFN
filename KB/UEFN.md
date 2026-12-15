@@ -679,6 +679,23 @@ avant la sortie de v44.00 (issue à part).
 - Testé : 3 instances de `M_Herbe` (normale, dorée, arc-en-ciel ; `#FFCC00` → 1 / 0,6038 / 0 en linéaire), pose sur
   l'emplacement `Herbe` des 16 `Touffe4_*` puis retour : relevé identique avant et après. Tout a été retiré.
 
+## Tags Verse : composant Verse Tag Markup (#1302, **vérifié avec le vrai UEFN le 15/12/2026**, GrassCutter, UEFN 44.00)
+
+- `Actor.Tags` (ce que pose `tags_add`) n'est **pas** lu par `FindCreativeObjectsWithTag`. Verse ne lit que le composant
+  `VerseTagMarkupComponent` (`/Script/VerseTags.VerseTagMarkupComponent`, nom `VerseTagMarkup`).
+- Ses tags sont dans `internal_tags` : struct `VerseTagTypeInfoContainer` dont la propriété `internal_tags` est une liste de
+  `VerseTagTypeInfo { internal_tag: classe }`. Texte : `(InternalTags=((InternalTag="/Script/CoreUObject.VerseClass'/<montage>/_Verse.danger_poubelle'")))`.
+  Il n'y a **pas** de propriété `tags` (l'ancien code de `PY_FICHE` la lisait et échouait sans rien dire).
+- Classe tag `nom := class(tag){}` déclarée en tête d'un `.verse` : `unreal.load_object(None, '/<montage>/_Verse.<nom>')`
+  (`<montage>` = premier segment du chemin du monde) ; `None` si le nom est faux ou si Verse n'est pas compilé.
+- Ajout sur un acteur posé : `SubobjectDataSubsystem` (`get_engine_subsystem`), `k2_gather_subobject_data_for_instance(acteur)[0]`
+  comme parent, `add_new_subobject(AddNewSubobjectParams(parent_handle=…, new_class=unreal.VerseTagMarkupComponent))`,
+  objet par `SubobjectDataBlueprintFunctionLibrary.get_object(get_data(h))`. Puis `internal_tags.import_text(…)` et
+  `set_editor_property('internal_tags', …)`. Retrait : `k2_delete_subobject_from_instance(racine, h)` (rend 1).
+- Session de test : après `push_to_session` (PushChanges), le Verse trouve le bouton tagué (« TEST : 1 bouton(s) de test
+  rapide » au lieu de 0) ; après retrait et un nouveau push, il ne le trouve plus. Pas besoin d'un Push Changes complet.
+- Un composant retiré puis remis prend un autre nom (`VerseTagMarkup1`) : ne pas s'y fier, chercher par classe.
+
 ## Notes rattrapées des 21-22/11/2026 (UEFN 43.x, GrassCutter, #10, #13, #20)
 
 Écrites à l'époque dans des PR de KB jamais fusionnées, reportées le 14/12/2026. Elles datent d'UEFN 43.x : l'API
