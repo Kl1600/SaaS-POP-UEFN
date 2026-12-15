@@ -161,12 +161,15 @@ Une branche longue qui mélange plusieurs sujets ne se relit pas, ne se teste pa
   `server/migrations/`. On ne modifie jamais une migration existante (le CI le refuse).
 - **`web/dist` est versionné** : après un changement dans `web/`, reconstruisez (`npm run build`) et commitez
   `web/dist` (le CI vérifie qu'il est à jour).
-- **POP Forge** (qui embarque le relais `link/`, décision du 26/11) : après un changement dans `link/` ou `forge/`, le
+- **POP Forge** (qui embarque le relais `link/`, décision du 26/11, et le serveur `server/`, #1212) : après un changement
+  dans `link/`, `forge/` ou le code compilé du serveur (`server/src`, `migrations`, `skills`, `data`, `assets`,
+  `Cargo.toml`, `Cargo.lock`, #1317), le
   workflow « relais Windows » (#358) reconstruit l'installateur sous Windows et pousse sur la branche un commit avec
   `web/public/downloads/pop-forge-setup.exe` et `web/dist` à jour. Attendez ce commit (`git pull --rebase` sur votre
   branche) avant `done`. À la main seulement s'il échoue. `pop-link.exe` n'est plus proposé au téléchargement.
   Augmentez aussi `version` dans `forge/tauri.conf.json` : c'est elle qui déclenche la mise à jour automatique de Forge
-  chez les utilisateurs (#79), et le CI refuse un changement de `forge/` ou `link/` sans nouvelle version.
+  chez les utilisateurs (#79), et le CI refuse un de ces changements sans nouvelle version (et sans entrée dans
+  `forge/NOUVEAUTES.md`).
 
 ### Vérifier avant `review`
 ```

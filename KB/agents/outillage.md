@@ -42,3 +42,11 @@ Fait : KB/ARCHI-FORGE-INTERFACE.md : LOCAL servi en local, VPS/MIXTE relayés pa
 Reste : #1289, #1290, #1291 (serveur), #1292 (relais), puis #1207
 Bloque : rien
 ```
+
+```
+FAIT | #1317 Outillage · « relais Windows » et la règle de version couvrent le serveur embarqué | 15/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : relais-windows.yml se déclenche aussi sur server/src, migrations, skills, data, assets, Cargo.toml/lock (tous compilés dans Forge) ; ci.yml : relais_src et règle de version idem ; AGENTS.md §5
+Reste : rien
+Piège : depuis #1317, toute branche qui touche ces dossiers de server/ demande une nouvelle version de Forge, une entrée dans forge/NOUVEAUTES.md et le commit du workflow « relais Windows »
+```
