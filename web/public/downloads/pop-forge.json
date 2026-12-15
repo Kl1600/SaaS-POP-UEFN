@@ -1,1 +1,1 @@
-{"version": "0.3.115", "date": "2026-12-15", "notes": "· Une tâche créée et prise par un agent est tout de suite reconnue par Forge : ses actions UEFN ne sont plus refusées."}
+{"version": "0.3.116", "date": "2026-12-15", "notes": "· Juste après la prise d'une tâche, les actions de l'agent restent sur votre PC au lieu de partir sur le serveur."}
