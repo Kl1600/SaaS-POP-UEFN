@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.115 · 15/12/2026
+- Une tâche créée et prise par un agent est tout de suite reconnue par Forge : ses actions UEFN ne sont plus refusées.
+
 ## 0.3.114 · 15/12/2026
 - Copies multiples et alignées en une action ; les délais et autres options à valeurs nombreuses se règlent sans erreur de format.
 
