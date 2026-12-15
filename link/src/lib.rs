@@ -737,6 +737,10 @@ impl Link {
                     )
                     .await?;
             }
+            "actor_components" => {
+                self.need_uefn()?;
+                out["components"] = self.mcp.components(a["id"].as_str().unwrap_or("")).await?;
+            }
             "device_catalog" => {
                 self.need_uefn()?;
                 out["catalog"] = self.mcp.device_catalog().await?;

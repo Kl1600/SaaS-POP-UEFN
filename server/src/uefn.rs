@@ -1346,6 +1346,17 @@ async fn prepare(
                 return Err(bad("Sélection vide ou trop grande."));
             }
             let ch = args["changes"].clone();
+            // Classes tag déclarées dans les fichiers Verse du projet (digest du relais) : vide si inconnues.
+            let declares: Vec<String> = if ch["verse_tags_add"].is_array() {
+                let t: Option<String> =
+                    sqlx::query_scalar("SELECT tags FROM uefn_state WHERE map_id = ?")
+                        .bind(mid)
+                        .fetch_optional(&st.db)
+                        .await?;
+                noms_de(&serde_json::from_str(&t.unwrap_or_default()).unwrap_or(Value::Null))
+            } else {
+                vec![]
+            };
             let mut patches = vec![];
             let mut undo = vec![];
             let mut lines = vec![];
@@ -1461,6 +1472,19 @@ async fn prepare(
                         "{name} · tags : {} → {}",
                         before.join(", "),
                         tags.join(", ")
+                    ));
+                }
+                if ch["verse_tags_add"].is_array() || ch["verse_tags_remove"].is_array() {
+                    // Tags Verse (#1302) : la liste voulue part au relais, l'annulation remet celle d'avant
+                    // (vide : le composant Verse Tag Markup est retiré).
+                    let before = noms_de(&a["verse_tags"]);
+                    let vt = tags_verse_voulus(&before, &ch, &declares)?;
+                    p["verse_tags"] = json!(vt);
+                    u["verse_tags"] = json!(before);
+                    lines.push(format!(
+                        "{name} · tags Verse : {} → {}",
+                        before.join(", "),
+                        vt.join(", ")
                     ));
                 }
                 if ch["events"].is_array() {
@@ -2486,6 +2510,59 @@ async fn run_action(
 /// Un réglage @editable garde son type : un entier reste entier, un booléen reste un booléen, un texte reste un
 /// texte. UEFN arrondirait 2,5 en 2 sans rien dire (vérifié le 18/11/2026) : POP refuse avant d'envoyer.
 /// Une valeur actuelle inconnue (null, référence) ne bloque rien : UEFN tranche.
+/// Liste de textes d'une valeur JSON (les autres éléments sont ignorés).
+fn noms_de(v: &Value) -> Vec<String> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str().map(String::from))
+        .collect()
+}
+
+/// Tags Verse voulus après `verse_tags_add` / `verse_tags_remove` (#1302). Un nom doit être un identifiant Verse ;
+/// s'il n'est pas dans `declares` (classes `nom := class(tag){}` du projet, quand on les connaît), refusé avec la
+/// liste des tags du projet.
+fn tags_verse_voulus(
+    avant: &[String],
+    ch: &Value,
+    declares: &[String],
+) -> Result<Vec<String>, AppError> {
+    let mut out = avant.to_vec();
+    for key in ["verse_tags_add", "verse_tags_remove"] {
+        if !ch[key].is_null()
+            && !ch[key]
+                .as_array()
+                .is_some_and(|l| l.iter().all(|x| x.is_string()))
+        {
+            return Err(bad(format!(
+                "{key} : une liste de noms de classes tag Verse."
+            )));
+        }
+    }
+    for n in noms_de(&ch["verse_tags_add"]) {
+        let ok = n.len() <= 100
+            && n.chars()
+                .next()
+                .is_some_and(|c| c.is_alphabetic() || c == '_')
+            && n.chars().all(|c| c.is_alphanumeric() || c == '_');
+        if !ok {
+            return Err(bad(format!("Nom de tag Verse invalide : « {n} » (identifiant Verse attendu, ex. danger_ramasser).")));
+        }
+        if !declares.is_empty() && !declares.contains(&n) {
+            return Err(bad(format!(
+                "Tag Verse inconnu : « {n} ». Tags déclarés dans le projet : {}. Un nouveau tag se déclare dans un fichier .verse (« {n} := class(tag){{}} ») puis compile_verse.",
+                declares.join(", ")
+            )));
+        }
+        if !out.contains(&n) {
+            out.push(n);
+        }
+    }
+    let rm = noms_de(&ch["verse_tags_remove"]);
+    out.retain(|t| !rm.contains(t));
+    Ok(out)
+}
+
 fn check_prop_type(k: &str, cur: &Value, new: &Value) -> Result<(), AppError> {
     let int = |v: &Value| v.is_i64() || v.is_u64();
     let expected = if int(cur) {
@@ -3021,6 +3098,35 @@ fn remettre_options(patches: &mut Value, avant: &Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1302 : tags Verse voulus, nom invalide ou non déclaré refusé, retrait.
+    #[test]
+    fn tags_verse() {
+        let d = vec!["danger_ramasser".to_string(), "danger_poubelle".to_string()];
+        let avant = vec!["danger_poubelle".to_string()];
+        let r = tags_verse_voulus(
+            &avant,
+            &json!({ "verse_tags_add": ["danger_ramasser", "danger_poubelle"] }),
+            &d,
+        )
+        .unwrap();
+        assert_eq!(r, vec!["danger_poubelle", "danger_ramasser"]);
+        let r = tags_verse_voulus(&r, &json!({ "verse_tags_remove": ["danger_poubelle"] }), &d)
+            .unwrap();
+        assert_eq!(r, vec!["danger_ramasser"]);
+        assert!(tags_verse_voulus(&avant, &json!({ "verse_tags_add": ["inconnu"] }), &d).is_err());
+        assert!(
+            tags_verse_voulus(&avant, &json!({ "verse_tags_add": ["pas un nom"] }), &[]).is_err()
+        );
+        assert!(
+            tags_verse_voulus(&avant, &json!({ "verse_tags_add": "danger_ramasser" }), &d).is_err()
+        );
+        // Tags du projet inconnus : le relais vérifie dans UEFN.
+        assert_eq!(
+            tags_verse_voulus(&[], &json!({ "verse_tags_add": ["autre"] }), &[]).unwrap(),
+            vec!["autre"]
+        );
+    }
 
     /// #1094 : l'annulation reprend les valeurs d'avant rendues par le relais ; une valeur inconnue n'est pas renvoyée.
     #[test]
