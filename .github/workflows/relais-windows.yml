@@ -1,5 +1,5 @@
 # Installateur de POP Forge recompilé sous Windows (#358, #80). Les agents IA ne peuvent pas compiler pour Windows : quand une
-# branche de tâche change le relais (link/) ou Forge (forge/), ce workflow construit l'installateur sur un runner Windows, le
+# branche de tâche change le relais (link/), Forge (forge/) ou le serveur qu'il embarque (server/, #1317), ce workflow construit l'installateur sur un runner Windows, le
 # copie dans web/public/downloads/, reconstruit web/dist (sous Linux, fins de ligne LF) et pousse un commit sur la même branche.
 # pop-link.exe n'est plus proposé au téléchargement : POP Forge le remplace (#404).
 # Rien n'est jamais poussé sur main ; le commit du robot ne touche pas link/, donc pas de boucle.
@@ -23,6 +23,14 @@ on:
       - 'forge/tauri.conf.json'
       - 'forge/tauri.windows.conf.json'
       - 'forge/build.rs'
+      # Forge embarque pop-server (serveur local et MCP local, #1212) : un changement du serveur change Forge (#1317).
+      - 'server/src/**'
+      - 'server/migrations/**'
+      - 'server/skills/**'
+      - 'server/data/**'
+      - 'server/assets/**'
+      - 'server/Cargo.toml'
+      - 'server/Cargo.lock'
   workflow_dispatch:
 
 permissions:
