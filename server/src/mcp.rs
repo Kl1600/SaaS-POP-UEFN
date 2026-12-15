@@ -3704,6 +3704,14 @@ fn options_view(id: &str, list: &Value, detail: bool) -> Value {
                 v["min"] = o["minValue"].clone();
                 v["max"] = o["maxValue"].clone();
             }
+            // #1304 : trop de valeurs pour la liste complète (ResetDelay : 118) ; une lecture filtrée les donne.
+            if permises.is_empty() && o["numAllowedValues"].as_u64().unwrap_or(0) > 0 {
+                v["num_allowed"] = o["numAllowedValues"].clone();
+                v["allowed_hint"] = json!(format!(
+                    "{} valeurs permises : get_device_options avec filter: \"{}\" pour les lire (format exact, ex. 0.25).",
+                    o["numAllowedValues"], o["name"].as_str().unwrap_or("")
+                ));
+            }
             if detail {
                 v["description"] = o["description"].clone();
             }
