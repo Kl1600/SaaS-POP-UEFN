@@ -1,1 +1,1 @@
-{"version": "0.3.114", "date": "2026-12-15", "notes": "· Copies multiples et alignées en une action ; les délais et autres options à valeurs nombreuses se règlent sans erreur de format."}
+{"version": "0.3.115", "date": "2026-12-15", "notes": "· Une tâche créée et prise par un agent est tout de suite reconnue par Forge : ses actions UEFN ne sont plus refusées."}
