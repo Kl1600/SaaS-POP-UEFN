@@ -64,6 +64,10 @@ pub const POP: &[(&str, &str, &str)] = &[
         "studio3d",
         "Modéliser avec Blender pour UEFN : échelle, méthode, budgets, exemples vérifiés",
         include_str!("../skills/studio3d.md"),
+    ),    (
+        "materiaux-uefn",
+        "Construire un matériau UEFN : build_material, instances, pose sur un mesh, pièges vérifiés",
+        include_str!("../skills/materiaux-uefn.md"),
     ),
 ];
 
