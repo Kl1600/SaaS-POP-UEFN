@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.110 · 15/12/2026
+- Vos agents posent de vrais tags Verse (Verse Tag Markup) sur les appareils, ceux que trouve le code Verse, et voient la différence avec les tags d'acteur.
+
 ## 0.3.109 · 14/12/2026
 - Vos agents relient vos appareils Verse entre eux : un appareil, une liste de boutons ou d'effets, et les champs des listes de structures (ex. les boutons et poubelles de chaque terrain), sans passer par des tags.
 
