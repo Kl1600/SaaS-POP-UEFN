@@ -331,6 +331,13 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
   `AppName = Fortnite_Studio` (`InstallLocation` + `LaunchExecutable`, par exemple
   `E:\Fortnite\FortniteGame\Binaries\Win64\UnrealEditorFortnite-Win64-Shipping.exe`). Lancé sans argument, il se
   connecte seul au compte Epic quand le launcher tourne en fond.
+- **Nouveau launcher Epic (« eglv2 », constat du 17/12/2026, UEFN 44.10, #1335)** : il reprend les manifestes
+  ci-dessus dans `%LOCALAPPDATA%\com.epicgames.eglv2\import-scan\v1-items` et **supprime** le dossier
+  `C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests`. Les installations sont dans
+  `%LOCALAPPDATA%\com.epicgames.eglv2\installations.jsonl` : une ligne d'en-tête, puis une ligne JSON par écriture
+  (`installationId`, `complete`, `dir`, `artifactId`, `launchExecutable`, `version`) ; une installation y revient à
+  chaque mise à jour, la dernière ligne compte. UEFN : `artifactId = Fortnite_Studio`. Forge lit ce fichier d'abord,
+  puis les anciens manifestes.
 - **Projet présélectionné** : UEFN ignore le `.uefnproject` passé en argument et `LastProjectFileName`. Il
   présélectionne le projet dont `LastOpenedTime` est le plus récent dans
   `%LOCALAPPDATA%\UnrealEditorFortnite\Saved\Config\WindowsEditor\VK_Projects\<projectId>.ini`, section

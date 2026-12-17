@@ -487,3 +487,11 @@ Fait : local::attendre_recopie (8 s au plus) avant de servir en local un outil p
 Reste : essai dans Forge installé
 Piège : un claim_task qui échoue (VPS injoignable) ne demande pas de recopie : l'appel suivant n'attend pas
 ```
+
+```
+FAIT | #1335 Bug · Forge : avec le nouveau launcher Epic, UEFN n'est plus trouvé | 17/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : poste::uefn_installe lit d'abord %LOCALAPPDATA%\com.epicgames.eglv2\installations.jsonl (dernière ligne par installationId), puis les anciens manifestes ; tests installations_du_nouveau_launcher et uefn_de_ce_pc (ignoré, à lancer sur un PC avec UEFN)
+Reste : essai dans Forge installé 0.3.117
+Piège : le nouveau launcher supprime C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests
+```
