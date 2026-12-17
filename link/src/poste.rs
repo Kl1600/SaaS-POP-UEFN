@@ -827,10 +827,11 @@ mod tests {
         let exes = exes_des_installations(jsonl);
         assert_eq!(exes.len(), 2, "{exes:?}");
         assert_eq!(exes[0].0, 0);
-        assert_eq!(
-            exes[0].1,
-            PathBuf::from(r"E:\Fortnite\FortniteGame\Binaries\Win64").join(EXE)
-        );
+        // La dernière ligne de 9D (E:\Fortnite) remplace la première (C:\Ancien). Comparaison par début et fin : sous
+        // Linux (CI), PathBuf::join sépare par « / » (#1338).
+        let studio = exes[0].1.to_string_lossy();
+        assert!(studio.starts_with(r"E:\Fortnite"), "{studio}");
+        assert!(studio.ends_with(EXE), "{studio}");
         assert_eq!(exes[1].0, 1);
         assert!(exes[1].1.to_string_lossy().ends_with(EXE));
         // Installation pas finie : ignorée.
