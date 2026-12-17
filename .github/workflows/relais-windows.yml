@@ -60,7 +60,7 @@ jobs:
       # avec Forge (sinon Forge ne démarrerait pas sur un PC sans pilote Vulkan).
       - uses: jakoch/install-vulkan-sdk-action@v1
         with:
-          vulkan_version: latest
+          vulkan_version: 1.4.363.1 # figé (17/12, #1335) : avec 1.4.370.0 les shaders Vulkan de whisper.cpp ne compilent plus
           install_runtime: true
           cache: true
       - name: chargeur Vulkan livré avec Forge
