@@ -1,1 +1,1 @@
-{"version": "0.3.116", "date": "2026-12-15", "notes": "· Juste après la prise d'une tâche, les actions de l'agent restent sur votre PC au lieu de partir sur le serveur."}
+{"version": "0.3.117", "date": "2026-12-17", "notes": "· Forge retrouve UEFN avec le nouveau launcher Epic, où qu'il soit installé (plus de « UEFN n'est pas installé »)."}
