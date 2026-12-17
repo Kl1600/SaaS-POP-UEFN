@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.118 · 17/12/2026
+- Correction interne des tests, sans changement visible.
+
 ## 0.3.117 · 17/12/2026
 - Forge retrouve UEFN avec le nouveau launcher Epic, où qu'il soit installé (plus de « UEFN n'est pas installé »).
 
