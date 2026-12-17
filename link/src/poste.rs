@@ -12,13 +12,21 @@ const EXE: &str = "UnrealEditorFortnite-Win64-Shipping.exe";
 /// À afficher quand POP ne trouve pas le réglage dans les fichiers d'UEFN.
 pub const REGLAGE_MANUEL: &str = "dans UEFN : Édition → Préférences de l'éditeur → Agentic Workflows → Model Context Protocol, cochez le démarrage automatique (Auto Start Server)";
 
-/// Exécutable d'UEFN, d'après les manifestes de l'Epic Games Launcher, sinon le dossier d'installation par défaut.
-/// UEFN y est déclaré sous `Fortnite_Studio` (constaté avec UEFN 43.12, #402, #415) ; `Fortnite` reste en secours.
+/// Exécutable d'UEFN, d'après la liste des installations du nouveau launcher Epic (« eglv2 », #1335), sinon les
+/// manifestes de l'ancien, sinon le dossier d'installation par défaut. UEFN y est déclaré sous `Fortnite_Studio`
+/// (constaté avec UEFN 43.12, #402, #415) ; `Fortnite` reste en secours.
 pub fn uefn_installe() -> Option<PathBuf> {
+    // Nouveau launcher : il reprend les manifestes de l'ancien et supprime leur dossier (constaté le 17/12).
+    let mut candidats = std::env::var("LOCALAPPDATA")
+        .ok()
+        .map(|d| PathBuf::from(d).join(r"com.epicgames.eglv2\installations.jsonl"))
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .map(|t| exes_des_installations(&t))
+        .unwrap_or_default();
     let manifestes =
         PathBuf::from(std::env::var("PROGRAMDATA").unwrap_or_else(|_| r"C:\ProgramData".into()))
             .join(r"Epic\EpicGamesLauncher\Data\Manifests");
-    let mut candidats: Vec<(u8, PathBuf)> = std::fs::read_dir(&manifestes)
+    let mut anciens: Vec<(u8, PathBuf)> = std::fs::read_dir(&manifestes)
         .into_iter()
         .flatten()
         .flatten()
@@ -26,7 +34,8 @@ pub fn uefn_installe() -> Option<PathBuf> {
         .filter_map(|e| std::fs::read_to_string(e.path()).ok())
         .filter_map(|t| exe_du_manifeste(&t))
         .collect();
-    candidats.sort_by_key(|c| c.0);
+    anciens.sort_by_key(|c| c.0);
+    candidats.extend(anciens);
     candidats
         .into_iter()
         .map(|c| c.1)
@@ -37,16 +46,55 @@ pub fn uefn_installe() -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Exécutable d'UEFN d'après un manifeste `.item` du launcher, avec sa priorité (0 : `Fortnite_Studio`).
+/// Exécutable d'UEFN d'après un manifeste `.item` de l'ancien launcher, avec sa priorité (0 : `Fortnite_Studio`).
 fn exe_du_manifeste(manifeste: &str) -> Option<(u8, PathBuf)> {
     let v: Value = serde_json::from_str(manifeste).ok()?;
-    let rang = match v["AppName"].as_str()? {
+    exe_d_application(
+        v["AppName"].as_str()?,
+        v["InstallLocation"].as_str()?,
+        v["LaunchExecutable"].as_str(),
+    )
+}
+
+/// Exécutables d'UEFN d'après `installations.jsonl` du nouveau launcher : une ligne d'en-tête, puis une ligne JSON
+/// par écriture (`artifactId`, `dir`, `launchExecutable`). Une installation y revient à chaque mise à jour : la
+/// dernière ligne de chaque `installationId` compte. Triés par priorité (`Fortnite_Studio` d'abord).
+fn exes_des_installations(jsonl: &str) -> Vec<(u8, PathBuf)> {
+    let mut dernieres: Vec<(String, Value)> = Vec::new();
+    for v in jsonl
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+    {
+        let Some(id) = v["installationId"].as_str().map(str::to_owned) else {
+            continue;
+        };
+        dernieres.retain(|(i, _)| *i != id);
+        dernieres.push((id, v));
+    }
+    let mut out: Vec<(u8, PathBuf)> = dernieres
+        .iter()
+        .filter(|(_, v)| v["complete"].as_bool() != Some(false))
+        .filter_map(|(_, v)| {
+            exe_d_application(
+                v["artifactId"].as_str()?,
+                v["dir"].as_str()?,
+                v["launchExecutable"].as_str(),
+            )
+        })
+        .collect();
+    out.sort_by_key(|c| c.0);
+    out
+}
+
+/// Exécutable d'UEFN pour une application du launcher, avec sa priorité (0 : `Fortnite_Studio`, 1 : `Fortnite`).
+fn exe_d_application(app: &str, dossier: &str, lanceur: Option<&str>) -> Option<(u8, PathBuf)> {
+    let rang = match app {
         "Fortnite_Studio" => 0,
         "Fortnite" => 1,
         _ => return None,
     };
-    let dossier = PathBuf::from(v["InstallLocation"].as_str()?);
-    let exe = match v["LaunchExecutable"].as_str() {
+    let dossier = PathBuf::from(dossier);
+    let exe = match lanceur {
         Some(l) if rang == 0 && l.contains("UnrealEditorFortnite") => {
             dossier.join(l.replace('/', "\\"))
         }
@@ -758,6 +806,46 @@ mod tests {
             exe_du_manifeste(r#"{"AppName":"Rocket","InstallLocation":"D:\\R"}"#),
             None
         );
+    }
+
+    #[test]
+    fn installations_du_nouveau_launcher() {
+        // #1335 : installations.jsonl d'eglv2, une installation par ligne et par écriture, la dernière compte.
+        let jsonl = concat!(
+            r#"{"version":1,"writtenAt":"2026-12-16T17:52:35Z","entries":4}"#,
+            "\n",
+            r#"{"installationId":"B6","complete":true,"dir":"E:\\Fortnite","artifactId":"Fortnite","launchExecutable":"FortniteGame/Binaries/Win64/FortniteBootstrapper.exe"}"#,
+            "\n",
+            r#"{"installationId":"9D","complete":true,"dir":"C:\\Ancien","artifactId":"Fortnite_Studio","launchExecutable":"FortniteGame/Binaries/Win64/UnrealEditorFortnite-Win64-Shipping.exe"}"#,
+            "\n",
+            "pas du json\n",
+            r#"{"installationId":"UE","complete":true,"dir":"C:\\UE_5.4","artifactId":"UE_5.4","launchExecutable":"Engine/Binaries/Win64/UnrealEditor.exe"}"#,
+            "\n",
+            r#"{"installationId":"9D","complete":true,"dir":"E:\\Fortnite","artifactId":"Fortnite_Studio","launchExecutable":"FortniteGame/Binaries/Win64/UnrealEditorFortnite-Win64-Shipping.exe"}"#,
+            "\n",
+        );
+        let exes = exes_des_installations(jsonl);
+        assert_eq!(exes.len(), 2, "{exes:?}");
+        assert_eq!(exes[0].0, 0);
+        assert_eq!(
+            exes[0].1,
+            PathBuf::from(r"E:\Fortnite\FortniteGame\Binaries\Win64").join(EXE)
+        );
+        assert_eq!(exes[1].0, 1);
+        assert!(exes[1].1.to_string_lossy().ends_with(EXE));
+        // Installation pas finie : ignorée.
+        let partielle = r#"{"installationId":"9D","complete":false,"dir":"E:\\F","artifactId":"Fortnite_Studio"}"#;
+        assert!(exes_des_installations(partielle).is_empty());
+        assert!(exes_des_installations("").is_empty());
+    }
+
+    /// Sur un PC où UEFN est installé : `cargo test uefn_de_ce_pc -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn uefn_de_ce_pc() {
+        let exe = uefn_installe();
+        println!("UEFN : {exe:?}");
+        assert!(exe.is_some_and(|e| e.is_file()));
     }
 
     #[test]
