@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.121 · 20/12/2026
+- « Signaler un problème » dans le menu du profil : décrivez ce qui s'est passé, joignez une capture, l'équipe le reçoit.
+
 ## 0.3.120 · 20/12/2026
 - « Nouvelle session » dans la discussion d'un agent : il repart d'une conversation neuve, sans être coupé.
 - « Coupé » dit qu'il bloque la session ; un agent coupé apprend comment être réactivé et que changer de tâche n'exige pas de le couper.

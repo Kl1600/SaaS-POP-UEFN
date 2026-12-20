@@ -505,6 +505,10 @@ pub async fn export_me(State(st): State<AppState>, u: AuthUser) -> Result<Respon
         rows(&st, "playtest_feedback", "tester_id = ?", &[u.id]).await?,
     );
     out.insert(
+        "signalements".into(),
+        rows(&st, "signalements", "user_id = ?", &[u.id]).await?,
+    );
+    out.insert(
         "relais_uefn".into(),
         rows(&st, "relay_devices", "user_id = ?", &[u.id]).await?,
     );

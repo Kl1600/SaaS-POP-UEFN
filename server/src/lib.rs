@@ -86,6 +86,7 @@ mod roles;
 mod s3;
 mod scenarios;
 mod security;
+mod signalements;
 mod site;
 mod skills;
 mod stripe;
@@ -566,6 +567,14 @@ fn api() -> Router<AppState> {
             post(studio3d::refuser),
         )
         .route("/api/admin/overview", get(admin::overview))
+        // Signalements des testeurs (#1343) : envoyés depuis Forge (relayés au VPS), lus dans l'administration.
+        .route("/api/signalements", post(signalements::envoyer))
+        .route("/api/admin/signalements", get(signalements::liste))
+        .route("/api/admin/signalements/{id}", get(signalements::detail))
+        .route(
+            "/api/admin/signalements/{id}/etat",
+            post(signalements::changer_etat),
+        )
         .route("/api/admin/inscriptions", put(admin::regler_inscriptions))
         .route("/api/admin/promos", get(promos::liste).post(promos::creer))
         .route(

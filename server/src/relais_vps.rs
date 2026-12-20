@@ -142,7 +142,8 @@ pub fn classe(m: &Method, chemin: &str) -> Classe {
             | ["launch-steps", ..]
             | ["playtests", ..]
             | ["scenario-runs", ..]
-            | ["invitations", ..] => Vps,
+            | ["invitations", ..]
+            | ["signalements", ..] => Vps,
             ["scenarios", _, "runs", ..] => {
                 if lecture {
                     Mixte
@@ -619,6 +620,7 @@ mod tests {
         let attendu = [
             // NAVIGATEUR
             ("POST", "/api/auth/register", Navigateur),
+            ("GET", "/api/admin/signalements", Navigateur),
             ("GET", "/api/auth/google/start", Navigateur),
             ("POST", "/api/auth/forgot", Navigateur),
             ("POST", "/api/activation", Navigateur),
@@ -696,6 +698,7 @@ mod tests {
             ("POST", "/mcp", Local),
             // VPS
             ("POST", "/api/auth/login", Vps),
+            ("POST", "/api/signalements", Vps),
             ("POST", "/api/me/tokens", Vps),
             ("GET", "/api/me/a-ranger", Vps),
             ("PUT", "/api/me/creator-space", Vps),
