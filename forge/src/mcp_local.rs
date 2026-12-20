@@ -123,11 +123,14 @@ const CHANGENT_L_AGENT: &[&str] = &[
 ];
 
 /// L'appel relayé au VPS change la tâche tenue par l'agent : les outils de `CHANGENT_L_AGENT`, une tâche créée et
-/// prise d'un coup (`create_task { claim: true }`, #1318) et le passage d'une tâche à « faite », qui la libère.
+/// prise d'un coup (`create_task { claim: true }`, #1318), le passage d'une tâche à « faite », qui la libère, et un
+/// check-in Lore, qui ferme sur le VPS les tâches qu'il cite (#1351) : sans recopie, `get_task` servi en local les
+/// montrerait encore « en cours ».
 fn change_l_agent(corps: &[u8]) -> bool {
     appel(corps)
         .map(|(n, a)| {
             CHANGENT_L_AGENT.contains(&n.as_str())
+                || n == "lore_checkin"
                 || (n == "create_task" && a["claim"] == true)
                 || (n == "set_task_status" && a["status"] == "done")
         })
@@ -480,6 +483,11 @@ mod tests {
         for n in ["claim_task", "use_map", "release_task", "next_task"] {
             assert!(oui(n, serde_json::json!({})), "{n}");
         }
+        // #1351 : un check-in ferme des tâches sur le VPS ; leur état local est à recopier.
+        assert!(oui(
+            "lore_checkin",
+            serde_json::json!({ "message": "#1 Cube posé" })
+        ));
         assert!(!oui("update_actors", serde_json::json!({})));
         assert!(!change_l_agent(b"pas du json"));
     }

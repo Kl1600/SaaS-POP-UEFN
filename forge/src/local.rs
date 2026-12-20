@@ -650,8 +650,6 @@ async fn tour(
             c.empreinte = cat["empreinte"].as_str().unwrap_or("").to_string();
         }
     }
-    // Les agents sont recopiés : le serveur local peut de nouveau servir leurs outils (#1216).
-    FAIT.fetch_max(demande, Ordering::Relaxed);
     let maps: Vec<(i64, String)> = sqlx::query_as("SELECT id, name FROM maps")
         .fetch_all(db)
         .await
@@ -691,6 +689,11 @@ async fn tour(
             Err(e) => erreurs.push(e),
         }
     }
+    // Les agents et les données des maps sont recopiés : le serveur local peut de nouveau servir leurs outils (#1216).
+    // Après les maps et pas seulement les catalogues (#1351) : une tâche fermée sur le VPS par un check-in doit être
+    // « faite » ici avant que `get_task` soit de nouveau servi en local. Une map en erreur ne bloque pas : elle est
+    // dans le journal, et ses outils repartiraient au VPS sinon pour toujours.
+    FAIT.fetch_max(demande, Ordering::Relaxed);
     if erreurs.is_empty() {
         Ok(recus)
     } else {

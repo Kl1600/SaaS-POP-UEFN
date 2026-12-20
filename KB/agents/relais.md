@@ -503,3 +503,11 @@ Fait : réglage par agent « Une session par tâche » / « Garder la session »
 Reste : essai dans Forge installé 0.3.119
 Piège : le relevé des jetons de tâche vit dans la page : après un rechargement, toute la conversation compte pour la tâche
 ```
+
+```
+FAIT | #1351 Bug · Forge : un check-in Lore « #n » ne passe pas la tâche en faite (agent de Forge) | 21/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : lore_checkin (relayé au VPS) déclenche la recopie (change_l_agent) ; la recopie n'est « faite » qu'après les données des maps ; la réponse du check-in donne tasks_done
+Reste : rien
+Piège : un outil relayé au VPS qui change une tâche doit être dans change_l_agent, sinon get_task servi en local montre l'ancien état
+```

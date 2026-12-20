@@ -2304,6 +2304,7 @@ async fn run_action(
     };
     let res = relay_call(st, mid, uid, action, args, secs).await;
     let mut gardees: Vec<String> = vec![];
+    let mut fermees: Vec<i64> = vec![];
     match &res {
         Ok(data) => {
             // Relais récent (#686) : seulement les acteurs créés ou modifiés et les identifiants supprimés ; on les
@@ -2446,7 +2447,8 @@ async fn run_action(
                     None => None,
                 };
                 if let (Some(Some(uid)), Some(m)) = (who, args["message"].as_str()) {
-                    gardees = crate::tasks::close_from_checkin(st, mid, uid, m.trim()).await;
+                    (fermees, gardees) =
+                        crate::tasks::close_from_checkin_detail(st, mid, uid, m.trim()).await;
                 }
             }
         }
@@ -2510,6 +2512,21 @@ async fn run_action(
             // Tâches citées gardées en cours (#1099) : l'agent doit le lire dans la réponse du check-in.
             if !gardees.is_empty() {
                 o.insert("tasks_kept_open".into(), json!(gardees));
+            }
+            // Tâches fermées par ce check-in (#1351) : l'agent le lit ici, sans relire la tâche.
+            if !fermees.is_empty() {
+                o.insert("tasks_done".into(), json!(fermees));
+                o.insert(
+                    "tasks_done_message".into(),
+                    json!(format!(
+                        "Tâche(s) {} passée(s) à « Faite » par ce check-in.",
+                        fermees
+                            .iter()
+                            .map(|n| format!("#{n}"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )),
+                );
             }
         }
         d
