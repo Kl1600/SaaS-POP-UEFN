@@ -410,6 +410,46 @@ function Journal() {
   </section>
 }
 
+/** Signalements des testeurs (#1343), envoyés depuis « Signaler un problème » dans Forge. Le plus récent en haut. */
+function Signalements() {
+  const { toast } = useApp()
+  const [etat, setEtat] = useState('nouveau')
+  const { data, reload } = useLoad<any[]>(`/api/admin/signalements?etat=${etat}`, [etat])
+  const [ouvert, setOuvert] = useState<number | null>(null)
+  const [detail, setDetail] = useState<{ capture?: string | null; journal?: string | null } | null>(null)
+  const heure = (at: string) => new Date(at.replace(' ', 'T') + 'Z').toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' })
+  const voir = async (id: number) => {
+    if (ouvert === id) { setOuvert(null); return }
+    setOuvert(id); setDetail(null)
+    try { setDetail(await api.get(`/api/admin/signalements/${id}`)) } catch (e: any) { toast(e.message, true) }
+  }
+  const marquer = async (id: number, e: string) => {
+    try { await api.post(`/api/admin/signalements/${id}/etat`, { etat: e }); toast(e === 'traite' ? tr("Signalement traité") : tr("Signalement remis à traiter")); reload() } catch (er: any) { toast(er.message, true) }
+  }
+  return <section className="card"><CardHead title={tr("Signalements des testeurs")} sub={tr("Envoyés depuis « Signaler un problème » dans POP Forge, avec la version de Forge, l’écran ouvert et la map.")} />
+    <div className="row" style={{ gap: 6, marginBottom: 12 }}>
+      {[['nouveau', tr("À traiter")], ['traite', tr("Traités")], ['tous', tr("Tous")]].map(([k, l]) => <button key={k} className={'chip' + (etat === k ? ' on' : '')} style={{ height: 32 }} aria-pressed={etat === k} onClick={() => { setEtat(k); setOuvert(null) }}>{l}</button>)}
+    </div>
+    {!data ? null : data.length === 0 ? <Empty text={etat === 'nouveau' ? tr("Aucun signalement à traiter.") : tr("Aucun signalement.")} /> :
+      <div className="stack" style={{ gap: 10 }}>{data.map((s: any) => <div key={s.id} className="card" style={{ padding: 14, display: 'grid', gap: 8 }}>
+        <div className="row" style={{ flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
+          <span className="small muted">{heure(s.created_at)} · <b style={{ fontWeight: 500, color: 'var(--text)' }}>{s.nom}</b> ({s.email}) · Forge {s.version || '?'} · {s.ecran || '—'}{s.map ? ' · ' + s.map : ''}</span>
+          <div className="row" style={{ gap: 6 }}>
+            {(s.capture || s.journal) && <button className="btn" onClick={() => voir(s.id)} aria-expanded={ouvert === s.id}>{ouvert === s.id ? tr("Masquer") : s.capture && s.journal ? tr("Capture et journal") : s.capture ? tr("Capture") : tr("Journal")}</button>}
+            {s.etat === 'nouveau'
+              ? <button className="btn pri" onClick={() => marquer(s.id, 'traite')}><Check size={15} />{tr("Traité")}</button>
+              : <button className="btn" onClick={() => marquer(s.id, 'nouveau')}><RotateCcw size={15} />{tr("À traiter")}</button>}
+          </div>
+        </div>
+        <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{s.texte}</div>
+        {ouvert === s.id && (detail === null ? <span className="small muted">{tr("Chargement…")}</span> : <>
+          {detail.capture && <a href={detail.capture} target="_blank" rel="noreferrer"><img src={detail.capture} alt={tr("Capture du signalement")} style={{ maxWidth: '100%', maxHeight: 420, borderRadius: 8, border: '1px solid var(--border)' }} /></a>}
+          {detail.journal && <pre className="small" style={{ maxHeight: 320, overflow: 'auto', margin: 0, padding: 10, background: 'var(--bg2, var(--panel))', borderRadius: 8, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{detail.journal}</pre>}
+        </>)}
+      </div>)}</div>}
+  </section>
+}
+
 /** Accès à l'administration : confirmer son mot de passe (valable 30 minutes). */
 function Gate({ code, msg, onOk }: { code: string; msg: string; onOk: () => void }) {
   const { toast } = useApp()
@@ -450,6 +490,7 @@ export default function Admin() {
       {tab === 'ia' && <Learning />}
       {tab === 'audit' && <Audit />}
       {tab === 'journal' && <Journal />}
+      {tab === 'signalements' && <Signalements />}
       {tab === 'announce' && <AnnounceAdmin />}
       {tab === 'promos' && <CodesPromo />}
       {tab === 'jam' && <JamAdmin />}

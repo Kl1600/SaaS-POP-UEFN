@@ -724,3 +724,11 @@ Fait : server/skills/materiaux-uefn.md (méthode, format, nodes vérifiés, piè
 Reste : essai par une IA qui ne lit que la compétence (fait ici par l'agent qui l'a écrite)
 Piège : le M_Herbe de #98 a 39 nodes, pas 38 : un OneMinus a été ajouté pour le V retourné des FBX de Blender
 ```
+
+```
+FAIT | #1343 Forge : « Signaler un problème » envoie un retour de testeur à l'équipe | 20/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : table signalements (0103), POST /api/signalements (relayé au VPS, 10 par heure), admin /api/admin/signalements (+ détail, état) ; fenêtre dans le menu du profil de Forge (capture réduite à 1600 px, journal) ; onglet Signalements de l'admin ; export RGPD
+Reste : essai dans Forge installé 0.3.121
+Piège : l'onglet admin demande la double authentification du compte, comme le reste de l'administration
+```

@@ -24,6 +24,7 @@ import { ForgeEquipe } from '../components/ForgeEquipe'
 import { nomAgent } from '../components/StudioScene'
 import { useQuestionsIA, voirQuestion } from '../components/QuestionsIA'
 import { BoutonRetour } from '../components/Retour'
+import { Signalement } from '../components/Signalement'
 import { CourrierAgents } from '../components/CourrierAgents'
 import { ForgeOutils } from '../components/ForgeMiniature'
 import { ForgeDictee, RACCOURCIS, raccourci, choisirRaccourci, type Raccourci } from '../components/ForgeDictee'
@@ -381,7 +382,7 @@ export default function Forge() {
       {app.map && <CourrierAgents mapId={app.map.id} />}
       <Cloche />
       <button className="iconbtn" aria-label={app.dark ? tr("Thème clair") : tr("Thème sombre")} onClick={app.toggleDark}>{app.dark ? <Sun size={20} strokeWidth={1.5} /> : <Moon size={20} strokeWidth={1.5} />}</button>
-      <ProfileMenu invoke={invoke} onReglages={() => setSection('reglages')} actif={section === 'reglages'} simple changerInterface={changerInterface} />
+      <ProfileMenu invoke={invoke} onReglages={() => setSection('reglages')} actif={section === 'reglages'} simple changerInterface={changerInterface} ecran={section} />
     </header>}
     {simple && app.map && !(sansIA) && <Onglets actif={site ? null : section === 'tache' ? tacheVue : section === 'agents' ? 'studio' : section === 'accueil' || section === 'studio' || section === 'docs' ? section : null}
       taches={tachesOuvertes} titreTache={n => taches?.find((t: any) => t.number === n)?.title ?? ''}
@@ -405,7 +406,7 @@ export default function Forge() {
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#5865F2" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13l.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01l.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.23 1.99a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.15-1.08-2.15-2.42 0-1.33.95-2.42 2.15-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z"/></svg>
         <span className="lbl">Discord</span>
       </a>
-      <ProfileMenu invoke={invoke} onReglages={() => setSection('reglages')} actif={section === 'reglages'} changerInterface={changerInterface} />
+      <ProfileMenu invoke={invoke} onReglages={() => setSection('reglages')} actif={section === 'reglages'} changerInterface={changerInterface} ecran={section} />
       </div>
     </aside>}
     <div className="main">
@@ -527,7 +528,10 @@ function TitleBar({ invoke }: { invoke: Invoke }) {
 }
 
 /** Profil en bas de la barre latérale, avec son menu (comme sur le site) : Réglages y est rangé. */
-function ProfileMenu({ invoke, onReglages, actif, simple, changerInterface }: { invoke: Invoke; onReglages: () => void; actif: boolean; simple?: boolean; changerInterface: (simple: boolean) => void }) {
+function ProfileMenu({ invoke, onReglages, actif, simple, changerInterface, ecran }: { invoke: Invoke; onReglages: () => void; actif: boolean; simple?: boolean; changerInterface: (simple: boolean) => void
+  /** Écran ouvert, envoyé avec un signalement (#1343). */
+  ecran: string }) {
+  const [signaler, setSignaler] = useState(false)
   const version = useVersionForge(invoke)
   const app = useApp()
   const [ouvert, setOuvert] = useState(false)
@@ -556,6 +560,7 @@ function ProfileMenu({ invoke, onReglages, actif, simple, changerInterface }: { 
   }, [ouvert])
   const choisir = (f: () => void) => () => { setOuvert(false); f() }
   return <div ref={ref} style={{ position: 'relative' }}>
+    {signaler && <Signalement invoke={invoke} version={version ?? undefined} ecran={ecran} onClose={() => setSignaler(false)} />}
     {ouvert && <div ref={menu} role="menu" className="forge-menu" style={place}>
       {version && <div className="small muted" style={{ padding: '6px 12px 4px' }}>POP Forge {version}</div>}
       <button role="menuitem" onClick={choisir(() => changerInterface(!simple))}>{simple ? tr("Interface complète") : tr("Interface simple")}</button>
@@ -563,6 +568,7 @@ function ProfileMenu({ invoke, onReglages, actif, simple, changerInterface }: { 
       <button role="menuitem" onClick={choisir(() => ouvrirPOP('/parametres?onglet=ia'))}>{tr("IA connectées")}</button>
       <button role="menuitem" onClick={choisir(() => ouvrirPOP('/nouveautes'))}>{tr("Nouveautés")}</button>
       <button role="menuitem" onClick={choisir(() => ouvrirPOP('/aide'))}>{tr("Aide et support")}</button>
+      <button role="menuitem" onClick={choisir(() => setSignaler(true))}>{tr("Signaler un problème")}</button>
       <button role="menuitem" onClick={choisir(app.toggleDark)}>{tr("Thème")}<span>{app.dark ? tr("Sombre") : tr("Clair")}</span></button>
       <hr />
       <button role="menuitem" onClick={choisir(() => invoke('action_forge', { id: 'etat' }).catch(() => {}))}>{tr("Page d'état du relais")}</button>
