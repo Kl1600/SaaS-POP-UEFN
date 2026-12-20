@@ -650,6 +650,18 @@ async fn checkin_for_done(
 /// reste « En cours » (#1099) : le check-in est archivé, la tâche n'est pas finie. Rend une phrase par tâche gardée
 /// ouverte, pour l'agent.
 pub async fn close_from_checkin(st: &AppState, map_id: i64, uid: i64, msg: &str) -> Vec<String> {
+    close_from_checkin_detail(st, map_id, uid, msg).await.1
+}
+
+/// Comme `close_from_checkin`, avec aussi les numéros des tâches fermées (#1351) : la réponse du check-in les cite,
+/// l'agent n'a pas à relire la tâche pour savoir qu'elle est faite.
+pub async fn close_from_checkin_detail(
+    st: &AppState,
+    map_id: i64,
+    uid: i64,
+    msg: &str,
+) -> (Vec<i64>, Vec<String>) {
+    let mut fermees = vec![];
     let mut gardees = vec![];
     for n in checkin_numbers(msg) {
         let tid: Option<i64> = sqlx::query_scalar(
@@ -674,7 +686,7 @@ pub async fn close_from_checkin(st: &AppState, map_id: i64, uid: i64, msg: &str)
             gardees.push(format!("#{n} reste en cours : ta question n° {q} attend la réponse de l’humain. Lis-la avec get_answer, finis le travail, puis refais un check-in « #{n} … »."));
             continue;
         }
-        if let Err(e) = set_status_checked(
+        match set_status_checked(
             st,
             map_id,
             tid,
@@ -686,10 +698,11 @@ pub async fn close_from_checkin(st: &AppState, map_id: i64, uid: i64, msg: &str)
         )
         .await
         {
-            tracing::warn!("#{n} pas fermée par le check-in : {e:?}");
+            Ok(_) => fermees.push(n),
+            Err(e) => tracing::warn!("#{n} pas fermée par le check-in : {e:?}"),
         }
     }
-    gardees
+    (fermees, gardees)
 }
 
 /// Question d'IA sans réponse posée, depuis la dernière prise de la tâche, par l'agent qui l'a réservée (#1099).
@@ -1382,7 +1395,10 @@ mod tests_uefn {
         uefn(&st, t1, "doing").await;
         uefn(&st, t2, "doing").await;
         archive(&st, mid, u.id, "#1 #2 herbe et repousse").await;
-        close_from_checkin(&st, mid, u.id, "#1 #2 herbe et repousse").await;
+        // #1351 : la réponse du check-in dit quelles tâches il a fermées.
+        let (fermees, gardees) =
+            close_from_checkin_detail(&st, mid, u.id, "#1 #2 herbe et repousse").await;
+        assert_eq!((fermees, gardees.len()), (vec![1, 2], 0));
         assert_eq!(etat(&st, t1).await, "done");
         assert_eq!(etat(&st, t2).await, "done");
         for t in [t1, t2] {

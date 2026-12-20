@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.122 · 21/12/2026
+- Après un archivage Lore « #n », la tâche apparaît tout de suite comme faite pour l'agent : il ne la ferme plus à la main.
+
 ## 0.3.121 · 20/12/2026
 - « Signaler un problème » dans le menu du profil : décrivez ce qui s'est passé, joignez une capture, l'équipe le reçoit.
 
