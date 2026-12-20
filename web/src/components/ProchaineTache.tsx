@@ -41,10 +41,19 @@ export async function chercherProchaine(mapId: number, moi?: number, exclure?: n
   return (await chercherDisponibles(mapId, moi, exclure))[0] ?? null
 }
 
+/** Réglage de chaque agent en direct (#1126), gardé sur ce PC : « Une session par tâche » (par défaut, #1188) ou
+ *  « Garder la session » (petites tâches liées : la tâche confiée continue la conversation en cours). */
+const cleSession = (agent: number) => 'pop.forge.session.' + agent
+export const lireSessionParTache = (agent: number) => { try { return localStorage.getItem(cleSession(agent)) !== 'garder' } catch { return true } }
+export const garderSessionParTache = (agent: number, parTache: boolean) => {
+  try { if (parTache) localStorage.removeItem(cleSession(agent)); else localStorage.setItem(cleSession(agent), 'garder') } catch { /* stockage indisponible */ }
+}
+
 /** Consigne d'une nouvelle tâche à un agent en direct (#1188) : sa conversation repart à zéro (sans l'historique de la
- * tâche d'avant), puis la consigne. Un Forge plus ancien, sans cette commande, garde la conversation en cours. */
+ * tâche d'avant), puis la consigne ; réglé sur « Garder la session » (#1126), la conversation continue.
+ * Un Forge plus ancien, sans cette commande, garde la conversation en cours. */
 export async function ecrireTache(invoke: (cmd: string, args?: Record<string, unknown>) => Promise<any>, agent: number, texte: string) {
-  await invoke('direct_nouvelle_conversation', { agent }).catch(() => {})
+  if (lireSessionParTache(agent)) await invoke('direct_nouvelle_conversation', { agent }).catch(() => {})
   await invoke('direct_ecrire', { agent, texte })
 }
 
