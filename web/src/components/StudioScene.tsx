@@ -483,7 +483,7 @@ export function ScenePiece({ tous, resume, nav, signe, enlever, mapId, relire, v
           {mapId && <div style={{ marginTop: 4 }}><ModeAgent mapId={mapId} a={{ id: choisi.ia.id, name: choisi.nom, scope: choisi.ia.scope }} apres={relire} /></div>}
         </> : !choisi.moi && choisi.uid && <button className="btn" style={{ marginTop: 6 }} onClick={() => signe(choisi.uid!)}>{tr("Faire signe")}</button>}
         {choisi.ia && retrait && <div className="small" style={{ borderTop: '1px solid var(--border)', paddingTop: 6, marginTop: 4, display: 'grid', gap: 6 }}>
-          <span className="muted">{tr("Retirer : il sort de la salle et sa tâche non faite est libérée ; il revient à son prochain appel. Couper : il ne peut plus rien faire tant que vous ne l’avez pas réactivé.")}</span>
+          <span className="muted">{tr("Retirer : il sort de la salle et sa tâche non faite est libérée ; il revient à son prochain appel. Couper : sa session est bloquée, il ne peut plus rien faire tant que vous ne l’avez pas repassé en « Agit ».")}</span>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
             <button className="btn" onClick={() => retirer(choisi.ia!, false)}>{tr("Retirer de la salle")}</button>
             <button className="btn danger" onClick={() => retirer(choisi.ia!, true)}>{tr("Couper")}</button>

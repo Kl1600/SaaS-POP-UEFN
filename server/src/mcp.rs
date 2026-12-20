@@ -560,6 +560,10 @@ fn en_lecture_seule(mut t: Value) -> Value {
     t
 }
 
+/// Refus de tout appel d'un agent coupé (#1127) : sa session est bloquée ; dit comment le réactiver, et qu'un changement
+/// de tâche n'a pas besoin de blocage.
+const MESSAGE_COUPE: &str = "Cette IA a été coupée dans POP Forge : sa session est bloquée, elle ne peut plus rien faire. Pour la réactiver, un humain la repasse en « Agit » dans POP Forge → Agents (en haut de sa discussion ou sur sa ligne). Pour passer à une autre tâche, pas besoin de la couper : « Nouvelle session » dans sa discussion repart d'une conversation neuve, sans blocage.";
+
 /// Refus d'un outil d'écriture pour une clé en lecture seule : dit où l'humain change le mode, et pour quel agent.
 fn refus_lecture_seule(agent: &str) -> String {
     format!("L'agent « {agent} » est en lecture seule : un humain peut autoriser les modifications dans POP Forge → Agents (bouton « Agit » sur sa fenêtre ou sur sa ligne « hors de Forge ») ou Forge → Équipe (cliquer sur l'agent dans la salle, puis « Agit »), ou dans IA connectées (menu du profil de Forge). Le changement prend effet à votre prochain appel, sans reconnexion.")
@@ -653,7 +657,7 @@ pub async fn mcp(
         "tools/call" => {
             let name = req["params"]["name"].as_str().unwrap_or("");
             if scope == "off" {
-                return rpc_ok(id, text("Cette IA a été coupée dans POP Forge (écran Agents) : un humain doit la réactiver avant qu'elle puisse agir.", true));
+                return rpc_ok(id, text(MESSAGE_COUPE, true));
             }
             if scope == "read" && !READ_TOOLS.contains(&name) {
                 return rpc_ok(id, text(refus_lecture_seule(&nom_agent), true));
@@ -4566,6 +4570,13 @@ mod tests_compte {
         mode("off").await.unwrap();
         let (err, msg) = mcp_call(&m.st, &t, "list_tasks", json!({})).await;
         assert!(err && msg.contains("coupée"), "{msg}");
+        // #1127 : le message dit comment réactiver l'agent et qu'une nouvelle tâche n'a pas besoin de blocage.
+        assert!(
+            msg.contains("POP Forge → Agents")
+                && msg.contains("« Agit »")
+                && msg.contains("Nouvelle session"),
+            "{msg}"
+        );
         mode("read").await.unwrap();
         assert!(!mcp_call(&m.st, &t, "list_tasks", json!({})).await.0);
         // #594, critère 1 : create_task reste listé (mention « lecture seule pour l'instant »), mais l'appel est refusé

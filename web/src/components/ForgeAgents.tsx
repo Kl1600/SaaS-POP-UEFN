@@ -7,11 +7,11 @@ import { Selecteur } from './Selecteur'
 import { CarteQuestion, EVT_VOIR_QUESTION, QuestionRepondue, montrerQuestion, prendreQuestionAttendue, useQuestionsIA } from './QuestionsIA'
 import { oublierBrouillon } from './Retour'
 import { iaActive, nomAgent } from './StudioScene'
-import { ExternalLink, Loader2, LogOut, Pencil, Plus, Square, X } from '../icons'
+import { ExternalLink, Loader2, LogOut, Pencil, Plus, RotateCcw, Square, X } from '../icons'
 import { TexteRiche } from './TexteRiche'
 import { ConnectAiButton, useAccountAI } from './ConnectAI'
 import { ClientLogo, clientName } from './AiTokens'
-import { ModeAgent, modeAgent } from './ModeAgent'
+import { AIDE_COUPER, ModeAgent, modeAgent } from './ModeAgent'
 import { modeAutoActif } from '../modeAutoEtat'
 import { BoutonModeAuto } from './ModeAuto'
 import { etape } from './EtapesTache'
@@ -746,6 +746,14 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
     setDernier('')
   }
   const nom = nomAffiche(a)
+  // « Nouvelle session » (#1127) : la conversation repart à zéro, sans couper l'agent ni lui retirer sa tâche.
+  const nouvelleSession = async () => {
+    if (!direct) return
+    try {
+      const neuve = await direct('direct_nouvelle_conversation', { agent: a.id })
+      app.toast(neuve ? tr("Nouvelle session pour {0} : sa prochaine consigne part d’une conversation neuve.", [nom]) : tr("{0} n’a pas encore de conversation : sa session est déjà neuve.", [nom]))
+    } catch (er: any) { app.toast(/not allowed|not found|unknown/i.test(String(er?.message ?? er)) ? tr("Mettez Forge à jour (Réglages → Vérifier les mises à jour) pour ouvrir une nouvelle session.") : String(er?.message ?? er), true) }
+  }
   const basFil = cleFil ? <>
     {lignesRepondues.map(q => <QuestionRepondue key={q.id} q={q} />)}
     {questions.map(q => <CarteQuestion key={q.id} mapId={mapId} q={q} peut={peut} suggestion={dernier} apres={rep => transmettre(q, rep)} fil />)}
@@ -833,6 +841,13 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
         <button className="term-bouton" title={direct ? tr("Arrêter l’agent") : tr("Retirer de la page (l’agent continue)")} aria-label={direct ? tr("Arrêter {0}", [a.name]) : tr("Retirer {0} de la page", [a.name])} onClick={() => fermer()}><LogOut size={14} /></button>
         <button className="term-bouton" title={tr("Masquer la discussion (l’agent continue)")} aria-label={tr("Masquer la discussion avec {0} (l’agent continue)", [a.name])} onClick={() => basculer(false)}><X size={14} /></button>
       </div>
+      {/* Couper ou Nouvelle session (#1127) : l'un bloque l'agent, l'autre le fait seulement repartir à neuf. */}
+      {app.canEdit && <div className="bulle-aide">
+        {direct && mode !== 'off' && <button className="btn" onClick={nouvelleSession}
+          title={tr("Termine la conversation en cours sans couper l’agent : sa tâche suivante part d’une session neuve (contexte vide).")}>
+          <RotateCcw size={13} /> {tr("Nouvelle session")}</button>}
+        <span className="muted small">{AIDE_COUPER}</span>
+      </div>}
       {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} onEtat={setEtat} conversation bas={basFil} />
         : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} onActivite={setActiviteMcp} onPhrase={setPhraseMcp} conversation
           bas={relancer && estArrete ? <>{basFil}<AgentArrete a={a} relancer={relancer} interrompu={interrompu} /></> : basFil} />}
