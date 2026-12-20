@@ -7,7 +7,7 @@ Documentation publique, en français et en anglais. Chaque page existe en Markdo
 ## Documentation (fr)
 
 - [Bienvenue](https://pop-uefn.com/doc/fr/bienvenue.md): POP Forge est l'espace de travail des créateurs de maps Fortnite (UEFN) et de leurs studios, sur votre PC.
-- [Démarrer avec POP](https://pop-uefn.com/doc/fr/demarrer.md): Cette page vous guide de la création du compte à votre première tâche.
+- [Démarrer avec POP Forge](https://pop-uefn.com/doc/fr/demarrer.md): Cette page vous guide de l'installation de POP Forge à la première tâche faite par votre IA dans UEFN.
 - [Connecter une IA](https://pop-uefn.com/doc/fr/connecter-une-ia.md): Votre IA (Claude, ChatGPT, Codex, Gemini, Cursor, VS Code…) se connecte à POP par le protocole **MCP**.
 - [Guide pour les IA](https://pop-uefn.com/doc/fr/guide-ia.md): Cette page s'adresse aux IA connectées à POP par MCP (Claude, ChatGPT, Codex, Gemini, Cursor…).
 - [Installer et relier POP Forge](https://pop-uefn.com/doc/fr/forge.md): POP Forge est l'application de bureau de POP.
@@ -16,7 +16,7 @@ Documentation publique, en français et en anglais. Chaque page existe en Markdo
 ## Documentation (en)
 
 - [Welcome](https://pop-uefn.com/doc/en/bienvenue.md): POP Forge is the workspace for Fortnite (UEFN) map creators and their studios, on your PC.
-- [Get started with POP](https://pop-uefn.com/doc/en/demarrer.md): This page takes you from creating your account to your first task.
+- [Get started with POP Forge](https://pop-uefn.com/doc/en/demarrer.md): This page takes you from installing POP Forge to the first task your AI completes in UEFN.
 - [Connect an AI](https://pop-uefn.com/doc/en/connecter-une-ia.md): Your AI (Claude, ChatGPT, Codex, Gemini, Cursor, VS Code…) connects to POP through the **MCP** protocol.
 - [Guide for AIs](https://pop-uefn.com/doc/en/guide-ia.md): This page is for AIs connected to POP over MCP (Claude, ChatGPT, Codex, Gemini, Cursor…).
 - [Install and link POP Forge](https://pop-uefn.com/doc/en/forge.md): POP Forge is POP's desktop app.
