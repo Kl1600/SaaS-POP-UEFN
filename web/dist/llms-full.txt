@@ -31,29 +31,102 @@ Chaque page existe en Markdown brut : ajoutez `.md` sous `/doc/` (par exemple `/
 ---
 
 <!-- https://pop-uefn.com/docs/fr/demarrer -->
-# Démarrer avec POP
+# Démarrer avec POP Forge
 
-Cette page vous guide de la création du compte à votre première tâche.
+Cette page vous guide de l'installation de POP Forge à la première tâche faite par votre IA dans UEFN. Comptez une vingtaine de minutes.
 
-## 1. Créer votre compte
-
-POP Forge est ouvert à tous, gratuit pendant la bêta : sur [pop-uefn.com](https://pop-uefn.com), cliquez sur « Installer POP Forge », créez votre compte, puis téléchargez POP Forge depuis votre espace. POP Forge est **gratuit pour une map**, sans limite de durée et sans carte. Pour plus de maps, un seul abonnement :
+POP Forge est l'application Windows où l'on travaille : votre map, ses tâches, votre IA et le lien avec UEFN. Le site [pop-uefn.com](https://pop-uefn.com) sert au compte, à l'abonnement, au téléchargement et à cette documentation.
 
 | Offre | Prix | Contenu |
 |---|---|---|
-| Gratuit | 0 € | tout POP Forge sur une map |
+| Gratuit | 0 € | tout POP Forge sur une map, sans limite de durée et sans carte |
 | Forge Pro | 24,99 € par mois | maps illimitées, Analyse et l'onglet Discover |
 
-Pendant la bêta, tous les comptes ont les maps illimitées sans payer. Pour faire construire la map dans UEFN, il faut aussi votre IA (Claude Code, Codex, Cursor ou Gemini), avec votre propre abonnement, qui n'est pas compris dans POP ; tout le reste marche sans IA externe.
+Pendant la bêta, tous les comptes ont les maps illimitées sans payer. Pour faire construire la map dans UEFN, il faut votre IA (Claude Code, Codex, Cursor ou Gemini) avec votre propre abonnement, qui n'est pas compris dans POP.
 
-## 2. Choisir : seul ou en studio
+## 1. Installer POP Forge
 
-- **Seul** : vos maps perso sont dans « Mes maps (seul) » du sélecteur de map (en haut à gauche).
-- **En équipe** : créez un studio depuis le sélecteur de map, puis invitez vos coéquipiers (Équipe → Membres et rôles → Inviter ; le lien est valable 7 jours).
+1. Sur [pop-uefn.com](https://pop-uefn.com), cliquez sur **Installer POP Forge** et créez votre compte.
+2. Téléchargez POP Forge depuis votre espace, installez-le et ouvrez-le.
+3. Connectez-vous avec votre compte POP.
 
-Une map perso peut passer en studio plus tard, avec tout son contenu (Équipe → « Seul ou en équipe »).
+POP Forge se met à jour tout seul quand une nouvelle version sort.
 
-### Les rôles d'un studio
+## 2. Ouvrir ou créer une map
+
+À l'ouverture, POP Forge demande ce que vous voulez faire :
+
+- **Ouvrir une map** : choisissez une de vos maps.
+- **Nouvelle map** : donnez-lui un nom ; elle est créée et ouverte.
+
+En haut, trois onglets restent toujours là :
+
+| Onglet | Ce qu'il contient |
+|---|---|
+| **Studio** | la salle du studio et vos agents : c'est d'ici qu'on les démarre et qu'on leur parle |
+| **Ma map** | la date de sortie, les jalons et les tâches à faire |
+| **Documents** | la documentation de la map |
+
+Chaque tâche que vous ouvrez s'ajoute en onglet à côté, comme dans un navigateur. Le menu du profil (votre initiale, en haut à droite) donne **Interface complète** pour voir tous les écrans de POP, ainsi que les **Réglages**.
+
+## 3. Relier la map à son projet UEFN
+
+Tant que la map n'est pas reliée, le Studio affiche **Cette map n'est pas reliée à UEFN**.
+
+1. Dans UEFN, ouvrez votre projet. Dans les paramètres du projet, activez **UEFN MCP Toolsets** et **Enable Project Python Scripts**, puis redémarrez UEFN.
+2. Vérifiez que le serveur MCP d'UEFN tourne : **Édition → Préférences de l'éditeur → Agentic Workflows → Model Context Protocol → Start Server**.
+3. Dans POP Forge, cliquez sur **Relier** et choisissez le projet : POP Forge propose celui ouvert dans UEFN et ceux de vos Documents (**Parcourir…** pour un autre dossier).
+
+Laissez POP Forge ouvert pendant que votre IA travaille. Le badge en haut à droite indique l'état de la liaison avec UEFN. En cas de doute : **Réglages → Diagnostic** (détails dans [Installer et relier POP Forge](/docs/fr/forge)).
+
+> Testez d'abord sur une copie de votre projet. Chaque action de l'IA dans UEFN est journalisée et peut être annulée depuis le journal.
+
+## 4. Démarrer un agent
+
+Un agent, c'est votre IA lancée par POP Forge sur cette map.
+
+1. Onglet **Studio** → **+ Agent**, puis choisissez l'IA : Claude, Codex, Cursor ou Gemini.
+2. Si elle n'est pas encore installée ou connectée, POP Forge propose de l'installer, puis ouvre une fenêtre où vous vous connectez à votre compte de cette IA. POP Forge ne voit jamais vos identifiants.
+3. L'agent apparaît dans la salle sous le nom « Claude · agent 1 » (ou celui de votre IA).
+
+Vous préférez une IA ouverte ailleurs (Claude dans le navigateur, VS Code…) ? Suivez [Connecter une IA](/docs/fr/connecter-une-ia) : elle apparaît aussi dans le Studio dès son premier appel.
+
+## 5. Lui confier une première tâche
+
+Sans tâche, l'agent en propose une : **Je prends la tâche #12 « … » ?**
+
+- **Oui** : il la prend.
+- **Assigner une tâche…** : choisissez-en une autre.
+- **Faire un retour** : décrivez ce que vous voulez ; l'agent en fait des tâches de la map, sans les commencer.
+
+Pendant qu'il travaille, son nom montre la tâche en cours (« Claude · agent 1 · #12 ») et l'étiquette sous son icône dit ce qu'il fait. Quand il vous pose une question ou demande une autorisation, une bulle apparaît au-dessus de lui : répondez par ses boutons.
+
+## 6. Suivre et piloter l'agent
+
+Cliquez sur l'icône de l'agent pour ouvrir sa discussion : vous lisez ce qu'il fait et vous pouvez lui écrire. En haut de la discussion :
+
+| Réglage | Effet |
+|---|---|
+| **Demander** / **Mode auto** | Claude vous demande avant de modifier un fichier ou de lancer une commande, ou le fait seul et ne demande que ce qui paraît risqué |
+| **Une session par tâche** / **Garder la session** | chaque tâche part d'une conversation neuve (moins de jetons), ou continue la conversation en cours |
+| **Nouvelle session** | l'agent repart d'une conversation neuve, sans être coupé |
+| **Agit** / **Lecture seule** / **Coupé** | l'agent modifie la map, la lit seulement, ou ne peut plus rien faire jusqu'à ce que vous le repassiez en **Agit** |
+
+En bas, **Session** donne les jetons utilisés par la conversation, et **Tâche #12** ceux de la tâche en cours.
+
+## 7. Quand la tâche est finie
+
+Une tâche UEFN se termine par un **check-in Lore** fait par l'agent : la tâche passe alors en faite toute seule. L'agent affiche **Tâche #12 « … » finie**, avec trois choix :
+
+- **Prendre la tâche suivante** ;
+- **Continuer à discuter** ;
+- **Arrêter l'agent**.
+
+Pour faire avancer plusieurs agents sans cliquer à chaque fois, activez **Travail automatique** dans le Studio et choisissez combien d'agents travaillent à la fois.
+
+## 8. Travailler en studio
+
+Seul, vos maps sont dans « Mes maps (seul) » du sélecteur de map. En équipe, créez un studio depuis le sélecteur, puis invitez vos coéquipiers (le lien d'invitation est valable 7 jours). Chaque membre installe POP Forge sur son PC : les actions d'un membre n'arrivent jamais dans l'UEFN d'un autre.
 
 | Rôle | Ce qu'il peut faire |
 |---|---|
@@ -63,36 +136,10 @@ Une map perso peut passer en studio plus tard, avec tout son contenu (Équipe �
 | Freelance | ses tâches, pages et tableaux |
 | Invité | lecture seule et commentaires |
 
-## 3. Créer votre première map
+## Un problème ?
 
-Dans le sélecteur de map : « Nouvelle map perso » ou « Nouvelle map dans un studio ». Le **Générateur de projet** (sélecteur de map, ou Planifier) découpe la map en tâches d'une heure avec leurs dépendances.
-
-## 4. Les onglets d'une map
-
-- **Dashboard** : où en est la map, ce qui bloque, quoi faire aujourd'hui.
-- **Planifier** : calendrier des objectifs, des tâches et des dates Fortnite ; équipe et faisabilité.
-- **Tâches** : Kanban (À faire, En cours, Bloqué, Fait) et graphe des dépendances. Une tâche ne peut passer « En cours » que lorsque celles dont elle dépend sont faites.
-- **Pages** : la documentation de la map (tapez `/` pour insérer un bloc, `@Prénom` pour mentionner).
-- **Tableau blanc** : post-it, formes, flèches ; votez puis transformez les post-it en tâches.
-- **Lancer et suivre** : Discover, vérifications, playtests, jour J.
-- **Rémunérer** : estimation des revenus, vrai montant importé, part de chacun.
-
-À la première visite de chaque onglet, un didacticiel en présente les parties (Paramètres → Affichage → « Revoir les didacticiels » pour le relancer).
-
-## 5. Aller plus loin
-
-- Branchez votre IA : [Connecter une IA](/docs/fr/connecter-une-ia).
-- Reliez UEFN : [Installer et relier POP Forge](/docs/fr/forge).
-- Demandez à **Léo** (bouton rond en bas à droite) : « liste les tâches en retard », « crée une tâche Spawn pour vendredi », « ouvre le planning ».
-
-## Raccourcis utiles
-
-| Raccourci | Action |
-|---|---|
-| Ctrl+K (Cmd+K) | recherche partout (tâches, pages, tableaux, membres, actions) |
-| Ctrl+Z | annuler sur le tableau blanc |
-| Ctrl+0 | tout voir sur le tableau blanc |
-| Échap | fermer une fenêtre |
+- Menu du profil → **Signaler un problème** : décrivez ce qui s'est passé et joignez une capture ; l'équipe le reçoit directement.
+- [Dépannage](/docs/fr/depannage) pour les cas les plus courants.
 
 ---
 
@@ -355,68 +402,115 @@ Every page is available as raw Markdown: add `.md` under `/doc/` (for example `/
 ---
 
 <!-- https://pop-uefn.com/docs/en/demarrer -->
-# Get started with POP
+# Get started with POP Forge
 
-This page takes you from creating your account to your first task.
+This page takes you from installing POP Forge to the first task your AI completes in UEFN. Allow about twenty minutes.
 
-## 1. Create your account
-
-POP Forge is open to everyone, free during the beta: on [pop-uefn.com](https://pop-uefn.com), click “Install POP Forge”, create your account, then download POP Forge from your space. POP Forge is **free for one map**, with no time limit and no card. For more maps, a single plan:
+POP Forge is the Windows app where you work: your map, its tasks, your AI and the link to UEFN. The [pop-uefn.com](https://pop-uefn.com) website handles your account, subscription, downloads and this documentation.
 
 | Plan | Price | Includes |
 |---|---|---|
-| Free | €0 | all of POP Forge on one map |
+| Free | €0 | all of POP Forge on one map, no time limit and no card |
 | Forge Pro | €24.99 per month | unlimited maps, Analysis and the Discover tab |
 
-During the beta, every account gets unlimited maps without paying. To have your map built in UEFN, you also need your AI (Claude Code, Codex, Cursor or Gemini), with your own subscription, which is not included in POP; everything else works without an external AI.
+During the beta, every account gets unlimited maps without paying. To have your map built in UEFN, you need your own AI (Claude Code, Codex, Cursor or Gemini) with your own subscription, which is not included in POP.
 
-## 2. Choose: solo or studio
+## 1. Install POP Forge
 
-- **Solo**: your personal maps are under "My maps (solo)" in the map selector (top left).
-- **Team**: create a studio from the map selector, then invite your teammates (Team → Members and roles → Invite; the link is valid for 7 days).
+1. On [pop-uefn.com](https://pop-uefn.com), click **Install POP Forge** and create your account.
+2. Download POP Forge from your space, install it and open it.
+3. Log in with your POP account.
 
-A personal map can move into a studio later, with all its content (Team → "Solo or team").
+POP Forge updates itself when a new version comes out.
 
-### Studio roles
+## 2. Open or create a map
+
+When it opens, POP Forge asks what you want to do:
+
+- **Open a map**: pick one of your maps.
+- **New map**: give it a name; it is created and opened.
+
+Three tabs always stay at the top:
+
+| Tab | What it holds |
+|---|---|
+| **Studio** | the studio room and your agents: this is where you start them and talk to them |
+| **My map** | the release date, milestones and tasks to do |
+| **Documents** | the map's documentation |
+
+Each task you open is added as a tab next to them, like in a browser. The profile menu (your initial, top right) has **Full interface** to see every POP screen, and **Settings**.
+
+## 3. Link the map to its UEFN project
+
+Until the map is linked, the Studio shows **This map is not linked to UEFN**.
+
+1. In UEFN, open your project. In the project settings, turn on **UEFN MCP Toolsets** and **Enable Project Python Scripts**, then restart UEFN.
+2. Check that UEFN's MCP server is running: **Edit → Editor Preferences → Agentic Workflows → Model Context Protocol → Start Server**.
+3. In POP Forge, click **Link** and choose the project: POP Forge suggests the one open in UEFN and those in your Documents (**Browse…** for another folder).
+
+Keep POP Forge open while your AI works. The badge at the top right shows the state of the link with UEFN. If in doubt: **Settings → Diagnostics** (details in [Install and link POP Forge](/docs/en/forge)).
+
+> Test on a copy of your project first. Every action the AI takes in UEFN is logged and can be undone from the log.
+
+## 4. Start an agent
+
+An agent is your AI, launched by POP Forge on this map.
+
+1. **Studio** tab → **+ Agent**, then pick the AI: Claude, Codex, Cursor or Gemini.
+2. If it isn't installed or connected yet, POP Forge offers to install it, then opens a window where you log in to your account for that AI. POP Forge never sees your credentials.
+3. The agent appears in the room as “Claude · agent 1” (or your AI's name).
+
+Prefer an AI opened elsewhere (Claude in the browser, VS Code…)? Follow [Connect an AI](/docs/en/connecter-une-ia): it also shows up in the Studio from its first call.
+
+## 5. Give it a first task
+
+Without a task, the agent suggests one: **Shall I take task #12 “…”?**
+
+- **Yes**: it takes it.
+- **Assign a task…**: pick another one.
+- **Give feedback**: describe what you want; the agent turns it into tasks on the map, without starting them.
+
+While it works, its name shows the current task (“Claude · agent 1 · #12”) and the label under its icon says what it is doing. When it asks you a question or needs permission, a bubble appears above it: answer with its buttons.
+
+## 6. Follow and steer the agent
+
+Click the agent's icon to open its conversation: you see what it does and can write to it. At the top of the conversation:
+
+| Setting | Effect |
+|---|---|
+| **Ask** / **Auto mode** | Claude asks before changing a file or running a command, or does it on its own and only asks about what looks risky |
+| **One session per task** / **Keep the session** | each task starts a fresh conversation (fewer tokens), or continues the current one |
+| **New session** | the agent starts over with a fresh conversation, without being cut off |
+| **Acts** / **Read only** / **Cut off** | the agent changes the map, only reads it, or can do nothing until you set it back to **Acts** |
+
+At the bottom, **Session** shows the tokens used by the conversation, and **Task #12** those of the current task.
+
+## 7. When the task is done
+
+A UEFN task ends with a **Lore check-in** made by the agent: the task then switches to done on its own. The agent shows **Task #12 “…” done.**, with three choices:
+
+- **Take the next task**;
+- **Keep talking**;
+- **Stop the agent**.
+
+To keep several agents going without clicking each time, turn on **Auto work** in the Studio and choose how many agents work at once.
+
+## 8. Working as a studio
+
+Solo, your maps are in “My maps (solo)” in the map picker. As a team, create a studio from the picker, then invite your teammates (the invitation link is valid for 7 days). Each member installs POP Forge on their own PC: one member's actions never reach another member's UEFN.
 
 | Role | What they can do |
 |---|---|
 | Owner | everything, including payouts |
 | Admin | members, integrations, earnings |
-| Member | pages, boards, tasks, schedule |
+| Member | pages, boards, tasks, planning |
 | Freelancer | their tasks, pages and boards |
-| Guest | read-only and comments |
+| Guest | read only and comments |
 
-## 3. Create your first map
+## Having a problem?
 
-In the map selector: "New personal map" or "New map in a studio". The **Project generator** (map selector, or Plan) splits the map into one-hour tasks with their dependencies.
-
-## 4. A map's tabs
-
-- **Dashboard**: where the map stands, what's blocking, what to do today.
-- **Plan**: calendar of milestones, tasks and Fortnite dates; team and feasibility.
-- **Tasks**: Kanban (To do, In progress, Blocked, Done) and the dependency graph. A task can only move to "In progress" once the tasks it depends on are done.
-- **Pages**: the map's documentation (type `/` to insert a block, `@Name` to mention someone).
-- **Whiteboard**: sticky notes, shapes, arrows; vote, then turn sticky notes into tasks.
-- **Launch and track**: Discover, checks, playtests, launch day.
-- **Pay out**: earnings estimate, imported actual amount, everyone's share.
-
-The first time you open each tab, a tutorial walks you through it (Settings → Display → "Show tutorials again" to replay them).
-
-## 5. Going further
-
-- Plug in your AI: [Connect an AI](/docs/en/connecter-une-ia).
-- Link UEFN: [Install and link POP Forge](/docs/en/forge).
-- Ask **Léo** (round button at the bottom right): "list the late tasks", "create a task Spawn for Friday", "open the planning".
-
-## Useful shortcuts
-
-| Shortcut | Action |
-|---|---|
-| Ctrl+K (Cmd+K) | search everything (tasks, pages, boards, members, actions) |
-| Ctrl+Z | undo on the whiteboard |
-| Ctrl+0 | fit everything on the whiteboard |
-| Esc | close a window |
+- Profile menu → **Report a problem**: describe what happened and attach a screenshot; the team gets it directly.
+- [Troubleshooting](/docs/en/depannage) for the most common cases.
 
 ---
 
