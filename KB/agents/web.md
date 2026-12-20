@@ -1041,3 +1041,11 @@ Fait : migration 0097 (to_user_id) ; tâches avec holder_agent_id / holder_owner
 Piège : la page Agents ne montre que ses propres agents : le bouton est sur la vue de la tâche seulement
 Reste : rien
 ```
+
+```
+FAIT | #1127 Forge · Agents : « Couper » bloque la session, « Nouvelle session » change de tâche sans blocage | 20/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : bouton « Nouvelle session » (direct_nouvelle_conversation, sans changer le mode ni la tâche) et aide visible sous la barre de la discussion ; « Coupé » expliqué (AIDE_COUPER) ; MESSAGE_COUPE de mcp.rs dit comment réactiver
+Reste : essai dans Forge installé 0.3.120
+Piège : « Nouvelle session » sur un agent qui tient une tâche lui fait perdre son contexte : il reprend par save_progress
+```
