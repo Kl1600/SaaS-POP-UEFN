@@ -1,1 +1,1 @@
-{"version": "0.3.120", "date": "2026-12-20", "notes": "· « Nouvelle session » dans la discussion d'un agent : il repart d'une conversation neuve, sans être coupé.\n· « Coupé » dit qu'il bloque la session ; un agent coupé apprend comment être réactivé et que changer de tâche n'exige pas de le couper."}
+{"version": "0.3.121", "date": "2026-12-20", "notes": "· « Signaler un problème » dans le menu du profil : décrivez ce qui s'est passé, joignez une capture, l'équipe le reçoit."}
