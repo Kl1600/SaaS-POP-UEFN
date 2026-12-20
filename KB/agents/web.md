@@ -1049,3 +1049,11 @@ Fait : bouton « Nouvelle session » (direct_nouvelle_conversation, sans changer
 Reste : essai dans Forge installé 0.3.120
 Piège : « Nouvelle session » sur un agent qui tient une tâche lui fait perdre son contexte : il reprend par save_progress
 ```
+
+```
+FAIT | #1344 Docs : page « Démarrer » réécrite pour POP Forge | 20/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : web/public/doc/{fr,en}/demarrer.md suivent Forge (Ouvrir une map, onglets Studio / Ma map / Documents, Relier, + Agent, discussion, check-in Lore, Travail automatique, Signaler un problème) ; titre du sommaire « Démarrer avec POP Forge »
+Reste : relire la page dans Forge installé
+Piège : /docs n'a que fr et en ; une page cite les libellés exacts de l'interface : à revoir quand ils changent
+```
