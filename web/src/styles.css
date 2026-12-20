@@ -1814,6 +1814,9 @@ details.fold:not([open]) > summary .chead,details.fold:not([open]) > summary > *
 .prochaine-tache .sel-btn{min-width:0;width:100%;height:28px;font-size:13px}
 .prochaine-tache .sel-menu{max-width:min(360px,90vw)}
 .bulle-proposition{padding:8px 10px;border-top:1px solid var(--border)}
+.bulle-aide{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--border)}
+.bulle-aide .btn{height:28px;padding:0 10px;gap:6px;flex:none;font-size:13px}
+.bulle-aide > span{flex:1;min-width:200px}
 .bulle-pied > :first-child{flex:1;min-width:180px}
 /* Onglet d'une tâche (#1125) : la fenêtre de l'agent prend les bulles de la page Agents ; en-tête aux couleurs du thème, sans pointe. */
 .bulle.fenetre-fil{margin-top:0}
