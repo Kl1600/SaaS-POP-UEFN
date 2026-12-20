@@ -54,6 +54,17 @@ export function suivreConso() {
 }
 
 const ESP = ' '
+/** Jetons utilisés depuis `base` (relevé « avant » d'une tâche, #1126). Une conversation repartie de zéro depuis
+ *  (moins de tours que le relevé) : tout le total compte pour la tâche. */
+export function depuis(total: Conso, base: Conso): Conso {
+  if (total.tours < base.tours) return total
+  const cout = total.cout !== undefined ? total.cout - (base.cout ?? 0) : undefined
+  return {
+    entree: total.entree - base.entree, sortie: total.sortie - base.sortie, cacheLu: total.cacheLu - base.cacheLu,
+    cacheEcrit: total.cacheEcrit - base.cacheEcrit, cout, tours: total.tours - base.tours, sans: total.sans - base.sans,
+  }
+}
+
 /** 640 · 3,1 k · 41 k · 1,2 M (séparateurs de la langue). */
 export function court(n: number): string {
   const f = (x: number, d: number) => x.toLocaleString(LOCALE, { maximumFractionDigits: d })

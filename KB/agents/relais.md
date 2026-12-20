@@ -495,3 +495,11 @@ Fait : poste::uefn_installe lit d'abord %LOCALAPPDATA%\com.epicgames.eglv2\insta
 Reste : essai dans Forge installé 0.3.117
 Piège : le nouveau launcher supprime C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests
 ```
+
+```
+FAIT | #1126 Forge · Agents : une nouvelle session Claude pour chaque tâche | 20/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : réglage par agent « Une session par tâche » / « Garder la session » (localStorage pop.forge.session.<agent>, lu par ecrireTache) ; nom « Claude · agent 1 · #N » ; jetons de la tâche à côté de Session
+Reste : essai dans Forge installé 0.3.119
+Piège : le relevé des jetons de tâche vit dans la page : après un rechargement, toute la conversation compte pour la tâche
+```

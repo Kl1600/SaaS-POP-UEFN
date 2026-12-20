@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { LOCALE, tr, txPhrase } from '../i18n/t'
-import { CONSO_VIDE, type Conso, detail, jetonsDe, resume, suivreConso } from './jetons'
+import { CONSO_VIDE, type Conso, depuis, detail, jetonsDe, resume, suivreConso } from './jetons'
 import { Selecteur } from './Selecteur'
 import { CarteQuestion, EVT_VOIR_QUESTION, QuestionRepondue, montrerQuestion, prendreQuestionAttendue, useQuestionsIA } from './QuestionsIA'
 import { oublierBrouillon } from './Retour'
@@ -15,7 +15,7 @@ import { ModeAgent, modeAgent } from './ModeAgent'
 import { modeAutoActif } from '../modeAutoEtat'
 import { BoutonModeAuto } from './ModeAuto'
 import { etape } from './EtapesTache'
-import { ProchaineTache, chercherProchaine, confierTache, consigneTache, ecrireTache } from './ProchaineTache'
+import { ProchaineTache, chercherProchaine, confierTache, consigneTache, ecrireTache, garderSessionParTache, lireSessionParTache } from './ProchaineTache'
 
 // Écran Agents de Forge (#94) : les IA connectées à la map, leur tâche et son étape, leur résumé en français (#321),
 // leur journal d'appels MCP en direct ; attribuer une tâche, passer en lecture seule ou couper un agent.
@@ -131,6 +131,47 @@ export async function ouvrirClaudeDirect(mapId: number, map: string, invoke: Inv
 /** Nom affiché d'un agent (#796) : celui donné dans Forge (« Claude · agent 2 » ou renommé), sinon le nom de son IA. */
 export function nomAffiche(a: { kind?: string; name?: string; forge?: boolean }): string {
   return a.forge || / · agent \d+$/.test(a.name ?? '') ? (a.name ?? famille(a)) : famille(a)
+}
+
+/** Nom affiché avec la tâche en cours (#1126) : « Claude · agent 1 · #49 ». */
+export function nomEtTache(a: { kind?: string; name?: string; forge?: boolean; task?: { number: number; status?: string } | null }): string {
+  const n = nomAffiche(a)
+  return a.task && a.task.status !== 'done' ? `${n} · #${a.task.number}` : n
+}
+
+/** Relevé des jetons au début de la tâche de chaque agent (#1126), hors du composant : changer d'onglet le démonte.
+ * Sans relevé (page rouverte en cours de tâche), toute la conversation compte pour la tâche. */
+const debutsTache = new Map<number, { numero: number; base: Conso }>()
+function consoTache(a: any, conso: Conso): { numero: number; conso: Conso } | null {
+  const numero: number | undefined = a.task?.number
+  if (!numero) return null
+  let d = debutsTache.get(a.id)
+  if (!d) debutsTache.set(a.id, d = { numero, base: CONSO_VIDE })
+  else if (d.numero !== numero) debutsTache.set(a.id, d = { numero, base: conso })
+  else if (conso.tours < d.base.tours) d.base = CONSO_VIDE // nouvelle conversation pour cette tâche (#1188)
+  return { numero, conso: depuis(conso, d.base) }
+}
+const texteConso = (c: Conso) => c.sans < c.tours ? resume(c) : tr("jetons non communiqués")
+
+/** Jetons utilisés pour la tâche en cours (#1126), à côté du total de la session. */
+function JetonsTache({ a, conso, classe = 'term-jetons' }: { a: any; conso: Conso; classe?: string }) {
+  const t = consoTache(a, conso)
+  if (!t || !t.conso.tours) return null
+  return <span className={classe} tabIndex={0} aria-label={tr("Jetons de la tâche #{0}", [t.numero])}
+    title={t.conso.sans < t.conso.tours ? tr("Tâche #{0} ({1} tour(s)) :", [t.numero, t.conso.tours]) + '\n' + detail(t.conso, famille(a)) : undefined}>
+    · {tr("Tâche #{0} : {1}", [t.numero, texteConso(t.conso)])}
+  </span>
+}
+
+/** « Une session par tâche » ou « Garder la session » (#1126), pour un agent en direct. */
+function ChoixSession({ agent }: { agent: number }) {
+  const app = useApp()
+  const [parTache, setParTache] = useState(() => lireSessionParTache(agent))
+  return <div className="term-modes" role="group" aria-label={tr("Conversation de l’agent à chaque tâche")}>
+    {([[true, tr("Une session par tâche")], [false, tr("Garder la session")]] as const).map(([v, l]) => <button key={l} className={parTache === v ? 'on' : ''} aria-pressed={parTache === v} disabled={!app.canEdit}
+      title={v ? tr("Chaque tâche confiée ouvre une conversation neuve : contexte vide, moins de jetons.") : tr("La tâche confiée continue la conversation en cours : utile pour de petites tâches liées.")}
+      onClick={() => { garderSessionParTache(agent, v); setParTache(v) }}>{l}</button>)}
+  </div>
 }
 
 export function numeroLibre(agents: any[], ia: string, presents: number[]): number {
@@ -572,7 +613,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
   return <div id={`agent-${a.id}`} className={'term' + (conversation ? ' bulle fenetre-fil' : '') + (cible ? ' forge-cible' : '')} style={style}>
     <div className="term-barre">
       <span className="forge-point" style={{ background: mode === 'off' ? 'var(--red)' : !estArrete && actif(a.last_used) ? 'var(--tg)' : '#6b6b6b' }} aria-hidden="true" />
-      <b title={a.name}>{nomAffiche(a)}</b>
+      <b title={a.name}>{nomEtTache(a)}</b>
       <span className="term-doux" title={a.forge ? tr("Lancé depuis POP Forge (+ Terminal)") : tr("Connecté depuis l’app de l’IA ou un terminal, hors de POP Forge")}>{a.forge ? tr("POP Forge") : tr("hors de Forge")}</span>
       {direct && <span className="term-direct">{tr("en direct")}</span>}
       {direct && auto !== undefined && <div className="term-modes" role="group" aria-label={tr("Autorisations de {0}", [a.name])}>
@@ -580,6 +621,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
           title={tr(v ? PHRASE_MODE_AUTO : PHRASE_DEMANDER) + (auto === v ? '' : ' ' + tr("Claude redémarre en gardant la conversation."))}
           onClick={() => auto !== v && changerAuto(v)}>{l}</button>)}
       </div>}
+      {direct && <ChoixSession agent={a.id} />}
       <span className="term-doux term-coupe">{[a.orchestrator ? tr("Orchestrateur") : a.role === 'relecteur' ? ROLES.relecteur : null, a.owner].filter(Boolean).join(' · ')}{a.last_used ? ' · ' + tr("dernier appel {0}", [ago(a.last_used)]) : ''}</span>
       <div style={{ flex: 1 }} />
       {mode === 'read' && <span className="term-lecture" title={tr("Il peut lire la map mais pas la modifier.")}>{tr("lecture seule")}</span>}
@@ -600,6 +642,7 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
           title={(conso.sans < conso.tours ? tr("Session ({0} tour(s)) :", [conso.tours]) + '\n' + detail(conso, famille(a)) : '') + (conso.sans ? (conso.sans < conso.tours ? '\n' : '') + tr("{0} tour(s) sans jetons communiqués.", [conso.sans]) : '')}>
           · {tr("Session : {0}", [conso.sans < conso.tours ? resume(conso) : tr("jetons non communiqués")])}
         </span>}
+      {direct && <JetonsTache a={a} conso={conso} />}
       {app.canEdit && <span className="term-doux term-indice">{tr("Un changement de mode s’applique au prochain appel de l’IA.")}</span>}
     </div>
     {fin && finir && <div className="forge-question" role="status" aria-label={tr("Tâche #{0} finie", [fin.number])}>
@@ -768,7 +811,7 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
           <span className="poste-point" style={{ background: point }} aria-hidden="true" />
           {appel && <span className="poste-badge" aria-hidden="true">?</span>}
         </span>
-        <b className="poste-nom" title={a.name}>{nom}</b>
+        <b className="poste-nom" title={a.name}>{nomEtTache(a)}</b>
       </button>
       <span className="poste-etiquette" title={activite}>{travaille && <Loader2 size={13} className="spin" aria-hidden="true" />}<span>{activite}</span></span>
     </div>
@@ -776,7 +819,7 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
       <div className="bulle-haut">
         <span className="bulle-titre">{renomme !== null ? <input className="field" autoFocus value={renomme} maxLength={60} style={{ height: 28, width: 180 }} aria-label={tr("Nouveau nom de {0}", [nom])}
           onChange={e => setRenomme(e.target.value)} onBlur={renommer} onKeyDown={e => { if (e.key === 'Enter') renommer(); if (e.key === 'Escape') setRenomme(null) }} />
-          : <b style={{ fontWeight: 600, color: 'var(--text)' }}>{nom}</b>}
+          : <b style={{ fontWeight: 600, color: 'var(--text)' }}>{nomEtTache(a)}</b>}
         {app.canEdit && renomme === null && <button className="term-bouton" title={tr("Renommer l’agent")} aria-label={tr("Renommer {0}", [nom])} onClick={() => setRenomme(nom)}><Pencil size={13} /></button>} · {a.forge ? tr("POP Forge") : tr("hors de Forge")}{a.orchestrator ? ' · ' + tr("Orchestrateur") : a.role === 'relecteur' ? ' · ' + ROLES.relecteur : ''}</span>
         <div style={{ flex: 1 }} />
         {direct && auto !== undefined && <div className="term-modes" role="group" aria-label={tr("Autorisations de {0}", [a.name])}>
@@ -784,6 +827,7 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
             title={tr(v ? PHRASE_MODE_AUTO : PHRASE_DEMANDER) + (auto === v ? '' : ' ' + tr("Claude redémarre en gardant la conversation."))}
             onClick={() => auto !== v && changerAuto(v)}>{l}</button>)}
         </div>}
+        {direct && <ChoixSession agent={a.id} />}
         <ModeAgent mapId={mapId} a={a} agir={agir} />
         <button className="term-bouton" title={tr("Voir le terminal complet dans une fenêtre à part")} aria-label={tr("Ouvrir le terminal de {0} dans une fenêtre à part", [a.name])} onClick={aPart}><ExternalLink size={14} /></button>
         <button className="term-bouton" title={direct ? tr("Arrêter l’agent") : tr("Retirer de la page (l’agent continue)")} aria-label={direct ? tr("Arrêter {0}", [a.name]) : tr("Retirer {0} de la page", [a.name])} onClick={() => fermer()}><LogOut size={14} /></button>
@@ -800,6 +844,7 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
         <span className="muted small" title={direct && conso.sans < conso.tours ? detail(conso, famille(a)) : undefined}>
           {!direct || !conso.tours ? (direct ? '' : tr("jetons non communiqués")) : tr("Session : {0}", [conso.sans < conso.tours ? resume(conso) : tr("jetons non communiqués")])}
         </span>
+        {direct && <JetonsTache a={a} conso={conso} classe="muted small" />}
       </div>
     </div>
   </div>
