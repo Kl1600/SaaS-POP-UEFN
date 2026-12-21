@@ -49,11 +49,23 @@ function compile() {
 /** Traduit un texte reçu du serveur (en français). Laisse le texte tel quel s'il est inconnu. */
 export function tx(s: string | null | undefined): string {
   if (!s || LANG === 'fr') return s ?? ''
+  return traduire(s, false)
+}
+
+/** Lettres du texte fixe d'un modèle (sans {0}, espaces ni ponctuation). */
+const lettres = (k: string) => k.replace(/\{\d+\}/g, '').replace(/[^\p{L}]/gu, '').length
+
+/** `dedans` : `s` est une valeur prise dans un modèle (par exemple le message libre d'un check-in dans « Archivage
+ *  Lore : {0} »). Seuls les textes connus et les modèles qui ont un vrai texte fixe s'y appliquent : un connecteur
+ *  comme « {0} sur {1} » ou « {0} à {1} » traduirait sinon des mots isolés d'une phrase écrite par une IA (« posé of
+ *  le sol to côté », #1352). */
+function traduire(s: string, dedans: boolean): string {
   if (EN[s]) return EN[s]
   if (!patterns) compile()
   for (const [re, k] of patterns!) {
+    if (dedans && lettres(k) < 4) continue
     const m = s.match(re)
-    if (m) return fill(EN[k], m.slice(1).map(x => tx(x)))
+    if (m) return fill(EN[k], m.slice(1).map(x => traduire(x, true)))
   }
   return s
 }

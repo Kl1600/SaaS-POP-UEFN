@@ -255,6 +255,10 @@ jobs:
       # Traductions (#584) : aucun texte de l'interface sans anglais, aucun français écrit en dur.
       - name: traductions complètes
         run: python3 tools/i18n.py --check
+      # Textes venus du serveur traduits sans abîmer le texte libre d'une IA (#1352).
+      - name: traductions du serveur
+        run: npx esbuild scripts/verifier-tx.ts --bundle --platform=node --log-level=warning | node
+        working-directory: web
       # Documentation publique (#784) : chaque page en français et en anglais, liens valides, llms.txt à jour.
       - name: documentation complète
         run: python3 tools/docs.py --check

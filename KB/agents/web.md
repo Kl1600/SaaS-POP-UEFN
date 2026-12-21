@@ -1064,3 +1064,11 @@ Fait : web/public/doc/{fr,en}/demarrer.md suivent Forge (Ouvrir une map, onglets
 Reste : relire la page dans Forge installé
 Piège : /docs n'a que fr et en ; une page cite les libellés exacts de l'interface : à revoir quand ils changent
 ```
+
+```
+FAIT | #1352 Bug · Forge : le message de check-in de l'agent est traduit mot à mot | 21/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : tx ne retraduit une valeur capturée que par texte connu ou modèle d'au moins 4 lettres fixes (plus de « posé of le sol to côté ») ; web/scripts/verifier-tx.ts lancé par le CI
+Reste : une unité (« 500 Ko ») dans un autre message reste en français en anglais
+Piège : un modèle court (« {0} sur {1} », « {0} à {1} ») ne doit jamais s'appliquer au texte libre d'une IA
+```
