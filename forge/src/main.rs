@@ -2120,4 +2120,29 @@ mod tests {
         assert!(normalize("ftp://pop.exemple.fr").is_err());
         assert!(normalize("file:///C:/x").is_err());
     }
+
+    /// #1353 : une commande enregistrée dans `generate_handler!` mais absente de `build.rs` ou des permissions est
+    /// refusée par Tauri (« not allowed ») ; la page ne le voit pas toujours. Toute commande est donc déclarée et
+    /// autorisée.
+    #[test]
+    fn commandes_declarees_et_autorisees() {
+        let main = include_str!("main.rs");
+        let debut = main.find("generate_handler![").expect("generate_handler!")
+            + "generate_handler![".len();
+        let liste = &main[debut..debut + main[debut..].find(']').expect("fin de la liste")];
+        let build = include_str!("../build.rs");
+        let droits = include_str!("../capabilities/default.json");
+        let mut manquantes = vec![];
+        for c in liste.split(',').map(str::trim).filter(|c| !c.is_empty()) {
+            let nom = c.rsplit("::").next().unwrap_or(c);
+            let droit = format!("\"allow-{}\"", nom.replace('_', "-"));
+            if !build.contains(&format!("\"{nom}\"")) || !droits.contains(&droit) {
+                manquantes.push(nom.to_string());
+            }
+        }
+        assert!(
+            manquantes.is_empty(),
+            "commandes à déclarer dans build.rs et à autoriser dans capabilities/default.json : {manquantes:?}"
+        );
+    }
 }

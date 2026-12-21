@@ -56,7 +56,7 @@ export function PiloteAuto({ mapId, invoke, etat }: { mapId: number; invoke: Inv
       const auTravail = enDirect.filter(occupe)
       const confier = async (agent: number, t: any) => {
         await api.post(`/api/maps/${mapId}/agents/${agent}/assign`, { number: t.number })
-        await ecrireTache(invoke, agent, consigneTache(app.map?.name ?? '', t))
+        await ecrireTache(invoke, agent, consigneTache(app.map?.name ?? '', t), m => app.toast(m, true))
       }
       // 1. Les agents qui ont fini reçoivent la tâche suivante.
       let i = 0

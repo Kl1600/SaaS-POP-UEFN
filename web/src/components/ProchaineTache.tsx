@@ -51,25 +51,34 @@ export const garderSessionParTache = (agent: number, parTache: boolean) => {
 
 /** Consigne d'une nouvelle tâche à un agent en direct (#1188) : sa conversation repart à zéro (sans l'historique de la
  * tâche d'avant), puis la consigne ; réglé sur « Garder la session » (#1126), la conversation continue.
- * Un Forge plus ancien, sans cette commande, garde la conversation en cours. */
-export async function ecrireTache(invoke: (cmd: string, args?: Record<string, unknown>) => Promise<any>, agent: number, texte: string) {
-  if (lireSessionParTache(agent)) await invoke('direct_nouvelle_conversation', { agent }).catch(() => {})
+ * Si la conversation neuve ne peut pas démarrer (Forge plus ancien, commande refusée), la consigne part quand même dans
+ * la conversation en cours, et `avertir` le dit (#1353) au lieu de continuer en silence. */
+export async function ecrireTache(invoke: (cmd: string, args?: Record<string, unknown>) => Promise<any>, agent: number, texte: string,
+  avertir?: (message: string) => void) {
+  if (lireSessionParTache(agent)) {
+    try { await invoke('direct_nouvelle_conversation', { agent }) }
+    catch (e: any) {
+      console.warn('direct_nouvelle_conversation', e)
+      avertir?.(tr("Conversation neuve impossible ({0}) : la tâche part dans la conversation en cours. Mettez Forge à jour si cela continue.", [String(e?.message ?? e)]))
+    }
+  }
   await invoke('direct_ecrire', { agent, texte })
 }
 
 /** Envoie `texte` à l'agent : dans son terminal en direct s'il en a un, sinon en message (lu à sa prochaine action).
  * `tache` : une nouvelle tâche, qui ouvre une conversation neuve (#1188). */
-async function envoyerAgent(mapId: number, agent: number, texte: string, tache = false) {
+async function envoyerAgent(mapId: number, agent: number, texte: string, tache = false, avertir?: (message: string) => void) {
   const invoke = (window as any).__TAURI__?.core?.invoke
   const vivants: number[] = invoke ? await invoke('direct_actifs').catch(() => []) ?? [] : []
-  if (vivants.includes(agent)) await (tache ? ecrireTache(invoke, agent, texte) : invoke('direct_ecrire', { agent, texte }))
+  if (vivants.includes(agent)) await (tache ? ecrireTache(invoke, agent, texte, avertir) : invoke('direct_ecrire', { agent, texte }))
   else await api.post(`/api/maps/${mapId}/agents/${agent}/messages`, { body: texte })
 }
 
 /** Confie `t` à l'agent : attribution, puis la consigne (#570), dans une conversation neuve (#1188). */
-export async function confierTache(mapId: number, map: string, agent: number, t: { number: number; title: string }) {
+export async function confierTache(mapId: number, map: string, agent: number, t: { number: number; title: string },
+  avertir?: (message: string) => void) {
   await api.post(`/api/maps/${mapId}/agents/${agent}/assign`, { number: t.number })
-  await envoyerAgent(mapId, agent, consigneTache(map, t), true)
+  await envoyerAgent(mapId, agent, consigneTache(map, t), true, avertir)
 }
 
 /** Consigne d'un retour de l'humain (#1148) : l'agent le découpe en tâches de la map, sans les commencer. */
@@ -93,7 +102,7 @@ export function ProchaineTache({ mapId, agent, nom, apres, annuler }: { mapId: n
     setOccupe(true)
     try { await f(); app.toast(ok); apres?.() } catch (e: any) { app.toast(String(e?.message ?? e), true) } finally { setOccupe(false) }
   }
-  const confier = (x: Tache) => agirSur(() => confierTache(mapId, app.map?.name ?? '', agent, x), tr("#{0} confiée à {1}.", [x.number, nom]))
+  const confier = (x: Tache) => agirSur(() => confierTache(mapId, app.map?.name ?? '', agent, x, m => app.toast(m, true)), tr("#{0} confiée à {1}.", [x.number, nom]))
   const envoyerRetour = () => {
     const texte = (retour ?? '').trim()
     if (!texte) return

@@ -3421,6 +3421,7 @@ const EN: Record<string, string> = {
  "Couper bloque la session en cours : l’agent ne fait plus rien tant qu’un humain ne le repasse pas en « Agit ». Pour changer de tâche, « Nouvelle session » suffit, sans blocage.": "Cut off blocks the current session: the agent does nothing until a human sets it back to “Acts”. To change tasks, “New session” is enough, with no blocking.",
  "Nouvelle session pour {0} : sa prochaine consigne part d’une conversation neuve.": "New session for {0}: its next instruction starts a fresh conversation.",
  "Nouvelle session": "New session",
+ "Conversation neuve impossible ({0}) : la tâche part dans la conversation en cours. Mettez Forge à jour si cela continue.": "Couldn’t start a fresh conversation ({0}): the task goes into the current conversation. Update Forge if this keeps happening.",
  "Signalements": "Reports",
  "Capture trop lourde : réduisez-la ou envoyez-en une plus petite.": "Screenshot too large: shrink it or send a smaller one.",
  "Décrivez le problème en quelques mots.": "Describe the problem in a few words.",
