@@ -732,3 +732,11 @@ Fait : table signalements (0103), POST /api/signalements (relayé au VPS, 10 par
 Reste : essai dans Forge installé 0.3.121
 Piège : l'onglet admin demande la double authentification du compte, comme le reste de l'administration
 ```
+
+```
+FAIT | #1350 Bug · Forge : une action d'agent dans UEFN (place_mesh) n'est pas annulable | 21/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : exec lance run_action dans un tokio::spawn : une requête abandonnée (client MCP, relais local de Forge) n'empêche plus d'enregistrer done et l'annulation ; test action_finie_meme_si_la_requete_est_abandonnee
+Reste : les actions déjà restées « sent » ne sont pas rattrapées
+Piège : axum jette le futur d'un handler quand le client coupe : tout ce qui doit être écrit après un appel au relais passe par une tâche à part
+```
