@@ -4,7 +4,7 @@ Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
 ## 0.3.126 · 21/12/2026
-- Désinstaller POP Forge efface votre session : réinstallé, il redemande la connexion. Une mise à jour garde la session.
+- Désinstaller POP Forge efface votre session (et les préférences de la fenêtre) : réinstallé, il redemande la connexion. Une mise à jour garde tout.
 
 ## 0.3.125 · 21/12/2026
 - Correction interne des tests, sans changement visible.
