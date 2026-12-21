@@ -2142,7 +2142,9 @@ mod tests {
         let manquants: Vec<&str> = droits
             .split('"')
             .filter(|x| x.starts_with("allow-"))
-            .filter(|x| !LOCALES_SEULEMENT.contains(x) && !PERMISSIONS_DISTANTES.contains(x))
+            .filter(|x| {
+                !super::LOCALES_SEULEMENT.contains(x) && !super::PERMISSIONS_DISTANTES.contains(x)
+            })
             .collect();
         assert!(
             manquants.is_empty(),
