@@ -515,7 +515,7 @@ Piège : un outil relayé au VPS qui change une tâche doit être dans change_l_
 ```
 FAIT | #1353 Bug · Forge : « One session per task » garde la conversation | 21/12
 Owner : benybens | Sur la tâche : Claude Code, pour benybens
-Fait : direct_nouvelle_conversation déclarée dans forge/build.rs et autorisée dans capabilities/default.json (refusée par Tauri depuis #1188) ; ecrireTache signale l'échec au lieu de l'avaler ; test commandes_declarees_et_autorisees
+Fait : direct_nouvelle_conversation déclarée (build.rs) et autorisée (default.json et page distante) ; la page distante reçoit aussi direct_interrompus/reprendre/oublier, dictee_preparer et etat_lancement (refusés jusqu'ici) ; ecrireTache signale l'échec au lieu de l'avaler ; test commandes_declarees_et_autorisees
 Reste : rien
-Piège : une nouvelle commande Tauri = generate_handler! + build.rs + capabilities/default.json ; une simulation de __TAURI__ dans le navigateur ne contrôle pas les permissions
+Piège : une nouvelle commande Tauri = generate_handler! + build.rs + capabilities/default.json + PERMISSIONS_DISTANTES (main.rs, droits de l'interface chargée depuis une adresse) ; une simulation de __TAURI__ dans le navigateur ne contrôle pas les permissions
 ```

@@ -5,6 +5,7 @@ Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI re
 
 ## 0.3.124 · 21/12/2026
 - « Une session par tâche » marche vraiment : chaque tâche confiée à un agent part d'une conversation neuve, avec moins de jetons.
+- Après une fermeture de Forge, vos agents interrompus se reprennent (« Reprendre ») ; la dictée et le suivi du lancement d'UEFN ne sont plus bloqués.
 
 ## 0.3.123 · 21/12/2026
 - Une action de votre agent dans UEFN reste annulable même quand UEFN met longtemps à répondre.
