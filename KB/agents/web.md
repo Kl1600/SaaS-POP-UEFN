@@ -2,6 +2,13 @@
 
 Entrées sur le modèle de `KB/README.md`, la plus récente en haut. Seul l'agent de ce domaine écrit ici.
 
+### 2026-12-21 · #1357 · Vitrine : aperçus sur l'interface simple de POP Forge
+- Fait : images `web/public/vitrine/{fr,en}-{studio,mamap,tache,ia}.webp` (Studio en direct, Ma map, une tâche avec son IA, Connectez votre IA) ; Landing : image principale = Studio, 4 onglets (`v.tabs`, `ECRANS`), ligne `v.complete` (interface complète), étapes de l'IA via « Studio ». Une langue sans `v.complete` montre ces onglets en anglais.
+- Refaire les images : `cd web && npm run build`, puis `python tools/vitrine.py` (serveur compilé dans server/target). Le script lance pop-server sur une base temporaire, crée par les vraies routes une map par langue (sortie, jalons, tâches) et une clé MCP qui appelle /mcp (claim_task, send_message, save_progress, ask_user), puis capture /forge avec Playwright (faux pont Tauri : Forge sans UEFN, mode simple, thème sombre, 2000 × 1222). « Connectez votre IA » est capturé avant le premier appel de l'IA.
+- Reste : les 14 autres langues (textes du bloc v) et la suppression des anciennes images (taches, plan, tableau, lancer, gains) : issue de suite.
+- Piège : le bandeau d'état de la map (« pas reliée à UEFN ») est masqué sur les captures (aucun relais sur la machine) ; ne pas retirer un nœud géré par React avec `remove()` (page noire), le masquer en CSS.
+- Vérifié : script lancé de bout en bout ; Playwright sur la vitrine fr, en, de à 1440 et 390 px ; tsc, vite, i18n, docs.
+
 ### 2026-12-09 · #1174 · Forge · Agents : une longue réponse de l'agent n'est plus coupée
 - Fait : `compacter` (ForgeAgents.tsx, #809) garde en entier les blocs `text` d'un message `assistant` ; ses `tool_use`, les résultats d'outils et les lignes brutes restent coupés à 2 000 caractères au-delà de 20 000 par ligne.
 - Reste : pas essayé dans l'application Forge avec un vrai agent.
