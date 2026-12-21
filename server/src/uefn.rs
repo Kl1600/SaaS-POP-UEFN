@@ -2238,7 +2238,20 @@ pub async fn exec(
             json!({ "queued": true, "action_id": aid, "message": "UEFN n’est pas disponible sur votre PC : modification mise en attente, elle partira quand votre POP Forge et UEFN seront ouverts (jamais sur le PC d’un autre membre)." }),
         );
     }
-    let mut r = run_action(st, mid, uid, aid, action, &args).await;
+    // Dans une tâche à part (#1350) : si la requête qui a lancé l'action est abandonnée (client MCP de l'agent ou
+    // relais local de Forge qui coupe), l'action va quand même au bout : résultat, statut « done » et annulation sont
+    // enregistrés. Sinon elle restait « sent », sans annulation, alors que UEFN l'avait faite.
+    let mut r = {
+        let (st2, action2, args2) = (st.clone(), action.to_string(), args.clone());
+        match tokio::spawn(async move { run_action(&st2, mid, uid, aid, &action2, &args2).await })
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => Err(AppError::Internal(anyhow::anyhow!(
+                "action UEFN interrompue : {e}"
+            ))),
+        }
+    };
     // Bibliothèque (#955) : un modèle de la galerie Blender importé dans UEFN y est publié.
     if let (Ok(v), "asset_import") = (&mut r, action) {
         crate::blender_biblio::apres_import(st, o.ctx, &args, v).await;
@@ -3580,6 +3593,116 @@ mod tests_journal {
 #[cfg(test)]
 mod tests_rangement {
     use super::*;
+
+    /// #1350 : la requête de l'agent est abandonnée pendant que UEFN pose le mesh ; quand le relais répond, l'action
+    /// passe quand même à « done » avec son annulation (supprimer les acteurs créés).
+    #[tokio::test]
+    async fn action_finie_meme_si_la_requete_est_abandonnee() {
+        let st = crate::test_state().await;
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash) VALUES ('moi@a.fr', 'Moi', 'x') RETURNING id").fetch_one(&st.db).await.unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')")
+            .bind(sid)
+            .bind(uid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let u = AuthUser {
+            id: uid,
+            email: "moi@a.fr".into(),
+            name: "Moi".into(),
+            sid: String::new(),
+        };
+        snapshot(&st, mid).await.unwrap();
+        // Relais qui ne répond pas tout de suite : la réponse est envoyée à la main, après l'abandon.
+        let (tx, mut rx) = mpsc::unbounded_channel::<String>();
+        let pending: Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>> = Default::default();
+        let conn_id = st
+            .relays
+            .next
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        st.relays.ajouter(
+            mid,
+            RelayConn {
+                tx,
+                pending: pending.clone(),
+                uefn: "connected".into(),
+                project: "P".into(),
+                conn_id,
+                tools: Value::Null,
+                proto: RELAY_PROTO,
+                app: "forge".into(),
+                device: "PC-TEST".into(),
+                owner: "Moi".into(),
+                user_id: uid,
+                dirty: Value::Null,
+            },
+        );
+        let ctx = map_ctx(&st, &u, mid).await.unwrap();
+        let st2 = st.clone();
+        let requete = tokio::spawn(async move {
+            let o = Origin {
+                ctx: &ctx,
+                source: "mcp",
+                task: Some(1),
+                agent: None,
+            };
+            exec(
+                &st2,
+                o,
+                "mesh_spawn",
+                json!({ "shape": "cube", "name": "Cube_2m" }),
+            )
+            .await
+        });
+        let cmd = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let m = rx.recv().await.unwrap();
+                let v: Value = serde_json::from_str(&m).unwrap_or_default();
+                if v["t"] == "cmd" {
+                    break v;
+                }
+            }
+        })
+        .await
+        .expect("commande reçue par le relais");
+        // La requête est abandonnée avant la réponse d'UEFN.
+        requete.abort();
+        let _ = requete.await;
+        let id = cmd["id"].as_str().unwrap().to_string();
+        let t = pending
+            .lock()
+            .unwrap()
+            .remove(&id)
+            .expect("réponse attendue");
+        t.send(json!({ "ok": true, "data": { "created_ids": ["L.Cube_2m"] } }))
+            .unwrap();
+        let mut fin = (String::new(), None::<String>);
+        for _ in 0..50 {
+            fin =
+                sqlx::query_as("SELECT status, undo FROM uefn_actions WHERE action = 'mesh_spawn'")
+                    .fetch_one(&st.db)
+                    .await
+                    .unwrap();
+            if fin.0 == "done" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(fin.0, "done", "l'action ne reste pas « sent »");
+        let undo: Value = serde_json::from_str(fin.1.as_deref().unwrap_or("null")).unwrap();
+        assert_eq!(undo["action"], "actor_delete");
+        assert_eq!(undo["args"]["ids"], json!(["L.Cube_2m"]));
+    }
 
     /// Rangement du niveau (#84) : une action, annulable ; un acteur verrouillé par un autre est refusé.
     #[tokio::test]
