@@ -80,7 +80,7 @@ jobs:
           # Relais téléchargeable (#158) : POP Forge embarque le relais (#404) ; son code et l'installateur proposé dans
           # POP changent ensemble.
           # Forge embarque aussi pop-server (#1212) : le code compilé du serveur en fait partie (#1317).
-          out relais_src '^(link/(src/|Cargo\.(toml|lock)$|build\.rs$)|forge/(src/|ui/|capabilities/|Cargo\.(toml|lock)$|build\.rs$|tauri\.conf\.json$)|server/(src/|migrations/|skills/|data/|assets/|Cargo\.(toml|lock)$))'
+          out relais_src '^(link/(src/|Cargo\.(toml|lock)$|build\.rs$)|forge/(src/|ui/|capabilities/|installateur/|Cargo\.(toml|lock)$|build\.rs$|tauri\.conf\.json$)|server/(src/|migrations/|skills/|data/|assets/|Cargo\.(toml|lock)$))'
           out relais_exe '^web/public/downloads/pop-forge-setup\.exe$'
           # Forge embarque le relais (#77) : il se reconstruit aussi quand link/ change.
           out forge '^(forge|link)/'

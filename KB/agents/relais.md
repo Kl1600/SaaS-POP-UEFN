@@ -519,3 +519,11 @@ Fait : direct_nouvelle_conversation déclarée (build.rs) et autorisée (default
 Reste : rien
 Piège : une nouvelle commande Tauri = generate_handler! + build.rs + capabilities/default.json + PERMISSIONS_DISTANTES (main.rs, droits de l'interface chargée depuis une adresse) ; une simulation de __TAURI__ dans le navigateur ne contrôle pas les permissions
 ```
+
+```
+FAIT | #1349 Bug · Forge : après désinstallation, session.jeton reste | 21/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : forge/installateur/hooks.nsh (NSIS_HOOK_POSTUNINSTALL) efface session.jeton et le profil WebView (EBWebView, cookies) à la désinstallation, sauf en mise à jour ($UpdateMode = 1) ; branché par bundle.windows.nsis.installerHooks
+Reste : rien ; les créations (blender, creations, terrain) restent après désinstallation, comme les données
+Piège : %LOCALAPPDATA%\POP Forge est à la fois le dossier d'installation et celui des données : le désinstalleur ne retire que ce qu'il a posé
+```

@@ -17,6 +17,8 @@ on:
       - 'forge/ui/**'
       - 'forge/icons/**'
       - 'forge/capabilities/**'
+      # Crochets et images de l'installateur NSIS (#1349).
+      - 'forge/installateur/**'
       - 'forge/.cargo/**'
       - 'forge/Cargo.toml'
       - 'forge/Cargo.lock'

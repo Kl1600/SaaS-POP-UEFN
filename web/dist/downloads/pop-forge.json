@@ -1,1 +1,1 @@
-{"version": "0.3.125", "date": "2026-12-21", "notes": "· Correction interne des tests, sans changement visible."}
+{"version": "0.3.126", "date": "2026-12-21", "notes": "· Désinstaller POP Forge efface votre session (et les préférences de la fenêtre) : réinstallé, il redemande la connexion. Une mise à jour garde tout."}
