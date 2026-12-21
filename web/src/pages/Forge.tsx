@@ -151,6 +151,14 @@ async function lancerUefn(invoke: Invoke, projet: string): Promise<string> {
   demarreDepuis = Date.now()
   return tx(r)
 }
+/** Relie la map `mapId` au projet UEFN `projet` (#153, #1367) : code d'appairage demandé à POP, puis le relais de Forge
+ *  ajoute ce projet. Rend le message de Forge traduit. */
+async function relierProjet(invoke: Invoke, mapId: number, projet: string): Promise<string> {
+  const { code } = await api.post<{ code: string }>(`/api/maps/${mapId}/relay/pair`)
+  return tx(await invoke<string>('relier', { code, projet }))
+}
+const dossierNormal = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+
 /** Ce qui empêche de lancer UEFN maintenant, ou null. Rien ne bloque une fois UEFN relié. */
 function useLancementUefn(etat: string): { off: string; texte: string } | null {
   const [, maj] = useState(0)
@@ -301,6 +309,25 @@ export default function Forge() {
     const f = () => invoke<string | null>('projet_ouvert').then(p => { setProjetOuvert(p); setProjetLu(true) }).catch(() => {})
     f(); const t = setInterval(f, 10000); return () => clearInterval(t)
   }, [invoke])
+  // Liaison automatique (#1367) : le projet ouvert dans UEFN qui porte le nom d'une seule map non reliée (studio où l'on
+  // peut éditer) est relié tout seul, quel que soit l'écran. Le relais de Forge ne le fait que s'il a déjà un lien
+  // (forge/src/relay.rs) : sur une installation neuve, c'est ici, avec la session du compte. Une fois par projet.
+  const reliesAuto = useRef(new Set<string>())
+  useEffect(() => {
+    if (!invoke || !projetOuvert || !app.me) return
+    const liens = liaison && memeServeur(liaison.serveur, location.origin) ? liaison.liens ?? [] : []
+    const cle = dossierNormal(projetOuvert)
+    if (reliesAuto.current.has(cle) || liens.some(l => dossierNormal(l.projet) === cle)
+      || (liaison?.ignores ?? []).some(i => dossierNormal(i) === cle)) return
+    const nom = nomDossier(projetOuvert).toLowerCase()
+    const maps = app.me.studios.filter(s => ['member', 'admin', 'owner'].includes(s.role))
+      .flatMap(s => s.maps).filter(m => m.name.toLowerCase() === nom)
+    if (maps.length !== 1 || liens.some(l => l.map.toLowerCase() === nom)) return
+    reliesAuto.current.add(cle)
+    relierProjet(invoke, maps[0].id, projetOuvert)
+      .then(() => { app.toast(tr("{0} est relié à son projet UEFN.", [maps[0].name])); lire() })
+      .catch((e: any) => app.toast(String(e?.message ?? e), true))
+  }, [invoke, projetOuvert, liaison, app.me])
   // Écran d'ouverture (#537) : « Que voulez-vous faire ? » à chaque lancement, sauf lien d'ouverture du site (#297) ou
   // réglage « ne plus afficher » (préférence du compte). Ensuite, l'Accueil montre la map choisie, ou tout (« Gérer »).
   const [ouverture, setOuverture] = useState<boolean | null>(lien.map || site ? false : null)
@@ -428,7 +455,7 @@ export default function Forge() {
         {(section === 'accueil' || section === 'reglages' || (simple && section === 'studio')) && <AdresseRelais invoke={invoke} liaison={liaison} relire={lire} />}
         <ForgeDictee invoke={invoke} />
         {section !== 'reglages' && section !== 'tache' && !surMaMap && <Didacticiel page={'forge-' + section} />}
-        {app.map && section !== 'reglages' && !sansIA && <Bandeau mapId={app.map.id} etat={etat} aller={allerForge} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} />}
+        {app.map && section !== 'reglages' && !sansIA && <Bandeau mapId={app.map.id} nomMap={app.map.name} etat={etat} aller={allerForge} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} relire={lire} />}
         {app.map && !sansIA && <BandeauNonEnregistreMap />}
         {sansIA ? <ForgeConnecteIA />
           : surMaMap ? (app.map ? <ForgeMaMap mapId={app.map.id} ouvrirTache={voirTache} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
@@ -813,9 +840,8 @@ function Accueil({ invoke, etat, liaison, relire, aller, prendre, retour }: { in
   const relier = async (mapId: number, projet: string) => {
     setOccupe(String(mapId)); setMsg(null)
     try {
-      const { code } = await api.post<{ code: string }>(`/api/maps/${mapId}/relay/pair`)
-      const e = await invoke<string>('relier', { code, projet })
-      setMsg({ ok: true, texte: tr("Relié") + ' : ' + nomDossier(projet) + ' · ' + tx(e) })
+      const e = await relierProjet(invoke, mapId, projet)
+      setMsg({ ok: true, texte: tr("Relié") + ' : ' + nomDossier(projet) + ' · ' + e })
       setOuverte(null); await relire()
     } catch (e: any) { setMsg({ ok: false, texte: e?.message ?? String(e) }) } finally { setOccupe(null) }
   }
@@ -1275,8 +1301,48 @@ function MajForge({ invoke }: { invoke: Invoke }) {
 }
 
 /** États et dépannage (#300) : chaque problème de la map avec son action et l'aide en un clic. */
-function Bandeau({ mapId, etat, aller, invoke, projet, ailleurs }: { mapId: number; etat: string; aller: (s: any) => void; invoke: Invoke; projet?: string; ailleurs?: { nom: string; mapId: number | null } | null }) {
+/** Choix du projet UEFN d'une map (#1367), dans le bandeau « Cette map n'est pas reliée à UEFN » : le projet ouvert
+ *  dans UEFN d'abord, puis ceux trouvés sur le PC ; « Parcourir… » pour un autre dossier. */
+function ChoixProjet({ invoke, mapId, nomMap, fini }: { invoke: Invoke; mapId: number; nomMap: string; fini: () => Promise<void> }) {
   const app = useApp()
+  const [ouvert, setOuvert] = useState<string | null>(null)
+  const [projets, setProjets] = useState<string[] | null>(null)
+  const [choix, setChoix] = useState('')
+  const [occupe, setOccupe] = useState(false)
+  useEffect(() => {
+    Promise.all([invoke<string | null>('projet_ouvert').catch(() => null), invoke<string[]>('projets').catch(() => [] as string[])]).then(([o, l]) => {
+      const liste = [...new Set([...(o ? [o] : []), ...(l ?? [])])]
+      setOuvert(o); setProjets(liste)
+      setChoix(c => c || liste.find(p => nomDossier(p).toLowerCase() === nomMap.toLowerCase()) || o || liste[0] || '')
+    })
+  }, [invoke, mapId])
+  const parcourir = async () => {
+    const d = await invoke<string | null>('choisir_dossier').catch(() => null)
+    if (d) { setProjets(p => [...new Set([d, ...(p ?? [])])]); setChoix(d) }
+  }
+  const go = async () => {
+    if (!choix) return
+    setOccupe(true)
+    try { await relierProjet(invoke, mapId, choix); app.toast(tr("{0} est relié à son projet UEFN.", [nomMap])); await fini() }
+    catch (e: any) { app.toast(String(e?.message ?? e), true) } finally { setOccupe(false) }
+  }
+  if (projets === null) return <p className="small muted" style={{ margin: '8px 0 0' }}>{tr("Recherche des projets UEFN…")}</p>
+  return <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+    {projets.length > 0 && <Selecteur label={tr("Projet UEFN pour {0}", [nomMap])} placeholder={tr("Choisir le projet UEFN…")} value={choix}
+      options={projets.map(p => ({ value: p, label: nomDossier(p) + (p === ouvert ? ' · ' + tr("ouvert dans UEFN") : '') }))}
+      onChange={setChoix} />}
+    {projets.length === 0 && <span className="small muted" style={{ flex: 1 }}>{tr("Aucun projet UEFN trouvé : ouvrez le projet dans UEFN, ou choisissez son dossier.")}</span>}
+    <button className="btn" disabled={occupe} onClick={parcourir}>{tr("Parcourir…")}</button>
+    <button className="btn pri" disabled={occupe || !choix} onClick={go}>{occupe ? tr("Liaison…") : tr("Relier")}</button>
+  </div>
+}
+
+function Bandeau({ mapId, nomMap, etat, aller, invoke, projet, ailleurs, relire }: { mapId: number; nomMap: string; etat: string; aller: (s: any) => void; invoke: Invoke; projet?: string; ailleurs?: { nom: string; mapId: number | null } | null
+  /** Relit l'état du relais après une liaison (#1367). */
+  relire: () => Promise<void> }) {
+  const app = useApp()
+  // « Relier » (#1367) : le choix du projet s'ouvre dans le bandeau, dans les deux interfaces.
+  const [relier, setRelier] = useState(false)
   const [lancement, setLancement] = useState<string | null>(null)
   // « Ouvrir UEFN » (#445, retour de benybens) : UEFN fermé → Forge le lance sur le projet relié de la map (#402).
   const ouvrirUefn = async () => {
@@ -1303,7 +1369,8 @@ function Bandeau({ mapId, etat, aller, invoke, projet, ailleurs }: { mapId: numb
   const pbs: any[] = data?.problems ?? []
   if (!pbs.length) return null
   const agir = (p: any) => {
-    if (p.action === 'accueil') aller('accueil')
+    if (p.code === 'liaison') setRelier(r => !r)
+    else if (p.action === 'accueil') aller('accueil')
     else if (p.action === 'verifier' || p.action === 'construire') aller('verifier')
     else if (p.action === 'agents') aller('agents')
     else if (p.action === 'reessayer') reessayer(p.code)
@@ -1328,6 +1395,7 @@ function Bandeau({ mapId, etat, aller, invoke, projet, ailleurs }: { mapId: numb
         <button className="linkbtn" onClick={() => setAide(aide === p.code + i ? null : p.code + i)}>{tr("Pourquoi ?")}</button>
       </div>
       {p.code === 'mcp-arrete' && (bloque?.texte ?? lancement) && <p className="small" style={{ margin: '8px 0 0' }}>{bloque?.texte ?? lancement}</p>}
+      {p.code === 'liaison' && relier && <ChoixProjet invoke={invoke} mapId={mapId} nomMap={nomMap} fini={async () => { setRelier(false); await relire(); reload() }} />}
       {(aide === p.code + i || aide === p.code) && <p className="small" style={{ margin: '8px 0 0' }}>{tr(p.help)}</p>}
     </div>)}
   </div>
