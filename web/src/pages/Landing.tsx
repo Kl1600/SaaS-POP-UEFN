@@ -29,8 +29,9 @@ const ROWS: (string | boolean)[][] = [
 ]
 // Ligne « Organiseur d'acteurs » du comparatif, retirée avec l'Organiseur (#371).
 const ORGANISEUR_ROW = 8
-// Écrans de POP Forge montrés par les onglets « Tout pour ta map », dans l'ordre de v.tabs.
-const ECRANS = ['taches', 'plan', 'tableau', 'lancer', 'gains']
+// Écrans de POP Forge montrés par les onglets, dans l'ordre de v.tabs : ceux de l'interface simple (#1357, décisions du
+// 08/12). Les images se refont avec `python tools/vitrine.py` (vrai serveur local, vraie map).
+const ECRANS = ['studio', 'mamap', 'tache', 'ia']
 
 // Lien « Documentation » de la barre (#784) : le mot dans chaque langue ; la doc est en français ou en anglais.
 const DOCS: Record<string, string> = { fr: 'Documentation', en: 'Documentation', es: 'Documentación', de: 'Dokumentation', it: 'Documentazione',
@@ -41,9 +42,9 @@ const DOCS: Record<string, string> = { fr: 'Documentation', en: 'Documentation',
 // `to` = section visée. L'Organiseur (4, retiré le 22/11) et « POP Forge » (7, c'est le produit) ne sont plus listés.
 type Fonction = { icon: typeof ListChecks; tab?: number; to?: string }
 const FONCTIONS: (Fonction | null)[] = [
-  { icon: ListChecks, tab: 0 }, { icon: FileText, to: 'toutes' }, { icon: PenTool, tab: 2 }, { icon: Users, to: 'toutes' },
-  null, { icon: Link2, to: 'ia' }, { icon: Bot, to: 'ia' }, null,
-  { icon: LineChart, to: 'toutes' }, { icon: Flame, to: 'toutes' }, { icon: Rocket, tab: 3 }, { icon: Coins, tab: 4 },
+  { icon: ListChecks, tab: 1 }, { icon: FileText, to: 'toutes' }, { icon: PenTool, to: 'toutes' }, { icon: Users, tab: 0 },
+  null, { icon: Link2, to: 'ia' }, { icon: Bot, tab: 3 }, null,
+  { icon: LineChart, to: 'toutes' }, { icon: Flame, to: 'toutes' }, { icon: Rocket, to: 'toutes' }, { icon: Coins, to: 'toutes' },
 ]
 // Les autres fonctionnalités (#922) : seulement dans la grille « Toutes les fonctionnalités », pour garder le menu court.
 const PLUS_IC = [Sparkles, Bot, MapPin, Code, Play, Image, Type, Box, ShieldCheck, Library, Undo2, Lightbulb, TrendingUp, Activity, Network, Bell]
@@ -93,6 +94,10 @@ export default function Landing() {
   const { me } = useApp()
   const { t, lang } = useI18n()
   const v = t.v
+  // Onglets de Forge (#1357) : une langue pas encore traduite pour l'interface simple les montre en anglais.
+  const [repli, setRepli] = useState<Dict['v'] | null>(null)
+  useEffect(() => { if (!v.complete && !repli) import('../i18n/en').then(m => setRepli(m.default.v)).catch(() => {}) }, [v])
+  const vf = v.complete ? v : repli
   // Parcours d'accès (#1236), traduit dans toutes les langues de la vitrine (#1238).
   const acces = { join: t.nav.join, ...t.acces }
   const questions = t.faq.items
@@ -119,7 +124,7 @@ export default function Landing() {
   // Les 3 dernières nouveautés (pas les améliorations ni les corrections) : de vraies fonctionnalités à montrer.
   const nouveautes = NOUVEAUTES().filter(n => n.tag === 'nouveau').slice(0, 3)
   const jour = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(lang.html, { day: 'numeric', month: 'short' })
-  const tab = v.tabs[onglet]
+  const tab = vf?.tabs[onglet]
   // Sur téléphone, POP Forge ne s'installe pas (#1233) : on crée son compte, le téléchargement attend sur le PC (#1236).
   const Bouton = ({ fin }: { fin?: boolean }) => mobile ? <>
     <p className="vreq"><b>{acces.open}</b></p>
@@ -165,7 +170,7 @@ export default function Landing() {
 
     <section className="vsec vlarge">
       <p className="vdeux centre"><b>{v.winB}</b> <span>{v.winS}</span></p>
-      <figure className="vshot grand"><img src={img('taches')} alt={v.shot} width={2000} height={1222} /></figure>
+      <figure className="vshot grand"><img src={img('studio')} alt={v.shot} width={2000} height={1222} /></figure>
     </section>
 
     <section className="vsec" id="ia">
@@ -188,9 +193,10 @@ export default function Landing() {
     </section>
 
     <section className="vsec vlarge" id="fonctionnalites">
-      <p className="vdeux grand"><b>{v.featB}</b><br /><span>{v.featS}</span></p>
+      {vf && tab && <>
+      <p className="vdeux grand"><b>{vf.featB}</b><br /><span>{vf.featS}</span></p>
       <div className="vtabs" role="tablist" aria-label={t.nav.features}>
-        {v.tabs.map((x, i) => <button key={x.label} role="tab" aria-selected={onglet === i} className={onglet === i ? 'on' : ''} onClick={() => setOnglet(i)}>{x.label}</button>)}
+        {vf.tabs.map((x, i) => <button key={x.label} role="tab" aria-selected={onglet === i} className={onglet === i ? 'on' : ''} onClick={() => setOnglet(i)}>{x.label}</button>)}
       </div>
       <div className="vfeat" role="tabpanel">
         <div className="vfeat-txt">
@@ -200,6 +206,8 @@ export default function Landing() {
         </div>
         <figure className="vshot"><img src={img(ECRANS[onglet])} alt={tab.label} width={2000} height={1222} /></figure>
       </div>
+      <p className="vcomplete">{vf.complete}</p>
+      </>}
       <div className="vtoutes" id="toutes">
         <b className="vtoutes-titre">{t.menu.all}</b>
         <div className="vtoutes-grille">{listeFonctions(t).map(({ it, f }) => <button key={it.t} className="vtoute" onClick={() => ouvrir(f)}>
