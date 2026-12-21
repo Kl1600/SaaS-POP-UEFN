@@ -1072,3 +1072,11 @@ Fait : tx ne retraduit une valeur capturée que par texte connu ou modèle d'au 
 Reste : une unité (« 500 Ko ») dans un autre message reste en français en anglais
 Piège : un modèle court (« {0} sur {1} », « {0} à {1} ») ne doit jamais s'appliquer au texte libre d'une IA
 ```
+
+```
+FAIT | #1367 Forge · interface simple : « Link » ne relie pas la map à UEFN | 22/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : « Link » du bandeau ouvre ChoixProjet (projet ouvert d'abord, Parcourir…, Relier) dans les deux interfaces ; liaison automatique du projet ouvert dans UEFN qui porte le nom d'une seule map non reliée, quel que soit l'écran (Forge.tsx, relierProjet)
+Reste : vérifier avec le vrai UEFN après déploiement
+Piège : forge/src/relay.rs (surveiller) ne relie tout seul qu'avec le jeton d'un lien existant : jamais sur une installation neuve
+```
