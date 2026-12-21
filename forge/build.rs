@@ -31,6 +31,7 @@ fn main() {
             "direct_interrompre",
             "direct_modifier",
             "direct_modele",
+            "direct_nouvelle_conversation",
             "connexion_claude",
             "claude_installer",
             "codex_installer",

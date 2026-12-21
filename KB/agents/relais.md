@@ -511,3 +511,11 @@ Fait : lore_checkin (relayé au VPS) déclenche la recopie (change_l_agent) ; la
 Reste : rien
 Piège : un outil relayé au VPS qui change une tâche doit être dans change_l_agent, sinon get_task servi en local montre l'ancien état
 ```
+
+```
+FAIT | #1353 Bug · Forge : « One session per task » garde la conversation | 21/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : direct_nouvelle_conversation déclarée (build.rs) et autorisée (default.json et page distante) ; la page distante reçoit aussi direct_interrompus/reprendre/oublier, dictee_preparer et etat_lancement (refusés jusqu'ici) ; ecrireTache signale l'échec au lieu de l'avaler ; test commandes_declarees_et_autorisees
+Reste : rien
+Piège : une nouvelle commande Tauri = generate_handler! + build.rs + capabilities/default.json + PERMISSIONS_DISTANTES (main.rs, droits de l'interface chargée depuis une adresse) ; une simulation de __TAURI__ dans le navigateur ne contrôle pas les permissions
+```

@@ -362,7 +362,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
     if (id && invoke) {
       if (numero) await api.post(`/api/maps/${mapId}/agents/${id}/assign`, { number: numero }).catch(() => {})
       // Une tâche part dans une conversation neuve (#1188) ; un retour reste dans la conversation en cours.
-      await (numero ? ecrireTache(invoke, id, consigne) : invoke('direct_ecrire', { agent: id, texte: consigne }))
+      await (numero ? ecrireTache(invoke, id, consigne, m => app.toast(m, true)) : invoke('direct_ecrire', { agent: id, texte: consigne }))
       relireDirects(); montrer(id); reload(); relireTaches()
       return { mode: 'direct', nom }
     }
@@ -441,7 +441,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
     try {
       const t = await chercherProchaine(mapId, app.me?.user.id, fin?.number)
       if (!t) { app.toast(tr("Plus aucune tâche à faire sur cette map.")); return }
-      await confierTache(mapId, app.map?.name ?? '', a.id, t)
+      await confierTache(mapId, app.map?.name ?? '', a.id, t, m => app.toast(m, true))
       reload(); relireTaches()
       app.toast(tr("#{0} confiée à {1}.", [t.number, famille(a)]))
     } catch (e: any) { app.toast(String(e?.message ?? e), true) }

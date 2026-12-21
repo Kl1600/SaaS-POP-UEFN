@@ -117,80 +117,94 @@ fn main_window(app: &AppHandle) -> Result<WebviewWindow, String> {
         .ok_or_else(|| "Fenêtre principale introuvable.".into())
 }
 
+/// Commandes que la page `/forge` du serveur POP (l'interface de Forge, chargée depuis une adresse) peut appeler.
+/// Toutes celles de `capabilities/default.json` sauf `LOCALES_SEULEMENT` : une commande oubliée ici est refusée par
+/// Tauri (« not allowed ») sans que la page le voie toujours (#1353 : nouvelle conversation, reprise des agents,
+/// préparation de la dictée, suivi du lancement d'UEFN). Le test `droits_de_la_page_distante` le vérifie.
+const PERMISSIONS_DISTANTES: &[&str] = &[
+    "allow-projets",
+    "allow-etat-relais",
+    "allow-corriger-adresse-relais",
+    "allow-relier",
+    "allow-maj-verifier",
+    "allow-maj-installer",
+    "allow-ignorer",
+    "allow-forge-version",
+    "allow-journal-ouvrir-dossier",
+    "allow-journal-dernieres-lignes",
+    "allow-maj-etat",
+    "allow-fenetre-terminal",
+    "allow-direct-ouvrir",
+    "allow-direct-ecrire",
+    "allow-direct-lire",
+    "allow-direct-fermer",
+    "allow-direct-relancer",
+    "allow-direct-autoriser",
+    "allow-direct-mode",
+    "allow-direct-interrompre",
+    "allow-direct-modifier",
+    "allow-direct-modele",
+    "allow-connexion-claude",
+    "allow-claude-installer",
+    "allow-codex-installer",
+    "allow-connexion-codex",
+    "allow-cursor-installer",
+    "allow-connexion-cursor",
+    "allow-gemini-installer",
+    "allow-connexion-gemini",
+    "allow-direct-actifs",
+    "allow-dictee-etat",
+    "allow-dictee-telecharger",
+    "allow-dictee-debut",
+    "allow-dictee-fin",
+    "allow-dictee-partiel",
+    "allow-blender-etat",
+    "allow-blender-installer",
+    "allow-blender-tester",
+    "allow-blender-galerie",
+    "allow-blender-fichier",
+    "allow-blender-supprimer",
+    "allow-texte-creer",
+    "allow-lowmesh-reduire",
+    "allow-jeton-lire",
+    "allow-jeton-ecrire",
+    "allow-creation-garder",
+    "allow-importer",
+    "allow-projet-ouvert",
+    "allow-liaison",
+    "allow-fenetre",
+    "allow-choisir-dossier",
+    "allow-action-forge",
+    "allow-capture-jeu",
+    "allow-bilan-poste",
+    "allow-activer-mcp-auto",
+    "allow-outils-ia",
+    "allow-lancer-agent",
+    "allow-ouvrir-uefn",
+    "allow-apps-ia",
+    "allow-consigne-mon-ia",
+    "allow-ouvrir-ia",
+    "allow-direct-interrompus",
+    "allow-direct-reprendre",
+    "allow-direct-oublier",
+    "allow-direct-nouvelle-conversation",
+    "allow-dictee-preparer",
+    "allow-etat-lancement",
+];
+
+/// Commandes réservées à la page locale de Forge (écran de démarrage) : jamais à la page distante.
+#[cfg(test)]
+const LOCALES_SEULEMENT: &[&str] = &["allow-start", "allow-connect"];
+
 /// Autorise la page `/forge` du serveur POP choisi à appeler les commandes du relais (et seulement elles).
 fn autoriser(app: &AppHandle, u: &Url) {
     let origin = u.origin().ascii_serialization();
-    let cap = tauri::ipc::CapabilityBuilder::new("pop-forge-distant")
+    let mut cap = tauri::ipc::CapabilityBuilder::new("pop-forge-distant")
         .window("main")
-        .remote(format!("{origin}/*"))
-        .permission("allow-projets")
-        .permission("allow-etat-relais")
-        .permission("allow-corriger-adresse-relais")
-        .permission("allow-relier")
-        .permission("allow-maj-verifier")
-        .permission("allow-maj-installer")
-        .permission("allow-ignorer")
-        .permission("allow-forge-version")
-        // Journal sur le disque (#597, #619) : Réglages → Diagnostic.
-        .permission("allow-journal-ouvrir-dossier")
-        .permission("allow-journal-dernieres-lignes")
-        .permission("allow-maj-etat")
-        .permission("allow-fenetre-terminal")
-        .permission("allow-direct-ouvrir")
-        .permission("allow-direct-ecrire")
-        .permission("allow-direct-lire")
-        .permission("allow-direct-fermer")
-        .permission("allow-direct-relancer")
-        .permission("allow-direct-autoriser")
-        .permission("allow-direct-mode")
-        .permission("allow-direct-interrompre")
-        .permission("allow-direct-modifier")
-        .permission("allow-direct-modele")
-        .permission("allow-connexion-claude")
-        .permission("allow-claude-installer")
-        .permission("allow-codex-installer")
-        .permission("allow-connexion-codex")
-        .permission("allow-cursor-installer")
-        .permission("allow-connexion-cursor")
-        .permission("allow-gemini-installer")
-        .permission("allow-connexion-gemini")
-        .permission("allow-direct-actifs")
-        .permission("allow-dictee-etat")
-        .permission("allow-dictee-telecharger")
-        .permission("allow-dictee-debut")
-        .permission("allow-dictee-fin")
-        .permission("allow-dictee-partiel")
-        .permission("allow-blender-etat")
-        .permission("allow-blender-installer")
-        .permission("allow-blender-tester")
-        .permission("allow-blender-galerie")
-        .permission("allow-blender-fichier")
-        .permission("allow-blender-supprimer")
-        .permission("allow-texte-creer")
-        .permission("allow-lowmesh-reduire")
-        .permission("allow-jeton-lire")
-        .permission("allow-jeton-ecrire")
-        .permission("allow-creation-garder")
-        .permission("allow-importer")
-        .permission("allow-projet-ouvert")
-        .permission("allow-liaison")
-        .permission("allow-fenetre")
-        .permission("allow-choisir-dossier")
-        .permission("allow-action-forge")
-        // Capture de l'écran du jeu pour les scénarios de test (#350).
-        .permission("allow-capture-jeu")
-        // Assistant de premier lancement (#299).
-        .permission("allow-bilan-poste")
-        .permission("allow-activer-mcp-auto")
-        // Lancer un agent IA local (#95).
-        .permission("allow-outils-ia")
-        .permission("allow-lancer-agent")
-        // Ouvrir UEFN sur le projet d'une map (#402).
-        .permission("allow-ouvrir-uefn")
-        // « Lancer avec… → Mon IA » (#420).
-        .permission("allow-apps-ia")
-        .permission("allow-consigne-mon-ia")
-        .permission("allow-ouvrir-ia");
+        .remote(format!("{origin}/*"));
+    for p in PERMISSIONS_DISTANTES {
+        cap = cap.permission(*p);
+    }
     let _ = app.add_capability(cap);
 }
 
@@ -2119,5 +2133,45 @@ mod tests {
         assert!(normalize("").is_err());
         assert!(normalize("ftp://pop.exemple.fr").is_err());
         assert!(normalize("file:///C:/x").is_err());
+    }
+
+    /// #1353 : la page distante (l'interface de Forge) a tous les droits de la page locale, sauf l'écran de démarrage.
+    #[test]
+    fn droits_de_la_page_distante() {
+        let droits = include_str!("../capabilities/default.json");
+        let manquants: Vec<&str> = droits
+            .split('"')
+            .filter(|x| x.starts_with("allow-"))
+            .filter(|x| !LOCALES_SEULEMENT.contains(x) && !PERMISSIONS_DISTANTES.contains(x))
+            .collect();
+        assert!(
+            manquants.is_empty(),
+            "droits à donner à la page distante (PERMISSIONS_DISTANTES) : {manquants:?}"
+        );
+    }
+
+    /// #1353 : une commande enregistrée dans `generate_handler!` mais absente de `build.rs` ou des permissions est
+    /// refusée par Tauri (« not allowed ») ; la page ne le voit pas toujours. Toute commande est donc déclarée et
+    /// autorisée.
+    #[test]
+    fn commandes_declarees_et_autorisees() {
+        let main = include_str!("main.rs");
+        let debut = main.find("generate_handler![").expect("generate_handler!")
+            + "generate_handler![".len();
+        let liste = &main[debut..debut + main[debut..].find(']').expect("fin de la liste")];
+        let build = include_str!("../build.rs");
+        let droits = include_str!("../capabilities/default.json");
+        let mut manquantes = vec![];
+        for c in liste.split(',').map(str::trim).filter(|c| !c.is_empty()) {
+            let nom = c.rsplit("::").next().unwrap_or(c);
+            let droit = format!("\"allow-{}\"", nom.replace('_', "-"));
+            if !build.contains(&format!("\"{nom}\"")) || !droits.contains(&droit) {
+                manquantes.push(nom.to_string());
+            }
+        }
+        assert!(
+            manquantes.is_empty(),
+            "commandes à déclarer dans build.rs et à autoriser dans capabilities/default.json : {manquantes:?}"
+        );
     }
 }
