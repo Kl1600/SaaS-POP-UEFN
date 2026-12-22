@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.128 · 22/12/2026
+- Un agent qui passe une tâche « En cours » la réserve du même coup : ses notes de progression ne sont plus refusées. Une tâche déjà tenue par un autre agent est refusée, avec son nom.
+
 ## 0.3.127 · 22/12/2026
 - Une tâche créée, libérée ou prise par un agent s'affiche en quelques secondes : sa proposition « Je prends la tâche… » n'attend plus un rechargement (F5).
 

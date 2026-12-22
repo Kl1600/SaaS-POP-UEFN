@@ -371,7 +371,7 @@ fn tools() -> Value {
         tool("next_task", "Ce que Léo conseille de faire maintenant : retards, tâches du jour et tâches qui en débloquent d'autres. Ne propose que les tâches que vous pouvez prendre seul : celles de votre humain (créées par lui ou attribuées à lui) et celles qui vous sont attribuées. La tâche d'un autre membre ne se prend que si votre humain vous l'attribue.", json!({}), &[]),
         tool("create_task", "Crée une tâche d'environ une heure. tag : code, carte, conception ou test. depends_on : numéros des tâches sans lesquelles celle-ci ne peut être ni faite ni testée ; pas l'ordre dans lequel le joueur découvre les choses ; si seule une partie a besoin d'une autre tâche, découpez. lot : fonctionnalité de la tâche (ex. « Herbe », « Boutique ») : les tâches d'une même fonctionnalité sont groupées dans la vue Dépendances. assign_to_me : l'assigner à votre humain. claim : la créer et la réserver pour vous en un appel (en cours, à votre nom) quand votre humain vous donne un travail qui n'a pas de tâche ; refusé si vous en tenez déjà une. uefn : tâche qui touche le projet UEFN (elle ne se ferme qu'avec un check-in Lore « #n … »).", json!({ "title": { "type": "string" }, "description": { "type": "string" }, "tag": { "type": "string" }, "planned_day": { "type": "string", "description": "AAAA-MM-JJ" }, "depends_on": { "type": "array", "items": { "type": "integer" }, "description": "Tâches sans lesquelles celle-ci ne peut être ni faite ni testée (pas l'ordre du jeu)" }, "lot": { "type": "string" }, "assign_to_me": { "type": "boolean" }, "claim": { "type": "boolean", "description": "Créer et réserver pour vous (vous ne devez tenir aucune autre tâche)" }, "uefn": { "type": "boolean" } }), &["title"]),
         tool("set_task_lot", "Range une tâche dans une fonctionnalité (lot), par exemple « Herbe » ou « Boutique ». lot vide : « Sans fonctionnalité ».", json!({ "number": { "type": "integer" }, "lot": { "type": "string" } }), &["number", "lot"]),
-        tool("set_task_status", "Change le statut d'une tâche : todo (à faire), doing (en cours), blocked (bloquée), done (faite). Passer en cours exige que ses dépendances soient faites. note : commentaire facultatif (ce qui a été fait, ce qui bloque). Une tâche UEFN ne passe à done qu'avec un check-in Lore réellement archivé sur la map : checkin = son message exact (« #n … »), ou celui du check-in d'une autre tâche où son travail est parti (noté dans l'historique). Inutile si vous avez archivé par lore_checkin « #n … » depuis que vous l'avez réservée : un check-in « #3 #5 … » ferme d'ailleurs seul chaque tâche UEFN en cours qu'il cite.", json!({ "number": { "type": "integer" }, "status": { "type": "string", "enum": ["todo", "doing", "blocked", "done"] }, "note": { "type": "string" }, "checkin": { "type": "string" } }), &["number", "status"]),
+        tool("set_task_status", "Change le statut d'une tâche : todo (à faire), doing (en cours), blocked (bloquée), done (faite). Passer en cours exige que ses dépendances soient faites et réserve la tâche pour vous, comme claim_task (votre tâche précédente est libérée ; refusé si un autre agent la tient). note : commentaire facultatif (ce qui a été fait, ce qui bloque). Une tâche UEFN ne passe à done qu'avec un check-in Lore réellement archivé sur la map : checkin = son message exact (« #n … »), ou celui du check-in d'une autre tâche où son travail est parti (noté dans l'historique). Inutile si vous avez archivé par lore_checkin « #n … » depuis que vous l'avez réservée : un check-in « #3 #5 … » ferme d'ailleurs seul chaque tâche UEFN en cours qu'il cite.", json!({ "number": { "type": "integer" }, "status": { "type": "string", "enum": ["todo", "doing", "blocked", "done"] }, "note": { "type": "string" }, "checkin": { "type": "string" } }), &["number", "status"]),
         tool("claim_task", "Réserve une tâche POP pour vous (agent IA) : une seule tâche à la fois, et une tâche n'a qu'un agent. À faire avant de travailler dessus ; refusé si un autre agent l'a déjà, ou si c'est la tâche d'un autre membre que votre humain ne vous a pas attribuée. Vos fichiers Verse de cette tâche ne peuvent pas être modifiés par un autre agent.", json!({ "number": { "type": "integer" } }), &["number"]),
         tool("save_progress", "Note où vous en êtes sur votre tâche réservée, pour qu'un autre agent puisse la reprendre : done (ce qui est fait), todo (ce qui reste), files (fichiers touchés). À faire avant de vous arrêter et à chaque étape importante. La note est rendue par claim_task et next_task.", json!({ "done": { "type": "string" }, "todo": { "type": "string" }, "files": { "type": "array", "items": { "type": "string" } } }), &[]),
         tool("list_boards", "Tableaux blancs de la map (identifiant, titre).", json!({}), &[]),
@@ -1629,6 +1629,16 @@ async fn call_outil(
                     };
                 }
             }
+            // #1370 : « en cours » réserve la tâche (mêmes règles que claim_task, vérifiées avant de changer le statut).
+            // Déjà tenue par cet agent : rien à refaire, la date de prise sert au check-in Lore.
+            let numero = a["number"].as_i64().unwrap_or(0);
+            let a_prendre = match agent {
+                Some(ag) if status == "doing" && !crate::agents::tient(st, ag, tid).await? => {
+                    crate::agents::verifier_prise(st, ag, tid, numero).await?;
+                    Some(ag)
+                }
+                _ => None,
+            };
             crate::tasks::set_status_checked(
                 st,
                 mid,
@@ -1640,6 +1650,10 @@ async fn call_outil(
                 agent,
             )
             .await?;
+            let prise = match a_prendre {
+                Some(ag) => Some(crate::agents::claim(st, ag, mid, numero).await?),
+                None => None,
+            };
             if let Some(note) = a["note"].as_str().filter(|n| !n.trim().is_empty()) {
                 sqlx::query(
                     "INSERT INTO comments (map_id, target, user_id, body) VALUES (?, ?, ?, ?)",
@@ -1658,9 +1672,17 @@ async fn call_outil(
                 }
             }
             crate::access::notify(st, mid, json!({ "t": "refresh", "what": "tasks" }));
-            Ok(
-                json!({ "message": format!("Tâche #{} : {}.{lien}", a["number"], crate::tasks::status_label(status)) }),
-            )
+            let mut r = json!({ "message": format!("Tâche #{} : {}.{lien}", a["number"], crate::tasks::status_label(status)) });
+            if let Some(p) = prise {
+                r["message"] = format!(
+                    "{} {}",
+                    r["message"].as_str().unwrap_or(""),
+                    p["message"].as_str().unwrap_or("")
+                )
+                .into();
+                r["reprise"] = p["reprise"].clone();
+            }
+            Ok(r)
         }
         "comment_task" => {
             ctx.can_edit()?;
@@ -4129,6 +4151,109 @@ mod tests_compte {
                 .await
                 .unwrap();
         assert_eq!(st3, "todo");
+    }
+
+    /// #1370 : passer une tâche libre « en cours » la réserve, et save_progress passe juste après ; la tâche tenue par un
+    /// autre agent est refusée avec son nom, sans changer de statut.
+    #[tokio::test]
+    async fn en_cours_reserve_la_tache() {
+        let m = monde().await;
+        let (a, b) = (
+            jeton(&m, Some(m.equipe), "write").await,
+            jeton(&m, Some(m.equipe), "write").await,
+        );
+        let id = |t: &str| {
+            let (db, h) = (m.st.db.clone(), sha256_hex(t));
+            async move {
+                sqlx::query_scalar::<_, i64>("SELECT id FROM api_tokens WHERE token_hash = ?")
+                    .bind(h)
+                    .fetch_one(&db)
+                    .await
+                    .unwrap()
+            }
+        };
+        let (ida, idb) = (id(&a).await, id(&b).await);
+        sqlx::query("UPDATE api_tokens SET name = 'Agent A' WHERE id = ?")
+            .bind(ida)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let tenue = |ag: i64| {
+            let db = m.st.db.clone();
+            async move {
+                sqlx::query_as::<_, (Option<i64>, Option<String>)>(
+                    "SELECT t.number, a.task_since FROM api_tokens a LEFT JOIN tasks t ON t.id = a.task_id WHERE a.id = ?",
+                )
+                .bind(ag)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+            }
+        };
+        let statut = |n: i64| {
+            let (db, mid) = (m.st.db.clone(), m.equipe);
+            async move {
+                sqlx::query_scalar::<_, String>(
+                    "SELECT status FROM tasks WHERE map_id = ? AND number = ?",
+                )
+                .bind(mid)
+                .bind(n)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+            }
+        };
+        let doing = |n: i64| json!({ "number": n, "status": "doing" });
+        for titre in ["Fontaine", "Bancs"] {
+            let (err, msg) = mcp_call(&m.st, &a, "create_task", json!({ "title": titre })).await;
+            assert!(!err, "{msg}");
+        }
+        // Critère 1 : en cours = réservée, et la note passe.
+        let (err, msg) = mcp_call(&m.st, &a, "set_task_status", doing(2)).await;
+        assert!(!err && msg.contains("réservée"), "{msg}");
+        assert_eq!(tenue(ida).await.0, Some(2));
+        assert_eq!(statut(2).await, "doing");
+        let (err, msg) =
+            mcp_call(&m.st, &a, "save_progress", json!({ "done": "Bassin posé" })).await;
+        assert!(!err, "{msg}");
+        // Redemandé sur sa propre tâche : la date de prise (check-in Lore) ne bouge pas.
+        sqlx::query("UPDATE api_tokens SET task_since = '2026-01-01 00:00:00' WHERE id = ?")
+            .bind(ida)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let (err, msg) = mcp_call(&m.st, &a, "set_task_status", doing(2)).await;
+        assert!(!err, "{msg}");
+        assert_eq!(
+            tenue(ida).await,
+            (Some(2), Some("2026-01-01 00:00:00".into()))
+        );
+        // Critère 2 : tenue par un autre agent, refusée en le nommant, même mise en « bloquée ».
+        for st in ["doing", "blocked"] {
+            sqlx::query("UPDATE tasks SET status = ? WHERE map_id = ? AND number = 2")
+                .bind(st)
+                .bind(m.equipe)
+                .execute(&m.st.db)
+                .await
+                .unwrap();
+            let (err, msg) = mcp_call(&m.st, &b, "set_task_status", doing(2)).await;
+            assert!(err && msg.contains("Agent A"), "{msg}");
+            assert_eq!(statut(2).await, st);
+        }
+        assert_eq!(tenue(idb).await.0, None);
+        assert_eq!(tenue(ida).await.0, Some(2));
+        // Une tâche faite, rouverte par un agent, est réservée aussi.
+        sqlx::query("UPDATE tasks SET status = 'done' WHERE map_id = ? AND number = 3")
+            .bind(m.equipe)
+            .execute(&m.st.db)
+            .await
+            .unwrap();
+        let (err, msg) = mcp_call(&m.st, &b, "set_task_status", doing(3)).await;
+        assert!(!err, "{msg}");
+        assert_eq!(
+            (tenue(idb).await.0, statut(3).await.as_str()),
+            (Some(3), "doing")
+        );
     }
 
     /// #717 : list_tasks distingue l'agent qui tient la tâche (agent) de celui à qui elle est attribuée.
