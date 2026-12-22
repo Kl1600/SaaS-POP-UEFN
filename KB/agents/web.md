@@ -1080,3 +1080,11 @@ Fait : « Link » du bandeau ouvre ChoixProjet (projet ouvert d'abord, Parcourir
 Reste : vérifier avec le vrai UEFN après déploiement
 Piège : forge/src/relay.rs (surveiller) ne relie tout seul qu'avec le jeton d'un lien existant : jamais sur une installation neuve
 ```
+
+```
+FAIT | #1372 Bug · Forge : « Link » retire en silence la liaison de l'autre map | 22/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : ChoixProjet indique « déjà relié à X », ne présélectionne jamais un projet pris, confirme dans la page avant de le relier
+Reste : rien
+Piège : un projet UEFN n'a qu'une map (pop_link::fusionner) : relier un projet pris retire l'autre lien
+```
