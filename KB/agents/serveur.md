@@ -748,3 +748,11 @@ Fait : POST /api/sync/maps/{mid} (changements envoyés par Forge) prévient les 
 Reste : revoir dans Forge installé après déploiement (l'interface et cette route viennent du site)
 Piège : une écriture faite par la synchronisation ne passe pas par les routes habituelles : sans notifier_recus, aucune page ne se rafraîchit
 ```
+
+```
+FAIT | #1370 MCP : save_progress refusé quand l'agent a passé la tâche en cours sans la réserver | 22/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : set_task_status « doing » par un agent réserve la tâche (agents::verifier_prise puis claim) ; Forge relaie cet appel au VPS, comme claim_task ; Forge 0.3.128
+Reste : revoir dans Forge installé, une fois Forge en 0.3.128
+Piège : avant la 0.3.128, Forge sert « doing » en local, sans réserver ; redemandé sur sa propre tâche, task_since ne change pas (il sert au check-in Lore)
+```

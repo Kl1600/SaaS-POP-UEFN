@@ -532,20 +532,15 @@ pub async fn prenables(
     Ok(v.into_iter().collect())
 }
 
-/// `claim_task` : l'agent réserve la tâche n° `number` de la map (et libère sa tâche précédente).
-pub async fn claim(st: &AppState, agent: i64, mid: i64, number: i64) -> Result<Value, AppError> {
+/// L'agent peut réserver la tâche n° `number` : ni en attente d'une autre, ni attribuée ou prise ailleurs, ni celle
+/// d'un autre membre. Ne change rien à la tâche ; sert à `claim` et à `set_task_status` « en cours » (#1370).
+pub async fn verifier_prise(
+    st: &AppState,
+    agent: i64,
+    tid: i64,
+    number: i64,
+) -> Result<(), AppError> {
     liberer_silencieux(st).await?;
-    let t: Option<(i64, String, String)> =
-        sqlx::query_as("SELECT id, title, status FROM tasks WHERE map_id = ? AND number = ?")
-            .bind(mid)
-            .bind(number)
-            .fetch_optional(&st.db)
-            .await?;
-    let (tid, title, status) =
-        t.ok_or_else(|| bad(format!("Tâche #{number} introuvable dans cette map.")))?;
-    if status == "done" {
-        return Err(bad(format!("La tâche #{number} est déjà faite.")));
-    }
     // #731 : une tâche qui attend encore une autre tâche ne se réserve pas : elle ne pourrait pas être finie.
     if let Some(att) = crate::ordre::attente(st, tid).await? {
         return Err(AppError::Conflict(att.phrase(number)));
@@ -588,6 +583,37 @@ pub async fn claim(st: &AppState, agent: i64, mid: i64, number: i64) -> Result<V
             "La tâche #{number} est déjà prise par l'agent « {nom} » ({humain}). Choisissez-en une autre (next_task)."
         )));
     }
+    Ok(())
+}
+
+/// L'agent tient déjà cette tâche.
+pub async fn tient(st: &AppState, agent: i64, tid: i64) -> Result<bool, AppError> {
+    Ok(
+        sqlx::query_scalar::<_, i64>("SELECT id FROM api_tokens WHERE id = ? AND task_id = ?")
+            .bind(agent)
+            .bind(tid)
+            .fetch_optional(&st.db)
+            .await?
+            .is_some(),
+    )
+}
+
+/// `claim_task` : l'agent réserve la tâche n° `number` de la map (et libère sa tâche précédente).
+pub async fn claim(st: &AppState, agent: i64, mid: i64, number: i64) -> Result<Value, AppError> {
+    // Avant de lire le statut : une tâche libérée ici repasse « À faire ».
+    liberer_silencieux(st).await?;
+    let t: Option<(i64, String, String)> =
+        sqlx::query_as("SELECT id, title, status FROM tasks WHERE map_id = ? AND number = ?")
+            .bind(mid)
+            .bind(number)
+            .fetch_optional(&st.db)
+            .await?;
+    let (tid, title, status) =
+        t.ok_or_else(|| bad(format!("Tâche #{number} introuvable dans cette map.")))?;
+    if status == "done" {
+        return Err(bad(format!("La tâche #{number} est déjà faite.")));
+    }
+    verifier_prise(st, agent, tid, number).await?;
     let avant: Option<(Option<i64>, i64, String)> =
         sqlx::query_as("SELECT task_id, user_id, name FROM api_tokens WHERE id = ?")
             .bind(agent)

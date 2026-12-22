@@ -1,1 +1,1 @@
-{"version": "0.3.127", "date": "2026-12-22", "notes": "· Une tâche créée, libérée ou prise par un agent s'affiche en quelques secondes : sa proposition « Je prends la tâche… » n'attend plus un rechargement (F5)."}
+{"version": "0.3.128", "date": "2026-12-22", "notes": "· Un agent qui passe une tâche « En cours » la réserve du même coup : ses notes de progression ne sont plus refusées. Une tâche déjà tenue par un autre agent est refusée, avec son nom."}

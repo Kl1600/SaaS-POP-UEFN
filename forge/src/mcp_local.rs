@@ -123,7 +123,8 @@ const CHANGENT_L_AGENT: &[&str] = &[
 ];
 
 /// L'appel relayé au VPS change la tâche tenue par l'agent : les outils de `CHANGENT_L_AGENT`, une tâche créée et
-/// prise d'un coup (`create_task { claim: true }`, #1318), le passage d'une tâche à « faite », qui la libère, et un
+/// prise d'un coup (`create_task { claim: true }`, #1318), le passage d'une tâche « en cours », qui la réserve (#1370),
+/// ou à « faite », qui la libère, et un
 /// check-in Lore, qui ferme sur le VPS les tâches qu'il cite (#1351) : sans recopie, `get_task` servi en local les
 /// montrerait encore « en cours ».
 fn change_l_agent(corps: &[u8]) -> bool {
@@ -132,7 +133,7 @@ fn change_l_agent(corps: &[u8]) -> bool {
             CHANGENT_L_AGENT.contains(&n.as_str())
                 || n == "lore_checkin"
                 || (n == "create_task" && a["claim"] == true)
-                || (n == "set_task_status" && a["status"] == "done")
+                || (n == "set_task_status" && (a["status"] == "done" || a["status"] == "doing"))
         })
         .unwrap_or(false)
 }
@@ -150,14 +151,16 @@ fn appel(corps: &[u8]) -> Option<(String, serde_json::Value)> {
 }
 
 /// Nom de l'outil si l'appel est servi en local. Restent au VPS : une tâche créée et prise d'un coup (la prise se
-/// décide sur le VPS), et le passage d'une tâche à « faite » (le check-in Lore se vérifie avec la prise de l'agent).
+/// décide sur le VPS), le passage d'une tâche « en cours » (il la réserve, #1370) et à « faite » (le check-in Lore se
+/// vérifie avec la prise de l'agent).
 fn outil_local(corps: &[u8]) -> Option<String> {
     let (nom, args) = appel(corps)?;
     let local = OUTILS_LOCAUX.contains(&nom.as_str())
         || OUTILS_UEFN.contains(&nom.as_str())
         || (OUTILS_DE_LA_MAP.contains(&nom.as_str())
             && !(nom == "create_task" && args["claim"] == true)
-            && !(nom == "set_task_status" && args["status"] == "done"));
+            && !(nom == "set_task_status"
+                && (args["status"] == "done" || args["status"] == "doing")));
     local.then_some(nom)
 }
 
@@ -414,7 +417,8 @@ mod tests {
                 .as_bytes(),
             )
         };
-        assert_eq!(statut("doing").as_deref(), Some("set_task_status"));
+        assert_eq!(statut("blocked").as_deref(), Some("set_task_status"));
+        assert_eq!(statut("doing"), None);
         assert_eq!(statut("done"), None);
         let creer = |c: bool| {
             outil_local(
@@ -476,9 +480,13 @@ mod tests {
             "set_task_status",
             serde_json::json!({ "number": 3, "status": "done" })
         ));
-        assert!(!oui(
+        assert!(oui(
             "set_task_status",
             serde_json::json!({ "number": 3, "status": "doing" })
+        ));
+        assert!(!oui(
+            "set_task_status",
+            serde_json::json!({ "number": 3, "status": "blocked" })
         ));
         for n in ["claim_task", "use_map", "release_task", "next_task"] {
             assert!(oui(n, serde_json::json!({})), "{n}");
