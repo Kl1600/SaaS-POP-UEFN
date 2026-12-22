@@ -1088,3 +1088,11 @@ Fait : ChoixProjet indique « déjà relié à X », ne présélectionne jamais 
 Reste : rien
 Piège : un projet UEFN n'a qu'une map (pop_link::fusionner) : relier un projet pris retire l'autre lien
 ```
+
+```
+FAIT | #1366 Forge : F5 renvoie à l'écran d'ouverture au lieu de la map ouverte | 23/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : Forge.tsx garde compte, map, onglet, tâches ouvertes et page dans sessionStorage (pop.forge.reprise) et les reprend après un rechargement ; autre compte ou map disparue : écran d'ouverture
+Reste : revoir dans Forge installé après déploiement (F5, puis fermer et rouvrir Forge)
+Piège : sessionStorage et non localStorage : un nouveau lancement doit repartir de l'écran d'ouverture (#537, #1076)
+```

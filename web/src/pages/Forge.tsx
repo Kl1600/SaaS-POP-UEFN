@@ -176,6 +176,14 @@ function useLancementUefn(etat: string): { off: string; texte: string } | null {
   if (lancementUefn === 'se_ferme') return { off: tr("UEFN se ferme…"), texte: tr("UEFN finit de se fermer : le bouton revient dans quelques secondes.") }
   return null
 }
+/** Où l'on en était (#1366), pour que F5 rouvre la même map et le même onglet. Gardé dans `sessionStorage` : il survit à
+ *  un rechargement, pas à la fermeture de Forge, qui repart de l'écran d'ouverture. */
+type Reprise = { compte: number; map: number; section: Section; tache: number | null; taches: number[]; doc: 'pages' | 'plan' | 'tableau'; page: number | null; vue: 'map' | 'gerer' }
+const CLE_REPRISE = 'pop.forge.reprise'
+const lireReprise = (): Reprise | null => { try { return JSON.parse(sessionStorage.getItem(CLE_REPRISE) ?? 'null') } catch { return null } }
+const garderReprise = (r: Reprise | null) => {
+  try { if (r) sessionStorage.setItem(CLE_REPRISE, JSON.stringify(r)); else sessionStorage.removeItem(CLE_REPRISE) } catch { /* stockage indisponible */ }
+}
 const ouvrirExterne = (url: string) => { if ((window as unknown as { __TAURI__?: unknown }).__TAURI__) window.location.href = url; else window.open(url, '_blank', 'noopener') }
 
 export default function Forge() {
@@ -197,9 +205,19 @@ export default function Forge() {
   // Écran d'accueil (#1114, décision du 08/12 précisée) : en mode simple, « Studio » (#1169) ; sinon l'Accueil.
   const accueilSimple = (): Section => app.me?.ui_prefs?.forge_simple !== false ? 'studio' : 'accueil'
   const accueilChoisi = useRef(false)
+  const mapReprise = useRef<number | null>(null)
   useEffect(() => {
     if (accueilChoisi.current || !app.me) return
     accueilChoisi.current = true
+    // F5 (#1366) : même map, même onglet. Un autre compte ou une map disparue : écran d'ouverture, comme au lancement.
+    const r = lien.map ? null : lireReprise()
+    if (r && r.compte === app.me.user.id && app.me.studios.some(s => s.maps.some(m => m.id === r.map))) {
+      if (app.map?.id !== r.map) app.setMapId(r.map)
+      mapReprise.current = mapVue.current === r.map ? null : r.map
+      choisirSection(r.section); setTacheVue(r.tache); setTachesOuvertes(r.taches); setDocVue(r.doc); setPage(r.page); setVue(r.vue)
+      setOuverture(false)
+      return
+    }
     if (!lien.map) choisirSection(s => s === 'accueil' ? accueilSimple() : s)
   }, [app.me])
   // Documentation (#588) : la page ouverte dans Forge ; un lien vers une page (tâche, Léo, site) l'ouvre ici.
@@ -268,6 +286,8 @@ export default function Forge() {
   useEffect(() => {
     if (mapVue.current === app.map?.id) return
     mapVue.current = app.map?.id
+    // La map que F5 rouvre garde ses onglets (#1366) ; d'ici à ce qu'elle soit choisie, rien ne change.
+    if (mapReprise.current !== null) { if (app.map?.id === mapReprise.current) mapReprise.current = null; return }
     setTachesOuvertes([])
     choisirSection(s => s === 'tache' || s === 'studio' || s === 'docs' ? accueilSimple() : s)
   }, [app.map?.id])
@@ -337,7 +357,7 @@ export default function Forge() {
   // #1169 : un lien de Forge (ou le passage en mode simple) qui arrive sur « Agents » ouvre l'onglet Studio.
   useEffect(() => { if (app.me && simple && section === 'agents') choisirSection('studio') }, [app.me, simple, section])
   // #1076 : en mode simple aussi, ouvrir une map ou en créer une (sauf réglage « ne plus afficher »).
-  useEffect(() => { if (ouverture === null && app.me) setOuverture(app.me.ui_prefs?.forge_ouverture !== false) }, [app.me, ouverture])
+  useEffect(() => { if (ouverture === null && app.me) setOuverture(o => o ?? app.me!.ui_prefs?.forge_ouverture !== false) }, [app.me, ouverture])
   // Forge simple (#1062) : sans IA connectée au compte, seul « Connectez votre IA » s'affiche.
   const iaCompte = useAccountAI(false)
   // Forge simple (#1062) : au lancement et au choix d'une map, UEFN s'ouvre seul sur son projet s'il est fermé (une fois
@@ -356,6 +376,11 @@ export default function Forge() {
     if (s) { navigate('/forge'); choisirSection('studio') }
   }
   const [vue, setVue] = useState<'map' | 'gerer'>('map')
+  // Retient où l'on en est pour F5 (#1366) ; sur l'écran d'ouverture, rien à reprendre.
+  useEffect(() => {
+    if (ouverture === null || !app.me) return
+    garderReprise(!ouverture && app.map ? { compte: app.me.user.id, map: app.map.id, section, tache: tacheVue, taches: tachesOuvertes, doc: docVue, page, vue } : null)
+  }, [ouverture, app.me?.user.id, app.map?.id, section, tacheVue, tachesOuvertes, docVue, page, vue])
   // F5 recharge Forge, comme l'ancien menu de Windows.
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if (e.key === 'F5') { e.preventDefault(); location.reload() } }
