@@ -455,7 +455,7 @@ export default function Forge() {
         {(section === 'accueil' || section === 'reglages' || (simple && section === 'studio')) && <AdresseRelais invoke={invoke} liaison={liaison} relire={lire} />}
         <ForgeDictee invoke={invoke} />
         {section !== 'reglages' && section !== 'tache' && !surMaMap && <Didacticiel page={'forge-' + section} />}
-        {app.map && section !== 'reglages' && !sansIA && <Bandeau mapId={app.map.id} nomMap={app.map.name} etat={etat} aller={allerForge} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} relire={lire} />}
+        {app.map && section !== 'reglages' && !sansIA && <Bandeau mapId={app.map.id} nomMap={app.map.name} etat={etat} aller={allerForge} invoke={invoke} projet={projetCourant} ailleurs={ailleurs} liens={liaison && memeServeur(liaison.serveur, location.origin) ? liaison.liens ?? [] : []} relire={lire} />}
         {app.map && !sansIA && <BandeauNonEnregistreMap />}
         {sansIA ? <ForgeConnecteIA />
           : surMaMap ? (app.map ? <ForgeMaMap mapId={app.map.id} ouvrirTache={voirTache} /> : <p className="muted">{tr("Choisissez une map.")}</p>)
@@ -1303,8 +1303,12 @@ function MajForge({ invoke }: { invoke: Invoke }) {
 /** États et dépannage (#300) : chaque problème de la map avec son action et l'aide en un clic. */
 /** Choix du projet UEFN d'une map (#1367), dans le bandeau « Cette map n'est pas reliée à UEFN » : le projet ouvert
  *  dans UEFN d'abord, puis ceux trouvés sur le PC ; « Parcourir… » pour un autre dossier. */
-function ChoixProjet({ invoke, mapId, nomMap, fini }: { invoke: Invoke; mapId: number; nomMap: string; fini: () => Promise<void> }) {
+function ChoixProjet({ invoke, mapId, nomMap, liens, fini }: { invoke: Invoke; mapId: number; nomMap: string; liens: { projet: string; map: string }[]; fini: () => Promise<void> }) {
   const app = useApp()
+  // Un projet n'a qu'une map (#1372) : celle qui perdrait sa liaison si on choisit `p`. Jamais présélectionné, indiqué
+  // dans la liste, et confirmé avant de relier.
+  const prisPar = (p: string) => liens.find(l => dossierNormal(l.projet) === dossierNormal(p) && l.map.toLowerCase() !== nomMap.toLowerCase())?.map
+  const [confirmer, setConfirmer] = useState(false)
   const [ouvert, setOuvert] = useState<string | null>(null)
   const [projets, setProjets] = useState<string[] | null>(null)
   const [choix, setChoix] = useState('')
@@ -1313,31 +1317,40 @@ function ChoixProjet({ invoke, mapId, nomMap, fini }: { invoke: Invoke; mapId: n
     Promise.all([invoke<string | null>('projet_ouvert').catch(() => null), invoke<string[]>('projets').catch(() => [] as string[])]).then(([o, l]) => {
       const liste = [...new Set([...(o ? [o] : []), ...(l ?? [])])]
       setOuvert(o); setProjets(liste)
-      setChoix(c => c || liste.find(p => nomDossier(p).toLowerCase() === nomMap.toLowerCase()) || o || liste[0] || '')
+      const libres = liste.filter(p => !prisPar(p))
+      setChoix(c => c || libres.find(p => nomDossier(p).toLowerCase() === nomMap.toLowerCase()) || libres.find(p => p === o) || libres[0] || '')
     })
   }, [invoke, mapId])
   const parcourir = async () => {
     const d = await invoke<string | null>('choisir_dossier').catch(() => null)
-    if (d) { setProjets(p => [...new Set([d, ...(p ?? [])])]); setChoix(d) }
+    if (d) { setProjets(p => [...new Set([d, ...(p ?? [])])]); setChoix(d); setConfirmer(false) }
   }
   const go = async () => {
     if (!choix) return
+    if (prisPar(choix) && !confirmer) { setConfirmer(true); return }
     setOccupe(true)
     try { await relierProjet(invoke, mapId, choix); app.toast(tr("{0} est relié à son projet UEFN.", [nomMap])); await fini() }
     catch (e: any) { app.toast(String(e?.message ?? e), true) } finally { setOccupe(false) }
   }
+  const pris = choix ? prisPar(choix) : undefined
   if (projets === null) return <p className="small muted" style={{ margin: '8px 0 0' }}>{tr("Recherche des projets UEFN…")}</p>
   return <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
     {projets.length > 0 && <Selecteur label={tr("Projet UEFN pour {0}", [nomMap])} placeholder={tr("Choisir le projet UEFN…")} value={choix}
-      options={projets.map(p => ({ value: p, label: nomDossier(p) + (p === ouvert ? ' · ' + tr("ouvert dans UEFN") : '') }))}
-      onChange={setChoix} />}
+      options={projets.map(p => ({ value: p, label: nomDossier(p) + (p === ouvert ? ' · ' + tr("ouvert dans UEFN") : '') + (prisPar(p) ? ' · ' + tr("déjà relié à {0}", [prisPar(p)]) : '') }))}
+      onChange={v => { setChoix(v); setConfirmer(false) }} />}
     {projets.length === 0 && <span className="small muted" style={{ flex: 1 }}>{tr("Aucun projet UEFN trouvé : ouvrez le projet dans UEFN, ou choisissez son dossier.")}</span>}
     <button className="btn" disabled={occupe} onClick={parcourir}>{tr("Parcourir…")}</button>
-    <button className="btn pri" disabled={occupe || !choix} onClick={go}>{occupe ? tr("Liaison…") : tr("Relier")}</button>
+    {confirmer && pris ? <div className="row" role="alert" style={{ gap: 8, flexWrap: 'wrap', flexBasis: '100%' }}>
+      <span className="small" style={{ flex: 1, minWidth: 220 }}>{tr("{0} est déjà relié à la map « {1} », qui perdra sa liaison avec UEFN.", [nomDossier(choix), pris])}</span>
+      <button className="btn" disabled={occupe} onClick={() => setConfirmer(false)}>{tr("Annuler")}</button>
+      <button className="btn pri" disabled={occupe} onClick={go}>{occupe ? tr("Liaison…") : tr("Relier quand même")}</button>
+    </div> : <button className="btn pri" disabled={occupe || !choix} onClick={go}>{occupe ? tr("Liaison…") : tr("Relier")}</button>}
   </div>
 }
 
-function Bandeau({ mapId, nomMap, etat, aller, invoke, projet, ailleurs, relire }: { mapId: number; nomMap: string; etat: string; aller: (s: any) => void; invoke: Invoke; projet?: string; ailleurs?: { nom: string; mapId: number | null } | null
+function Bandeau({ mapId, nomMap, etat, aller, invoke, projet, ailleurs, liens, relire }: { mapId: number; nomMap: string; etat: string; aller: (s: any) => void; invoke: Invoke; projet?: string; ailleurs?: { nom: string; mapId: number | null } | null
+  /** Projets déjà reliés et leur map (#1372). */
+  liens: { projet: string; map: string }[]
   /** Relit l'état du relais après une liaison (#1367). */
   relire: () => Promise<void> }) {
   const app = useApp()
@@ -1395,7 +1408,7 @@ function Bandeau({ mapId, nomMap, etat, aller, invoke, projet, ailleurs, relire 
         <button className="linkbtn" onClick={() => setAide(aide === p.code + i ? null : p.code + i)}>{tr("Pourquoi ?")}</button>
       </div>
       {p.code === 'mcp-arrete' && (bloque?.texte ?? lancement) && <p className="small" style={{ margin: '8px 0 0' }}>{bloque?.texte ?? lancement}</p>}
-      {p.code === 'liaison' && relier && <ChoixProjet invoke={invoke} mapId={mapId} nomMap={nomMap} fini={async () => { setRelier(false); await relire(); reload() }} />}
+      {p.code === 'liaison' && relier && <ChoixProjet key={mapId} invoke={invoke} mapId={mapId} nomMap={nomMap} liens={liens} fini={async () => { setRelier(false); await relire(); reload() }} />}
       {(aide === p.code + i || aide === p.code) && <p className="small" style={{ margin: '8px 0 0' }}>{tr(p.help)}</p>}
     </div>)}
   </div>
