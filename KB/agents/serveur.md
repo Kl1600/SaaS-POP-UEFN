@@ -740,3 +740,11 @@ Fait : exec lance run_action dans un tokio::spawn : une requête abandonnée (cl
 Reste : les actions déjà restées « sent » ne sont pas rattrapées
 Piège : axum jette le futur d'un handler quand le client coupe : tout ce qui doit être écrit après un appel au relais passe par une tâche à part
 ```
+
+```
+FAIT | #1365 Forge · Agents : la proposition de tâche reste « No task left » jusqu'à F5 | 22/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : POST /api/sync/maps/{mid} (changements envoyés par Forge) prévient les pages ouvertes avec notifier_recus ; Forge 0.3.127
+Reste : revoir dans Forge installé après déploiement (l'interface et cette route viennent du site)
+Piège : une écriture faite par la synchronisation ne passe pas par les routes habituelles : sans notifier_recus, aucune page ne se rafraîchit
+```
