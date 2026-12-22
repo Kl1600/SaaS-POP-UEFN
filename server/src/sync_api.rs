@@ -610,6 +610,7 @@ pub async fn envoyer(
     }
     let mut tx = st.db.begin().await?;
     let mut resultats = Vec::new();
+    let mut ecrits = Vec::new();
     for ch in &e.changements {
         sqlx::query("SAVEPOINT changement")
             .execute(&mut *tx)
@@ -617,6 +618,7 @@ pub async fn envoyer(
         match appliquer(&mut tx, &ctx, ch).await {
             Ok(r) => {
                 sqlx::query("RELEASE changement").execute(&mut *tx).await?;
+                ecrits.push(json!({ "table": ch.table }));
                 resultats.push(r);
             }
             Err(AppError::Forbidden) => return Err(AppError::Forbidden),
@@ -634,6 +636,8 @@ pub async fn envoyer(
         }
     }
     tx.commit().await?;
+    // Les pages ouvertes sur la map (Forge compris, dont l'interface vient du site) se rafraîchissent (#1365).
+    notifier_recus(&st.hub, mid, &ecrits);
     Ok(Json(json!({ "resultats": resultats })))
 }
 
@@ -1044,7 +1048,7 @@ fn message_de(table: &str) -> Option<Value> {
     Some(json!({ "t": "refresh", "what": what }))
 }
 
-/// Prévient l'interface de la map `mid` des changements reçus du VPS (#1291) : un message par sorte de table, sans
+/// Prévient l'interface de la map `mid` des changements reçus du VPS (#1291) ou d'un Forge (#1365) : un message par sorte de table, sans
 /// doublon. Rend les messages envoyés.
 pub fn notifier_recus(hub: &crate::ws::Hub, mid: i64, changements: &[Value]) -> Vec<Value> {
     let mut envoyes: Vec<Value> = Vec::new();
@@ -1839,6 +1843,39 @@ mod tests {
         notifier_compte(&hub, &[80]);
         let m: Value = serde_json::from_str(&m80.try_recv().unwrap()).unwrap();
         assert_eq!(m, json!({ "t": "refresh", "what": "me" }));
+    }
+
+    /// #1365 : des changements envoyés par un Forge préviennent les pages ouvertes sur la map (une tâche créée par un
+    /// agent apparaît sans F5) ; un envoi entièrement refusé ne prévient personne.
+    #[tokio::test]
+    async fn direct_apres_envoi() {
+        let (st, a, _, mid) = monde().await;
+        let mut page = st.hub.subscribe(mid);
+        let mut autre = st.hub.subscribe(mid + 1000);
+        let r = envoi(
+            &st,
+            &a,
+            mid,
+            json!({ "table": "tasks", "uid": "t-1365", "op": "insert", "version_de_base": 0,
+                     "champs": { "number": 1, "title": "Poser le sol", "status": "todo" } }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r[0]["statut"], "applique", "{r:?}");
+        let m: Value = serde_json::from_str(&page.try_recv().expect("page prévenue")).unwrap();
+        assert_eq!(m, json!({ "t": "refresh", "what": "tasks" }));
+        assert!(page.try_recv().is_err(), "un seul message");
+        assert!(autre.try_recv().is_err(), "rien sur une autre map");
+        let r = envoi(
+            &st,
+            &a,
+            mid,
+            json!({ "table": "tasks", "uid": "t-1365", "op": "bidon", "version_de_base": 0, "champs": {} }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r[0]["statut"], "erreur", "{r:?}");
+        assert!(page.try_recv().is_err(), "rien n'a changé");
     }
 
     /// #1227, critère 4 : une base vide qui reçoit catalogues et changements a la map, ses tâches, leurs sous-tâches
