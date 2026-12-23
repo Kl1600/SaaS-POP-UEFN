@@ -349,6 +349,13 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
 - **Ce que fait Forge** (« Ouvrir dans UEFN », #402) : met `LastOpenedTime` à l'heure actuelle (seule ligne
   modifiée, section créée si besoin), lance l'exécutable, puis dit de cliquer « Lancer ». Rien si UEFN est déjà
   ouvert.
+- **UEFN 44.10 (23/12/2026, #1376)** : l'écran de choix est l'accueil (« Home », Recent Projects) ; le projet présélectionné
+  s'ouvre d'un double-clic, il n'y a plus de bouton « Lancer ». « Load on Startup » propose « Home Panel » ou « Most
+  Recent Project » (pas testé avec le lancement par Forge).
+- **Accueil ou projet ouvert ?** Le serveur MCP répond dans les deux cas. Sur l'accueil, le monde est
+  `/Temp/Untitled_0.Untitled`. Projet ouvert : la racine `/<module>` est montée (`get_sub_paths('/', False)` de l'Asset
+  Registry), où `<module>` est une clé de `bindings.modules` du `.uefnproject`, **pas** `bindings.projectId`
+  (`link/src/ouvert.rs`).
 - **Pas encore testé** : le lancement quand le launcher Epic est fermé (critère 6 de #402).
 
 ## Blockout en un seul script et instantané par différences (#686, **pas encore mesuré sur le vrai UEFN**)

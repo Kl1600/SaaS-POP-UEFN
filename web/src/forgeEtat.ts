@@ -3,12 +3,13 @@
 // renvoient les mêmes libellés : rien à changer côté Forge.
 import { tx } from './i18n/t'
 
-export type EtatRelais = 'connecte' | 'ferme' | 'non_relie' | 'hors_ligne' | 'ailleurs' | 'erreur' | 'inconnu'
+export type EtatRelais = 'connecte' | 'sans_projet' | 'ferme' | 'non_relie' | 'hors_ligne' | 'ailleurs' | 'erreur' | 'inconnu'
 
 /** Code stable d'un libellé d'état renvoyé par Forge. */
 export function codeEtat(libelle: string): EtatRelais {
   const l = libelle.trim()
   if (l === 'UEFN connecté') return 'connecte'
+  if (l === 'UEFN ouvert sans projet') return 'sans_projet'   // écran d'accueil d'UEFN (#1376)
   if (l === 'UEFN fermé') return 'ferme'
   if (l === 'UEFN non relié') return 'non_relie'
   if (l.startsWith('relais hors ligne')) return 'hors_ligne'

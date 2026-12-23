@@ -2834,7 +2834,7 @@ fn ids_des(patches: &Value) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod t {
+pub(crate) mod t {
     use serde_json::{json, Value};
     use std::sync::{Arc, Mutex};
 
@@ -3019,7 +3019,7 @@ mod t {
     }
 
     /// Tests qui dépendent du calme global d'un lancement de session (#803) : jamais en même temps (#835).
-    pub(super) static CALME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    pub(crate) static CALME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     /// Faux serveur MCP d'UEFN (#803) : StartSession dure 400 ms ; on note chaque requête reçue.
     async fn faux_uefn(connecte: bool) -> (String, Arc<Mutex<Vec<String>>>) {

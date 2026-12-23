@@ -70,7 +70,7 @@ export function ForgeTache({ mapId, numero, invoke, etat, retour, confier, lance
   if (derniereCompil && !derniereCompil.ok)
     problemes.push({ cle: 'verse', texte: tr("La dernière compilation Verse a échoué ({0}).", [ago(derniereCompil.at)]), detail: derniereCompil.detail ?? undefined })
   if (invoke && t.status !== 'done' && codeEtat(etat) !== 'connecte')
-    problemes.push({ cle: 'uefn', texte: tr("UEFN n'est pas lancé ou pas relié à POP : l'IA ne peut rien faire dans le niveau."), action: lancerUefn ? [tr("Lancer UEFN"), lancerUefn] : undefined })
+    problemes.push(codeEtat(etat) === 'sans_projet' ? { cle: 'uefn', texte: tr("UEFN est ouvert, mais sans projet : ouvrez votre projet dans UEFN.") } : { cle: 'uefn', texte: tr("UEFN n'est pas lancé ou pas relié à POP : l'IA ne peut rien faire dans le niveau."), action: lancerUefn ? [tr("Lancer UEFN"), lancerUefn] : undefined })
 
   // Actions UEFN de la tâche : celles qui portent son numéro, et celles de son IA depuis qu'elle l'a prise.
   const depuis = porteur?.task?.number === numero ? String(porteur.task.since ?? '') : null
