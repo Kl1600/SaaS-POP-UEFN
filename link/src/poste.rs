@@ -425,6 +425,19 @@ pub fn activer_demarrage_auto() -> Result<PathBuf> {
 /// Section des réglages d'un projet dans `VK_Projects\<projectId>.ini` (constaté avec UEFN 43.12, #402).
 const SECTION_PROJET: &str = "[/Script/ValkyrieEditor.ValkyriePerProjectUserConfig]";
 
+/// `bindings` du `.uefnproject` d'un dossier de projet UEFN (#1376).
+pub fn liaisons_projet(projet: &Path) -> Option<Value> {
+    std::fs::read_dir(projet)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "uefnproject"))
+        .find_map(|p| {
+            let v: Value = serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok()?;
+            v.get("bindings").cloned()
+        })
+}
+
 /// `bindings.projectId` du `.uefnproject` d'un dossier de projet UEFN.
 pub fn projet_id(projet: &Path) -> Option<String> {
     std::fs::read_dir(projet)
@@ -580,7 +593,7 @@ pub fn maj_dernier_lancement(ini: &str, quand: &str) -> String {
 }
 
 /// Ouvre UEFN sur un projet sans passer par le launcher Epic (#402) : le projet est présélectionné dans l'écran de
-/// choix d'UEFN (il reste à cliquer « Lancer », aucun moyen de l'éviter n'est connu). Ne fait rien si UEFN est ouvert.
+/// choix d'UEFN (il reste à l'ouvrir d'un double-clic, aucun moyen de l'éviter n'est connu). Ne fait rien si UEFN est ouvert.
 pub fn ouvrir_uefn(projet: &Path) -> Result<String> {
     match lancement() {
         Lancement::Libre | Lancement::Echoue => {}
@@ -626,7 +639,10 @@ pub fn ouvrir_uefn(projet: &Path) -> Result<String> {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .lancer(Instant::now());
-    Ok("UEFN démarre avec ce projet présélectionné : cliquez sur « Lancer » dans UEFN.".into())
+    Ok(
+        "UEFN démarre avec ce projet présélectionné : double-cliquez dessus dans l'accueil d'UEFN."
+            .into(),
+    )
 }
 
 /// Bilan pour l'assistant : chaque vérification avec son résultat (`null` : pas vérifiable maintenant).

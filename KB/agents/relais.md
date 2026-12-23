@@ -527,3 +527,11 @@ Fait : forge/installateur/hooks.nsh (NSIS_HOOK_POSTUNINSTALL) efface session.jet
 Reste : rien ; les créations (blender, creations, terrain) restent après désinstallation, comme les données
 Piège : %LOCALAPPDATA%\POP Forge est à la fois le dossier d'installation et celui des données : le désinstalleur ne retire que ce qu'il a posé
 ```
+
+```
+FAIT | #1376 Bug · Forge : « UEFN connected » alors qu'UEFN est sur son écran d'accueil | 23/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : link/src/ouvert.rs reconnaît le projet ouvert à son module monté (bindings.modules) et l'accueil (aucun module, monde /Temp/Untitled) ; état « sans projet » du relais, « UEFN ouvert sans projet » dans Forge, bandeau « double-cliquez sur … » ; Forge 0.3.129
+Reste : revoir dans Forge installé après déploiement
+Piège : le serveur MCP d'UEFN répond aussi depuis l'accueil ; bindings.projectId n'est pas l'identifiant monté ; POP reçoit toujours « closed » pour ce cas
+```

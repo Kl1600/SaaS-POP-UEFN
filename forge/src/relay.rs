@@ -116,6 +116,9 @@ fn libelle_actif(st: &[pop_link::Ui]) -> String {
         "UEFN non relié".into()
     } else if st.iter().any(|u| u.uefn == "connecté") {
         "UEFN connecté".into()
+    } else if st.iter().any(|u| u.uefn == "sans projet") {
+        // UEFN sur son écran d'accueil (#1376) : son serveur MCP répond, mais aucun projet n'est ouvert.
+        "UEFN ouvert sans projet".into()
     } else if st.iter().all(|u| u.relay != "connecté") {
         match st.iter().map(|u| u.cause.as_str()).find(|c| !c.is_empty()) {
             Some("certificat") => "relais hors ligne (ancienne adresse de POP ?)".into(),
@@ -173,6 +176,10 @@ mod tests {
             "relais hors ligne (POP injoignable)"
         );
         assert_eq!(libelle_actif(&[ui("connecté", "fermé", "")]), "UEFN fermé");
+        assert_eq!(
+            libelle_actif(&[ui("connecté", "sans projet", "")]),
+            "UEFN ouvert sans projet"
+        );
         assert_eq!(
             libelle_actif(&[
                 ui("hors ligne", "?", "certificat"),

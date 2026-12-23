@@ -14,6 +14,7 @@ pub mod lowmesh;
 mod materiau;
 mod mcpdriver;
 mod modulaire;
+mod ouvert;
 pub mod poste;
 mod terrain;
 pub mod texte3d;
@@ -77,6 +78,8 @@ pub fn embedded() -> Option<Value> {
 struct OpenCache {
     at: Option<std::time::Instant>,
     open: Option<String>,
+    /// UEFN est sur son écran d'accueil, sans projet ouvert (#1376).
+    accueil: bool,
 }
 type Open = Arc<tokio::sync::Mutex<OpenCache>>;
 
@@ -150,7 +153,7 @@ pub fn save(c: &Config) -> Result<()> {
 pub struct Ui {
     /// Liaison avec POP : « connexion… », « connecté », « hors ligne ».
     pub relay: String,
-    /// UEFN : « ? », « connecté », « fermé ».
+    /// UEFN : « ? », « connecté », « sans projet » (ouvert sur son accueil, #1376), « fermé ».
     pub uefn: String,
     pub project: String,
     pub map: String,
@@ -266,9 +269,6 @@ fn noter(ui: &Shared, action: &str, res: &str, erreur: bool) {
 
 // ---------- Pilote : le vrai UEFN via son serveur MCP ----------
 
-/// Script Python qui affiche les dossiers du projet ouvert dans UEFN et le chemin du monde (nom de la map).
-const OPEN_PROJECT_PY: &str = "import unreal\nprint(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))\nprint(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_plugins_dir()))\ntry:\n    print(unreal.EditorLevelLibrary.get_editor_world().get_path_name())\nexcept Exception: pass";
-
 /// Parmi `projects`, celui qui est ouvert dans UEFN (serveur MCP démarré), sinon `None`.
 pub async fn open_project(projects: &[PathBuf]) -> Option<PathBuf> {
     let first = projects.first()?;
@@ -276,15 +276,11 @@ pub async fn open_project(projects: &[PathBuf]) -> Option<PathBuf> {
     if !m.alive().await {
         return None;
     }
-    let out = m.python(OPEN_PROJECT_PY).await.ok()?.to_lowercase();
-    projects
-        .iter()
-        .find(|p| {
-            p.file_name()
-                .map(|n| out.contains(&n.to_string_lossy().to_lowercase()))
-                .unwrap_or(false)
-        })
-        .cloned()
+    let out = m.python(&ouvert::script(projects)).await.ok()?;
+    match ouvert::lire(&out, projects) {
+        ouvert::Ouvert::Projet(p) => Some(p),
+        _ => None,
+    }
 }
 
 struct Link {
@@ -294,6 +290,8 @@ struct Link {
     mcp: mcpdriver::Mcp,
     scan: files::Scanner,
     uefn: bool,
+    /// UEFN répond, mais depuis son écran d'accueil (#1376) : pas connecté.
+    accueil: bool,
     last_actors: String,
     ui: Shared,
     /// Changements non enregistrés ou pas archivés dans UEFN (#785).
@@ -382,44 +380,49 @@ impl Link {
             return self.uefn;
         }
         if !self.mcp.alive().await {
+            self.accueil = false;
+            *self.open.lock().await = OpenCache::default();
             return false;
         }
         let all = self.all_projects.lock().unwrap().clone();
-        if all.len() <= 1 {
-            return true;
-        }
         let mut c = self.open.lock().await;
-        if c.at
-            .map(|t| t.elapsed() > Duration::from_secs(15))
-            .unwrap_or(true)
-        {
-            let names: Vec<String> = all
-                .iter()
-                .map(|p| {
-                    PathBuf::from(p)
-                        .file_name()
-                        .map(|n| n.to_string_lossy().to_lowercase())
-                        .unwrap_or_default()
-                })
-                .collect();
+        // Sur l'accueil, on relit plus souvent : le projet peut s'ouvrir d'un instant à l'autre (#1376).
+        let delai = Duration::from_secs(if c.accueil { 4 } else { 15 });
+        if c.at.map(|t| t.elapsed() > delai).unwrap_or(true) {
+            let dossiers: Vec<PathBuf> = all.iter().map(PathBuf::from).collect();
             let out = self
                 .mcp
-                .python(OPEN_PROJECT_PY)
+                .python(&ouvert::script(&dossiers))
                 .await
-                .unwrap_or_default()
-                .to_lowercase();
-            let by_python = all
-                .iter()
-                .zip(&names)
-                .find(|(_, n)| !n.is_empty() && out.contains(n.as_str()))
-                .map(|(p, _)| p.clone());
-            // Sinon : le projet modifié le plus récemment (UEFN écrit dans le projet ouvert).
-            c.open = by_python.or_else(|| {
-                all.iter()
-                    .max_by_key(|p| newest_mtime(&PathBuf::from(p), 3))
-                    .cloned()
-            });
+                .unwrap_or_default();
+            match ouvert::lire(&out, &dossiers) {
+                ouvert::Ouvert::Projet(p) => {
+                    c.accueil = false;
+                    c.open = all.iter().find(|a| PathBuf::from(a) == p).cloned();
+                }
+                ouvert::Ouvert::Accueil => {
+                    c.accueil = true;
+                    c.open = None;
+                }
+                // Pas de réponse claire juste après l'accueil : le projet se charge, il n'est pas encore ouvert.
+                ouvert::Ouvert::Inconnu if c.accueil && out.is_empty() => {}
+                // Sinon : le projet modifié le plus récemment (UEFN écrit dans le projet ouvert).
+                ouvert::Ouvert::Inconnu => {
+                    c.accueil = false;
+                    c.open = all
+                        .iter()
+                        .max_by_key(|p| newest_mtime(&PathBuf::from(p), 3))
+                        .cloned();
+                }
+            }
             c.at = Some(std::time::Instant::now());
+        }
+        self.accueil = c.accueil;
+        if c.accueil {
+            return false;
+        }
+        if all.len() <= 1 {
+            return true;
         }
         c.open.as_deref() == Some(self.cfg.project.as_str())
     }
@@ -430,6 +433,17 @@ impl Link {
         out["changed"] = json!(fiches);
         out["removed"] = json!(partis);
         Ok(())
+    }
+
+    /// État d'UEFN affiché par Forge.
+    fn etat_uefn(&self) -> &'static str {
+        if self.uefn {
+            "connecté"
+        } else if self.accueil {
+            "sans projet"
+        } else {
+            "fermé"
+        }
     }
 
     fn need_uefn(&self) -> Result<()> {
@@ -1237,6 +1251,7 @@ impl Handle {
             mcp: mcpdriver::Mcp::new(mcp_url, c.tools.clone()),
             cfg: c,
             uefn: false,
+            accueil: false,
             last_actors: String::new(),
             sale: Sale::default(),
             ui,
@@ -1393,11 +1408,7 @@ async fn session(link: &mut Link) -> Result<()> {
     link.ui.lock().unwrap().relay = "connecté".into();
     log(&link.ui, "connexion", "relié à POP");
     link.uefn = link.uefn_here().await;
-    link.ui.lock().unwrap().uefn = if link.uefn {
-        "connecté".into()
-    } else {
-        "fermé".into()
-    };
+    link.ui.lock().unwrap().uefn = link.etat_uefn().into();
     link.ui.lock().unwrap().tools = link
         .mcp
         .tools
@@ -1442,10 +1453,11 @@ async fn session(link: &mut Link) -> Result<()> {
                 n += 1;
                 if n % 2 == 0 {
                     let alive = link.uefn_here().await;
-                    if alive != link.uefn {
-                        link.uefn = alive;
-                        link.ui.lock().unwrap().uefn = if alive { "connecté".into() } else { "fermé".into() };
-                        log(&link.ui, "UEFN", if alive { "connecté" } else { "fermé" });
+                    let avant = std::mem::replace(&mut link.uefn, alive);
+                    let etat = link.etat_uefn();
+                    let affiche = std::mem::replace(&mut link.ui.lock().unwrap().uefn, etat.into());
+                    if affiche != etat { log(&link.ui, "UEFN", etat); }
+                    if alive != avant {
                         // UEFN fermé ou rouvert : on repart de zéro (POP efface l'état à la fermeture, #785).
                         link.sale = Sale::default();
                         tx.send(json!({ "t": "status", "uefn": if alive { "connected" } else { "closed" } }))?;
@@ -2348,5 +2360,92 @@ mod tests_glb {
         assert!(verifier_extension("arbre.GLB").is_ok());
         assert!(verifier_extension("arbre.gltf").is_ok());
         std::env::remove_var("POP_IMPORT_GLB");
+    }
+}
+
+#[cfg(test)]
+mod tests_accueil {
+    use super::*;
+
+    fn liaison(projet: &std::path::Path, url: &str) -> Link {
+        let p = projet.to_string_lossy().to_string();
+        let mut mcp = mcpdriver::Mcp::new(url.into(), HashMap::new());
+        mcp.tools = vec![
+            json!({ "name": "PythonScriptingTools.execute_python", "tool": "execute_python", "toolset": "editor_toolset.toolsets.python_scripting.PythonScriptingTools" }),
+        ];
+        Link {
+            open: Default::default(),
+            all_projects: Arc::new(Mutex::new(vec![p.clone()])),
+            scan: files::Scanner::new(projet.to_path_buf()),
+            mcp,
+            cfg: Config {
+                project: p,
+                ..Default::default()
+            },
+            uefn: false,
+            accueil: false,
+            last_actors: String::new(),
+            sale: Sale::default(),
+            ui: Default::default(),
+        }
+    }
+
+    /// #1376 : un seul projet relié, UEFN sur son accueil → « sans projet » ; le projet ouvert → « connecté » tout seul.
+    #[tokio::test]
+    async fn accueil_puis_projet() {
+        let _calme = mcpdriver::t::CALME.lock().await;
+        let d = std::env::temp_dir().join(format!("pop-accueil-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(
+            d.join("P.uefnproject"),
+            r#"{"bindings":{"modules":{"mod-test":"mod-test"}}}"#,
+        )
+        .unwrap();
+        let rep = Arc::new(Mutex::new(
+            "monde /Temp/Untitled_0.Untitled\nracines lues\n".to_string(),
+        ));
+        let r2 = rep.clone();
+        let app = axum::Router::new().route(
+            "/mcp",
+            axum::routing::post(move |axum::Json(b): axum::Json<Value>| {
+                let texte = json!({ "returnValue": *r2.lock().unwrap() }).to_string();
+                async move { axum::Json(json!({ "jsonrpc": "2.0", "id": b["id"], "result": { "content": [{ "type": "text", "text": texte }] } })) }
+            }),
+        );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/mcp", l.local_addr().unwrap());
+        let serveur = tokio::spawn(async move { axum::serve(l, app).await.ok() });
+        let mut link = liaison(&d, &url);
+        link.uefn = link.uefn_here().await;
+        assert_eq!(link.etat_uefn(), "sans projet");
+        *rep.lock().unwrap() =
+            "monde /Temp/Untitled_1.Untitled\nracine mod-test\nracines lues\n".into();
+        tokio::time::sleep(Duration::from_millis(4200)).await;
+        link.uefn = link.uefn_here().await;
+        assert_eq!(link.etat_uefn(), "connecté");
+        serveur.abort();
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// Vrai UEFN (lecture seule) : `POP_PROJET=<dossier> cargo test accueil_reel -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore = "vrai UEFN"]
+    async fn accueil_reel() {
+        let p = PathBuf::from(std::env::var("POP_PROJET").unwrap());
+        let mut link = liaison(&p, "http://127.0.0.1:8000/mcp");
+        link.mcp.tools.clear();
+        for _ in 0..std::env::var("POP_TOURS")
+            .ok()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(1)
+        {
+            link.uefn = link.uefn_here().await;
+            println!(
+                "état : {} · projet ouvert : {:?}",
+                link.etat_uefn(),
+                open_project(std::slice::from_ref(&p)).await
+            );
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
     }
 }
