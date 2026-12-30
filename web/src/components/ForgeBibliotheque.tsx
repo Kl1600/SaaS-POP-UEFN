@@ -3,6 +3,7 @@ import { Download, Lock, Globe, PackagePlus, Upload, Box, Music, Image as ImageI
 import { api } from '../api'
 import { useApp, useLoad } from '../state'
 import { tr } from '../i18n/t'
+import { confirmer } from './Confirmation'
 
 // Bibliothèque de Forge (#382, #462) : tout asset est public (décision du 27/11) ; « Public » montre ceux de tous,
 // « Mes assets » les vôtres, même publics. On les ajoute au projet UEFN de n'importe laquelle de ses maps.
@@ -219,7 +220,7 @@ export function ForgeBibliotheque({ mapId, studioId }: { mapId: number | null; s
 
   // Un ancien asset privé ou « studio » (d'avant le 27/11) peut seulement devenir public.
   const publier = async (a: any) => {
-    if (!confirm(tr("Publier « {0} » ? Tous les utilisateurs de POP pourront le voir et l'importer.", [a.title || a.name]))) return
+    if (!await confirmer(tr("Publier « {0} » ? Tous les utilisateurs de POP pourront le voir et l'importer.", [a.title || a.name]))) return
     try { await api.post(`/api/assets/${a.id}/visibility`, { visibility: 'public' }); app.toast(tr("{0} est public", [a.title || a.name])); reload() }
     catch (e: any) { app.toast(e.message, true) }
   }

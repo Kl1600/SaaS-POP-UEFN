@@ -1096,3 +1096,11 @@ Fait : Forge.tsx garde compte, map, onglet, tâches ouvertes et page dans sessio
 Reste : revoir dans Forge installé après déploiement (F5, puis fermer et rouvrir Forge)
 Piège : sessionStorage et non localStorage : un nouveau lancement doit repartir de l'écran d'ouverture (#537, #1076)
 ```
+
+```
+FAIT | #1383 Bug · Forge : les confirmations ne bloquent rien, l'action part sans attendre la réponse | 31/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : `await confirmer(…)` (web/src/components/Confirmation.tsx) remplace les 34 `confirm(` ; tools/confirmations.py --check dans le CI
+Reste : revoir dans Forge installé après déploiement
+Piège : dans Forge, tauri-plugin-dialog rend `window.confirm` asynchrone (promesse toujours « vraie »)
+```

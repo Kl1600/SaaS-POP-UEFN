@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { CircleCheck, CircleX, CircleDashed, Copy, RefreshCw, X } from '../icons'
 import { useApp } from '../state'
 import { tr } from '../i18n/t'
+import { confirmer } from './Confirmation'
 
 // Assistant de premier lancement de Forge (#299), d'après la maquette « Liaison à UEFN » : il vérifie le poste, règle
 // ce qu'il peut avec l'accord de l'utilisateur (démarrage automatique du serveur MCP) et dit quoi faire pour le reste.
@@ -36,7 +37,7 @@ export function ForgeAssistant({ invoke, liens, etat }: {
   if (ferme || !b) return null
 
   const activer = async () => {
-    if (!confirm(tr("Forge va régler UEFN pour qu'il démarre son serveur MCP tout seul à chaque lancement. Une copie du fichier de réglages est gardée. Continuer ?"))) return
+    if (!await confirmer(tr("Forge va régler UEFN pour qu'il démarre son serveur MCP tout seul à chaque lancement. Une copie du fichier de réglages est gardée. Continuer ?"))) return
     try { await invoke('activer_mcp_auto'); app.toast(tr("Démarrage automatique activé : il servira au prochain lancement d'UEFN.")); verifier() }
     catch (e: any) { app.toast(String(e), true) }
   }

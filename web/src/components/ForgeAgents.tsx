@@ -16,6 +16,7 @@ import { modeAutoActif } from '../modeAutoEtat'
 import { BoutonModeAuto } from './ModeAuto'
 import { etape } from './EtapesTache'
 import { ProchaineTache, chercherProchaine, confierTache, consigneTache, ecrireTache, garderSessionParTache, lireSessionParTache } from './ProchaineTache'
+import { confirmer } from './Confirmation'
 
 // Écran Agents de Forge (#94) : les IA connectées à la map, leur tâche et son étape, leur résumé en français (#321),
 // leur journal d'appels MCP en direct ; attribuer une tâche, passer en lecture seule ou couper un agent.
@@ -533,7 +534,7 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
         <span className="muted"> · {a.last_used ? tr("hors ligne · dernier appel {0}", [ago(a.last_used)]) : tr("jamais connecté")} · {tr("tient #{0} {1}", [a.task.number, a.task.title])}</span>
       </span>
       <button className="btn pri" onClick={() => agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/release`, {}), tr("Tâche #{0} libérée", [a.task.number]))}>{tr("Libérer la tâche")}</button>
-      <button className="btn" onClick={() => confirm(tr("Libérer #{0} et couper « {1} » ? Il ne pourra plus rien faire tant qu’un humain ne l’aura pas réactivé.", [a.task.number, nomAgent(a.owner, a.id)])) && agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/release`, { couper: true }), tr("Agent coupé"))}>{tr("Couper")}</button>
+      <button className="btn" onClick={async () => await confirmer(tr("Libérer #{0} et couper « {1} » ? Il ne pourra plus rien faire tant qu’un humain ne l’aura pas réactivé.", [a.task.number, nomAgent(a.owner, a.id)])) && agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/release`, { couper: true }), tr("Agent coupé"))}>{tr("Couper")}</button>
     </div>)}
     {/* Agents connectés hors de Forge sans terminal ouvert (#723) : visibles ici avec leur mode, même fermés ou coupés. */}
     {horsForge.map(a => <div key={'x' + a.id} className="card forge-ligne" style={{ padding: '10px 14px', flexWrap: 'wrap' }} role="group" aria-label={nomAgent(a.owner, a.id)}>
@@ -559,10 +560,10 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
           direct={invoke && directs.includes(a.id) ? invoke : undefined}
           interrompu={interrompus.some(i => i.agent === a.id)}
           relancer={invoke ? () => relancerAgentForge(app.map?.name ?? '', invoke, a, interrompus.some(i => i.agent === a.id)).then(() => { relireDirects(); relireInterrompus(); reload() }) : undefined}
-          fermer={(sansConfirmer?: boolean) => {
+          fermer={async (sansConfirmer?: boolean) => {
             if (invoke && directs.includes(a.id)) {
               // L'agent en création (#1148) n'a encore rien fait : on l'annule sans demander.
-              if (!sansConfirmer && !confirm(tr("Arrêter {0} ? Sa conversation se ferme.", [a.name]))) return
+              if (!sansConfirmer && !await confirmer(tr("Arrêter {0} ? Sa conversation se ferme.", [a.name]))) return
               // L'agent arrêté, sa clé d'agent de Forge est retirée (#487).
               invoke('direct_fermer', { agent: a.id }).finally(() => { relireDirects(); if (a.forge) api.del(`/api/tokens/${a.id}`).then(reload).catch(() => {}) })
             }

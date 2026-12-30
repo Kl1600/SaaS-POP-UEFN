@@ -8,6 +8,7 @@ import { useApp, useLive, useLoad } from '../state'
 import { Modal } from '../components/ui'
 import { tr } from '../i18n/t'
 import { TaskDrawer, useMembers } from './Tasks'
+import { confirmer } from '../components/Confirmation'
 
 type Tag = 'objective' | 'release' | 'task' | 'aim' | 'avoid' | 'money'
 type Ev = { key: string; date: string; title: string; tag: Tag; id?: number; number?: number; status?: string; who?: string; time?: string | null; detail?: string }
@@ -228,7 +229,7 @@ export default function PlanCalendar() {
           {open.tag === 'task' && canEdit && <button className="btn" onClick={() => unplan(open.id!)}><X size={16} />{tr("Retirer du calendrier")}</button>}
           {open.tag === 'task' && <button className="btn pri" onClick={() => { setTaskId(open.id!); setOpen(null) }}>{tr("Ouvrir la tâche")}</button>}
           {open.tag === 'objective' && canEdit && <button className="btn" onClick={() => { setDraft({ kind: 'objective', id: open.id, title: open.title, date: open.date, time: open.time ?? '', detail: open.detail ?? '', who: '' }); setOpen(null) }}>{tr("Modifier")}</button>}
-          {open.tag === 'objective' && canEdit && <button className="btn" style={{ color: 'var(--tr)' }} onClick={async () => { if (!confirm(tr("Supprimer l’objectif « {0} » ?", [open.title]))) return; try { await api.del(`/api/milestones/${open.id}`); setOpen(null); reload() } catch (er: any) { toast(er.message, true) } }}><Trash2 size={16} />{tr("Supprimer")}</button>}
+          {open.tag === 'objective' && canEdit && <button className="btn" style={{ color: 'var(--tr)' }} onClick={async () => { if (!await confirmer(tr("Supprimer l’objectif « {0} » ?", [open.title]))) return; try { await api.del(`/api/milestones/${open.id}`); setOpen(null); reload() } catch (er: any) { toast(er.message, true) } }}><Trash2 size={16} />{tr("Supprimer")}</button>}
         </div>
       </div>
     </Modal>}

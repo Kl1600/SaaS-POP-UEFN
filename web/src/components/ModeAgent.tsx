@@ -1,6 +1,7 @@
 import { api } from '../api'
 import { useApp } from '../state'
 import { tr } from '../i18n/t'
+import { confirmer } from './Confirmation'
 
 // Mode d'un agent IA (#723) : Agit, Lecture seule ou Coupé. Le même réglage partout où l'agent apparaît dans Forge
 // (son terminal, sa fiche dans la Salle du studio, la ligne d'un agent hors de Forge) ; la route n'accepte que ses
@@ -26,7 +27,7 @@ export function ModeAgent({ mapId, a, apres, agir, sombre }: {
   const mode = modeAgent(a.scope)
   const changer = async (k: string) => {
     if (mode === k) return
-    if (k === 'off' && !confirm(tr("Couper « {0} » ? Sa session est bloquée : il ne pourra plus rien faire tant qu’un humain ne l’aura pas repassé en « Agit ». Pour changer de tâche, « Nouvelle session » suffit.", [a.name ?? '']))) return
+    if (k === 'off' && !await confirmer(tr("Couper « {0} » ? Sa session est bloquée : il ne pourra plus rien faire tant qu’un humain ne l’aura pas repassé en « Agit ». Pour changer de tâche, « Nouvelle session » suffit.", [a.name ?? '']))) return
     const f = () => api.post(`/api/maps/${mapId}/agents/${a.id}/mode`, { mode: k })
     if (agir) return agir(f, tr("Mode changé"))
     try {

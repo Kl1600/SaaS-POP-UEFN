@@ -9,6 +9,7 @@ import { CardHead } from './ui'
 import { tr } from '../i18n/t'
 import { AiLogo } from './AiLogo'
 import { ConnectAiButton, useAccountAI } from './ConnectAI'
+import { confirmer } from './Confirmation'
 
 export const ClientLogo = ({ kind, size }: { kind: string; size?: number }) => <AiLogo kind={kind} size={size} />
 
@@ -51,7 +52,7 @@ export function AccountAI() {
           <span style={{ flex: 1, minWidth: 180 }}>{t.name}<span className="small muted"> · {clientName(t.kind)} · {t.oauth ? tr("connexion OAuth") : tr("clé API")} · {t.map ? tr("travaille sur « {0} »", [t.map.name]) : tr("aucune map choisie")}{ai.agentsForge(t) ? ' · ' + tr("{0} agent(s) dans Forge", [ai.agentsForge(t)]) : ''}</span></span>
           <span className={'badge ' + (t.last_used ? 'b-g' : '')}>{t.last_used ? tr("Utilisée {0} · {1} appel{2}", [ago(t.last_used), t.calls, t.calls > 1 ? 's' : '']) : tr("Jamais utilisée")}</span>
           <button className="btn" style={{ height: 34 }} onClick={async () => { await api.post(`/api/tokens/${t.id}/scope`, { scope: t.scope === 'read' ? 'write' : 'read' }); reload() }}>{t.scope === 'read' ? <><Lock size={14} />{tr("Lecture seule")}</> : <><Unlock size={14} />{tr("Peut modifier")}</>}</button>
-          <button className="btn" style={{ height: 34 }} aria-label={tr("Révoquer {0}", [t.name])} onClick={async () => { if (confirm(tr("Révoquer {0} ? Son accès à POP est coupé tout de suite ; pour la reconnecter, refaites la connexion.", [t.name]))) { await api.del(`/api/tokens/${t.id}`); reload() } }}><Trash2 size={14} />{tr("Révoquer")}</button>
+          <button className="btn" style={{ height: 34 }} aria-label={tr("Révoquer {0}", [t.name])} onClick={async () => { if (await confirmer(tr("Révoquer {0} ? Son accès à POP est coupé tout de suite ; pour la reconnecter, refaites la connexion.", [t.name]))) { await api.del(`/api/tokens/${t.id}`); reload() } }}><Trash2 size={14} />{tr("Révoquer")}</button>
         </div>
       ))}</div>
       {pending.length > 0 && <p className="small muted" style={{ marginBottom: 0 }}>

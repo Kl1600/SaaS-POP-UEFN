@@ -4,6 +4,7 @@ import { ago, api } from '../api'
 import { useApp, useLive, useLoad } from '../state'
 import { CardHead, Modal } from './ui'
 import { tr } from '../i18n/t'
+import { confirmer } from './Confirmation'
 
 // Scénarios de test rejouables (#348) : écrits par l'équipe (ou proposés par une IA, à valider), joués par des humains
 // à chaque version ; une étape réussie puis échouée est une régression ; une étape échouée devient une tâche.
@@ -42,7 +43,7 @@ export function Scenarios() {
               {canEdit && s.status === 'ready' && <button className="btn pri" onClick={() => setPlay(s)}><Play size={14} /> {tr("Jouer")}</button>}
               <button className="iconbtn" title={tr("Historique")} aria-label={tr("Historique")} onClick={() => setHist(s)}><History size={16} /></button>
               {canEdit && <button className="iconbtn" title={tr("Modifier")} aria-label={tr("Modifier")} onClick={() => setEdit(s)}><Pencil size={16} /></button>}
-              {canEdit && <button className="iconbtn" title={tr("Supprimer")} aria-label={tr("Supprimer")} onClick={() => confirm(tr("Supprimer ce scénario et tous ses passages ?")) && act(() => api.del(`/api/scenarios/${s.id}`), tr("Scénario supprimé"))}><Trash2 size={16} /></button>}
+              {canEdit && <button className="iconbtn" title={tr("Supprimer")} aria-label={tr("Supprimer")} onClick={async () => await confirmer(tr("Supprimer ce scénario et tous ses passages ?")) && act(() => api.del(`/api/scenarios/${s.id}`), tr("Scénario supprimé"))}><Trash2 size={16} /></button>}
             </div>
           </div>
         ))}

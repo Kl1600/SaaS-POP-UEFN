@@ -3,6 +3,7 @@ import { MessagesSquare, X } from '../icons'
 import { useApp, useLive, useLoad } from '../state'
 import { ago, api } from '../api'
 import { tr } from '../i18n/t'
+import { confirmer } from './Confirmation'
 
 /** Message reçu par un de mes agents, écrit par l'agent d'un autre membre ou par son humain (#1141, #1142). */
 type Recu = {
@@ -49,7 +50,7 @@ export function CourrierAgents({ mapId }: { mapId: number }) {
   const vu = async (ids?: number[]) => { await api.post(`/api/maps/${mapId}/agents/courrier/vu`, ids ? { ids } : {}).catch(() => {}); reload() }
   const forcer = async (d: Demande) => {
     const quoi = d.about ? ` (${d.about})` : ''
-    if (!confirm(tr("Forcer la libération{0} ? La tâche de l'agent « {1} » de {2} est libérée et l'agent s'arrête. Son humain le verra dans le journal. Un fichier verrouillé dans Lore le reste jusqu'à son check-in.", [quoi, d.agent.name, d.agent.owner]))) return
+    if (!await confirmer(tr("Forcer la libération{0} ? La tâche de l'agent « {1} » de {2} est libérée et l'agent s'arrête. Son humain le verra dans le journal. Un fichier verrouillé dans Lore le reste jusqu'à son check-in.", [quoi, d.agent.name, d.agent.owner]))) return
     try { const r = await api.post<{ task: number }>(`/api/maps/${mapId}/agents/${d.agent.id}/forcer`, {}); app.toast(tr("Tâche #{0} libérée", [r.task])); reload() }
     catch (e: any) { app.toast(e.message, true) }
   }

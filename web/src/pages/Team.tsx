@@ -11,6 +11,7 @@ import { tr } from '../i18n/t'
 import LangPicker from '../components/LangPicker'
 import { openCreate } from '../components/MapSwitcher'
 import { DeleteDialog, type DeleteTarget } from '../components/DeleteDialog'
+import { confirmer } from '../components/Confirmation'
 
 /** Pages du studio (ou de l'espace perso) : /studio/:sid/equipe | integrations | maps. */
 export default function Team({ tab }: { tab: 'members' | 'integ' | 'maps' | 'settings' }) {
@@ -83,7 +84,7 @@ function Members() {
               <td><input className="field" style={{ width: 140 }} defaultValue={m.specialty} disabled={!editable} onBlur={e => e.target.value !== m.specialty && patch(m.id, { specialty: e.target.value })} aria-label={tr("Spécialité")} /></td>
               <td><input className="field" type="number" min={0} max={80} style={{ width: 80 }} defaultValue={m.hours_per_week} disabled={!editable} onBlur={e => Number(e.target.value) !== m.hours_per_week && patch(m.id, { hours_per_week: Number(e.target.value) })} aria-label={tr("Heures")} /></td>
               <td><input className="field" style={{ width: '100%', minWidth: 220 }} defaultValue={m.portfolio} disabled={!editable} maxLength={280} onBlur={e => e.target.value !== m.portfolio && patch(m.id, { portfolio: e.target.value })} aria-label={tr("Portfolio")} /></td>
-              <td style={{ whiteSpace: 'nowrap' }}>{isAdmin && !self && <button className="iconbtn" aria-label={tr("Lien de nouveau mot de passe pour {0}", [m.name])} title={tr("Lien de nouveau mot de passe")} onClick={async () => { try { const r = await api.post(`/api/studios/${studio!.id}/members/${m.id}/reset-link`); const link = location.origin + r.link; await navigator.clipboard?.writeText(link).catch(() => {}); prompt(tr("Lien à envoyer à {0} (valable 2 heures, déjà copié) :", [m.name]), link) } catch (e: any) { toast(e.message, true) } }}><KeyRound size={16} /></button>}{isAdmin && m.role !== 'owner' && !self && <button className="iconbtn" aria-label={tr("Retirer {0}", [m.name])} onClick={async () => { if (confirm(tr("Retirer {0} du studio ?", [m.name]))) { await api.del(`/api/studios/${studio!.id}/members/${m.id}`); reload() } }}><Trash2 size={16} /></button>}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>{isAdmin && !self && <button className="iconbtn" aria-label={tr("Lien de nouveau mot de passe pour {0}", [m.name])} title={tr("Lien de nouveau mot de passe")} onClick={async () => { try { const r = await api.post(`/api/studios/${studio!.id}/members/${m.id}/reset-link`); const link = location.origin + r.link; await navigator.clipboard?.writeText(link).catch(() => {}); prompt(tr("Lien à envoyer à {0} (valable 2 heures, déjà copié) :", [m.name]), link) } catch (e: any) { toast(e.message, true) } }}><KeyRound size={16} /></button>}{isAdmin && m.role !== 'owner' && !self && <button className="iconbtn" aria-label={tr("Retirer {0}", [m.name])} onClick={async () => { if (await confirmer(tr("Retirer {0} du studio ?", [m.name]))) { await api.del(`/api/studios/${studio!.id}/members/${m.id}`); reload() } }}><Trash2 size={16} /></button>}</td>
             </tr>
           )
         })}
@@ -301,10 +302,10 @@ function StudioSettings() {
       <a className="btn" style={{ marginTop: 8 }} href={`/api/studios/${studio.id}/export`} download>{tr("Exporter le studio")}</a></>}
     {owner && <><div className="dsec">{tr("Transférer la propriété")}</div>
       <div className="row"><select className="field" style={{ flex: 1 }} value={to} onChange={e => setTo(e.target.value)} aria-label={tr("Nouveau propriétaire")}><option value="">{tr("Choisir un membre…")}</option>{data?.members.filter((m: any) => m.id !== me?.user.id).map((m: any) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
-        <button className="btn" disabled={!to} onClick={async () => { if (!confirm(tr("Transférer la propriété ? Vous deviendrez admin."))) return; try { await api.post(`/api/studios/${studio.id}/transfer`, { user_id: Number(to) }); await reloadMe(); toast(tr("Propriété transférée")) } catch (er: any) { toast(er.message, true) } }}>{tr("Transférer")}</button></div></>}
+        <button className="btn" disabled={!to} onClick={async () => { if (!await confirmer(tr("Transférer la propriété ? Vous deviendrez admin."))) return; try { await api.post(`/api/studios/${studio.id}/transfer`, { user_id: Number(to) }); await reloadMe(); toast(tr("Propriété transférée")) } catch (er: any) { toast(er.message, true) } }}>{tr("Transférer")}</button></div></>}
     <div className="dsec">{tr("Zone sensible")}</div>
     <div className="row" style={{ flexWrap: 'wrap' }}>
-      {!owner && <button className="btn" onClick={async () => { if (!confirm(tr("Quitter le studio {0} ?", [studio.name]))) return; try { await api.post(`/api/studios/${studio.id}/leave`); await reloadMe(); location.href = '/' } catch (er: any) { toast(er.message, true) } }}>{tr("Quitter le studio")}</button>}
+      {!owner && <button className="btn" onClick={async () => { if (!await confirmer(tr("Quitter le studio {0} ?", [studio.name]))) return; try { await api.post(`/api/studios/${studio.id}/leave`); await reloadMe(); location.href = '/' } catch (er: any) { toast(er.message, true) } }}>{tr("Quitter le studio")}</button>}
       {owner && <button className="btn" style={{ color: 'var(--tr)' }} onClick={() => setDelS(true)}>{tr("Supprimer le studio")}</button>}
       {delS && <DeleteDialog t={{ kind: 'studio', id: studio.id, name: studio.name, studioId: studio.id, maps: studio.maps?.length }} onClose={() => setDelS(false)} />}
     </div>

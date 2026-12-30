@@ -18,6 +18,7 @@ import { Login, Signup, Onboarding, InviteAccept, PublicPage, ResetPassword, Ver
 import { Paywall } from './components/Billing'
 import { UnsubscribePage } from './components/Waitlist'
 import { tr } from './i18n/t'
+import { Confirmation } from './components/Confirmation'
 import NotFound, { est404 } from './pages/NotFound'
 const Landing = lazy(() => import('./pages/Landing'))
 const Jam = lazy(() => import('./pages/Jam'))
@@ -124,6 +125,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <Route path="/activer" element={<Activate />} />
           <Route path="/*" element={<Gate />} />
         </Routes>
+        <Confirmation />
       </AppProvider>
     </BrowserRouter>
   </React.StrictMode>,

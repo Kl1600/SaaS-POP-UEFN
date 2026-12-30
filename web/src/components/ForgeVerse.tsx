@@ -4,6 +4,7 @@ import { api } from '../api'
 import { useApp, useLoad } from '../state'
 import { tr } from '../i18n/t'
 import { Selecteur } from './Selecteur'
+import { confirmer } from './Confirmation'
 
 // Bibliothèque Verse de Forge (#86) : les modules du studio et ceux de POP. Recherche, catégories, code en lecture seule,
 // « Insérer dans le projet » (écriture journalisée et annulable par le relais) et « Ajouter depuis un fichier du projet ».
@@ -64,7 +65,7 @@ function Module({ id, mapId, retour }: { id: number; mapId: number | null; retou
   const existant = (fichiers ?? []).find(f => f.path === p)
   const inserer = async () => {
     if (!mapId) return
-    if (existant && !confirm(tr("{0} existe déjà dans le projet : le remplacer ? (annulable depuis le journal)", [p]))) return
+    if (existant && !await confirmer(tr("{0} existe déjà dans le projet : le remplacer ? (annulable depuis le journal)", [p]))) return
     setOccupe(true)
     try { await api.post(`/api/maps/${mapId}/uefn/action`, { action: 'write_file', args: { path: p, content: m.content } }); app.toast(tr("{0} : écriture envoyée à UEFN (annulable dans le journal)", [p])) }
     catch (e: any) { app.toast(e.message, true) }

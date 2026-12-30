@@ -12,6 +12,7 @@ import { BoutonSuggerer, NoteSuggestion, useSuggestionLore } from '../components
 import { Appareils } from '../components/Appareils'
 import { cssRect, uiScale } from '../zoom'
 import { estForge } from '../session'
+import { confirmer } from '../components/Confirmation'
 
 type Actor = {
   id: string; name: string; type: string; class: string; folder: string; hidden: boolean; kind_label?: string; icon?: string; locked_by?: string
@@ -138,7 +139,7 @@ export default function Organizer() {
     else { const base = prompt(tr("Renommer {0} acteurs : préfixe (un numéro sera ajouté)", [selected.length]), 'acteur_'); if (base) for (const [i, a] of selected.entries()) await update([a.id], { name: `${base}${String(i + 1).padStart(2, '0')}` }) }
   }
   const moveFolder = () => { const f = prompt(tr("Dossier de destination (ex. Planques/Planque 3)"), selected[0]?.folder ?? ''); if (f !== null) update(sel, { folder: f }) }
-  const del = () => { if (confirm(tr("Supprimer {0} acteur(s) du niveau ?\n{1}", [selected.length, selected.map(a => a.name).join(', ')]))) act('actor_delete', { ids: sel }, tr("Supprimé (annulable avec Ctrl+Z)")).then(() => setSel([])) }
+  const del = async () => { if (await confirmer(tr("Supprimer {0} acteur(s) du niveau ?\n{1}", [selected.length, selected.map(a => a.name).join(', ')]))) act('actor_delete', { ids: sel }, tr("Supprimé (annulable avec Ctrl+Z)")).then(() => setSel([])) }
 
   if (!st) return null
   return (
@@ -512,7 +513,7 @@ function Pairing({ status, tools, elsewhere, device, relays }: { status: string;
       <ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>{relays.map((r, i) => <li key={i}>{chezQui(r)} · {r.uefn === 'connected' ? tr("UEFN ouvert") : tr("UEFN fermé")}{r.mine === false ? <span className="muted"> · {tr("pas votre PC : ne reçoit jamais vos actions")}</span> : i === 0 ? <span className="muted"> · {tr("reçoit vos actions")}</span> : null}</li>)}</ul>
     </div>}
     {tools?.list?.length > 0 && <details style={{ marginTop: 8 }}><summary className="small" style={{ cursor: 'pointer' }}>{tr("Voir les outils détectés")}</summary><div className="row small" style={{ flexWrap: 'wrap', gap: 6, marginTop: 8 }}>{tools.list.map((t: any) => <span key={t.name} className="chip mono" style={{ height: 26 }} title={t.description}>{t.name}</span>)}</div></details>}
-    {devices && devices.length > 0 && <div className="list" style={{ marginTop: 12 }}>{devices.map(d => <div key={d.id} className="li"><span style={{ flex: 1 }}>{d.name} <span className="small muted">({d.owner}{d.last_seen ? ', vu ' + ago(d.last_seen) : ''})</span></span>{canEdit && <button className="iconbtn" aria-label={tr("Retirer ce relais")} onClick={async () => { if (confirm(tr("Retirer ce relais ? Il faudra l’appairer à nouveau."))) { await api.del(`/api/relay-devices/${d.id}`); reload() } }}><Trash2 size={15} /></button>}</div>)}</div>}
+    {devices && devices.length > 0 && <div className="list" style={{ marginTop: 12 }}>{devices.map(d => <div key={d.id} className="li"><span style={{ flex: 1 }}>{d.name} <span className="small muted">({d.owner}{d.last_seen ? ', vu ' + ago(d.last_seen) : ''})</span></span>{canEdit && <button className="iconbtn" aria-label={tr("Retirer ce relais")} onClick={async () => { if (await confirmer(tr("Retirer ce relais ? Il faudra l’appairer à nouveau."))) { await api.del(`/api/relay-devices/${d.id}`); reload() } }}><Trash2 size={15} /></button>}</div>)}</div>}
   </section>
 }
 

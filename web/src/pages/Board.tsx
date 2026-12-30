@@ -13,6 +13,7 @@ import { FormatBar, PenBar, Rich, RichEdit, ShapeSvg, textStyle, vAlign, strokeC
 import { tr } from '../i18n/t'
 import { useNav } from '../routes'
 import { cssRect, uiScale } from '../zoom'
+import { confirmer } from '../components/Confirmation'
 
 type Obj = { id: string; kind: string; x: number; y: number; w?: number; h?: number; text?: string; shade?: number; votes?: Record<string, number>; author?: string; author_id?: number; task_id?: number; task_number?: number; from?: string; to?: string; style?: string; dashed?: boolean; arrow?: boolean; points?: number[][]; color?: string; width?: number; shape?: string; url?: string; locked?: boolean; reactions?: number } & Record<string, any>
 
@@ -51,7 +52,7 @@ export default function Board() {
         {canEdit && id && <>
           <button className="iconbtn" title={tr("Renommer le tableau")} aria-label={tr("Renommer le tableau")} onClick={async () => { const t = prompt(tr("Nom du tableau"), list?.find(b => b.id === id)?.title); if (t) { try { await api.patch(`/api/boards/${id}`, { title: t }); reload() } catch (e: any) { toast(e.message, true) } } }}><Pencil size={18} /></button>
           <button className="iconbtn" title={tr("Dupliquer le tableau")} aria-label={tr("Dupliquer le tableau")} onClick={async () => { try { const r = await api.post(`/api/boards/${id}/duplicate`); await reload(); nav(`/tableau/${r.id}`) } catch (e: any) { toast(e.message, true) } }}><Copy size={18} /></button>
-          {['owner', 'admin', 'member'].includes(role) && <button className="iconbtn" title={tr("Supprimer le tableau")} aria-label={tr("Supprimer le tableau")} onClick={async () => { if (!confirm(tr("Mettre « {0} » à la corbeille ? (restaurable depuis la corbeille des Pages)", [list?.find(b => b.id === id)?.title]))) return; try { await api.del(`/api/boards/${id}`); await reload(); nav('/tableau') } catch (e: any) { toast(e.message, true) } }}><Trash2 size={18} /></button>}
+          {['owner', 'admin', 'member'].includes(role) && <button className="iconbtn" title={tr("Supprimer le tableau")} aria-label={tr("Supprimer le tableau")} onClick={async () => { if (!await confirmer(tr("Mettre « {0} » à la corbeille ? (restaurable depuis la corbeille des Pages)", [list?.find(b => b.id === id)?.title]))) return; try { await api.del(`/api/boards/${id}`); await reload(); nav('/tableau') } catch (e: any) { toast(e.message, true) } }}><Trash2 size={18} /></button>}
         </>}
       </PageHead>
       {id ? <Canvas key={id} id={id} /> : list && <div className="card"><p className="muted">{tr("Aucun tableau. Créez-en un avec « Nouveau tableau ».")}</p></div>}
@@ -500,7 +501,7 @@ function Canvas({ id }: { id: number }) {
               <button className={'tool' + (MORE.some(m => m[0] === tool) ? ' on' : '')} title={tr("Plus d’outils")} aria-label={tr("Plus d’outils")} aria-expanded={menu === 'tools'} onClick={() => setMenu(menu === 'tools' ? null : 'tools')}><MoreHorizontal size={18} strokeWidth={1.5} /></button>
               {menu === 'tools' && <div className="menu" style={{ left: 0, top: 44 }} onMouseLeave={() => setMenu(null)}>
                 {MORE.map(([k, l, I]) => <button key={k} disabled={!canEdit} onClick={() => { setTool(k); cancelConn(); setMenu(null) }}><I size={16} />{l}</button>)}
-                <button disabled={!canEdit} onClick={() => { setMenu(null); const u = prompt(tr("Lien https de l’image (plan de map vu du dessus, capture…)")); if (u && /^https:\/\//.test(u)) add({ kind: 'image', url: u, w: 600, h: 400, locked: confirm(tr("Utiliser comme fond « plan de map » (verrouillé derrière) ?")) }) }}><Upload size={16} />{tr("Image par lien")}</button>
+                <button disabled={!canEdit} onClick={async () => { setMenu(null); const u = prompt(tr("Lien https de l’image (plan de map vu du dessus, capture…)")); if (u && /^https:\/\//.test(u)) add({ kind: 'image', url: u, w: 600, h: 400, locked: await confirmer(tr("Utiliser comme fond « plan de map » (verrouillé derrière) ?")) }) }}><Upload size={16} />{tr("Image par lien")}</button>
                 <button disabled={!canEdit} onClick={() => { setMenu(null); const u = prompt(tr("Lien de l’artefact Claude (https://claude.ai/…)"))?.trim(); if (!u) return; if (!ARTIFACT_RE.test(u)) { app.toast(tr("Seuls les liens d’artefacts claude.ai sont acceptés."), true); return } const t = prompt(tr("Titre affiché (facultatif)"), tr("Artefact Claude")); add({ kind: 'artifact', url: u, text: (t ?? '').trim().slice(0, 120) || tr("Artefact Claude"), w: 320, h: 170 }) }}><Sparkles size={16} />{tr("Artefact Claude")}</button>
                 <button onClick={() => { setLib(l => !l); setMenu(null) }}><LayoutGrid size={16} />{tr("{0} les formes UEFN", [lib ? tr("Masquer") : tr("Afficher")])}</button>
               </div>}
