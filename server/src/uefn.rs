@@ -32,6 +32,9 @@ struct RelayConn {
     tx: mpsc::UnboundedSender<String>,
     pending: Arc<Mutex<HashMap<String, oneshot::Sender<Value>>>>,
     uefn: String,
+    /// UEFN y est ouvert sur un projet relié à aucune map (#1379) : `uefn` vaut `closed`, mais les actions sont
+    /// refusées au lieu d'attendre.
+    autre_projet: bool,
     project: String,
     conn_id: u64,
     tools: Value,
@@ -111,6 +114,11 @@ impl RelayHub {
             Some(true) => "connected",
             Some(false) => "closed",
         }
+    }
+    /// L'UEFN du membre `uid` est ouvert sur un autre projet, relié à aucune map (#1379).
+    pub fn autre_projet(&self, map_id: i64, uid: i64) -> bool {
+        self.lire(map_id, uid, |c| c.uefn != "connected" && c.autre_projet)
+            .unwrap_or(false)
     }
     /// Au moins un relais (de n'importe quel membre) est connecté à la map : pour les comptes, jamais pour agir.
     pub fn en_ligne(&self, map_id: i64) -> bool {
@@ -296,6 +304,9 @@ fn ready(st: &AppState, map_id: i64, uid: i64, action: &str) -> bool {
     }
 }
 
+/// Refus quand l'UEFN du membre est ouvert sur un projet qui n'est relié à aucune map (#1379).
+pub const AUTRE_PROJET: &str = "UEFN est ouvert sur un autre projet, qui n’est pas relié à cette map : l’action n’a pas été envoyée. Ouvrez dans UEFN le projet relié à la map, puis réessayez.";
+
 /// Message quand le membre n'a pas de relais connecté à la map (#795) : on ne passe jamais par le PC d'un autre.
 pub const PAS_TON_RELAIS: &str = "Votre POP Forge n’est pas connecté à cette map : ouvrez POP Forge et UEFN sur votre PC. POP n’envoie jamais vos actions sur le PC d’un autre membre.";
 
@@ -476,6 +487,7 @@ async fn relay_run(
             tx,
             pending: pending.clone(),
             uefn: "closed".into(),
+            autre_projet: false,
             project: String::new(),
             conn_id,
             tools: Value::Null,
@@ -569,6 +581,8 @@ async fn on_relay_msg(
             // État d'UEFN de ce relais avant le message : ses actions en attente partent quand il change.
             let avant = st.relays.modifier(mid, conn_id, |c| {
                 let avant = std::mem::replace(&mut c.uefn, uefn.into());
+                // Relais d'avant #1379 : champ absent, comme « fermé ».
+                c.autre_projet = v["other_project"] == true;
                 // UEFN fermé : plus rien à enregistrer chez lui que POP puisse voir (#785).
                 if uefn != "connected" {
                     c.dirty = Value::Null;
@@ -2209,6 +2223,10 @@ pub async fn exec(
             | "device_options"
             | "actor_select"
     );
+    // UEFN ouvert sur un projet non relié (#1379) : refus clair, rien n'est envoyé ni gardé en attente.
+    if needs(action) == "uefn" && !ready(st, mid, uid, action) && st.relays.autre_projet(mid, uid) {
+        return Err(AppError::Conflict(AUTRE_PROJET.into()));
+    }
     // La session de test ne se met pas en attente : sans UEFN, rien n'est envoyé (#82).
     if matches!(action, "start_session" | "stop_session" | "actor_select")
         && !ready(st, mid, uid, action)
@@ -3594,6 +3612,80 @@ mod tests_journal {
 mod tests_rangement {
     use super::*;
 
+    /// #1379 : UEFN ouvert sur un projet non relié → l'action est refusée avec un message clair, sans rien envoyer au
+    /// relais ni rien garder en attente ; le projet relié rouvert, elle repart. UEFN fermé : toujours mise en attente.
+    #[tokio::test]
+    async fn action_refusee_sur_un_autre_projet() {
+        let st = crate::test_state().await;
+        let sid: i64 = sqlx::query_scalar("INSERT INTO studios (name) VALUES ('S') RETURNING id")
+            .fetch_one(&st.db)
+            .await
+            .unwrap();
+        let mid: i64 =
+            sqlx::query_scalar("INSERT INTO maps (studio_id, name) VALUES (?, 'M') RETURNING id")
+                .bind(sid)
+                .fetch_one(&st.db)
+                .await
+                .unwrap();
+        let uid: i64 = sqlx::query_scalar("INSERT INTO users (email, name, password_hash) VALUES ('moi@a.fr', 'Moi', 'x') RETURNING id").fetch_one(&st.db).await.unwrap();
+        sqlx::query("INSERT INTO memberships (studio_id, user_id, role) VALUES (?, ?, 'member')")
+            .bind(sid)
+            .bind(uid)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let u = AuthUser {
+            id: uid,
+            email: "moi@a.fr".into(),
+            name: "Moi".into(),
+            sid: String::new(),
+        };
+        let recues = relais_de_test(&st, mid, uid, |_, _| Ok(json!({ "created_ids": ["L.C"] })));
+        let id = st.relays.source_id(mid).unwrap();
+        let ctx = map_ctx(&st, &u, mid).await.unwrap();
+        let etat = |uefn: &'static str, autre: bool| {
+            let st = st.clone();
+            async move {
+                let m = json!({ "t": "status", "uefn": uefn, "other_project": autre });
+                on_relay_msg(&st, mid, id, &Default::default(), m)
+                    .await
+                    .unwrap();
+            }
+        };
+        let agir = |action: &'static str| {
+            let (st, ctx) = (&st, &ctx);
+            async move {
+                let o = Origin {
+                    ctx,
+                    source: "mcp",
+                    task: None,
+                    agent: None,
+                };
+                let args = json!({ "shape": "cube", "name": "Cube_2m" });
+                exec(st, o, action, args).await
+            }
+        };
+        let lignes = || async {
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM uefn_actions")
+                .fetch_one(&st.db)
+                .await
+                .unwrap()
+        };
+        etat("closed", true).await;
+        assert_eq!(st.relays.status(mid, uid), "closed");
+        for action in ["mesh_spawn", "start_session"] {
+            let e = agir(action).await.unwrap_err();
+            assert!(format!("{e}").contains("autre projet"), "{action} : {e}");
+        }
+        assert!(recues.lock().unwrap().is_empty(), "rien n'est envoyé");
+        assert_eq!(lignes().await, 0, "rien n'attend");
+        etat("connected", false).await;
+        agir("mesh_spawn").await.unwrap();
+        assert_eq!(recues.lock().unwrap().len(), 1);
+        etat("closed", false).await;
+        assert_eq!(agir("mesh_spawn").await.unwrap()["queued"], true);
+    }
+
     /// #1350 : la requête de l'agent est abandonnée pendant que UEFN pose le mesh ; quand le relais répond, l'action
     /// passe quand même à « done » avec son annulation (supprimer les acteurs créés).
     #[tokio::test]
@@ -3636,6 +3728,7 @@ mod tests_rangement {
                 tx,
                 pending: pending.clone(),
                 uefn: "connected".into(),
+                autre_projet: false,
                 project: "P".into(),
                 conn_id,
                 tools: Value::Null,
@@ -3888,6 +3981,7 @@ pub(crate) fn relais_de_test(
             tx,
             pending: pending.clone(),
             uefn: "connected".into(),
+            autre_projet: false,
             project: "P".into(),
             conn_id,
             tools: Value::Null,
@@ -3941,6 +4035,7 @@ mod tests_statut {
                 tx,
                 pending: Default::default(),
                 uefn: uefn.into(),
+                autre_projet: false,
                 project: "P".into(),
                 conn_id,
                 tools: Value::Null,
@@ -4043,6 +4138,7 @@ mod tests_statut {
             tx,
             pending: Default::default(),
             uefn: uefn.into(),
+            autre_projet: false,
             project: String::new(),
             conn_id,
             tools: Value::Null,

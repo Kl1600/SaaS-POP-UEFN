@@ -12,7 +12,9 @@ pub enum Ouvert {
     Projet(PathBuf),
     /// Écran d'accueil d'UEFN : aucun projet ouvert.
     Accueil,
-    /// Réponse absente, incomplète, ou projet qui n'est pas dans la liste.
+    /// Un projet qui n'est aucun de ceux demandés (#1379) : un module inconnu est monté, aucun des leurs ne l'est.
+    Autre,
+    /// Réponse absente ou incomplète, ou projet demandé dont le `.uefnproject` ne donne pas les modules.
     Inconnu,
 }
 
@@ -77,11 +79,22 @@ pub fn lire(sortie: &str, projets: &[PathBuf]) -> Ouvert {
     {
         return Ouvert::Projet(p.clone());
     }
-    if let Some(p) = projets.iter().find(nomme) {
+    // Racines lues et un projet monté : ceux dont on connaît les modules ne sont pas ouverts, même si le nom du projet
+    // ouvert contient le leur (#1379).
+    let lues = s.lines().any(|l| l.trim() == FIN);
+    let monte = lues && !racines.is_empty();
+    let mut possibles = projets
+        .iter()
+        .filter(|p| !monte || modules(p).is_empty())
+        .peekable();
+    if monte && possibles.peek().is_none() {
+        return Ouvert::Autre;
+    }
+    if let Some(p) = possibles.find(nomme) {
         return Ouvert::Projet(p.clone());
     }
     let accueil = racines.is_empty()
-        && s.lines().any(|l| l.trim() == FIN)
+        && lues
         && s.lines()
             .any(|l| l.trim().starts_with("monde /temp/untitled"));
     if accueil {
@@ -126,8 +139,21 @@ mod tests {
             "monde /Temp/Untitled_1.Untitled\nracine {ID}\nracines lues\n"
         ));
         assert_eq!(lire(&neuf, &tous), Ouvert::Projet(recette.clone()));
-        // Le même, dans un projet qui n'est pas dans la liste.
-        assert_eq!(lire(&neuf, &tous[..1]), Ouvert::Inconnu);
+        // Le même, dans un projet qui n'est pas dans la liste (#1379).
+        assert_eq!(lire(&neuf, &tous[..1]), Ouvert::Autre);
+        // Son nom contient celui d'un projet relié : toujours pas lui.
+        let voisin = sortie(&format!(
+            "monde /{ID}/GrassCutter2.GrassCutter2\nracine {ID}\nracines lues\n"
+        ));
+        assert_eq!(lire(&voisin, &tous[..1]), Ouvert::Autre);
+        // Projet relié dont le `.uefnproject` ne donne pas de module : reconnu à son nom, sinon on ne conclut rien.
+        let sans = [base.join("SansModule")];
+        std::fs::create_dir_all(&sans[0]).unwrap();
+        assert_eq!(lire(&neuf, &sans), Ouvert::Inconnu);
+        let nomme = sortie(&format!(
+            "monde /{ID}/SansModule.SansModule\nracine {ID}\nracines lues\n"
+        ));
+        assert_eq!(lire(&nomme, &sans), Ouvert::Projet(sans[0].clone()));
         // Racines illisibles, ou UEFN muet : on ne conclut rien.
         assert_eq!(
             lire(&sortie("monde /Temp/Untitled_0.Untitled\n"), &tous),

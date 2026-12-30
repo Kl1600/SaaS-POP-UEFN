@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.130 · 30/12/2026
+- UEFN ouvert sur un projet qui n'est relié à aucune map n'est plus annoncé « connecté » : Forge le dit, et une action d'un agent est refusée au lieu de partir dans le mauvais projet.
+
 ## 0.3.129 · 23/12/2026
 - UEFN ouvert sur son écran d'accueil n'est plus annoncé « connecté » : Forge dit qu'aucun projet n'est ouvert et lequel ouvrir, puis passe à « connecté » tout seul.
 

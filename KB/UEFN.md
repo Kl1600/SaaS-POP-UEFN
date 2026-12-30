@@ -356,6 +356,9 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
   `/Temp/Untitled_0.Untitled`. Projet ouvert : la racine `/<module>` est montée (`get_sub_paths('/', False)` de l'Asset
   Registry), où `<module>` est une clé de `bindings.modules` du `.uefnproject`, **pas** `bindings.projectId`
   (`link/src/ouvert.rs`).
+- **Projet non relié ouvert (#1379)** : un module inconnu est monté et aucun de ceux des projets reliés ne l'est ; le relais
+  dit « autre projet » et refuse les actions. Une copie de projet garde les modules de l'original : elle n'est pas
+  distinguée de lui (testé avec un faux UEFN, pas avec le vrai).
 - **Pas encore testé** : le lancement quand le launcher Epic est fermé (critère 6 de #402).
 
 ## Blockout en un seul script et instantané par différences (#686, **pas encore mesuré sur le vrai UEFN**)

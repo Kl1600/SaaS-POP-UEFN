@@ -80,6 +80,8 @@ struct OpenCache {
     open: Option<String>,
     /// UEFN est sur son écran d'accueil, sans projet ouvert (#1376).
     accueil: bool,
+    /// UEFN est ouvert sur un projet qui n'est relié à aucune map (#1379).
+    autre: bool,
 }
 type Open = Arc<tokio::sync::Mutex<OpenCache>>;
 
@@ -153,7 +155,8 @@ pub fn save(c: &Config) -> Result<()> {
 pub struct Ui {
     /// Liaison avec POP : « connexion… », « connecté », « hors ligne ».
     pub relay: String,
-    /// UEFN : « ? », « connecté », « sans projet » (ouvert sur son accueil, #1376), « fermé ».
+    /// UEFN : « ? », « connecté », « sans projet » (ouvert sur son accueil, #1376), « autre projet » (ouvert sur un
+    /// projet non relié, #1379), « fermé ».
     pub uefn: String,
     pub project: String,
     pub map: String,
@@ -292,6 +295,8 @@ struct Link {
     uefn: bool,
     /// UEFN répond, mais depuis son écran d'accueil (#1376) : pas connecté.
     accueil: bool,
+    /// UEFN est ouvert sur un projet qui n'est relié à aucune map (#1379) : pas connecté, actions refusées.
+    autre: bool,
     last_actors: String,
     ui: Shared,
     /// Changements non enregistrés ou pas archivés dans UEFN (#785).
@@ -381,13 +386,15 @@ impl Link {
         }
         if !self.mcp.alive().await {
             self.accueil = false;
+            self.autre = false;
             *self.open.lock().await = OpenCache::default();
             return false;
         }
         let all = self.all_projects.lock().unwrap().clone();
         let mut c = self.open.lock().await;
-        // Sur l'accueil, on relit plus souvent : le projet peut s'ouvrir d'un instant à l'autre (#1376).
-        let delai = Duration::from_secs(if c.accueil { 4 } else { 15 });
+        // Sur l'accueil ou un autre projet, on relit plus souvent : le projet relié peut s'ouvrir d'un instant à
+        // l'autre (#1376, #1379).
+        let delai = Duration::from_secs(if c.accueil || c.autre { 4 } else { 15 });
         if c.at.map(|t| t.elapsed() > delai).unwrap_or(true) {
             let dossiers: Vec<PathBuf> = all.iter().map(PathBuf::from).collect();
             let out = self
@@ -398,14 +405,23 @@ impl Link {
             match ouvert::lire(&out, &dossiers) {
                 ouvert::Ouvert::Projet(p) => {
                     c.accueil = false;
+                    c.autre = false;
                     c.open = all.iter().find(|a| PathBuf::from(a) == p).cloned();
                 }
                 ouvert::Ouvert::Accueil => {
                     c.accueil = true;
+                    c.autre = false;
+                    c.open = None;
+                }
+                ouvert::Ouvert::Autre => {
+                    c.accueil = false;
+                    c.autre = true;
                     c.open = None;
                 }
                 // Pas de réponse claire juste après l'accueil : le projet se charge, il n'est pas encore ouvert.
                 ouvert::Ouvert::Inconnu if c.accueil && out.is_empty() => {}
+                // Ni après un autre projet (#1379) : on ne devine pas, il faut voir le projet relié pour agir.
+                ouvert::Ouvert::Inconnu if c.autre => {}
                 // Sinon : le projet modifié le plus récemment (UEFN écrit dans le projet ouvert).
                 ouvert::Ouvert::Inconnu => {
                     c.accueil = false;
@@ -418,7 +434,8 @@ impl Link {
             c.at = Some(std::time::Instant::now());
         }
         self.accueil = c.accueil;
-        if c.accueil {
+        self.autre = c.autre;
+        if c.accueil || c.autre {
             return false;
         }
         if all.len() <= 1 {
@@ -441,12 +458,17 @@ impl Link {
             "connecté"
         } else if self.accueil {
             "sans projet"
+        } else if self.autre {
+            "autre projet"
         } else {
             "fermé"
         }
     }
 
     fn need_uefn(&self) -> Result<()> {
+        if !self.uefn && self.autre {
+            bail!("UEFN est ouvert sur un autre projet, qui n'est pas relié à cette map : rien n'a été envoyé. Ouvrez le projet relié dans UEFN.");
+        }
         if !self.uefn {
             bail!("UEFN est fermé ou son serveur MCP n'est pas démarré.");
         }
@@ -1252,6 +1274,7 @@ impl Handle {
             cfg: c,
             uefn: false,
             accueil: false,
+            autre: false,
             last_actors: String::new(),
             sale: Sale::default(),
             ui,
@@ -1421,7 +1444,7 @@ async fn session(link: &mut Link) -> Result<()> {
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
     // `proto` (#158) : le serveur sait si ce relais connaît ses actions, sinon POP affiche « relais périmé ».
-    tx.send(json!({ "t": "hello", "project": project_name, "uefn": if link.uefn { "connected" } else { "closed" }, "proto": PROTO, "app": app_name() }))?;
+    tx.send(json!({ "t": "hello", "project": project_name, "uefn": if link.uefn { "connected" } else { "closed" }, "other_project": link.autre, "proto": PROTO, "app": app_name() }))?;
     sync(link, &tx, true).await;
     let mut tick = tokio::time::interval(Duration::from_secs(2));
     let mut n: u64 = 0;
@@ -1452,15 +1475,19 @@ async fn session(link: &mut Link) -> Result<()> {
             _ = tick.tick() => {
                 n += 1;
                 if n % 2 == 0 {
+                    let autre = link.autre;
                     let alive = link.uefn_here().await;
                     let avant = std::mem::replace(&mut link.uefn, alive);
                     let etat = link.etat_uefn();
                     let affiche = std::mem::replace(&mut link.ui.lock().unwrap().uefn, etat.into());
                     if affiche != etat { log(&link.ui, "UEFN", etat); }
+                    // `other_project` (#1379) : POP refuse les actions au lieu de les garder en attente.
+                    if alive != avant || link.autre != autre {
+                        tx.send(json!({ "t": "status", "uefn": if alive { "connected" } else { "closed" }, "other_project": link.autre }))?;
+                    }
                     if alive != avant {
                         // UEFN fermé ou rouvert : on repart de zéro (POP efface l'état à la fermeture, #785).
                         link.sale = Sale::default();
-                        tx.send(json!({ "t": "status", "uefn": if alive { "connected" } else { "closed" } }))?;
                         if alive {
                             link.last_actors.clear();
                             link.ui.lock().unwrap().tools = link.mcp.tools.iter().filter_map(|t| t["name"].as_str().map(String::from)).collect();
@@ -2384,37 +2411,66 @@ mod tests_accueil {
             },
             uefn: false,
             accueil: false,
+            autre: false,
             last_actors: String::new(),
             sale: Sale::default(),
             ui: Default::default(),
         }
     }
 
-    /// #1376 : un seul projet relié, UEFN sur son accueil → « sans projet » ; le projet ouvert → « connecté » tout seul.
-    #[tokio::test]
-    async fn accueil_puis_projet() {
-        let _calme = mcpdriver::t::CALME.lock().await;
-        let d = std::env::temp_dir().join(format!("pop-accueil-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(
-            d.join("P.uefnproject"),
-            r#"{"bindings":{"modules":{"mod-test":"mod-test"}}}"#,
-        )
-        .unwrap();
-        let rep = Arc::new(Mutex::new(
-            "monde /Temp/Untitled_0.Untitled\nracines lues\n".to_string(),
-        ));
-        let r2 = rep.clone();
+    /// Faux UEFN dont la réponse au script se change ; compte les appels. Rend l'adresse, la réponse, les appels, la tâche.
+    async fn faux_uefn(
+        texte: &str,
+    ) -> (
+        String,
+        Arc<Mutex<String>>,
+        Arc<std::sync::atomic::AtomicUsize>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        let rep = Arc::new(Mutex::new(texte.to_string()));
+        let appels = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (r2, a2) = (rep.clone(), appels.clone());
         let app = axum::Router::new().route(
             "/mcp",
             axum::routing::post(move |axum::Json(b): axum::Json<Value>| {
+                a2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 let texte = json!({ "returnValue": *r2.lock().unwrap() }).to_string();
                 async move { axum::Json(json!({ "jsonrpc": "2.0", "id": b["id"], "result": { "content": [{ "type": "text", "text": texte }] } })) }
             }),
         );
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/mcp", l.local_addr().unwrap());
-        let serveur = tokio::spawn(async move { axum::serve(l, app).await.ok() });
+        let h = tokio::spawn(async move {
+            axum::serve(l, app).await.ok();
+        });
+        (url, rep, appels, h)
+    }
+
+    fn projet(nom: &str, module: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("pop-{nom}-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(
+            d.join("P.uefnproject"),
+            json!({ "bindings": { "modules": { module: module } } }).to_string(),
+        )
+        .unwrap();
+        d
+    }
+
+    /// La prochaine lecture interroge UEFN sans attendre le délai du cache.
+    async fn relire(link: &mut Link) -> &'static str {
+        link.open.lock().await.at = None;
+        link.uefn = link.uefn_here().await;
+        link.etat_uefn()
+    }
+
+    /// #1376 : un seul projet relié, UEFN sur son accueil → « sans projet » ; le projet ouvert → « connecté » tout seul.
+    #[tokio::test]
+    async fn accueil_puis_projet() {
+        let _calme = mcpdriver::t::CALME.lock().await;
+        let d = projet("accueil", "mod-test");
+        let (url, rep, _, serveur) =
+            faux_uefn("monde /Temp/Untitled_0.Untitled\nracines lues\n").await;
         let mut link = liaison(&d, &url);
         link.uefn = link.uefn_here().await;
         assert_eq!(link.etat_uefn(), "sans projet");
@@ -2423,6 +2479,67 @@ mod tests_accueil {
         tokio::time::sleep(Duration::from_millis(4200)).await;
         link.uefn = link.uefn_here().await;
         assert_eq!(link.etat_uefn(), "connecté");
+        serveur.abort();
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    /// #1379 : UEFN ouvert sur un projet non relié → aucune map connectée, action refusée sans rien envoyer à UEFN ;
+    /// le projet relié ouvert ensuite, même sur un niveau neuf → « connecté » tout seul.
+    #[tokio::test]
+    async fn autre_projet_puis_le_bon() {
+        const AUTRE: &str = "monde /mod-x/X.X\nracine mod-x\nracines lues\n";
+        let _calme = mcpdriver::t::CALME.lock().await;
+        let (d, d2) = (projet("autre-a", "mod-a"), projet("autre-b", "mod-b"));
+        let (url, rep, appels, serveur) = faux_uefn(AUTRE).await;
+        let mut link = liaison(&d, &url);
+        assert_eq!(relire(&mut link).await, "autre projet");
+        let avant = appels.load(std::sync::atomic::Ordering::SeqCst);
+        for action in ["actor_spawn", "actor_delete", "save_level"] {
+            let e = link.exec(action, &json!({})).await.unwrap_err().to_string();
+            assert!(e.contains("autre projet"), "{action} : {e}");
+        }
+        assert_eq!(
+            appels.load(std::sync::atomic::Ordering::SeqCst),
+            avant,
+            "rien n'est parti vers UEFN"
+        );
+        // Script en échec ou réponse coupée après un autre projet : on ne devine pas.
+        for flou in ["", "monde /Temp/Untitled_1.Untitled\n"] {
+            *rep.lock().unwrap() = flou.into();
+            assert_eq!(relire(&mut link).await, "autre projet", "{flou:?}");
+        }
+        // Le bon projet, sur un niveau neuf pas encore enregistré ; relu seul après le délai court.
+        *rep.lock().unwrap() =
+            "monde /Temp/Untitled_1.Untitled\nracine mod-a\nracines lues\n".into();
+        tokio::time::sleep(Duration::from_millis(4200)).await;
+        link.uefn = link.uefn_here().await;
+        assert_eq!(link.etat_uefn(), "connecté");
+        // Plusieurs maps reliées : aucune n'est connectée sur un projet étranger.
+        link.all_projects
+            .lock()
+            .unwrap()
+            .push(d2.to_string_lossy().to_string());
+        *rep.lock().unwrap() = AUTRE.into();
+        assert_eq!(relire(&mut link).await, "autre projet");
+        link.cfg.project = d2.to_string_lossy().to_string();
+        assert_eq!(relire(&mut link).await, "autre projet");
+        serveur.abort();
+        std::fs::remove_dir_all(&d).ok();
+        std::fs::remove_dir_all(&d2).ok();
+    }
+
+    /// #1379 : sans réponse claire d'UEFN et sans avoir vu un autre projet, on garde l'ancien choix : le projet relié est
+    /// supposé ouvert (script en échec, ou `.uefnproject` sans module).
+    #[tokio::test]
+    async fn reponse_floue_au_depart() {
+        let _calme = mcpdriver::t::CALME.lock().await;
+        let d = projet("flou", "mod-a");
+        let (url, rep, _, serveur) = faux_uefn("").await;
+        let mut link = liaison(&d, &url);
+        assert_eq!(relire(&mut link).await, "connecté");
+        std::fs::write(d.join("P.uefnproject"), r#"{"bindings":{}}"#).unwrap();
+        *rep.lock().unwrap() = "monde /mod-x/X.X\nracine mod-x\nracines lues\n".into();
+        assert_eq!(relire(&mut link).await, "connecté");
         serveur.abort();
         std::fs::remove_dir_all(&d).ok();
     }

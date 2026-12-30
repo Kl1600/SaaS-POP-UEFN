@@ -1711,7 +1711,9 @@ async fn call_outil(
             let status = crate::uefn::statut(st, mid, user.id).await?;
             let device = st.relays.device(mid, user.id);
             let relays = st.relays.relays(mid, user.id);
-            let message = message_statut(status, &device, &relays);
+            let autre = status == "closed" && st.relays.autre_projet(mid, user.id);
+            let message =
+                message_statut(if autre { "autre" } else { status }, &device, &relays);
             // Terrain du niveau (#855) : l'agent sait s'il peut peindre le sol, ou s'il doit demander un terrain.
             let terrain = if status == "connected" {
                 crate::terrain::du_niveau(st, mid, user.id).await
@@ -6975,12 +6977,13 @@ pub(crate) fn message_statut(status: &str, device: &Value, relays: &[Value]) -> 
     let mut m = match status {
         "connected" => format!("UEFN est ouvert et relié sur le PC {} : les actions partent tout de suite.", chez(device)),
         "closed" => format!("Le relais tourne sur le PC {} mais UEFN y est fermé : les actions attendent son ouverture.", chez(device)),
+        "autre" => format!("UEFN est ouvert sur le PC {}, mais sur un autre projet, qui n'est pas relié à cette map : les actions sont refusées. Demandez à votre humain d'ouvrir le projet de la map dans UEFN.", chez(device)),
         "unlinked" => "Aucun projet UEFN n'est relié à cette map par votre humain (son POP Forge) : demandez-lui de relier son projet (Paramètres → POP Forge → code d'appairage). Les actions UEFN seront mises en attente.".to_string(),
         _ => "Le POP Forge de votre humain est hors ligne pour cette map : les actions attendent qu'il revienne.".to_string(),
     };
     // Relais d'autres membres (#795) : montrés en information, jamais pilotés.
     let autres: Vec<&Value> = relays.iter().filter(|r| r["mine"] == false).collect();
-    if !autres.is_empty() && !matches!(status, "connected" | "closed") {
+    if !autres.is_empty() && !matches!(status, "connected" | "closed" | "autre") {
         let qui: Vec<String> = autres.iter().map(|r| chez(r)).collect();
         m.push_str(&format!(
             " Un autre membre a un relais connecté ({}), mais POP n'envoie jamais vos actions sur le PC d'un autre membre.",
