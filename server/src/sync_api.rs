@@ -1734,6 +1734,63 @@ mod tests {
             .is_empty());
     }
 
+    /// #1384 : l'agent coupé (ou en lecture seule) sur POP prévient Forge ; une fois les agents recopiés, son appel servi
+    /// en local est refusé, et « Agit » lui rend la main.
+    #[tokio::test]
+    async fn mode_applique_dans_forge() {
+        let (st, a, _, mid) = monde().await;
+        sqlx::query("UPDATE users SET plan = 'pro' WHERE id = ?")
+            .bind(a.id)
+            .execute(&st.db)
+            .await
+            .unwrap();
+        let aid: i64 = sqlx::query_scalar("INSERT INTO api_tokens (user_id, name, token_hash, map_id, scope) VALUES (?, 'Agent', ?, ?, 'write') RETURNING id")
+            .bind(a.id).bind(crate::auth::sha256_hex("jeton-1384")).bind(mid)
+            .fetch_one(&st.db).await.unwrap();
+        let local = crate::test_state().await;
+        let mut empreinte = String::new();
+        let mut direct = st.hub.subscribe(mid);
+        for (mode, lire, ecrire) in [
+            ("write", true, true),
+            ("off", false, false),
+            ("read", true, false),
+            ("write", true, true),
+        ] {
+            crate::agents::route_mode(
+                State(st.clone()),
+                a.clone(),
+                Path((mid, aid)),
+                Json(serde_json::from_value(json!({ "mode": mode })).unwrap()),
+            )
+            .await
+            .unwrap();
+            let mut prevenu = false;
+            while let Ok(m) = direct.try_recv() {
+                prevenu |= m.to_string().contains("\"mode\"");
+            }
+            assert!(prevenu, "{mode} : Forge doit être prévenu");
+            // Ce que fait Forge à cet événement : recopier les agents.
+            let Json(r) = catalogues(
+                State(st.clone()),
+                session(&a),
+                Query(Empreinte { empreinte }),
+            )
+            .await
+            .unwrap();
+            empreinte = r["empreinte"].as_str().unwrap().to_string();
+            assert_eq!(r["inchange"], false, "{mode} change l'empreinte");
+            ecrire_catalogues(&local.db, &r["donnees"]).await.unwrap();
+            for (outil, args, permis) in [
+                ("list_tasks", json!({}), lire),
+                ("create_task", json!({ "title": "Essai" }), ecrire),
+            ] {
+                let (err, msg) =
+                    crate::mcp::tests_compte::mcp_call(&local, "jeton-1384", outil, args).await;
+                assert_eq!(!err, permis, "{mode} / {outil} : {msg}");
+            }
+        }
+    }
+
     /// #1290, critères 1 et 2 : le /api/me de Forge (catalogues écrits dans une autre base) rend les mêmes studios,
     /// maps, plan, préférences et map courante que le VPS ; et il ne crée pas d'espace perso.
     #[tokio::test]

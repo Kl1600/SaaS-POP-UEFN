@@ -16,6 +16,7 @@ fn main() {
             "forge_version",
             "journal_ouvrir_dossier",
             "journal_dernieres_lignes",
+            "agents_recopier",
             "maj_etat",
             "fenetre_terminal",
             "direct_ouvrir",

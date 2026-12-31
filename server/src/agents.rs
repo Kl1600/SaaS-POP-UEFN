@@ -773,6 +773,9 @@ pub async fn route_liberer(
     )
     .await?;
     crate::access::notify(&st, mid, json!({ "t": "refresh", "what": "ai" }));
+    if b.couper {
+        notifier_mode(&st, mid);
+    }
     Ok(Json(json!({ "ok": true, "released": libere })))
 }
 
@@ -1681,7 +1684,14 @@ pub async fn route_mode(
     )
     .await?;
     crate::access::notify(&st, mid, json!({ "t": "refresh", "what": "ai" }));
+    notifier_mode(&st, mid);
     Ok(Json(json!({ "ok": true, "scope": scope })))
+}
+
+/// Mode d'un agent changé (#1384) : chaque Forge ouvert sur la map recopie ses agents tout de suite, au lieu de servir
+/// l'agent coupé en local jusqu'à sa synchronisation suivante (15 s). À part de « ai », envoyé à chaque appel d'outil.
+fn notifier_mode(st: &AppState, mid: i64) {
+    crate::access::notify(st, mid, json!({ "t": "refresh", "what": "mode" }));
 }
 
 #[derive(serde::Deserialize)]

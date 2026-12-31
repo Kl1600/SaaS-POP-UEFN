@@ -3829,7 +3829,7 @@ fn island_check(
 }
 
 #[cfg(test)]
-mod tests_compte {
+pub(crate) mod tests_compte {
     //! #145 : un jeton MCP par compte, map de travail choisie par list_maps / use_map.
     use super::*;
 
@@ -3922,7 +3922,12 @@ mod tests_compte {
     }
 
     /// Appel MCP complet (comme une IA) : jeton dans l'en-tête, réponse JSON-RPC.
-    async fn mcp_call(st: &AppState, token: &str, name: &str, args: Value) -> (bool, String) {
+    pub(crate) async fn mcp_call(
+        st: &AppState,
+        token: &str,
+        name: &str,
+        args: Value,
+    ) -> (bool, String) {
         let mut h = HeaderMap::new();
         h.insert("authorization", format!("Bearer {token}").parse().unwrap());
         let r = mcp(

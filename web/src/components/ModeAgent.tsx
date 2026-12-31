@@ -1,5 +1,6 @@
 import { api } from '../api'
 import { useApp } from '../state'
+import { recopierAgents } from '../session'
 import { tr } from '../i18n/t'
 import { confirmer } from './Confirmation'
 
@@ -28,7 +29,7 @@ export function ModeAgent({ mapId, a, apres, agir, sombre }: {
   const changer = async (k: string) => {
     if (mode === k) return
     if (k === 'off' && !await confirmer(tr("Couper « {0} » ? Sa session est bloquée : il ne pourra plus rien faire tant qu’un humain ne l’aura pas repassé en « Agit ». Pour changer de tâche, « Nouvelle session » suffit.", [a.name ?? '']))) return
-    const f = () => api.post(`/api/maps/${mapId}/agents/${a.id}/mode`, { mode: k })
+    const f = () => api.post(`/api/maps/${mapId}/agents/${a.id}/mode`, { mode: k }).then(r => { recopierAgents(); return r })
     if (agir) return agir(f, tr("Mode changé"))
     try {
       const r = await f()

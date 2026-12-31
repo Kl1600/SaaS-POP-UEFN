@@ -12,6 +12,9 @@ const forge = (): Invoke | null => {
 export const estForge = () => !!forge()
 /** Commandes de Forge (Tauri), ou null dans un navigateur. */
 export const invokeForge = forge
+/** Mode d'un agent changé (#1384) : Forge recopie ses agents tout de suite, pour que « Coupé » vaille dès l'appel suivant.
+ *  Sans effet dans un navigateur, une fenêtre à part ou un Forge plus ancien (l'événement « mode » prend le relais). */
+export const recopierAgents = () => { forge()?.('agents_recopier').catch(() => {}) }
 
 /** Après une connexion « Rester connecté » dans Forge : demande et garde le jeton de reprise. */
 export async function garderSessionForge() {
