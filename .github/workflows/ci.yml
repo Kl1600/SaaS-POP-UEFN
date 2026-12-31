@@ -36,6 +36,7 @@ jobs:
       relais_src: ${{ steps.f.outputs.relais_src }}
       relais_exe: ${{ steps.f.outputs.relais_exe }}
       forge: ${{ steps.f.outputs.forge }}
+      installateur: ${{ steps.f.outputs.installateur }}
       web: ${{ steps.f.outputs.web }}
       migrations: ${{ steps.f.outputs.migrations }}
       audit: ${{ steps.f.outputs.audit }}
@@ -84,6 +85,11 @@ jobs:
           out relais_exe '^web/public/downloads/pop-forge-setup\.exe$'
           # Forge embarque le relais (#77) : il se reconstruit aussi quand link/ change.
           out forge '^(forge|link)/'
+          # Installateur (#1390) : la branche l'a déjà compilé et signé (« relais Windows ») ; on ne le refait ici que si
+          # Forge change sans lui, ou à la demande.
+          if [ "$EVENT" = workflow_dispatch ] || { printf '%s\n' "$files" | grep -Eq '^(forge|link)/' \
+            && ! printf '%s\n' "$files" | grep -q '^web/public/downloads/pop-forge-setup\.exe$'; }; then i=1; else i=0; fi
+          echo "installateur=$i" >> "$GITHUB_OUTPUT"
           out web '^web/'
           out migrations '^server/migrations/'
           echo "base=$base" >> "$GITHUB_OUTPUT"
@@ -184,7 +190,7 @@ jobs:
   # POP Forge (#76) : application Windows, construite seulement quand forge/ ou link/ change (minutes Windows
   # comptées double). L'installateur non signé (bêta) est gardé en artefact de l'exécution.
   forge:
-    name: forge (Windows, build + installateur)
+    name: forge (Windows, tests)
     needs: changements
     # Runner local (vars.RUNNER, voir KB/RUNNER.md) : il est Linux, Forge est sautée ; à lancer à la main si besoin.
     if: needs.changements.outputs.forge == '1' && vars.RUNNER == ''
@@ -219,16 +225,19 @@ jobs:
         env:
           CARGO_TARGET_DIR: D:\t
       - uses: actions/setup-node@v4
+        if: needs.changements.outputs.installateur == '1'
         with:
           node-version: 22
       # Vérification seulement : sans fichiers de mise à jour, donc sans clé de signature (#434). L'installateur publié
       # est signé par le workflow « relais Windows » (#79).
-      - run: npx --yes @tauri-apps/cli@2 build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
+      - if: needs.changements.outputs.installateur == '1'
+        run: npx --yes @tauri-apps/cli@2 build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
         shell: bash
         working-directory: forge
         env:
           CARGO_TARGET_DIR: D:\t
       - uses: actions/upload-artifact@v4
+        if: needs.changements.outputs.installateur == '1'
         with:
           name: pop-forge-installateur
           path: D:/t/release/bundle/nsis/*.exe
