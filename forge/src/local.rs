@@ -616,6 +616,9 @@ async fn tour(
     }
     let serveur = crate::serveur(app);
     let serveur = serveur.trim_end_matches('/');
+    // Lue avant le téléchargement (#1384) : un agent coupé pendant la réponse demande une copie de plus, sinon ces
+    // agents d'avant la coupure passeraient pour à jour.
+    let demande = DEMANDE.load(Ordering::Relaxed);
     // Catalogues : rien n'est renvoyé si l'empreinte est la bonne. Le jeton d'un relais retiré du VPS ne bloque pas :
     // on essaie ceux des autres projets reliés.
     let mut cat = None;
@@ -639,7 +642,6 @@ async fn tour(
     if let Some(id) = cat["compte"].as_i64() {
         c.compte = Some(id);
     }
-    let demande = DEMANDE.load(Ordering::Relaxed);
     if cat["inchange"] != true {
         let complet = pop_server::sync_api::ecrire_catalogues(db, &cat["donnees"])
             .await

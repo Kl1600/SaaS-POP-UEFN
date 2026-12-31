@@ -132,6 +132,7 @@ const PERMISSIONS_DISTANTES: &[&str] = &[
     "allow-forge-version",
     "allow-journal-ouvrir-dossier",
     "allow-journal-dernieres-lignes",
+    "allow-agents-recopier",
     "allow-maj-etat",
     "allow-fenetre-terminal",
     "allow-direct-ouvrir",
@@ -1824,6 +1825,13 @@ fn journal_dernieres_lignes(n: Option<usize>) -> String {
     pop_link::journal::dernieres_lignes(n.unwrap_or(200).min(2000))
 }
 
+/// Le mode d'un agent vient de changer sur POP (#1384) : recopier les agents tout de suite. D'ici là, leurs appels
+/// attendent la copie ou partent à POP, qui connaît déjà le nouveau mode : un agent coupé n'agit plus.
+#[tauri::command]
+fn agents_recopier() {
+    local::agents_a_recopier();
+}
+
 /// Version de Windows (« Microsoft Windows [version 10.0.26200.1234] »), pour la ligne de démarrage du journal.
 fn version_windows() -> String {
     #[cfg(windows)]
@@ -1959,7 +1967,8 @@ fn main() {
             session::jeton_ecrire,
             creation_garder,
             journal_ouvrir_dossier,
-            journal_dernieres_lignes
+            journal_dernieres_lignes,
+            agents_recopier
         ])
         .setup(|app| {
             // Journal sur le disque (#597) : %LOCALAPPDATA%\app.pop.forge\logs\forge.log.

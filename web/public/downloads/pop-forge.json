@@ -1,1 +1,1 @@
-{"version": "0.3.130", "date": "2026-12-31", "notes": "· UEFN ouvert sur un projet qui n'est relié à aucune map n'est plus annoncé « connecté » : Forge le dit, et une action d'un agent est refusée au lieu de partir dans le mauvais projet."}
+{"version": "0.3.131", "date": "2026-12-31", "notes": "· Un agent passé en « Coupé » ou « Lecture seule » s'arrête tout de suite : il pouvait encore agir dans UEFN pendant une quinzaine de secondes."}

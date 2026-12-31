@@ -2,7 +2,7 @@
 // par Kl1600 le 24/11). Servie par POP sur /forge et affichée dans Forge ; elle parle au relais POP Forge de Forge par
 // ses commandes (projets, état, liaison). Tout le travail se fait dans Forge (décision du 30/11, #846) : les écrans de
 // gestion du site s'y ouvrent sous /forge/… ; seuls le compte et l'abonnement s'ouvrent dans le navigateur.
-import { deconnecter } from '../session'
+import { deconnecter, recopierAgents } from '../session'
 import { BandeauNonEnregistreMap } from '../components/NonEnregistre'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import NOUVEAUTES from '../../../forge/NOUVEAUTES.md?raw'
@@ -277,6 +277,8 @@ export default function Forge() {
   const [docVue, setDocVue] = useState<'pages' | 'plan' | 'tableau'>('pages')
   const { data: taches, reload: relireTachesOnglets } = useLoad<any[]>(app.map ? `/api/maps/${app.map.id}/tasks` : null, [app.map?.id])
   useLive(['tasks'], relireTachesOnglets)
+  // Agent coupé ou en lecture seule, d'ici ou d'un autre PC (#1384).
+  useLive(['mode'], recopierAgents)
   const voirTache = (n: number) => { setTachesOuvertes(l => l.includes(n) ? l : [...l, n]); setTacheVue(n); setSection('tache') }
   const fermerTache = (n: number) => {
     const l = tachesOuvertes.filter(x => x !== n)

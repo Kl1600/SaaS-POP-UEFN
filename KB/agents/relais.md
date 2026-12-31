@@ -543,3 +543,11 @@ Fait : ouvert::Autre (module inconnu monté, aucun de ceux des projets reliés) 
 Reste : revoir avec le vrai UEFN dans la recette #1342
 Piège : le projet ouvert est relu toutes les 15 s quand on est connecté : un changement de projet sans fermer UEFN n'est vu qu'au bout de ce délai ; une copie de projet garde les modules de l'original et passe pour lui
 ```
+
+```
+FAIT | #1384 Bug · Forge : un agent « Coupé » continue d'agir dans UEFN jusqu'à 15 s | 31/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : événement direct « mode » du serveur et commande Forge `agents_recopier` : agents recopiés tout de suite après « Coupé », « Lecture seule » ou « Agit » ; `DEMANDE` lue avant le téléchargement des catalogues ; Forge 0.3.131
+Reste : revoir avec le vrai UEFN ; Forge ouvert sur une autre map, ou clé révoquée : jusqu'à 15 s
+Piège : tout ce qui change un agent sur le VPS doit demander une recopie, sinon le serveur local sert l'ancien état
+```
