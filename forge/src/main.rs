@@ -969,7 +969,11 @@ async fn direct_reprendre(
         i.auto,
         i.session.as_deref(),
         i.modele.as_deref(),
-    )
+    )?;
+    if i.session.is_some() {
+        direct::marquer_reprise(&d, agent);
+    }
+    Ok(())
 }
 
 #[tauri::command]

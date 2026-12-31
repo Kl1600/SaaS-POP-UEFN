@@ -930,6 +930,16 @@ pub fn reprendre_session(d: &Directs, agent: i64, session: &str) {
     }
 }
 
+/// Conversation reprise (#1387) : le fil repart vide, une ligne dit que l'agent se souvient des échanges d'avant.
+pub fn marquer_reprise(d: &Directs, agent: i64) {
+    let ligne = serde_json::json!({ "type": "reprise" }).to_string();
+    if let Some(s) = d.0.lock().unwrap().get(&agent) {
+        ajouter(&s.lignes, ligne);
+    } else if let Some(s) = d.1.lock().unwrap().get(&agent) {
+        ajouter(&s.lignes, ligne);
+    }
+}
+
 pub fn actifs(d: &Directs) -> Vec<i64> {
     let mut sessions = d.0.lock().unwrap();
     let mut v = vec![];
@@ -2103,6 +2113,13 @@ mod tests {
         assert!(!nouvelle_conversation(&d, 5).unwrap());
         reprendre_session(&d, 5, "t1");
         assert_eq!(session_de(&d, 5).as_deref(), Some("t1"));
+        // #1387 : la reprise se voit dans le fil.
+        marquer_reprise(&d, 5);
+        assert!(lire(&d, 5, 0)
+            .unwrap()
+            .lignes
+            .iter()
+            .any(|x| x.contains("\"type\":\"reprise\"")));
         assert!(nouvelle_conversation(&d, 5).unwrap());
         assert_eq!(session_de(&d, 5), None);
         assert_eq!(d.1.lock().unwrap()[&5].consigne.as_deref(), Some("Départ"));

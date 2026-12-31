@@ -1752,6 +1752,8 @@ const EN: Record<string, string> = {
  "Mot de passe provisoire": "Temporary password",
  "Généré automatiquement si vide": "Generated automatically if empty",
  "Annuler": "Cancel",
+ "Annuler l’action": "Undo",
+ "Conversation reprise : {0} se souvient de vos échanges précédents, même s’ils ne s’affichent plus ici.": "Conversation resumed: {0} remembers your earlier messages, even though they no longer show here.",
  "Créer le compte": "Create account",
  "Demandes en attente": "Pending requests",
  "{0} comptes créés": "{0} accounts created",

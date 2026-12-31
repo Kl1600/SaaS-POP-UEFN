@@ -511,6 +511,9 @@ impl Link {
                 self.sale.archive = Some(now);
             }
             if self.uefn {
+                self.mcp
+                    .attendre_libre(Duration::from_millis(500), Duration::from_secs(15))
+                    .await;
                 self.relire_sale(&[], true).await;
             }
         }
@@ -2462,6 +2465,51 @@ mod tests_accueil {
         link.open.lock().await.at = None;
         link.uefn = link.uefn_here().await;
         link.etat_uefn()
+    }
+
+    /// #1387 : après `save_level`, UEFN refuse les premières lectures (« slow task ») ; le compte envoyé à POP avant la
+    /// réponse est quand même celui d'après l'enregistrement.
+    #[tokio::test]
+    async fn compte_relu_apres_enregistrement() {
+        let _calme = mcpdriver::t::CALME.lock().await;
+        let refus = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let r2 = refus.clone();
+        let app = axum::Router::new().route(
+            "/mcp",
+            axum::routing::post(move |axum::Json(b): axum::Json<Value>| {
+                let r = r2.clone();
+                async move {
+                    use std::sync::atomic::Ordering::SeqCst;
+                    let code = b.to_string();
+                    let (texte, erreur) = if code.contains("save_current_level") {
+                        r.store(2, SeqCst);
+                        ("ok", false)
+                    } else if r.load(SeqCst) > 0 {
+                        r.fetch_sub(1, SeqCst);
+                        ("Not run: the Unreal Editor is running a slow task, which blocks editor tools.", true)
+                    } else {
+                        ("SALE={\"count\": 0, \"unmarked\": []}", false)
+                    };
+                    axum::Json(json!({ "jsonrpc": "2.0", "id": b["id"], "result": { "isError": erreur, "content": [{ "type": "text", "text": texte }] } }))
+                }
+            }),
+        );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/mcp", l.local_addr().unwrap());
+        let serveur = tokio::spawn(async move {
+            axum::serve(l, app).await.ok();
+        });
+        let d = projet("enregistre", "mod-test");
+        let mut link = liaison(&d, &url);
+        link.uefn = true;
+        link.sale
+            .maj(Some(1), Some(false), std::time::Instant::now());
+        link.exec("save_level", &json!({})).await.unwrap();
+        assert_eq!(refus.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let m = link.sale.a_envoyer(std::time::Instant::now()).unwrap();
+        assert_eq!(m["count"], 0, "{m}");
+        serveur.abort();
+        std::fs::remove_dir_all(&d).ok();
     }
 
     /// #1376 : un seul projet relié, UEFN sur son accueil → « sans projet » ; le projet ouvert → « connecté » tout seul.
