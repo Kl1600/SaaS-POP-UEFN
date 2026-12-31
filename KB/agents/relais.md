@@ -559,3 +559,11 @@ Fait : 8 étapes vues dans Forge installé (0.3.121 à 0.3.129) ; #1379, #1383 e
 Reste : #1385, #1386, #1387 ouvertes (P1, P1, P2)
 Bloque : rien
 ```
+
+```
+FAIT | #1385 Bug · Forge : create_task avec claim, la prise se perd jusqu'à la synchronisation suivante | 31/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : `copier` (forge/src/local.rs) réécrit les agents juste après la copie des maps quand l'un d'eux tient une tâche toute neuve ; test avec deux vrais serveurs POP ; Forge 0.3.132
+Reste : revoir dans Forge installé avec le vrai UEFN
+Piège : un serveur POP écrit ses graines au démarrage ; attendre `/api/me` avant d'écrire dans la même base (« database is locked »)
+```

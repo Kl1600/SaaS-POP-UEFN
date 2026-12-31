@@ -601,7 +601,8 @@ async fn get(http: &reqwest::Client, url: &str, jeton: &str) -> Result<(u16, Val
     Ok((code, v))
 }
 
-/// Un tour : catalogues si besoin, puis les changements de chaque map reliée. Rend le nombre de changements reçus.
+/// Un tour : copie des catalogues et des maps, puis les relais des maps copiées se relient au serveur local. Rend le
+/// nombre de changements reçus.
 async fn tour(
     app: &AppHandle,
     db: &sqlx::SqlitePool,
@@ -615,15 +616,57 @@ async fn tour(
         return Ok(0);
     }
     let serveur = crate::serveur(app);
-    let serveur = serveur.trim_end_matches('/');
     // Lue avant le téléchargement (#1384) : un agent coupé pendant la réponse demande une copie de plus, sinon ces
     // agents d'avant la coupure passeraient pour à jour.
     let demande = DEMANDE.load(Ordering::Relaxed);
+    let (recus, copiees, mut erreurs) = copier(
+        db,
+        http,
+        serveur.trim_end_matches('/'),
+        &liens,
+        c,
+        en_attente,
+    )
+    .await?;
+    if let Some(compte) = c.compte {
+        for (l, mid) in copiees {
+            // La map est là : le relais de ce projet se relie aussi au serveur local (#1206).
+            match relier(app, db, l, mid, compte).await {
+                Ok(()) => PRET.store(true, Ordering::Relaxed),
+                Err(e) => erreurs.push(format!("{} : {e}", l.map)),
+            }
+        }
+    }
+    // Les agents et les données des maps sont recopiés : le serveur local peut de nouveau servir leurs outils (#1216).
+    // Après les maps et pas seulement les catalogues (#1351) : une tâche fermée sur le VPS par un check-in doit être
+    // « faite » ici avant que `get_task` soit de nouveau servi en local. Une map en erreur ne bloque pas : elle est
+    // dans le journal, et ses outils repartiraient au VPS sinon pour toujours.
+    FAIT.fetch_max(demande, Ordering::Relaxed);
+    if erreurs.is_empty() {
+        Ok(recus)
+    } else {
+        Err(format!(
+            "{recus} changement(s) reçu(s), mais {}",
+            erreurs.join(" ; ")
+        ))
+    }
+}
+
+/// Copie les catalogues si besoin, puis les changements de chaque map reliée. Rend le nombre de changements reçus, les
+/// maps copiées et les erreurs des autres.
+async fn copier<'a>(
+    db: &sqlx::SqlitePool,
+    http: &reqwest::Client,
+    serveur: &str,
+    liens: &'a [pop_link::ProjLink],
+    c: &mut Curseurs,
+    en_attente: &mut HashMap<i64, Vec<Value>>,
+) -> Result<(usize, Vec<(&'a pop_link::ProjLink, i64)>, Vec<String>), String> {
     // Catalogues : rien n'est renvoyé si l'empreinte est la bonne. Le jeton d'un relais retiré du VPS ne bloque pas :
     // on essaie ceux des autres projets reliés.
     let mut cat = None;
     let mut code = 0;
-    for l in &liens {
+    for l in liens {
         let (k, v) = get(
             http,
             &format!("{serveur}/api/sync/catalogues?empreinte={}", c.empreinte),
@@ -642,12 +685,13 @@ async fn tour(
     if let Some(id) = cat["compte"].as_i64() {
         c.compte = Some(id);
     }
+    let mut complet = true;
     if cat["inchange"] != true {
-        let complet = pop_server::sync_api::ecrire_catalogues(db, &cat["donnees"])
+        complet = pop_server::sync_api::ecrire_catalogues(db, &cat["donnees"])
             .await
             .map_err(|e| format!("écriture des catalogues : {e:?}"))?;
         // Un agent tient une tâche pas encore copiée (#1281) : on garde l'ancienne empreinte, pour réécrire les
-        // catalogues au tour suivant, une fois les maps copiées.
+        // catalogues au tour suivant si la copie des maps, plus bas, n'apporte pas cette tâche.
         if complet {
             c.empreinte = cat["empreinte"].as_str().unwrap_or("").to_string();
         }
@@ -657,9 +701,10 @@ async fn tour(
         .await
         .map_err(|e| e.to_string())?;
     let mut recus = 0;
+    let mut copiees = Vec::new();
     // Une map en erreur (#1231 : réponse 500 du VPS) n'empêche pas les autres d'être recopiées.
     let mut erreurs = Vec::new();
-    for l in &liens {
+    for l in liens {
         let cle = empreinte(&l.token);
         let mid = match c.maps.get(&cle) {
             Some(m) => *m,
@@ -680,30 +725,23 @@ async fn tour(
         match map(db, http, serveur, &l.token, mid, c, en_attente).await {
             Ok(n) => {
                 recus += n;
-                // La map est là : le relais de ce projet se relie aussi au serveur local (#1206).
-                if let Some(compte) = c.compte {
-                    match relier(app, db, l, mid, compte).await {
-                        Ok(()) => PRET.store(true, Ordering::Relaxed),
-                        Err(e) => erreurs.push(format!("{} : {e}", l.map)),
-                    }
-                }
+                copiees.push((l, mid));
             }
             Err(e) => erreurs.push(e),
         }
     }
-    // Les agents et les données des maps sont recopiés : le serveur local peut de nouveau servir leurs outils (#1216).
-    // Après les maps et pas seulement les catalogues (#1351) : une tâche fermée sur le VPS par un check-in doit être
-    // « faite » ici avant que `get_task` soit de nouveau servi en local. Une map en erreur ne bloque pas : elle est
-    // dans le journal, et ses outils repartiraient au VPS sinon pour toujours.
-    FAIT.fetch_max(demande, Ordering::Relaxed);
-    if erreurs.is_empty() {
-        Ok(recus)
-    } else {
-        Err(format!(
-            "{recus} changement(s) reçu(s), mais {}",
-            erreurs.join(" ; ")
-        ))
+    // Tâche toute neuve (`create_task` avec `claim`, #1385) : elle vient d'arriver avec sa map. Les agents sont réécrits
+    // tout de suite : sinon l'agent serait servi en local sans sa tâche, et refusé jusqu'au tour suivant.
+    if !complet {
+        let agents = serde_json::json!({ "api_tokens": cat["donnees"]["api_tokens"] });
+        if pop_server::sync_api::ecrire_catalogues(db, &agents)
+            .await
+            .map_err(|e| format!("écriture des agents : {e:?}"))?
+        {
+            c.empreinte = cat["empreinte"].as_str().unwrap_or("").to_string();
+        }
     }
+    Ok((recus, copiees, erreurs))
 }
 
 /// Map d'un jeton de relais : les catalogues la donnent (#1255) ; sinon (ancien POP), on la cherche.
@@ -849,6 +887,120 @@ mod tests {
         assert!(!attendre_recopie(Duration::from_millis(300)).await);
         assert!(t0.elapsed() < Duration::from_secs(2));
         FAIT.fetch_max(DEMANDE.load(Ordering::Relaxed), Ordering::Relaxed);
+    }
+
+    /// Démarre un vrai serveur POP sur une base neuve ; rend sa base et son adresse.
+    async fn serveur_pop(dossier: &Path, nom: &str) -> (sqlx::SqlitePool, String) {
+        let url = url_sqlite(&dossier.join(format!("{nom}.db")));
+        let db = pop_server::open_db(&url).await.unwrap();
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let web = dossier.display().to_string();
+        let cfg = pop_server::Config::local(url, port, web, "http://127.0.0.1:1".into());
+        tokio::spawn(pop_server::serve(cfg, l));
+        // Comme `boucle` : le serveur écrit ses graines dans la même base au démarrage, on attend qu'il réponde.
+        let adresse = format!("http://127.0.0.1:{port}");
+        reqwest::get(format!("{adresse}/api/me")).await.unwrap();
+        (db, adresse)
+    }
+
+    /// Appel d'un outil MCP par l'agent de test ; rend le texte de la réponse.
+    async fn outil(http: &reqwest::Client, serveur: &str, nom: &str, args: Value) -> String {
+        let corps = serde_json::json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": nom, "arguments": args },
+        });
+        http.post(format!("{serveur}/mcp"))
+            .bearer_auth("jeton-agent")
+            .header("content-type", "application/json")
+            .header("accept", "application/json, text/event-stream")
+            .body(corps.to_string())
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap()
+    }
+
+    /// #1385 : l'agent crée une tâche avec `claim` sur POP ; après une seule copie, le serveur de Forge sait qu'il la
+    /// tient, alors que cette tâche n'était pas dans sa base au début du tour.
+    #[tokio::test]
+    async fn tache_neuve_tenue_apres_un_seul_tour() {
+        use sha2::{Digest, Sha256};
+        let sha = |j: &str| -> String {
+            Sha256::digest(j.as_bytes())
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect()
+        };
+        let d = std::env::temp_dir().join(format!("pop-1385-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let (vps, url_vps) = serveur_pop(&d, "vps").await;
+        let (forge, url_forge) = serveur_pop(&d, "forge").await;
+        for q in [
+            "INSERT INTO users (id, email, name, password_hash, plan) VALUES (501, 'a@pop.fr', 'A', 'x', 'pro')",
+            "INSERT INTO studios (id, name) VALUES (601, 'S')",
+            "INSERT INTO memberships (studio_id, user_id, role) VALUES (601, 501, 'owner')",
+            "INSERT INTO maps (id, studio_id, name) VALUES (701, 601, 'M')",
+        ] {
+            sqlx::query(q).execute(&vps).await.unwrap();
+        }
+        sqlx::query("INSERT INTO relay_devices (map_id, user_id, name, token_hash) VALUES (701, 501, 'Forge', ?)")
+            .bind(sha("jeton-relais"))
+            .execute(&vps)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO api_tokens (id, user_id, name, token_hash, map_id, scope) VALUES (801, 501, 'Agent', ?, 701, 'write')")
+            .bind(sha("jeton-agent"))
+            .execute(&vps)
+            .await
+            .unwrap();
+        let liens = [pop_link::ProjLink {
+            project: "P".into(),
+            map: "M".into(),
+            token: "jeton-relais".into(),
+        }];
+        let http = reqwest::Client::new();
+        let (mut c, mut attente) = (Curseurs::default(), HashMap::new());
+        let (_, copiees, erreurs) = copier(&forge, &http, &url_vps, &liens, &mut c, &mut attente)
+            .await
+            .unwrap();
+        assert_eq!((copiees.len(), erreurs.len()), (1, 0), "{erreurs:?}");
+
+        let sans_tache = "ne tenez aucune tâche";
+        let cube = serde_json::json!({ "mesh": "cube", "location": [0, 0, 50] });
+        let r = outil(&http, &url_forge, "place_mesh", cube.clone()).await;
+        assert!(r.contains(sans_tache), "avant la prise : {r}");
+        let r = outil(
+            &http,
+            &url_vps,
+            "create_task",
+            serde_json::json!({ "title": "Poser un cube", "claim": true }),
+        )
+        .await;
+        assert!(r.contains("réservée pour vous"), "{r}");
+
+        let (_, _, erreurs) = copier(&forge, &http, &url_vps, &liens, &mut c, &mut attente)
+            .await
+            .unwrap();
+        assert!(erreurs.is_empty(), "{erreurs:?}");
+        let tenue: Option<String> = sqlx::query_scalar(
+            "SELECT t.title FROM api_tokens a JOIN tasks t ON t.id = a.task_id WHERE a.id = 801",
+        )
+        .fetch_optional(&forge)
+        .await
+        .unwrap();
+        assert_eq!(tenue.as_deref(), Some("Poser un cube"));
+        // Aucun UEFN dans ce test : l'action n'aboutit pas, mais plus à cause de la tâche.
+        let r = outil(&http, &url_forge, "place_mesh", cube).await;
+        assert!(!r.contains(sans_tache), "après la prise : {r}");
+        println!("place_mesh après la prise : {r}");
+        // Copie complète : l'empreinte est gardée, le tour suivant ne réécrit rien.
+        assert!(!c.empreinte.is_empty());
+        forge.close().await;
+        vps.close().await;
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// #1267 : une base abîmée est mise de côté (pas effacée), et la suivante s'ouvre neuve et saine.
