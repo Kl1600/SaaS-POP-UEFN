@@ -551,3 +551,11 @@ Fait : événement direct « mode » du serveur et commande Forge `agents_recopi
 Reste : revoir avec le vrai UEFN ; Forge ouvert sur une autre map, ou clé révoquée : jusqu'à 15 s
 Piège : tout ce qui change un agent sur le VPS doit demander une recopie, sinon le serveur local sert l'ancien état
 ```
+
+```
+FAIT | #1342 Recette bêta : parcours complet d'un nouveau testeur dans Forge installé, avec le vrai UEFN | 31/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : 8 étapes vues dans Forge installé (0.3.121 à 0.3.129) ; #1379, #1383 et #1384 revus avec la 0.3.131 et le vrai UEFN
+Reste : #1385, #1386, #1387 ouvertes (P1, P1, P2)
+Bloque : rien
+```
