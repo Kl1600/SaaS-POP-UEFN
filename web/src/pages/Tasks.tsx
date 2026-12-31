@@ -8,6 +8,7 @@ import { Avatar, CardHead, Drawer, Modal, PageHead, STATUS, TAGS, Tabs, tagLabel
 import { tr } from '../i18n/t'
 import DepGraph from '../components/DepGraph'
 import { BoutonRetour } from '../components/Retour'
+import { confirmer } from '../components/Confirmation'
 
 /** Ce qu'est une dépendance (#160) : même définition que pour les IA (outil MCP create_task, plan IA). */
 export const DEP_HELP = "Une dépendance = une tâche sans laquelle celle-ci ne peut être ni faite ni testée. Pas l’ordre dans lequel le joueur découvre le jeu : si seule une partie en a besoin, découpez la tâche."
@@ -212,7 +213,7 @@ export function TaskDrawer({ id, onClose, members, tasks, onOpen }: { id: number
       </aside>
       </div>
       {isAdmin && <div style={{ marginTop: 20, paddingTop: 14, borderTop: tr("1px solid var(--border)") }}>
-        <button className="btn" style={{ color: 'var(--tr)' }} onClick={async () => { if (!confirm(tr("Supprimer définitivement la tâche #{0} « {1} » ?", [t.number, t.title]))) return; try { await api.del(`/api/tasks/${t.id}`); toast(tr("Tâche #{0} supprimée", [t.number])); onClose() } catch (e: any) { toast(e.message, true) } }}>{tr("Supprimer la tâche")}</button>
+        <button className="btn" style={{ color: 'var(--tr)' }} onClick={async () => { if (!await confirmer(tr("Supprimer définitivement la tâche #{0} « {1} » ?", [t.number, t.title]))) return; try { await api.del(`/api/tasks/${t.id}`); toast(tr("Tâche #{0} supprimée", [t.number])); onClose() } catch (e: any) { toast(e.message, true) } }}>{tr("Supprimer la tâche")}</button>
       </div>}
     </Drawer>
     {/* Hors du panneau : sinon la fenêtre se place dans le panneau et reste cachée. */}

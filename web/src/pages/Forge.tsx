@@ -44,6 +44,7 @@ import { GuideDrawer } from '../components/Guide'
 import { LeoVisage } from '../components/LeoVisage'
 import { resolvePath } from '../routes'
 import { cssRect } from '../zoom'
+import { confirmer } from '../components/Confirmation'
 
 type Invoke = <T = any>(cmd: string, args?: Record<string, unknown>) => Promise<T>
 /** Version installée de Forge (#437) ; `null` pour une Forge d'avant 0.3.2 (pas de commande) ou hors Forge. */
@@ -1310,7 +1311,7 @@ function MajForge({ invoke }: { invoke: Invoke }) {
         if (!a) return tr("un agent d’une autre map")
         return a.task && a.task.status !== 'done' ? tr("{0} (#{1} {2})", [a.name, a.task.number, a.task.title]) : a.name
       })
-      if (!confirm(tr("Forge va redémarrer et arrêter {0} : {1}.\n\nVous pourrez les reprendre après la mise à jour, avec leur conversation. Mettre à jour maintenant ?",
+      if (!await confirmer(tr("Forge va redémarrer et arrêter {0} : {1}.\n\nVous pourrez les reprendre après la mise à jour, avec leur conversation. Mettre à jour maintenant ?",
         [vivants.length > 1 ? tr("{0} agents en cours", [vivants.length]) : tr("1 agent en cours"), noms.join(', ')]))) return
     }
     setOccupe(true); setErreur('')

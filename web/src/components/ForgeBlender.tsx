@@ -7,6 +7,7 @@ import { useApp } from '../state'
 import { api } from '../api'
 import { Layer, Modal } from './ui'
 import { tr } from '../i18n/t'
+import { confirmer } from './Confirmation'
 
 const Apercu3D = lazy(() => import('./ForgeBlenderApercu3D'))
 
@@ -172,7 +173,7 @@ function Fiche({ invoke, mapId, m, fermer, retire, publie, biblio }: { invoke: I
     setOccupe(false)
   }
   const supprimer = async () => {
-    if (!confirm(tr("Supprimer « {0} » de la galerie ? Ses fichiers sont effacés de ce PC (un import déjà fait dans UEFN reste).", [m.nom]))) return
+    if (!await confirmer(tr("Supprimer « {0} » de la galerie ? Ses fichiers sont effacés de ce PC (un import déjà fait dans UEFN reste).", [m.nom]))) return
     try { await invoke('blender_supprimer', { id: m.id }); vignettes.delete(m.id); app.toast(tr("Modèle supprimé.")); retire() } catch (er: any) { setErreur(String(er)) }
   }
   return <Layer><Modal onClose={fermer} label={m.nom}>

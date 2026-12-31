@@ -8,6 +8,7 @@ import { CardHead, Empty, Modal, PageHead } from '../components/ui'
 import { tr, tx, LOCALE } from '../i18n/t'
 import { ongletsAdmin, type Onglet } from '../adminOnglets'
 import { useSearchParams } from 'react-router-dom'
+import { confirmer } from '../components/Confirmation'
 
 const n = (v?: number) => (v ?? 0).toLocaleString(LOCALE)
 const STATUS: Record<string, [string, string]> = { pending: [tr("En attente"), 'b-o'], approved: [tr("Accepté, sans compte"), 'b-b'], refused: [tr("Refusée"), 'b-r'], registered: [tr("Compte créé"), 'b-g'] }
@@ -185,7 +186,7 @@ function Inscriptions({ ouvertes, reload }: { ouvertes: boolean; reload: () => v
   const { toast } = useApp()
   const [busy, setBusy] = useState(false)
   const changer = async () => {
-    if (ouvertes && !confirm(tr("Refermer les inscriptions ? Les visiteurs ne pourront plus créer de compte : ils demanderont l’accès à la bêta (liste d’attente)."))) return
+    if (ouvertes && !await confirmer(tr("Refermer les inscriptions ? Les visiteurs ne pourront plus créer de compte : ils demanderont l’accès à la bêta (liste d’attente)."))) return
     setBusy(true)
     try { await api.put('/api/admin/inscriptions', { ouvertes: !ouvertes }); toast(ouvertes ? tr("Inscriptions refermées") : tr("Inscriptions ouvertes à tous")); reload() } catch (er: any) { toast(er.message, true) } finally { setBusy(false) }
   }
@@ -241,7 +242,7 @@ function Waitlist() {
             {w.status !== 'registered' && !w.activation_pending && !creds[w.id] && <button className="btn pri" style={{ height: 34 }} onClick={() => setOpen(open === w.id ? null : w.id)}><Check size={15} />{tr("Accepter et créer le compte")}</button>}
             {w.status === 'pending' && <button className="btn" style={{ height: 34 }} onClick={() => act(() => api.post(`/api/admin/waitlist/${w.id}/refuse`), tr("Demande refusée"))}><X size={15} />{tr("Refuser")}</button>}
             {(w.status === 'refused' || w.status === 'approved') && <button className="iconbtn" data-tip={tr("Remettre en attente")} aria-label={tr("Remettre en attente")} onClick={() => act(() => api.post(`/api/admin/waitlist/${w.id}/reopen`), tr("Remise en attente"))}><RotateCcw size={16} /></button>}
-            {me?.admin && <button className="iconbtn" data-tip={tr("Supprimer la demande")} aria-label={tr("Supprimer la demande")} onClick={() => { if (confirm(tr("Supprimer la demande de {0} ?", [w.name]))) act(() => api.del(`/api/admin/waitlist/${w.id}`), tr("Demande supprimée")) }}><Trash2 size={16} /></button>}
+            {me?.admin && <button className="iconbtn" data-tip={tr("Supprimer la demande")} aria-label={tr("Supprimer la demande")} onClick={async () => { if (await confirmer(tr("Supprimer la demande de {0} ?", [w.name]))) act(() => api.del(`/api/admin/waitlist/${w.id}`), tr("Demande supprimée")) }}><Trash2 size={16} /></button>}
           </div>
         </div>
         {w.links && <p className="small" style={{ margin: '8px 0 0' }}><span className="muted">{tr("Maps / réseaux :")}{' '}</span>{w.links}</p>}
@@ -356,18 +357,18 @@ function Users() {
         <td>{u.studios}</td><td>{u.tasks_done}</td>
         <td>{!admin ? <span className="small">{u.plan === 'pro' ? 'Forge Pro' : tr("Gratuit")}</span> : <PlanSelect value={u.plan ?? 'starter'} onChange={async e => { try { await api.post(`/api/admin/users/${u.id}/plan`, { plan: e.target.value }); toast(tr("Plan mis à jour")); reload() } catch (er: any) { toast(er.message, true) } }} />}</td>
         <td><div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>{u.env_admin ? <span className="badge b-v" title={tr("Défini sur le serveur (POP_ADMIN_EMAILS), non modifiable ici")}>{tr("Admin du serveur")}</span> : admin && !u.me
-          ? <select className="field" style={{ width: 'auto' }} aria-label={tr("Rôle de {0}", [u.name])} value={roleOf(u)} onChange={e => { const r = e.target.value; if (confirm(tr(ROLE_ASK[r], [u.name]))) set(u.id, { is_admin: r === 'admin', is_moderator: r === 'moderator' }, tr("Rôle mis à jour")); else e.target.value = roleOf(u) }}>{ROLES.map(([v, l]) => <option key={v} value={v}>{tr(l)}</option>)}</select>
+          ? <select className="field" style={{ width: 'auto' }} aria-label={tr("Rôle de {0}", [u.name])} value={roleOf(u)} onChange={async e => { const r = e.target.value; if (await confirmer(tr(ROLE_ASK[r], [u.name]))) set(u.id, { is_admin: r === 'admin', is_moderator: r === 'moderator' }, tr("Rôle mis à jour")); else e.target.value = roleOf(u) }}>{ROLES.map(([v, l]) => <option key={v} value={v}>{tr(l)}</option>)}</select>
           : u.is_admin ? <span className="badge b-v">{tr("Admin")}</span> : u.is_moderator ? <span className="badge b-g">{tr("Modérateur")}</span> : <span className="badge">{tr("Utilisateur")}</span>}
           {u.disabled && <span className="badge b-r">{tr("Désactivé")}</span>}
           {u.locked_until && <span className="badge b-o" title={tr("Trop de mots de passe faux")}>{tr("Bloqué jusqu’à {0}", [hhmm(u.locked_until)])}</span>}</div></td>
         <td>{!u.me && (admin || !(u.is_admin || u.is_moderator)) && <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
           {admin && u.activation_pending && <button className="btn" style={{ height: 32 }} title={tr("Nouveau lien d’activation : l’ancien ne marchera plus")} onClick={async () => { try { const r = await api.post(`/api/admin/users/${u.id}/activation`); setSent({ ...r, username: u.username }); toast(r.mailed ? tr("Lien renvoyé par e-mail") : tr("Lien créé : copiez-le")); reload() } catch (e: any) { toast(e.message, true) } }}><Mail size={15} />{tr("Renvoyer le lien")}</button>}
-          <button className="iconbtn" data-tip={tr("Déconnecter partout")} aria-label={tr("Déconnecter partout")} onClick={() => { if (confirm(tr("Déconnecter {0} sur tous ses appareils ? Ses IA connectées devront aussi être reconnectées. Son compte reste actif.", [u.name]))) run(() => api.post(`/api/admin/users/${u.id}/logout`), tr("Déconnecté partout")) }}><LogOut size={16} /></button>
+          <button className="iconbtn" data-tip={tr("Déconnecter partout")} aria-label={tr("Déconnecter partout")} onClick={async () => { if (await confirmer(tr("Déconnecter {0} sur tous ses appareils ? Ses IA connectées devront aussi être reconnectées. Son compte reste actif.", [u.name]))) run(() => api.post(`/api/admin/users/${u.id}/logout`), tr("Déconnecté partout")) }}><LogOut size={16} /></button>
           {u.locked_until && <button className="iconbtn" data-tip={tr("Débloquer")} aria-label={tr("Débloquer")} onClick={() => run(() => api.post(`/api/admin/users/${u.id}/unlock`), tr("Compte débloqué"))}><LockOpen size={16} /></button>}
           <button className="iconbtn" data-tip={tr("Lien de nouveau mot de passe")} aria-label={tr("Lien de nouveau mot de passe")} onClick={async () => { try { const r = await api.post(`/api/admin/users/${u.id}/reset-link`); setLink(r); toast(r.mailed ? tr("Lien envoyé par e-mail") : tr("Lien créé : copiez-le")) } catch (e: any) { toast(e.message, true) } }}><Link2 size={16} /></button>
-          {admin && !u.activation_pending && <button className="iconbtn" data-tip={tr("Nouveau mot de passe provisoire")} aria-label={tr("Nouveau mot de passe provisoire")} onClick={async () => { if (!confirm(tr("Donner un nouveau mot de passe provisoire à {0} ? Son mot de passe actuel ne marchera plus et il sera déconnecté.", [u.name]))) return; try { const r = await api.post(`/api/admin/users/${u.id}/password`); setCred({ ...r, name: u.name }); reload() } catch (e: any) { toast(e.message, true) } }}><KeyRound size={16} /></button>}
+          {admin && !u.activation_pending && <button className="iconbtn" data-tip={tr("Nouveau mot de passe provisoire")} aria-label={tr("Nouveau mot de passe provisoire")} onClick={async () => { if (!await confirmer(tr("Donner un nouveau mot de passe provisoire à {0} ? Son mot de passe actuel ne marchera plus et il sera déconnecté.", [u.name]))) return; try { const r = await api.post(`/api/admin/users/${u.id}/password`); setCred({ ...r, name: u.name }); reload() } catch (e: any) { toast(e.message, true) } }}><KeyRound size={16} /></button>}
           {admin && <>
-          <button className="iconbtn" data-tip={u.disabled ? tr("Réactiver") : tr("Désactiver le compte")} aria-label={u.disabled ? tr("Réactiver") : tr("Désactiver le compte")} onClick={() => { if (confirm(u.disabled ? tr("Réactiver le compte de {0} ?", [u.name]) : tr("Désactiver le compte de {0} ? Il sera déconnecté et ne pourra plus se connecter.", [u.name]))) set(u.id, { disabled: !u.disabled }, u.disabled ? tr("Compte réactivé") : tr("Compte désactivé")) }}><Ban size={16} /></button>
+          <button className="iconbtn" data-tip={u.disabled ? tr("Réactiver") : tr("Désactiver le compte")} aria-label={u.disabled ? tr("Réactiver") : tr("Désactiver le compte")} onClick={async () => { if (await confirmer(u.disabled ? tr("Réactiver le compte de {0} ?", [u.name]) : tr("Désactiver le compte de {0} ? Il sera déconnecté et ne pourra plus se connecter.", [u.name]))) set(u.id, { disabled: !u.disabled }, u.disabled ? tr("Compte réactivé") : tr("Compte désactivé")) }}><Ban size={16} /></button>
           <button className="iconbtn" data-tip={tr("Supprimer le compte")} aria-label={tr("Supprimer le compte")} onClick={() => setDel(u)}><Trash2 size={16} /></button>
           </>}
         </div>}</td>
@@ -616,7 +617,7 @@ function BibliothequeMiniature() {
     toast(tr("{0} inspiration(s) ajoutée(s), {1} en échec, {2} fichier(s) ignoré(s)", [l.length - echecs.length, echecs.length, ignores.length]), echecs.length > 0)
   }
   const retirerChoix = async () => {
-    if (!confirm(tr("Retirer {0} élément(s) de la bibliothèque ?", [choix.length]))) return
+    if (!await confirmer(tr("Retirer {0} élément(s) de la bibliothèque ?", [choix.length]))) return
     for (const id of choix) { try { await api.del(`/api/admin/miniatures/${id}`) } catch (er: any) { toast(er.message, true); break } }
     setChoix([]); reload()
   }
@@ -675,7 +676,7 @@ function BibliothequeMiniature() {
         <b className="small">{x.title}</b>
         <span className="small muted">{x.drawer === 'inspiration' ? tr("Inspiration") : tr("Ingrédient")} · {x.kind}{x.license ? ' · ' + x.license : ''}</span>
         {x.keywords && <span className="small muted">{x.keywords}</span>}
-        <button className="linkbtn small" onClick={async () => { if (!confirm(tr("Retirer « {0} » de la bibliothèque ?", [x.title]))) return; try { await api.del(`/api/admin/miniatures/${x.id}`); reload() } catch (er: any) { toast(er.message, true) } }}>{tr("Retirer")}</button>
+        <button className="linkbtn small" onClick={async () => { if (!await confirmer(tr("Retirer « {0} » de la bibliothèque ?", [x.title]))) return; try { await api.del(`/api/admin/miniatures/${x.id}`); reload() } catch (er: any) { toast(er.message, true) } }}>{tr("Retirer")}</button>
       </div>)}
     </div>}
   </section>
@@ -727,7 +728,7 @@ function CodesPromo() {
         <td><b>{c.code}</b></td><td>{reduction(c)}</td><td>{duree(c)}</td>
         <td>{c.utilisations}{c.max ? ` / ${c.max}` : ''}</td>
         <td>{c.fin ? new Date(c.fin * 1000).toLocaleDateString(LOCALE) : '—'}</td>
-        <td>{c.active ? <button className="btn sm" onClick={async () => { if (!confirm(tr("Désactiver le code {0} ? Il ne pourra plus être utilisé.", [c.code]))) return; try { await api.post(`/api/admin/promos/${c.id}/desactiver`); toast(tr("Code désactivé")); reload() } catch (er: any) { toast(er.message, true) } }}>{tr("Désactiver")}</button> : <span className="small muted">{tr("Désactivé")}</span>}</td>
+        <td>{c.active ? <button className="btn sm" onClick={async () => { if (!await confirmer(tr("Désactiver le code {0} ? Il ne pourra plus être utilisé.", [c.code]))) return; try { await api.post(`/api/admin/promos/${c.id}/desactiver`); toast(tr("Code désactivé")); reload() } catch (er: any) { toast(er.message, true) } }}>{tr("Désactiver")}</button> : <span className="small muted">{tr("Désactivé")}</span>}</td>
       </tr>)}</tbody></table>}
     </>}
   </section>
@@ -756,7 +757,7 @@ function JamAdmin() {
       <span className={'badge ' + (data.reglages.active ? 'b-g' : '')}>{data.reglages.active ? tr("Allumée") : tr("Éteinte")}</span>
       <span className="small muted">{tr("Code utilisé {0} fois", [data.utilisations])}{data.reglages.max_uses ? ` / ${data.reglages.max_uses}` : ''}</span>
       <div style={{ flex: 1 }} />
-      <button className={data.reglages.active ? 'btn' : 'btn pri'} disabled={busy} onClick={() => { if (!data.reglages.active || confirm(tr("Éteindre la jam ? La page /jam, le lien du menu et le code seront retirés tout de suite."))) enregistrer(!data.reglages.active) }}>{data.reglages.active ? tr("Éteindre la jam") : tr("Allumer la jam")}</button>
+      <button className={data.reglages.active ? 'btn' : 'btn pri'} disabled={busy} onClick={async () => { if (!data.reglages.active || await confirmer(tr("Éteindre la jam ? La page /jam, le lien du menu et le code seront retirés tout de suite."))) enregistrer(!data.reglages.active) }}>{data.reglages.active ? tr("Éteindre la jam") : tr("Allumer la jam")}</button>
     </div>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
       {champ('code', tr("Code"))}

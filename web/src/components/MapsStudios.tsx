@@ -8,6 +8,7 @@ import { tr } from '../i18n/t'
 import { useNav } from '../routes'
 import { isAdmin } from './MoveMap'
 import { DeleteDialog, type DeleteTarget } from './DeleteDialog'
+import { confirmer } from './Confirmation'
 
 export function MapsStudios() {
   const app = useApp()
@@ -15,7 +16,7 @@ export function MapsStudios() {
   const [del, setDel] = useState<DeleteTarget | null>(null)
   const studios = [...(app.me?.studios ?? [])].sort((a, b) => Number(!a.personal) - Number(!b.personal))
   const leave = async (id: number, name: string) => {
-    if (!confirm(tr("Quitter le studio {0} ? Vous n’aurez plus accès à ses maps.", [name]))) return
+    if (!await confirmer(tr("Quitter le studio {0} ? Vous n’aurez plus accès à ses maps.", [name]))) return
     try { await api.post(`/api/studios/${id}/leave`); await app.reload(); app.toast(tr("Vous avez quitté {0}", [name])); if (app.studio?.id === id) nav('/') } catch (er: any) { app.toast(er.message, true) }
   }
   return <>

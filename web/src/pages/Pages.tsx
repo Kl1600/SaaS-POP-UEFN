@@ -11,6 +11,7 @@ import { tr } from '../i18n/t'
 import { uiScale } from '../zoom'
 import { IconPicker, PageIcon } from '../components/PageIcon'
 import { useNav } from '../routes'
+import { confirmer } from '../components/Confirmation'
 
 type Block = { id: string; type: string; text?: string; checked?: boolean; open?: boolean; body?: string; lang?: string; rows?: string[][]; url?: string; cols?: string[]; page?: number; board?: number; title?: string; view?: string; columns?: { key: string; label: string; type: string }[]; dbrows?: any[] } & Record<string, any>
 
@@ -173,7 +174,7 @@ export default function Pages() {
   }
   const removePage = async (p: any) => {
     const n = (tree ?? []).filter(x => x.parent_id === p.id).length
-    if (!confirm(tr("Supprimer « {0} »{1} ? Elle ira dans la corbeille (restaurable).", [p.title || tr("Sans titre"), n ? tr(" et ses {0} sous-page(s)", [n]) : '']))) return
+    if (!await confirmer(tr("Supprimer « {0} »{1} ? Elle ira dans la corbeille (restaurable).", [p.title || tr("Sans titre"), n ? tr(" et ses {0} sous-page(s)", [n]) : '']))) return
     try { await api.del(`/api/pages/${p.id}`); setMenu(null); await reloadTree(); if (p.id === id) nav('/pages'); toast(tr("Page mise à la corbeille")) } catch (e: any) { toast(e.message, true) }
   }
   const renamePage = async (p: any) => {
@@ -362,7 +363,7 @@ function Editor({ id, tree, onNewChild, onTree }: { id: number; tree: any[]; onN
           {!disabled && <button className="iconbtn" aria-label={tr("Dupliquer la page")} title={tr("Dupliquer")} onClick={async () => { try { const r = await api.post(`/api/pages/${id}/duplicate`); nav(`/pages/${r.id}`) } catch (e: any) { app.toast(e.message, true) } }}><Copy size={18} /></button>}
           {['owner', 'admin', 'member'].includes(app.role) && <button className="iconbtn" aria-label={tr("Mettre la page à la corbeille")} title={tr("Supprimer (corbeille)")} onClick={async () => {
             const kids = tree.filter(x => x.parent_id === id).length
-            if (!confirm(tr("Mettre « {0} »{1} à la corbeille ? Vous pourrez la restaurer.", [page.title || tr("Sans titre"), kids ? tr(" et ses {0} sous-page(s)", [kids]) : '']))) return
+            if (!await confirmer(tr("Mettre « {0} »{1} à la corbeille ? Vous pourrez la restaurer.", [page.title || tr("Sans titre"), kids ? tr(" et ses {0} sous-page(s)", [kids]) : '']))) return
             try { await api.del(`/api/pages/${id}`); app.toast(tr("Page mise à la corbeille")); nav('/pages') } catch (e: any) { app.toast(e.message, true) }
           }}><Trash2 size={18} /></button>}
         </div>
@@ -605,7 +606,7 @@ function Trash() {
       {data?.pages.map((p: any) => <div key={p.id} className="row small" style={{ gap: 4 }}>
         <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={tr("Supprimée {0}", [ago(p.deleted_at)])}>{p.title || tr("Sans titre")}</span>
         {can && <button className="iconbtn" style={{ width: 28, height: 28 }} aria-label={tr("Restaurer")} title={tr("Restaurer")} onClick={async () => { await api.post(`/api/pages/${p.id}/restore`); reload(); nav(`/pages/${p.id}`) }}><RotateCcw size={14} /></button>}
-        {can && <button className="iconbtn" style={{ width: 28, height: 28 }} aria-label={tr("Supprimer définitivement")} title={tr("Supprimer définitivement")} onClick={async () => { if (confirm(tr("Supprimer définitivement « {0} » ? Impossible à annuler.", [p.title]))) { try { await api.del(`/api/pages/${p.id}?purge=true`); reload() } catch (e: any) { toast(e.message, true) } } }}><X size={14} /></button>}
+        {can && <button className="iconbtn" style={{ width: 28, height: 28 }} aria-label={tr("Supprimer définitivement")} title={tr("Supprimer définitivement")} onClick={async () => { if (await confirmer(tr("Supprimer définitivement « {0} » ? Impossible à annuler.", [p.title]))) { try { await api.del(`/api/pages/${p.id}?purge=true`); reload() } catch (e: any) { toast(e.message, true) } } }}><X size={14} /></button>}
       </div>)}
     </div>}
   </>
