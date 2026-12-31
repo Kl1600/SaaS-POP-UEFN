@@ -50,3 +50,11 @@ Fait : relais-windows.yml se déclenche aussi sur server/src, migrations, skills
 Reste : rien
 Piège : depuis #1317, toute branche qui touche ces dossiers de server/ demande une nouvelle version de Forge, une entrée dans forge/NOUVEAUTES.md et le commit du workflow « relais Windows »
 ```
+
+```
+FAIT | #1390 CI : accélérer l'installateur de Forge | 31/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : « relais Windows » remplit son cache sur main (fusion, lundi et jeudi) et les branches le lisent sans enregistrer le leur ; rien à compiler si la branche ne change pas Forge ; le CI de main garde les tests de Forge mais ne refait pas l'installateur fourni par la branche
+Reste : rien
+Piège : un cache créé par une branche n'est jamais lu par une autre, seul celui de main l'est ; clé commune `shared-key: forge-release`
+```

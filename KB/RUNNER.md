@@ -17,7 +17,7 @@ Chaque workflow choisit son runner avec `runs-on: ${{ vars.RUNNER || 'ubuntu-lat
 - variable de dépôt `RUNNER` absente : les jobs tournent chez GitHub, comme avant ;
 - `RUNNER` = `self-hosted` : les jobs tournent sur le runner local.
 
-Le job `forge (Windows, build + installateur)` est **sauté** tant que `RUNNER` est définie (le runner local est
+Le job `forge (Windows, tests)` est **sauté** tant que `RUNNER` est définie (le runner local est
 Linux). Un contrôle sauté compte comme bon pour `task.py done` : pendant ce temps, une PR qui touche `forge/` ou
 `link/` doit compiler Forge à la main sous Windows avant `review`.
 
