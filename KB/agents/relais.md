@@ -567,3 +567,11 @@ Fait : `copier` (forge/src/local.rs) réécrit les agents juste après la copie 
 Reste : revoir dans Forge installé avec le vrai UEFN
 Piège : un serveur POP écrit ses graines au démarrage ; attendre `/api/me` avant d'écrire dans la même base (« database is locked »)
 ```
+
+```
+FAIT | #1387 Forge · recette bêta : fil vide après « Reprendre », bouton « Cancel », save_level ambigu | 31/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : `attendre_libre` (link) avant de relire les changements après save_level ou lore_checkin ; ligne `reprise` dans le fil d'un agent repris (`marquer_reprise`) ; « Annuler l’action » / « Undo » dans ForgeTache ; Forge 0.3.133
+Reste : revoir dans Forge installé
+Piège : juste après un enregistrement, UEFN répond « slow task » à toute lecture pendant une à trois secondes
+```

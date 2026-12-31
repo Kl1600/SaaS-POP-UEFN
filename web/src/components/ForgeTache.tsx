@@ -117,7 +117,7 @@ export function ForgeTache({ mapId, numero, invoke, etat, retour, confier, lance
           <span style={{ textDecoration: x.status === 'undone' ? 'line-through' : undefined }}>{tx(x.text)}</span>
           <span className="small muted">{[x.who, ago(x.at), x.status === 'undone' ? tr("annulée") : x.status === 'error' ? tr("échec") : x.status === 'queued' ? tr("en attente d'envoi") : null, x.error].filter(Boolean).join(' · ')}</span>
         </span>
-        {x.undoable && app.canEdit && <button className="btn" disabled={occupe} onClick={() => annuler(x.id)}>{tr("Annuler")}</button>}
+        {x.undoable && app.canEdit && <button className="btn" disabled={occupe} onClick={() => annuler(x.id)}>{tr("Annuler l’action")}</button>}
       </div>)}
     </section>}
   </div>

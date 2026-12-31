@@ -1094,6 +1094,7 @@ function ligneDirecte(l: string, i: number, rep: Map<string, string>, repondre?:
     case 'interrompu': return <div key={i} className="term-l term-doux"><span className="term-etoile">⏹</span> {v.secours ? tr("{0} ne répondait pas à l’interruption : relancé en reprenant sa session.", [nom]) : v.par ? tr("Interrompu par {0}", [v.par]) : tr("Interrompu")}</div>
     case 'modele': return <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {v.modele ? tr("Modèle : {0}", [v.modele]) : tr("Modèle : celui par défaut de {0}", [nom])}</div>
     case 'erreur': return <div key={i} className="term-l term-ko">{v.text}</div>
+    case 'reprise': return <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("Conversation reprise : {0} se souvient de vos échanges précédents, même s’ils ne s’affichent plus ici.", [nom])}</div>
     case 'fin': return <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} s’est arrêté.", [nom])}</div>
     case 'system': return v.subtype === 'init' ? <div key={i} className="term-l term-doux"><span className="term-etoile">✻</span> {tr("{0} prêt", [nom])}{v.model ? ` · ${v.model}` : ''}{v.permissionMode === 'auto' ? ' · ' + tr("mode auto") : ''}</div> : null
     // Mode d'autorisation changé, ou mode auto refusé par Claude Code (#663).

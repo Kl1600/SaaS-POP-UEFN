@@ -3,6 +3,11 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.133 · 31/12/2026
+- Un agent repris après une fermeture de Forge le dit dans sa discussion : il se souvient des échanges d'avant, même s'ils ne s'affichent plus.
+- Après l'enregistrement du niveau par un agent, POP n'annonce plus à tort des changements non enregistrés.
+- En anglais, le bouton qui défait une action de l'IA dans UEFN s'appelle « Undo ».
+
 ## 0.3.132 · 31/12/2026
 - Un agent qui crée sa tâche peut agir tout de suite dans UEFN : sa première action était refusée pendant une quinzaine de secondes.
 

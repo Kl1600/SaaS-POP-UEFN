@@ -482,6 +482,10 @@ faut un prop de la galerie Fortnite (`creative_prop_asset` du digest Fortnite), 
   `GetRevisionControlStatus` → message `dirty` vers POP (durées en secondes, converties en heures du serveur).
 - À vérifier : `get_package()` rend bien le paquet externe `__ExternalActors__` de l'acteur, et son nom est celui que
   rend `get_dirty_map_packages()` ; `GetRevisionControlStatus` sans argument ; essai sans `modify()` dans `PY_PATCH`.
+- **Vérifié avec le vrai UEFN le 31/12/2026** (#1387, RecetteBeta1342) : un acteur posé ou supprimé donne bien un paquet
+  `/<projet>/__ExternalActors__/…` dans `get_dirty_map_packages()`, et la liste est vide après `save_current_level()`.
+  Juste après cet enregistrement, UEFN refuse toute lecture (« Not run: the Unreal Editor is running a slow task ») : il
+  faut attendre qu'il soit libre avant de relire (`attendre_libre`).
 
 ## Terrain (Landscape) peint par script (#854, **vérifié avec le vrai UEFN le 30/11/2026**, GrassCutter, UEFN 43.12)
 

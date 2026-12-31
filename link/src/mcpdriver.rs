@@ -1351,6 +1351,18 @@ ITEMS = json.loads({})
         Ok(lire_marques(&out))
     }
 
+    /// Attend qu'UEFN ait fini son enregistrement (#1387) : juste après `save_level`, l'éditeur est encore sur une tâche
+    /// longue et refuse toute lecture ; POP gardait alors le compte d'avant (« 1 changement non enregistré »).
+    pub async fn attendre_libre(&mut self, pause: Duration, max: Duration) {
+        let debut = std::time::Instant::now();
+        while let Err(e) = self.python("print('ok')").await {
+            if !editeur_occupe(&e) || debut.elapsed() + pause > max {
+                return;
+            }
+            tokio::time::sleep(pause).await;
+        }
+    }
+
     /// Des changements enregistrés attendent un check-in Lore (`GetRevisionControlStatus`), `None` si inconnu.
     pub async fn lore_en_attente(&mut self) -> Option<bool> {
         let t = self.known("lore_status")?;
