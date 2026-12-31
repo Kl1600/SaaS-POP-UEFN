@@ -5,6 +5,7 @@
 # Rien n'est jamais poussé sur main ; le commit du robot ne touche pas link/, donc pas de boucle.
 # Cache (#1390) : GitHub ne partage pas le cache d'une branche avec les autres, seulement celui de main. Sur main, ce
 # workflow ne fait donc que remplir le cache de compilation (rien à faire s'il est à jour) ; les branches le lisent.
+# Mesuré le 31/12 : installateur en 7 min avec le cache, 15 min sans.
 name: relais Windows
 
 on:
