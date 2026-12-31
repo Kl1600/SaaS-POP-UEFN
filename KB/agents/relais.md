@@ -535,3 +535,11 @@ Fait : link/src/ouvert.rs reconnaît le projet ouvert à son module monté (bind
 Reste : revoir dans Forge installé après déploiement
 Piège : le serveur MCP d'UEFN répond aussi depuis l'accueil ; bindings.projectId n'est pas l'identifiant monté ; POP reçoit toujours « closed » pour ce cas
 ```
+
+```
+FAIT | #1379 Bug · Forge : la map reliée est dite « connectée » alors qu'UEFN est ouvert sur un autre projet, non relié | 30/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : ouvert::Autre (module inconnu monté, aucun de ceux des projets reliés) ; état « autre projet » du relais, relu toutes les 4 s ; champ `other_project` de hello/status ; POP refuse les actions UEFN (uefn::AUTRE_PROJET) au lieu de les mettre en attente ; bandeau et voyant de Forge ; Forge 0.3.130
+Reste : revoir avec le vrai UEFN dans la recette #1342
+Piège : le projet ouvert est relu toutes les 15 s quand on est connecté : un changement de projet sans fermer UEFN n'est vu qu'au bout de ce délai ; une copie de projet garde les modules de l'original et passe pour lui
+```

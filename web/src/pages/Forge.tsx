@@ -32,7 +32,7 @@ import { Selecteur } from '../components/Selecteur'
 import { useApp, studioName, useLive, useLoad } from '../state'
 import { ago, api } from '../api'
 import { tr, tx, txPhrase, txAction } from '../i18n/t'
-import { codeEtat, libelleEtat } from '../forgeEtat'
+import { codeEtat, libelleEtat, uefnOuvert } from '../forgeEtat'
 import { ForgeBibliotheque } from '../components/ForgeBibliotheque'
 import { ForgeVerse } from '../components/ForgeVerse'
 import { ForgeAssistant } from '../components/ForgeAssistant'
@@ -168,7 +168,7 @@ function useLancementUefn(etat: string): { off: string; texte: string } | null {
     const t = setInterval(() => { if (lancementUefn === 'demarre') f() }, 5000)
     return () => { abonnesLancement.delete(f); clearInterval(t) }
   }, [])
-  if (['connecte', 'sans_projet'].includes(codeEtat(etat))) return null
+  if (uefnOuvert(etat)) return null
   if (lancementUefn === 'fortnite') return { off: tr("Fortnite est ouvert"), texte: tr("Fortnite est ouvert : fermez-le pour ouvrir UEFN (UEFN ne démarre pas tant que Fortnite tourne).") }
   const perdu = Date.now() - demarreDepuis > DEMARRAGE_MAX || Date.now() - luA > 10_000
   if (lancementUefn === 'demarre' && !perdu) return { off: tr("UEFN démarre…"), texte: tr("UEFN démarre : choisissez le projet dans UEFN, il se reliera tout seul.") }
@@ -313,7 +313,7 @@ export default function Forge() {
       if (!perime) majLancement(l)
       // Lancement de Forge sans suite (#881) : UEFN jamais apparu, ou fermé avant de se relier.
       // Une lecture partie avant le lancement peut revenir après : on ne juge qu'au-delà de 5 s.
-      if (attenteLancement && ['connecte', 'sans_projet'].includes(codeEtat(e))) attenteLancement = false
+      if (attenteLancement && uefnOuvert(e)) attenteLancement = false
       else if (attenteLancement && l !== 'demarre' && Date.now() - attenteDepuis > 5000) {
         attenteLancement = false
         app.toast(l === 'ouvert' ? tr("UEFN est ouvert mais pas encore relié : choisissez le projet dans UEFN.") : tr("UEFN ne s'est pas lancé, ou s'est fermé avant de se relier : vous pouvez recommencer."), l !== 'ouvert')
@@ -405,7 +405,7 @@ export default function Forge() {
   const choisirMap = async (mapId: number, nom: string) => {
     app.setMapId(mapId); setVue('map'); setSection(simple ? 'studio' : 'accueil'); setOuverture(false)
     const projet = (liaison?.liens ?? []).find(l => l.map.toLowerCase() === nom.toLowerCase())?.projet
-    if (projet && !['connecte', 'sans_projet'].includes(codeEtat(etat))) {
+    if (projet && !uefnOuvert(etat)) {
       lanceePour.current = mapId
       try { app.toast(await lancerUefn(invoke, projet)) } catch (e: any) { app.toast(String(e?.message ?? e), true) }
     }
@@ -418,8 +418,8 @@ export default function Forge() {
     </div>
   </div>
 
-  // UEFN sur son écran d'accueil (#1376) : le voyant ne nomme pas la map, aucun projet n'est ouvert.
-  const sansProjet = codeEtat(etat) === 'sans_projet'
+  // UEFN sur son écran d'accueil (#1376) ou sur un projet non relié (#1379) : le voyant ne nomme pas la map.
+  const sansProjet = uefnOuvert(etat) && codeEtat(etat) !== 'connecte'
   const badgeRelais = <span className="badge" title={tr("État du relais")}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: ailleurs || sansProjet ? 'var(--accent)' : relie ? 'var(--tg)' : 'var(--red)' }} />{ailleurs ? nomDossier(projetCourant!) + ' · ' + tr("UEFN ouvert sur {0}", [ailleurs.nom]) : relie && projetCourant && !sansProjet ? nomDossier(projetCourant) + ' · ' + libelleEtat(etat) : libelleEtat(etat)}</span>
   const surMaMap = simple && !site && section === 'accueil'
   // Sans IA connectée au compte (#1062), « Connecte ton IA » remplace l'écran d'accueil : « Ma map » ou le studio (#1114).
@@ -1391,8 +1391,10 @@ function Bandeau({ mapId, nomMap, etat, aller, invoke, projet, ailleurs, liens, 
     try { setLancement(await lancerUefn(invoke, projet)) } catch (e: any) { setLancement(String(e?.message ?? e)) }
   }
   const bloque = useLancementUefn(etat)
-  // UEFN ouvert sur son écran d'accueil (#1376) : il n'y a rien à lancer, il reste à y ouvrir le projet.
-  const sansProjet = codeEtat(etat) === 'sans_projet'
+  // UEFN ouvert sur son écran d'accueil (#1376) ou sur un projet non relié (#1379) : rien à lancer, il reste à y ouvrir
+  // le projet de la map.
+  const autreProjet = codeEtat(etat) === 'autre_projet'
+  const sansProjet = autreProjet || codeEtat(etat) === 'sans_projet'
   const { data, reload } = useLoad<any>(`/api/maps/${mapId}/diagnostic`, [mapId, etat])
   const [aide, setAide] = useState<string | null>(null)
   // « Réessayer » (#1019) : un retour visible, « Vérification… » puis le résultat.
@@ -1425,6 +1427,7 @@ function Bandeau({ mapId, nomMap, etat, aller, invoke, projet, ailleurs, liens, 
         {/* UEFN ouvert sur une autre map (#538) : on le dit au lieu de « fermé », et on propose de passer à cette map. */}
         <span style={{ flex: 1 }}>{p.code === 'mcp-arrete' && ailleurs && projet ? tr("UEFN est ouvert sur {0}, pas sur {1}.", [ailleurs.nom, nomDossier(projet)])
           // #1019 : le relais voit le processus d'UEFN ; fermé, on le dit tel quel.
+          : p.code === 'mcp-arrete' && autreProjet ? projet ? tr("UEFN est ouvert sur un autre projet, non relié : ouvrez {0} dans UEFN.", [nomDossier(projet)]) : tr("UEFN est ouvert sur un autre projet, non relié : ouvrez le projet de cette map dans UEFN.")
           : p.code === 'mcp-arrete' && sansProjet ? projet ? tr("UEFN est ouvert, mais sans projet : double-cliquez sur {0} dans l'accueil d'UEFN.", [nomDossier(projet)]) : tr("UEFN est ouvert, mais sans projet : ouvrez votre projet dans UEFN.")
           : p.code === 'mcp-arrete' && uefnFerme() ? tr("UEFN est fermé.")
           : p.code === 'agent-muet' && p.agent ? tr("{0} ne répond plus depuis plus de 30 min (tâche #{1}).", [nomAgent(p.agent.owner, p.agent.id), p.agent.task])
