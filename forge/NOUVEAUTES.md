@@ -3,6 +3,9 @@
 Une entrée par version de `forge/tauri.conf.json` (#437) : `## version · date`, puis 1 à 5 lignes en français.
 Le workflow « relais Windows » en tire les notes de la mise à jour ; le CI refuse une version sans entrée.
 
+## 0.3.132 · 31/12/2026
+- Un agent qui crée sa tâche peut agir tout de suite dans UEFN : sa première action était refusée pendant une quinzaine de secondes.
+
 ## 0.3.131 · 31/12/2026
 - Un agent passé en « Coupé » ou « Lecture seule » s'arrête tout de suite : il pouvait encore agir dans UEFN pendant une quinzaine de secondes.
 
