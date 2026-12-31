@@ -81,6 +81,34 @@ export async function confierTache(mapId: number, map: string, agent: number, t:
   await envoyerAgent(mapId, agent, consigneTache(map, t), true, avertir)
 }
 
+/** Pourquoi une tâche attribuée à l'agent `a` ne commence pas tout de suite (#1386) ; `null` : il est libre. `travaille` :
+ *  il répond ou attend une réponse de l'humain ; `arrete` : son IA ne tourne plus. */
+export function attenteAvant(a: any, n: number, travaille: boolean, arrete: boolean): 'coupe' | 'arrete' | 'travail' | null {
+  if (a.scope === 'off') return 'coupe'
+  if (arrete) return 'arrete'
+  const autreTache = !!a.task && a.task.status !== 'done' && a.task.number !== n
+  return travaille || autreTache ? 'travail' : null
+}
+
+/** « Attribuer une tâche… » sous la discussion d'un agent (#1386) : libre, il la commence aussitôt, comme avec la
+ *  proposition (#1133) ; occupé, son travail n'est pas interrompu, la tâche lui est attribuée et on dit qu'elle attend. */
+export function AttribuerTache({ mapId, a, nom, taches, travaille, arrete, agir }: { mapId: number; a: any; nom: string; taches: Tache[]; travaille: boolean; arrete: boolean
+  agir: (f: () => Promise<any>, ok: string) => void }) {
+  const app = useApp()
+  const attribuer = (v: string) => {
+    const t = taches.find(x => String(x.number) === v)
+    if (!t) return
+    const attente = attenteAvant(a, t.number, travaille, arrete)
+    if (!attente) { agir(() => confierTache(mapId, app.map?.name ?? '', a.id, t, m => app.toast(m, true)), tr("#{0} confiée à {1}.", [t.number, nom])); return }
+    agir(async () => { await api.post(`/api/maps/${mapId}/agents/${a.id}/assign`, { number: t.number }) },
+      attente === 'coupe' ? tr("#{0} attribuée à {1}, mais elle attend : cet agent est coupé. Repassez-le en « Agit ».", [t.number, nom])
+        : attente === 'arrete' ? tr("#{0} attribuée à {1}, mais elle attend : cet agent est arrêté. Relancez-le.", [t.number, nom])
+        : tr("#{0} attribuée à {1} : elle attend la fin de son travail en cours.", [t.number, nom]))
+  }
+  return <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
+    options={taches.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))} onChange={attribuer} />
+}
+
 /** Consigne d'un retour de l'humain (#1148) : l'agent le découpe en tâches de la map, sans les commencer. */
 export const consigneRetour = (map: string, retour: string) =>
   tr("Tu travailles sur POP Forge, map {0}. Découpe le retour de ton humain ci-dessous en tâches de la map avec create_task (ou plan_tasks s'il en faut plusieurs), sans les commencer. Puis résume en deux phrases les tâches créées et demande laquelle tu dois prendre. Réponds en français. Retour : {1}", [map, retour])
