@@ -1104,3 +1104,10 @@ Fait : `await confirmer(…)` (web/src/components/Confirmation.tsx) remplace les
 Reste : revoir dans Forge installé après déploiement
 Piège : dans Forge, tauri-plugin-dialog rend `window.confirm` asynchrone (promesse toujours « vraie »)
 ```
+
+```
+FAIT | #1386 Bug · Forge · Agents : « Attribuer une tâche… » n'envoie rien à l'agent, qui reste arrêté | 31/12
+Owner : benybens | Sur la tâche : Claude Code, pour benybens
+Fait : `AttribuerTache` (ProchaineTache.tsx) dans les deux sélecteurs : agent libre → `confierTache` ; au travail, arrêté ou coupé → attribuée, et le message dit qu'elle attend ; « Prendre la tâche suivante » prend d'abord celle qui attend
+Reste : revoir dans Forge installé ; un agent libre avec une tâche en attente ne la propose pas de lui-même
+```

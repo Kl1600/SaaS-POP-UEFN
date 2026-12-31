@@ -15,7 +15,7 @@ import { AIDE_COUPER, ModeAgent, modeAgent } from './ModeAgent'
 import { modeAutoActif } from '../modeAutoEtat'
 import { BoutonModeAuto } from './ModeAuto'
 import { etape } from './EtapesTache'
-import { ProchaineTache, chercherProchaine, confierTache, consigneTache, ecrireTache, garderSessionParTache, lireSessionParTache } from './ProchaineTache'
+import { AttribuerTache, ProchaineTache, chercherProchaine, confierTache, consigneTache, ecrireTache, garderSessionParTache, lireSessionParTache } from './ProchaineTache'
 import { confirmer } from './Confirmation'
 
 // Écran Agents de Forge (#94) : les IA connectées à la map, leur tâche et son étape, leur résumé en français (#321),
@@ -437,10 +437,10 @@ export function ForgeAgents({ mapId, tache, demande, mission, nouvelAgent, invok
       if (enDirect) invoke!('direct_fermer', { agent: a.id }).finally(() => { relireDirects(); if (a.forge) api.del(`/api/tokens/${a.id}`).then(reload).catch(() => {}) })
       fermer(a.id); return
     }
-    // Tâche suivante : celle que conseille POP, sinon la première tâche à faire que personne ne porte (calcul partagé
+    // Tâche suivante : celle qui attend déjà cet agent (#1386), sinon celle que conseille POP, sinon la première tâche à faire que personne ne porte (calcul partagé
     // avec la proposition d'un agent sans tâche, #1133).
     try {
-      const t = await chercherProchaine(mapId, app.me?.user.id, fin?.number)
+      const t = a.attribuees?.find((x: any) => x.number !== fin?.number) ?? await chercherProchaine(mapId, app.me?.user.id, fin?.number)
       if (!t) { app.toast(tr("Plus aucune tâche à faire sur cette map.")); return }
       await confierTache(mapId, app.map?.name ?? '', a.id, t, m => app.toast(m, true))
       reload(); relireTaches()
@@ -594,6 +594,9 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
   const [auto, setAuto] = useState<boolean | undefined>(undefined)
   // Jetons de la session (#724), tenus par son terminal en direct.
   const [conso, setConso] = useState<Conso>(CONSO_VIDE)
+  // Au travail ou libre : décide si une tâche attribuée part tout de suite (#1386).
+  const [etat, setEtat] = useState<EtatDirect>({ attend: false, autorisation: false, vivant: true })
+  const [activiteMcp, setActiviteMcp] = useState('')
   const changerAuto = async (v: boolean) => {
     if (!direct) return
     try { await direct('direct_mode', { agent: a.id, auto: v }); garderModeAuto(v); setAuto(v) }
@@ -654,11 +657,10 @@ export function Fenetre({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart
         {direct && <button className="btn" onClick={() => finir('fermer')}>{tr("Fermer le terminal")}</button>}
       </div>}
     </div>}
-    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} conversation={conversation} bas={basFil} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} conversation={conversation} bas={basFil} />}
+    {direct ? <TerminalDirect a={a} invoke={direct} onEnvoi={setDernier} onMode={setAuto} onConso={setConso} onEtat={setEtat} conversation={conversation} bas={basFil} /> : <Terminal mapId={mapId} a={a} phrase={phrase} onEnvoi={setDernier} onActivite={setActiviteMcp} conversation={conversation} bas={basFil} />}
     {app.canEdit && <div className="term-pied">
-      <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
-        options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}
-        onChange={v => agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/assign`, { number: Number(v) }), tr("Tâche attribuée"))} />
+      <AttribuerTache mapId={mapId} a={a} nom={nomAffiche(a)} taches={ouvertes} agir={agir}
+        travaille={questions.length > 0 || (direct ? etat.attend || etat.autorisation : !!activiteMcp)} arrete={estArrete || (!!direct && !etat.vivant)} />
     </div>}
   </div>
 }
@@ -854,9 +856,8 @@ function PosteAgent({ mapId, a, phrase, cible, ouvertes, agir, fermer, aPart, di
           bas={relancer && estArrete ? <>{basFil}<AgentArrete a={a} relancer={relancer} interrompu={interrompu} /></> : basFil} />}
       {proposition && ouvert && <div className="bulle-proposition">{proposition}</div>}
       <div className="bulle-pied">
-        {app.canEdit && !proposition && <Selecteur label={tr("Attribuer une tâche à {0}", [a.name])} placeholder={tr("Attribuer une tâche…")}
-          options={ouvertes.map(t => ({ value: String(t.number), label: `#${t.number} ${t.title}` }))}
-          onChange={v => agir(() => api.post(`/api/maps/${mapId}/agents/${a.id}/assign`, { number: Number(v) }), tr("Tâche attribuée"))} />}
+        {app.canEdit && !proposition && <AttribuerTache mapId={mapId} a={a} nom={nom} taches={ouvertes} agir={agir}
+          travaille={appel || travaille} arrete={estArrete || (!!direct && !etat.vivant)} />}
         <span className="muted small" title={direct && conso.sans < conso.tours ? detail(conso, famille(a)) : undefined}>
           {!direct || !conso.tours ? (direct ? '' : tr("jetons non communiqués")) : tr("Session : {0}", [conso.sans < conso.tours ? resume(conso) : tr("jetons non communiqués")])}
         </span>
